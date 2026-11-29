@@ -21,6 +21,7 @@ import {
   AVATAR_STATE_SLOTS,
   type AvatarStateSlot,
   avatarFileExtension,
+  isAvatarFrame,
   isAvatarMimeType,
   isAvatarStateSlot,
   isValidAvatarImage,
@@ -450,6 +451,7 @@ export class AgentStore {
       record.avatarHue = source.avatarHue;
       if (source.avatarColor) record.avatarColor = source.avatarColor;
       if (source.chatColor) record.chatColor = source.chatColor;
+      if (source.avatarFrame) record.avatarFrame = source.avatarFrame;
 
       const stagedWorkspace = `${record.workspacePath}.openbot-stage`;
       const avatarDirectory = join(this.#avatarsRoot, record.id);
@@ -870,6 +872,11 @@ export class AgentStore {
         if (!isAvatarColor(input.chatColor)) throw new Error("Invalid chat color.");
         next.chatColor = input.chatColor;
       }
+      if (input.avatarFrame === null || input.avatarFrame === "circle") delete next.avatarFrame;
+      else if (input.avatarFrame !== undefined) {
+        if (!isAvatarFrame(input.avatarFrame)) throw new Error("Invalid avatar frame.");
+        next.avatarFrame = input.avatarFrame;
+      }
       if (
         input.usageLimitReturn === null ||
         (input.usageLimitReturn === undefined &&
@@ -932,6 +939,7 @@ export class AgentStore {
       if (next.ultrafast === undefined) delete agent.ultrafast;
       if (next.avatarColor === undefined) delete agent.avatarColor;
       if (next.chatColor === undefined) delete agent.chatColor;
+      if (next.avatarFrame === undefined) delete agent.avatarFrame;
       try {
         this.#persist(modelChange ? "agent.model-changed" : "agent.updated", modelChange);
       } catch (error) {
@@ -953,6 +961,7 @@ export class AgentStore {
         if (previous.ultrafast === undefined) delete agent.ultrafast;
         if (previous.avatarColor === undefined) delete agent.avatarColor;
         if (previous.chatColor === undefined) delete agent.chatColor;
+        if (previous.avatarFrame === undefined) delete agent.avatarFrame;
         throw error;
       }
       return { ...agent };
@@ -2055,6 +2064,7 @@ function isStoredAgent(value: unknown): value is PersistedStoredAgent {
     (record.avatarColor === undefined || isAvatarColor(record.avatarColor)) &&
     (record.chatColor === undefined || isAvatarColor(record.chatColor)) &&
     (record.avatarStateUrls === undefined || isAvatarStateUrls(record.avatarStateUrls)) &&
+    (record.avatarFrame === undefined || isAvatarFrame(record.avatarFrame)) &&
     isMarketplaceSource(record.marketplaceSource)
   );
 }
@@ -2169,6 +2179,10 @@ function readStoredAgent(value: unknown): ReadStoredAgent | UnreadableStoredAgen
     value.avatarStateUrls === undefined || isAvatarStateUrls(value.avatarStateUrls)
       ? value.avatarStateUrls
       : reset("avatarStateUrls", undefined);
+  const avatarFrame =
+    value.avatarFrame === undefined || isAvatarFrame(value.avatarFrame)
+      ? value.avatarFrame
+      : reset("avatarFrame", undefined);
   let marketplaceSource: StoredAgent["marketplaceSource"];
   if (value.marketplaceSource !== undefined) {
     if (isMarketplaceSource(value.marketplaceSource)) {
@@ -2205,6 +2219,7 @@ function readStoredAgent(value: unknown): ReadStoredAgent | UnreadableStoredAgen
     ...(chatColor === undefined ? {} : { chatColor }),
     avatarUrl: isString(value.avatarUrl) ? value.avatarUrl : null,
     ...(avatarStateUrls === undefined ? {} : { avatarStateUrls: { ...avatarStateUrls } }),
+    ...(avatarFrame === "square" ? { avatarFrame } : {}),
     ...(provider === undefined ? {} : { provider }),
     ...(access === undefined ? {} : { access }),
     ...(additionalFolders === undefined || additionalFolders.length === 0 ? {} : { additionalFolders }),
@@ -2322,6 +2337,7 @@ function normalizeStoredAgent(agent: PersistedStoredAgent): StoredAgent {
         ? agent.avatarUrl
         : null,
     ...(avatarStateUrls === undefined ? {} : { avatarStateUrls }),
+    ...(agent.avatarFrame === "square" ? { avatarFrame: "square" as const } : {}),
     ...(agent.marketplaceSource === undefined
       ? {}
       : { marketplaceSource: normalizeMarketplaceSource(agent.marketplaceSource) }),

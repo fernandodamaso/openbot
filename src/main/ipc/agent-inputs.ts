@@ -34,6 +34,7 @@ import {
   isAgentTaskLimit,
   isArchivedAgentTasksCursor,
   isAvatarColor,
+  isAvatarFrame,
   isAvatarHue,
   isAvatarSeed,
   isAvatarStateSlot,
@@ -873,6 +874,10 @@ export function parseUpdateAgent(value: unknown): UpdateAgentInput {
   if (value.chatColor !== undefined) {
     if (value.chatColor !== null && !isAvatarColor(value.chatColor)) throw new Error("Invalid chat color.");
     result.chatColor = value.chatColor;
+  }
+  if (value.avatarFrame !== undefined) {
+    if (value.avatarFrame !== null && !isAvatarFrame(value.avatarFrame)) throw new Error("Invalid avatar frame.");
+    result.avatarFrame = value.avatarFrame;
   }
   return result;
 }

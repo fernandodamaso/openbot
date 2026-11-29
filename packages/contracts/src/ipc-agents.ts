@@ -1,5 +1,14 @@
 import { type AgentProviderRef, isAgentProviderRef } from "./agent-providers";
-import { AVATAR_STATE_SLOTS, type AvatarStateSlot, isAvatarStateSlot } from "./avatar-images";
+import {
+  AVATAR_STATE_SLOTS,
+  type AvatarFrame,
+  type AvatarStateSlot,
+  isAvatarFrame,
+  isAvatarStateSlot,
+} from "./avatar-images";
+
+export { AVATAR_FRAMES, type AvatarFrame, isAvatarFrame } from "./avatar-images";
+
 import { INPUT_LIMITS } from "./input-limits";
 import { isAgentAdditionalFolders } from "./ipc-agent-folders";
 import {
@@ -257,6 +266,7 @@ export interface AgentSummary {
   chatColor?: AvatarColor;
   avatarUrl: string | null;
   avatarStateUrls?: Partial<Record<AvatarStateSlot, string>>;
+  avatarFrame?: AvatarFrame;
   marketplaceSource?: {
     listingId: string;
     versionId: string;
@@ -317,6 +327,7 @@ function hasAgentSummaryFields(value: DynamicRecord): boolean {
     (value.chatColor === undefined || isAvatarColor(value.chatColor)) &&
     (value.avatarUrl === null || isBoundedString(value.avatarUrl, INPUT_LIMITS.avatarUrl)) &&
     (value.avatarStateUrls === undefined || isAvatarStateUrls(value.avatarStateUrls)) &&
+    (value.avatarFrame === undefined || isAvatarFrame(value.avatarFrame)) &&
     (value.marketplaceSource === undefined || isAgentMarketplaceSource(value.marketplaceSource))
   );
 }
@@ -372,6 +383,7 @@ export interface UpdateAgentInput {
   avatarHue?: AvatarHue | null;
   avatarColor?: AvatarColor | null;
   chatColor?: AvatarColor | null;
+  avatarFrame?: AvatarFrame | null;
 }
 
 export interface DuplicateAgentResult {

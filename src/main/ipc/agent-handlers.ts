@@ -937,6 +937,9 @@ export function agentIpcHandlers({
       updateAgent: scopedHandler(parseUpdateAgent, {
         local: (input) => runCauseEffect(service.updateAgent(input)),
         remote: async (input, serverId) => {
+          if (input.avatarFrame !== undefined) {
+            throw new Error(sourceText("error.agent.avatarFrameLocalOnly"));
+          }
           if (input.access !== undefined) {
             throw new Error(sourceText("error.agent.accessLocalOnly"));
           }

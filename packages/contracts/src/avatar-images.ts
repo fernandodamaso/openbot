@@ -8,6 +8,13 @@ export function isAvatarMimeType(value: string): value is AvatarMimeType {
   return isOneOf(AVATAR_MIME_TYPES, value);
 }
 
+export const AVATAR_FRAMES = ["circle", "square"] as const;
+export type AvatarFrame = (typeof AVATAR_FRAMES)[number];
+
+export function isAvatarFrame(value: unknown): value is AvatarFrame {
+  return isOneOf(AVATAR_FRAMES, value);
+}
+
 export const AVATAR_STATE_SLOTS = ["working", "waiting", "failed", "responded"] as const;
 export type AvatarStateSlot = (typeof AVATAR_STATE_SLOTS)[number];
 
