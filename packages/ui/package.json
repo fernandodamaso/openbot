@@ -24,6 +24,7 @@
     "./confetti": "./src/confetti.tsx",
     "./confirm-dialog": "./src/confirm-dialog.tsx",
     "./utils": "./src/utils.ts",
+    "./avatar-hover": "./src/avatar-hover.ts",
     "./spring-motion": "./src/spring-motion.ts",
     "./morph-pill": "./src/morph-pill.tsx",
     "./liquid": "./src/liquid.tsx",

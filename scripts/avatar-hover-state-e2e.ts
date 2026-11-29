@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { AVATAR_STATE_SLOTS, isAvatarStateSlot } from "@openbot/contracts/avatar-images";
 import { type AgentSummary, isAgentSummary } from "@openbot/contracts/ipc";
+import { showAvatarHover } from "@openbot/ui/avatar-hover";
 import { AgentStore } from "../src/backend/agent-store";
 import { runCauseEffect } from "../src/backend/effect-boundary";
 import { OpenBotDatabase } from "../src/backend/openbot-database";
@@ -124,6 +125,13 @@ try {
     assert.match(url, /slot=hover/u);
     const resolved = required(store.resolveAvatar(copy.id, "hover"), "the copied hover image");
     assert.equal(resolved.path.endsWith(`hover-${versionOf(url)}.png`), true);
+  });
+
+  await step("6. hover image shows only while hovered at idle without reduced motion", async () => {
+    assert.equal(showAvatarHover({ hovered: true, reducedMotion: false, hasStatusSlot: false }), true);
+    assert.equal(showAvatarHover({ hovered: false, reducedMotion: false, hasStatusSlot: false }), false);
+    assert.equal(showAvatarHover({ hovered: true, reducedMotion: true, hasStatusSlot: false }), false);
+    assert.equal(showAvatarHover({ hovered: true, reducedMotion: false, hasStatusSlot: true }), false);
   });
 
   report.passed = report.steps.every((item) => item.passed);

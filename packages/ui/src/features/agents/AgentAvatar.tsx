@@ -6,6 +6,7 @@ import type { AgentStepActivity, AvatarColor, AvatarHue } from "@openbot/contrac
 import { prefersReducedMotion } from "@openbot/ui/utils";
 import { createEffect, createMemo, createSignal, onSettled, Show } from "solid-js";
 import { useAmbientMotion } from "../../ambient-motion";
+import { showAvatarHover } from "../../avatar-hover";
 import {
   AVATAR_EXPRESSIONS,
   type AvatarMotion,
@@ -91,6 +92,29 @@ const STATIC_MOTIONS: ReadonlySet<AvatarMotion> = new Set(["hover", "idle"]);
 
 const HOVER_GROUP = "[data-avatar-hover], button, a, [role='button'], [role='link'], [role='menuitem']";
 
+function watchAvatarHover(getElement: () => HTMLElement | undefined, enter: () => void, leave: () => void): void {
+  createEffect(getElement, (element) => {
+    const group = element?.closest<HTMLElement>(`${HOVER_GROUP}, [tabindex]`);
+    const interactionTarget = group?.matches(HOVER_GROUP) ? group : element;
+    const startFocusInteraction = (event: FocusEvent) => {
+      if (event.target instanceof Element && event.target.matches(":focus-visible")) enter();
+    };
+    const stopFocusInteraction = (event: FocusEvent) => {
+      if (!(event.relatedTarget instanceof Node) || !interactionTarget?.contains(event.relatedTarget)) leave();
+    };
+    interactionTarget?.addEventListener("pointerenter", enter);
+    interactionTarget?.addEventListener("pointerleave", leave);
+    interactionTarget?.addEventListener("focusin", startFocusInteraction);
+    interactionTarget?.addEventListener("focusout", stopFocusInteraction);
+    return () => {
+      interactionTarget?.removeEventListener("pointerenter", enter);
+      interactionTarget?.removeEventListener("pointerleave", leave);
+      interactionTarget?.removeEventListener("focusin", startFocusInteraction);
+      interactionTarget?.removeEventListener("focusout", stopFocusInteraction);
+    };
+  });
+}
+
 interface AgentAvatarProps {
   agent?:
     | Pick<AgentProfile, "avatarSeed" | "avatarHue" | "avatarColor" | "avatarUrl" | "avatarStateUrls" | "avatarFrame">
@@ -139,8 +163,25 @@ export function AgentAvatar(props: AgentAvatarProps) {
   });
   const [failedUrls, setFailedUrls] = createSignal<ReadonlySet<string>>(new Set());
   const markFailed = (failed: string) => setFailedUrls((previous) => new Set(previous).add(failed));
+  const [customElement, setCustomElement] = createSignal<HTMLSpanElement>();
+  const [customHovered, setCustomHovered] = createSignal(false);
+  watchAvatarHover(
+    customElement,
+    () => setCustomHovered(true),
+    () => setCustomHovered(false),
+  );
+  const hoverUrl = createMemo(() => {
+    const active = showAvatarHover({
+      hovered: customHovered(),
+      reducedMotion: prefersReducedMotion() || documentStillFaces(),
+      hasStatusSlot: stateSlot() !== null,
+    });
+    return active ? (stateUrls()?.hover ?? null) : null;
+  });
   const shownUrl = createMemo(() => {
     const failed = failedUrls();
+    const hover = hoverUrl();
+    if (hover && !failed.has(hover)) return hover;
     const state = stateUrl();
     if (state && !failed.has(state)) return state;
     const idle = url();
@@ -157,7 +198,7 @@ export function AgentAvatar(props: AgentAvatarProps) {
     },
   );
   createEffect(
-    () => [url(), stateUrl()] as const,
+    () => [url(), stateUrl(), hoverUrl()] as const,
     (active) => {
       setFailedUrls((previous) => {
         const next = new Set([...previous].filter((value) => active.some((entry) => entry === value)));
@@ -197,10 +238,12 @@ export function AgentAvatar(props: AgentAvatarProps) {
       }
     >
       <span
+        ref={setCustomElement}
         class={`${className()} agent-avatar-custom`}
         style={photoStyle()}
         data-avatar="image"
         data-mood={mood()}
+        data-hover={hoverUrl() ? "true" : undefined}
         data-frame={frame() === "square" ? "square" : undefined}
         data-breathe={breathe()}
         aria-hidden="true"
@@ -325,6 +368,13 @@ function GeneratedAvatar(props: {
     },
   );
 
+  const startInteraction = () => {
+    if (!interacting()) setHoverFace((previous) => randomHoverFace(previous, restingExpression()));
+    setInteracting(true);
+  };
+  const stopInteraction = () => setInteracting(false);
+  watchAvatarHover(() => element, startInteraction, stopInteraction);
+
   onSettled(() => {
     const media = window.matchMedia?.("(prefers-reduced-motion: reduce)");
     const syncReducedMotion = () => setPrefersReduced(media?.matches ?? false);
@@ -332,33 +382,9 @@ function GeneratedAvatar(props: {
     media?.addEventListener?.("change", syncReducedMotion);
     const stopObservingVisibility = element ? observeOnScreen(element, setOnScreen) : undefined;
 
-    const group = element?.closest<HTMLElement>(`${HOVER_GROUP}, [tabindex]`);
-    const interactionTarget = group?.matches(HOVER_GROUP) ? group : element;
-    const startInteraction = () => {
-      if (!interacting()) setHoverFace((previous) => randomHoverFace(previous, restingExpression()));
-      setInteracting(true);
-    };
-    const stopInteraction = () => setInteracting(false);
-    const startFocusInteraction = (event: FocusEvent) => {
-      if (event.target instanceof Element && event.target.matches(":focus-visible")) startInteraction();
-    };
-    const stopFocusInteraction = (event: FocusEvent) => {
-      if (!(event.relatedTarget instanceof Node) || !interactionTarget?.contains(event.relatedTarget)) {
-        stopInteraction();
-      }
-    };
-    interactionTarget?.addEventListener("pointerenter", startInteraction);
-    interactionTarget?.addEventListener("pointerleave", stopInteraction);
-    interactionTarget?.addEventListener("focusin", startFocusInteraction);
-    interactionTarget?.addEventListener("focusout", stopFocusInteraction);
-
     return () => {
       stopObservingVisibility?.();
       media?.removeEventListener?.("change", syncReducedMotion);
-      interactionTarget?.removeEventListener("pointerenter", startInteraction);
-      interactionTarget?.removeEventListener("pointerleave", stopInteraction);
-      interactionTarget?.removeEventListener("focusin", startFocusInteraction);
-      interactionTarget?.removeEventListener("focusout", stopFocusInteraction);
     };
   });
 
