@@ -335,13 +335,19 @@ export function SidebarWaitTooltip(props: {
 }
 
 export function SidebarPinnedAvatar(props: {
-  agent: Pick<AgentProfile, "avatarSeed" | "avatarHue" | "avatarColor" | "avatarUrl">;
+  agent: Pick<AgentProfile, "avatarSeed" | "avatarHue" | "avatarColor" | "avatarUrl" | "avatarStateUrls">;
   mood: AvatarMood;
   agentState: () => SidebarAgentState | undefined;
 }) {
   return (
     <span class="agent-row-avatar sidebar-pinned-avatar">
-      <AgentAvatar agent={props.agent} motion="idle" mood={props.mood} workingFaces />
+      <AgentAvatar
+        agent={props.agent}
+        motion="idle"
+        mood={props.mood}
+        unread={props.agentState()?.kind === "unread"}
+        workingFaces
+      />
       <SidebarAgentIndicator state={props.agentState} />
     </span>
   );

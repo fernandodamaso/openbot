@@ -1,3 +1,4 @@
+import type { AvatarMood } from "@openbot/brand/bloub-avatar-motion";
 import type {
   AccountUsage,
   AgentApproval,
@@ -12,6 +13,7 @@ import type {
   AttachmentSummary,
   AvatarColor,
   AvatarImageInput,
+  AvatarStateSlot,
   BrowserControlState,
   BrowserTab,
   BusyMessageMode,
@@ -200,6 +202,10 @@ export interface ConversationProps {
   agentTakeoverTabIds?: Record<string, string> | undefined;
   onUpdateAgent: (agentId: string, updates: Omit<UpdateAgentInput, "agentId">) => Promise<void>;
   onSetAgentAvatar: (agentId: string, image: AvatarImageInput | null) => Promise<void>;
+  onSetAgentAvatarState?:
+    | ((agentId: string, slot: AvatarStateSlot, image: AvatarImageInput | null) => Promise<void>)
+    | undefined;
+  agentMood?: AvatarMood | undefined;
   onSendMessage: (
     body: string,
     attachmentDraftIds: string[],

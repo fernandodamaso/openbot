@@ -39,6 +39,7 @@ export function toAgentProfile(stored: ClientAgentSummary): AgentProfile {
     ...(stored.avatarColor == null ? {} : { avatarColor: stored.avatarColor }),
     ...(stored.chatColor === undefined ? {} : { chatColor: stored.chatColor }),
     avatarUrl: stored.avatarUrl,
+    ...(stored.avatarStateUrls === undefined ? {} : { avatarStateUrls: { ...stored.avatarStateUrls } }),
     ...(stored.marketplaceSource === undefined ? {} : { marketplaceSource: stored.marketplaceSource }),
     updatedAt: stored.updatedAt,
     time: stored.updatedAt ? formatTime(stored.updatedAt) : currentText().t("chat.day.now"),

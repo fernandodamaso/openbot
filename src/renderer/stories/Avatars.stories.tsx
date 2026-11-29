@@ -1,5 +1,6 @@
 import { BloubBot, POSES } from "@norbert_bodziony/bloub";
 import type { AvatarMood } from "@openbot/brand/bloub-avatar-motion";
+import type { AvatarStateSlot } from "@openbot/contracts/avatar-images";
 import { Button } from "@openbot/ui";
 import { bloubAvatarProfile } from "@openbot/ui/bloub-avatar";
 import { AgentAvatar } from "@openbot/ui/features/agents/AgentAvatar";
@@ -184,6 +185,56 @@ export const Moods: AgentStory = {
           <small style={{ color: "var(--openbot-text-muted)" }}>{mood}</small>
         </div>
       ))}
+    </div>
+  ),
+};
+
+const STATE_IMAGE_SHAPES: Record<AvatarStateSlot, string> = {
+  working: '<circle cx="50" cy="50" r="34" fill="gray"/>',
+  waiting: '<rect x="16" y="16" width="68" height="68" rx="22" fill="gray"/>',
+  failed: '<path d="M50 14 86 80 14 80Z" fill="gray"/>',
+  responded: '<path d="M50 12 88 50 50 88 12 50Z" fill="gray"/>',
+};
+
+function stateImageUrl(slot: AvatarStateSlot): string {
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><rect width="100" height="100" rx="28" fill="silver"/>${STATE_IMAGE_SHAPES[slot]}</svg>`;
+  return `data:image/svg+xml,${encodeURIComponent(svg)}`;
+}
+
+const STATE_IMAGE_URLS: Partial<Record<AvatarStateSlot, string>> = {
+  working: stateImageUrl("working"),
+  waiting: stateImageUrl("waiting"),
+  failed: stateImageUrl("failed"),
+  responded: stateImageUrl("responded"),
+};
+
+export const StateImages: AgentStory = {
+  render: () => (
+    <div class="flex items-center gap-8 p-8">
+      {(["idle", "working", "waiting", "failed", "responded"] as const).map((mood) => (
+        <div class="grid justify-items-center gap-3">
+          <AgentAvatar
+            seed="state-avatar"
+            hue={215}
+            mood={mood}
+            motion="always"
+            class="size-12"
+            stateUrls={STATE_IMAGE_URLS}
+          />
+          <small style={{ color: "var(--openbot-text-muted)" }}>{mood}</small>
+        </div>
+      ))}
+      <div class="grid justify-items-center gap-3">
+        <AgentAvatar
+          seed="state-avatar"
+          hue={215}
+          mood="failed"
+          motion="always"
+          class="size-12"
+          stateUrls={{ working: STATE_IMAGE_URLS.working }}
+        />
+        <small style={{ color: "var(--openbot-text-muted)" }}>fallback</small>
+      </div>
     </div>
   ),
 };

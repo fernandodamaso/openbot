@@ -1,3 +1,4 @@
+import type { AvatarMood } from "@openbot/brand/bloub-avatar-motion";
 import { Badge, Button, Clock3, Lock } from "@openbot/ui";
 import { ProviderModelPicker } from "@openbot/ui/components/ProviderModelPicker";
 import type { AgentProfile } from "@openbot/ui/data";
@@ -13,6 +14,7 @@ import { modelPickerFit } from "./model-picker-fit";
 
 export interface ConversationHeaderProps {
   agent: AgentProfile | null | undefined;
+  mood?: AvatarMood | undefined;
   title?: JSX.Element | undefined;
   modelPicker: ComponentProps<typeof ProviderModelPicker>;
   pendingModel?: ConversationHeaderPendingModel | undefined;
@@ -138,7 +140,7 @@ export function ConversationHeader(props: ConversationHeaderProps) {
               onFocus={() => props.onOpenChat || props.onSettingsIntent()}
               onClick={() => (props.onOpenChat ?? props.onOpenSettings)()}
             >
-              <AgentAvatar agent={agent()} />
+              <AgentAvatar agent={agent()} mood={props.mood} />
               <h1 class="conversation-agent-heading" dir="auto">
                 <span class="conversation-agent-name">{agent().name}</span>
                 <Show when={agent().title.trim()}>{(title) => <AgentTitle title={title()} />}</Show>

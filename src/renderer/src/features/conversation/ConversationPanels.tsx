@@ -957,6 +957,7 @@ export function ConversationPanels(panelProps: { onOpenUsage?: ((trigger: HTMLBu
               onUpdateAgent={props.onUpdateAgent}
               onUpdateRuntimeSettings={updateRuntimeSettings}
               onSetAgentAvatar={props.onSetAgentAvatar}
+              onSetAgentAvatarState={props.server?.kind === "local" ? props.onSetAgentAvatarState : undefined}
               skillSelectionRequest={skillSettingsRequest()?.agentId === agent().id ? skillSettingsRequest() : null}
               onSkillsClosed={() => clearSkillSettingsRequest(agent().id)}
               instructionsRequest={

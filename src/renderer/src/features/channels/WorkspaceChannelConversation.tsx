@@ -188,6 +188,7 @@ function DesktopChannelConversation(props: { channelId: string; account: () => C
       onSelectAgent={selectAgent}
       onUpdateAgent={updateAgent}
       onSetAgentAvatar={setAgentAvatar}
+      onSetAgentAvatarState={(agentId, slot, image) => setAgentAvatar(agentId, image, slot)}
       onSendMessage={view.onSendMessage}
       onMarkRead={view.onMarkRead}
       onLoadOlder={view.onLoadOlder}

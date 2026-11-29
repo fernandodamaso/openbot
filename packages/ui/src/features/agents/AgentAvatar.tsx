@@ -1,6 +1,7 @@
 import { BloubBot, type ExpressionId, POSES } from "@norbert_bodziony/bloub";
 import { PlushBot, type PlushState, type PlushTransition } from "@norbert_bodziony/bloub/plush";
 import { type AvatarMood, avatarMoodPresentation, type ShapeSafeStateId } from "@openbot/brand/bloub-avatar-motion";
+import type { AvatarStateSlot } from "@openbot/contracts/avatar-images";
 import type { AgentStepActivity, AvatarColor, AvatarHue } from "@openbot/contracts/ipc";
 import { prefersReducedMotion } from "@openbot/ui/utils";
 import { createEffect, createMemo, createSignal, onSettled, Show } from "solid-js";
@@ -19,6 +20,18 @@ import { observeOnScreen } from "../../on-screen";
 
 const AVATAR_FPS = 80;
 const BACKGROUND_AVATAR_FPS = 30;
+
+const MOOD_STATE_SLOTS: Readonly<Partial<Record<AvatarMood, AvatarStateSlot>>> = {
+  working: "working",
+  connecting: "working",
+  waiting: "waiting",
+  failed: "failed",
+  responded: "responded",
+};
+
+export function avatarStateSlotForMood(mood: AvatarMood): AvatarStateSlot | null {
+  return MOOD_STATE_SLOTS[mood] ?? null;
+}
 
 interface PlushMood {
   state: PlushState;
@@ -79,11 +92,13 @@ const STATIC_MOTIONS: ReadonlySet<AvatarMotion> = new Set(["hover", "idle"]);
 const HOVER_GROUP = "[data-avatar-hover], button, a, [role='button'], [role='link'], [role='menuitem']";
 
 interface AgentAvatarProps {
-  agent?: Pick<AgentProfile, "avatarSeed" | "avatarHue" | "avatarColor" | "avatarUrl"> | undefined;
+  agent?: Pick<AgentProfile, "avatarSeed" | "avatarHue" | "avatarColor" | "avatarUrl" | "avatarStateUrls"> | undefined;
   seed?: string | undefined;
   hue?: AvatarHue | null;
   color?: AvatarColor | null | undefined;
   url?: string | null | undefined;
+  stateUrls?: Partial<Record<AvatarStateSlot, string>> | null | undefined;
+  unread?: boolean | undefined;
   motion?: AvatarMotion;
   mood?: AvatarMood;
   animationOffset?: number;
@@ -106,24 +121,56 @@ export function AgentAvatar(props: AgentAvatarProps) {
   );
   const motion = () => props.motion ?? "hover";
   const url = createMemo(() => (props.url !== undefined ? props.url : (props.agent?.avatarUrl ?? null)));
+  const stateUrls = createMemo<Partial<Record<AvatarStateSlot, string>> | null>(() =>
+    props.stateUrls !== undefined ? props.stateUrls : (props.agent?.avatarStateUrls ?? null),
+  );
   const mood = (): AvatarMood => props.mood ?? "idle";
-  const [imageFailed, setImageFailed] = createSignal(false);
+  const stateSlot = createMemo<AvatarStateSlot | null>(
+    () => avatarStateSlotForMood(mood()) ?? (props.unread ? "responded" : null),
+  );
+  const stateUrl = createMemo(() => {
+    const slot = stateSlot();
+    return slot ? (stateUrls()?.[slot] ?? null) : null;
+  });
+  const [failedUrls, setFailedUrls] = createSignal<ReadonlySet<string>>(new Set());
+  const markFailed = (failed: string) => setFailedUrls((previous) => new Set(previous).add(failed));
+  const shownUrl = createMemo(() => {
+    const failed = failedUrls();
+    const state = stateUrl();
+    if (state && !failed.has(state)) return state;
+    const idle = url();
+    if (idle && !failed.has(idle)) return idle;
+    return null;
+  });
   createEffect(
-    () => url(),
-    () => {
-      setImageFailed(false);
+    () => stateUrls(),
+    (urls) => {
+      if (typeof Image !== "function") return;
+      for (const value of Object.values(urls ?? {})) {
+        if (value) new Image().src = value;
+      }
+    },
+  );
+  createEffect(
+    () => [url(), stateUrl()] as const,
+    (active) => {
+      setFailedUrls((previous) => {
+        const next = new Set([...previous].filter((value) => active.some((entry) => entry === value)));
+        return next.size === previous.size ? previous : next;
+      });
     },
   );
   const className = () => `agent-avatar agent-avatar-motion-${motion()} ${props.class ?? ""}`;
   const ambientMotion = useAmbientMotion();
-  const breathe = () => (PLUSH_MOODS[mood()].busy && ambientMotion() ? PHOTO_BREATHE : undefined);
+  const breathe = () =>
+    PLUSH_MOODS[mood()].busy && ambientMotion() && shownUrl() !== stateUrl() ? PHOTO_BREATHE : undefined;
   const photoStyle = (): Record<string, string> => {
     const amount = breathe();
     return amount ? { ...props.style, "--agent-avatar-breathe": amount } : { ...props.style };
   };
   return (
     <Show
-      when={url() && !imageFailed()}
+      when={shownUrl()}
       fallback={
         <GeneratedAvatar
           seed={seed()}
@@ -152,14 +199,14 @@ export function AgentAvatar(props: AgentAvatarProps) {
         data-breathe={breathe()}
         aria-hidden="true"
       >
-        <AvatarImage url={url()} onFailed={() => setImageFailed(true)} />
+        <AvatarImage url={shownUrl()} onFailed={markFailed} />
       </span>
     </Show>
   );
 }
 
-function AvatarImage(props: { url: string | null; onFailed: () => void }) {
-  return <img src={props.url ?? ""} alt="" draggable={false} onError={() => props.onFailed()} />;
+function AvatarImage(props: { url: string | null; onFailed: (url: string) => void }) {
+  return <img src={props.url ?? ""} alt="" draggable={false} onError={() => props.onFailed(props.url ?? "")} />;
 }
 
 function GeneratedAvatar(props: {

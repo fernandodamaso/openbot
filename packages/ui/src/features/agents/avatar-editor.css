@@ -137,6 +137,75 @@
   border-color: var(--openbot-border-strong);
 }
 
+.avatar-state-grid {
+  display: grid;
+  margin: 4px 10px 12px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.avatar-state-cell {
+  position: relative;
+  display: grid;
+  min-width: 0;
+}
+
+.avatar-state-tile {
+  display: grid;
+  height: auto;
+  align-items: center;
+  border: 1px dashed var(--openbot-border-strong);
+  border-radius: var(--openbot-radius-lg);
+  background: var(--openbot-hover);
+  padding: 7px 8px;
+  grid-template-columns: 32px minmax(0, 1fr);
+  gap: 8px;
+  color: var(--openbot-text-primary);
+  text-align: start;
+  transition:
+    border-color var(--openbot-duration-hover) ease,
+    background-color var(--openbot-duration-hover) ease;
+}
+
+.avatar-state-tile .agent-avatar {
+  width: 32px;
+  height: 32px;
+}
+
+.avatar-state-tile:hover:not(:disabled) {
+  border-color: var(--openbot-success);
+  background: var(--openbot-success-soft);
+}
+
+.avatar-state-tile:disabled {
+  cursor: wait;
+  opacity: 0.58;
+}
+
+.avatar-state-label {
+  overflow: hidden;
+  color: var(--openbot-text-secondary);
+  font-size: var(--openbot-text-sm);
+  font-weight: 560;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.avatar-state-remove {
+  position: absolute;
+  top: -5px;
+  right: -5px;
+  width: 20px;
+  height: 20px;
+  border-radius: var(--openbot-radius-pill);
+  background: var(--openbot-bg-surface-raised);
+}
+
+.avatar-state-remove > svg {
+  width: 12px;
+  height: 12px;
+}
+
 .avatar-image-upload-preview {
   display: grid;
   width: 42px;

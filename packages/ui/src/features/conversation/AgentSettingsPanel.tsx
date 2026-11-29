@@ -5,6 +5,7 @@ import {
   agentSteersTurns,
   foreignProvider,
 } from "@openbot/contracts/agent-providers";
+import { AVATAR_STATE_SLOTS, type AvatarStateSlot, isAvatarStateSlot } from "@openbot/contracts/avatar-images";
 import { INPUT_LIMITS } from "@openbot/contracts/input-limits";
 import {
   type AgentBackupModels,
@@ -68,6 +69,7 @@ import {
   Switch,
   Text,
   toast,
+  X,
 } from "@openbot/ui";
 import { normalizeAvatarFile } from "@openbot/ui/avatar-image";
 import {
@@ -135,6 +137,13 @@ import {
 } from "./agent-setting-links";
 import { BackupModelsPage } from "./BackupModels";
 
+const STATE_SLOT_LABELS: Record<AvatarStateSlot, AppTextKey> = {
+  working: "agentSettings.avatar.stateWorking",
+  waiting: "agentSettings.avatar.stateWaiting",
+  failed: "agentSettings.avatar.stateFailed",
+  responded: "agentSettings.avatar.stateReplied",
+};
+
 export interface AgentRuntimeSettings {
   provider: AgentProviderId;
   model: AgentModelId;
@@ -196,6 +205,9 @@ export interface AgentSettingsPanelProps {
     updates: AgentRuntimeSettingsPatch,
   ) => Promise<boolean>;
   onSetAgentAvatar: (agentId: string, image: AvatarImageInput | null) => Promise<void>;
+  onSetAgentAvatarState?:
+    | ((agentId: string, slot: AvatarStateSlot, image: AvatarImageInput | null) => Promise<void>)
+    | undefined;
   onUnshownSaveError?: ((message: string) => void) | undefined;
   onStartNewChat?: (() => Promise<void>) | undefined;
   onDeleteHistory?: (() => Promise<void>) | undefined;
@@ -420,6 +432,8 @@ export default function AgentSettingsPanel(props: AgentSettingsPanelProps) {
   const automaticColorSelected = () => draft.avatar.hue === null && draft.avatar.color === null;
   let avatarPickerRoot: HTMLDivElement | undefined;
   let avatarFileInput: HTMLInputElement | undefined;
+  let stateFileInput: HTMLInputElement | undefined;
+  let pendingStateSlot: AvatarStateSlot | null = null;
   let lastSignature: string | undefined;
   let lastAgentId: string | undefined;
   let instructionsSaveTimer: ReturnType<typeof setTimeout> | undefined;
@@ -711,6 +725,55 @@ export default function AgentSettingsPanel(props: AgentSettingsPanelProps) {
       });
       if (avatarFileInput) avatarFileInput.value = "";
     }
+  }
+
+  async function uploadAgentAvatarState(file: File | undefined): Promise<void> {
+    const slot = pendingStateSlot;
+    pendingStateSlot = null;
+    if (!file || !slot || draft.avatar.uploadBusy) return;
+    const save = props.onSetAgentAvatarState;
+    if (!save) return;
+    setDraft((state) => {
+      state.avatar.uploadBusy = true;
+      state.saveError = null;
+    });
+    const agentId = props.agent.id;
+    try {
+      const image = await normalizeAvatarFile(file);
+      await save(agentId, slot, image);
+    } catch (error) {
+      reportSaveError(agentId, error, t("agentSettings.avatar.processFailed"));
+    } finally {
+      setDraft((state) => {
+        state.avatar.uploadBusy = false;
+      });
+      if (stateFileInput) stateFileInput.value = "";
+    }
+  }
+
+  async function removeAgentAvatarState(slot: AvatarStateSlot): Promise<void> {
+    const save = props.onSetAgentAvatarState;
+    if (!save || draft.avatar.uploadBusy) return;
+    setDraft((state) => {
+      state.avatar.uploadBusy = true;
+      state.saveError = null;
+    });
+    const agentId = props.agent.id;
+    try {
+      await save(agentId, slot, null);
+    } catch (error) {
+      reportSaveError(agentId, error, t("agentSettings.avatar.saveFailed"));
+    } finally {
+      setDraft((state) => {
+        state.avatar.uploadBusy = false;
+      });
+    }
+  }
+
+  function chooseAgentAvatarState(slot: AvatarStateSlot): void {
+    if (draft.avatar.uploadBusy) return;
+    pendingStateSlot = isAvatarStateSlot(slot) ? slot : null;
+    stateFileInput?.click();
   }
 
   async function selectGeneratedAvatar(seed: string, color: string): Promise<void> {
@@ -1100,6 +1163,62 @@ export default function AgentSettingsPanel(props: AgentSettingsPanelProps) {
                         <small>{t("agentSettings.avatar.imageHint")}</small>
                       </span>
                     </Button>
+                    <Show when={props.onSetAgentAvatarState}>
+                      <div class="avatar-editor-divider" />
+                      <div class="avatar-editor-heading">
+                        <span>{t("agentSettings.avatar.states")}</span>
+                      </div>
+                      <Input
+                        ref={(element) => (stateFileInput = element)}
+                        class="sr-only"
+                        type="file"
+                        aria-label={t("agentSettings.avatar.attachFiles")}
+                        accept="image/png,image/jpeg,image/gif,image/webp"
+                        onChange={(event) => void uploadAgentAvatarState(event.currentTarget.files?.[0])}
+                      />
+                      <div class="avatar-state-grid">
+                        <For each={AVATAR_STATE_SLOTS}>
+                          {(slot) => (
+                            <div class="avatar-state-cell">
+                              <Button
+                                variant="ghost"
+                                type="button"
+                                class={[
+                                  "avatar-state-tile",
+                                  {
+                                    "avatar-image-upload-active": Boolean(props.agent.avatarStateUrls?.[slot]),
+                                  },
+                                ]}
+                                disabled={draft.avatar.uploadBusy}
+                                onClick={() => chooseAgentAvatarState(slot)}
+                              >
+                                <AgentAvatar
+                                  seed={draft.avatar.seed}
+                                  hue={draft.avatar.hue}
+                                  color={draft.avatar.color}
+                                  url={avatarUrl()}
+                                  stateUrls={props.agent.avatarStateUrls}
+                                  mood={slot}
+                                />
+                                <span class="avatar-state-label">{t(STATE_SLOT_LABELS[slot])}</span>
+                              </Button>
+                              <Show when={props.agent.avatarStateUrls?.[slot]}>
+                                <IconButton
+                                  variant="outline"
+                                  type="button"
+                                  class="avatar-state-remove"
+                                  label={t("agentSettings.avatar.removeState", { state: t(STATE_SLOT_LABELS[slot]) })}
+                                  disabled={draft.avatar.uploadBusy}
+                                  onClick={() => void removeAgentAvatarState(slot)}
+                                >
+                                  <X aria-hidden="true" />
+                                </IconButton>
+                              </Show>
+                            </div>
+                          )}
+                        </For>
+                      </div>
+                    </Show>
                     <div class="avatar-editor-divider" />
                     <div class="avatar-editor-heading">
                       <span>{t("agentSettings.avatar.shape")}</span>

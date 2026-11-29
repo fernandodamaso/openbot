@@ -1,3 +1,4 @@
+import { AVATAR_STATE_SLOTS } from "@openbot/contracts/avatar-images";
 import { feedbackSentIssue } from "@openbot/contracts/feedback";
 import { serverInstallEvent } from "@openbot/contracts/hosted-servers";
 import type { ConversationMessage, ConversationSearchPage, QueueDeliveryStatus } from "@openbot/contracts/ipc";
@@ -274,11 +275,16 @@ export function agentProfilesEqual(left: AgentProfile, right: AgentProfile): boo
     (left.avatarColor ?? null) === (right.avatarColor ?? null) &&
     left.chatColor === right.chatColor &&
     left.avatarUrl === right.avatarUrl &&
+    avatarStateUrlsEqual(left.avatarStateUrls, right.avatarStateUrls) &&
     marketplaceSourcesEqual(left.marketplaceSource, right.marketplaceSource) &&
     left.updatedAt === right.updatedAt &&
     left.time === right.time &&
     left.preview === right.preview
   );
+}
+
+function avatarStateUrlsEqual(left: AgentProfile["avatarStateUrls"], right: AgentProfile["avatarStateUrls"]): boolean {
+  return AVATAR_STATE_SLOTS.every((slot) => left?.[slot] === right?.[slot]);
 }
 
 function marketplaceSourcesEqual(

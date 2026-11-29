@@ -34,6 +34,7 @@ import { useAgentTasks } from "../agent-tasks/agent-tasks-context";
 import { useAgentThreads } from "../agent-threads/agent-threads-context";
 import { conversationThreads } from "../agent-threads/conversation-threads";
 import { useAgentActions } from "../agents/agent-actions";
+import { createAgentActivity } from "../agents/agent-activity";
 import { attentionKey } from "../agents/agent-runtime-snapshot";
 import { agentTakeoverTabIds, agentThreadAttention } from "../agents/agent-thread-attention";
 import { useAgents } from "../agents/agents-context";
@@ -130,6 +131,11 @@ export function WorkspaceConversation(props: { account: () => CentralAuthUser })
     updateAgent,
     setAgentAvatar,
   } = useAgents();
+  const { agentMoods } = createAgentActivity();
+  const activeAgentMood = () => {
+    const agent = activeAgent();
+    return agent?.avatarStateUrls ? agentMoods()[agent.id] : undefined;
+  };
   const {
     contextStates,
     threadContextStates,
@@ -618,6 +624,8 @@ export function WorkspaceConversation(props: { account: () => CentralAuthUser })
         agentTakeoverTabIds={agentTakeoverTabs()}
         onUpdateAgent={updateConversationAgent}
         onSetAgentAvatar={setAgentAvatar}
+        onSetAgentAvatarState={(agentId, slot, image) => setAgentAvatar(agentId, image, slot)}
+        agentMood={activeAgentMood()}
         onSendMessage={sendMessage}
         onMarkRead={() => markAgentMessagesRead()}
         onMarkUnread={

@@ -3,6 +3,7 @@ import {
   type AgentNotificationLevelsSnapshot,
   type AgentStatus,
   type AvatarImageInput,
+  type AvatarStateSlot,
   agentNotificationLevelMap,
   type ClientAgentModelOption,
   type ClientAgentSummary,
@@ -284,11 +285,15 @@ const Agents = createSimpleContext({
       }
     }
 
-    async function setAgentAvatar(agentId: string, image: AvatarImageInput | null): Promise<void> {
+    async function setAgentAvatar(
+      agentId: string,
+      image: AvatarImageInput | null,
+      slot?: AvatarStateSlot,
+    ): Promise<void> {
       const analytics = desktopAnalytics.scope();
       const properties = analyticsAgentProperties(agentId);
       try {
-        const stored = await agentsPort().agent.setAvatar({ agentId, image });
+        const stored = await agentsPort().agent.setAvatar({ agentId, image, ...(slot ? { slot } : {}) });
         const next = toAgentProfile(stored);
         setAgentList((current) => {
           const existing = current.find((agent) => agent.id === agentId);

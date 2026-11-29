@@ -9,6 +9,7 @@ import type {
   AttachmentSummary,
   AvatarColor,
   AvatarHue,
+  AvatarStateSlot,
   BrowserTab,
   ChannelRoutingConversationEvent,
   ClientAgentSummary,
@@ -271,6 +272,7 @@ export interface AgentProfile {
   avatarColor?: AvatarColor | null;
   chatColor?: AvatarColor | undefined;
   avatarUrl: string | null;
+  avatarStateUrls?: Partial<Record<AvatarStateSlot, string>> | undefined;
   marketplaceSource?: NonNullable<ClientAgentSummary["marketplaceSource"]>;
   updatedAt?: string | null;
   time: string;

@@ -2780,10 +2780,27 @@ export function createMockOpenBot(options: MockOpenBotOptions = {}): MockOpenBot
       setAvatar: async (input: SetAgentAvatarInput) => {
         const current = agents.find((agent) => agent.id === input.agentId);
         if (!current) throw new Error("Agent not found");
-        const updated = {
-          ...current,
-          avatarUrl: input.image ? `mock-avatar://${input.agentId}` : null,
-        };
+        const version = crypto.randomUUID();
+        let updated: ClientAgentSummary;
+        if (input.slot === undefined) {
+          updated = {
+            ...current,
+            avatarUrl: input.image ? `mock-avatar://${input.agentId}` : null,
+          };
+        } else if (input.image === null) {
+          const remaining = { ...current.avatarStateUrls };
+          delete remaining[input.slot];
+          const { avatarStateUrls: _stateUrls, ...rest } = current;
+          updated = Object.keys(remaining).length === 0 ? rest : { ...rest, avatarStateUrls: remaining };
+        } else {
+          updated = {
+            ...current,
+            avatarStateUrls: {
+              ...current.avatarStateUrls,
+              [input.slot]: `mock-avatar://${input.agentId}?slot=${input.slot}&v=${version}`,
+            },
+          };
+        }
         agents = agents.map((agent) => (agent.id === updated.id ? updated : agent));
         emitAgentEvent({ type: "agents-changed", agents });
         return clone(updated);
