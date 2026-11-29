@@ -744,6 +744,7 @@ export default function AgentSettingsPanel(props: AgentSettingsPanelProps) {
     const agentId = props.agent.id;
     try {
       const image = await normalizeAvatarFile(pending.file, result.crop);
+      if (disposed || pendingCrop() !== pending) return;
       if (pending.slot === undefined) {
         await props.onSetAgentAvatar(agentId, image);
       } else {

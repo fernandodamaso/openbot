@@ -160,7 +160,7 @@ export function AvatarCropDialog(props: AvatarCropDialogProps) {
   }
 
   function changeOpen(open: boolean): void {
-    if (!open) props.onCancel();
+    if (!open && !props.busy) props.onCancel();
   }
 
   return (
@@ -253,7 +253,12 @@ export function AvatarCropDialog(props: AvatarCropDialogProps) {
                 <Button variant="ghost" type="button" disabled={props.busy === true} onClick={props.onCancel}>
                   {t("common.cancel")}
                 </Button>
-                <Button variant="default" type="button" disabled={!natural() || props.busy === true} onClick={apply}>
+                <Button
+                  variant="default"
+                  type="button"
+                  aria-disabled={!natural() || props.busy === true ? "true" : undefined}
+                  onClick={apply}
+                >
                   {props.busy ? t("agentSettings.avatar.cropSaving") : t("agentSettings.avatar.cropApply")}
                 </Button>
               </div>

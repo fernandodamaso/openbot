@@ -12,7 +12,7 @@ import { normalizeAvatarFile, validateAvatarSourceFile } from "@openbot/ui/avata
 import { AVATAR_HUE_CHOICES, avatarHueSwatch } from "@openbot/ui/bloub-avatar";
 import { AvatarCropDialog } from "@openbot/ui/features/agents/AvatarCropDialog";
 import { useText } from "@openbot/ui/text";
-import { createSignal, For, Show } from "solid-js";
+import { createSignal, For, onCleanup, Show } from "solid-js";
 import type { AgentProfile } from "../../data";
 import { AVATAR_HUE_LABEL } from "../agents/avatar-hue-label";
 import { ChannelAvatar, ChannelIconTile } from "./ChannelAvatar";
@@ -33,6 +33,10 @@ export function ChannelPictureEditor(props: ChannelPictureEditorProps) {
   const [open, setOpen] = createSignal(false);
   const [busy, setBusy] = createSignal(false);
   const [pendingFile, setPendingFile] = createSignal<File | null>(null);
+  let disposed = false;
+  onCleanup(() => {
+    disposed = true;
+  });
   let fileInput: HTMLInputElement | undefined;
   const icon = () => knownChannelIcon(props.icon);
   const hasImage = () => Boolean(props.imageUrl);
@@ -67,6 +71,7 @@ export function ChannelPictureEditor(props: ChannelPictureEditorProps) {
     await run(async () => {
       try {
         const image = await normalizeAvatarFile(file, crop);
+        if (disposed || pendingFile() !== file) return;
         await props.onSetImage(image);
         setPendingFile(null);
       } catch (error) {
