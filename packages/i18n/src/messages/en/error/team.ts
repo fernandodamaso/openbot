@@ -46,6 +46,7 @@ export const messages = defineMessages("error.team", {
   "error.team.signInRequired": "OpenBot sign-in is required.",
   "error.team.authenticationRequired": "Authentication required.",
   "error.team.agentNotFound": "Agent not found.",
+  "error.team.avatarStateLocalOnly": "State avatar images are only supported on this computer.",
   "error.team.routeNotFound": "Route not found.",
   "error.team.requestFailed": "Request failed.",
   "error.team.tooManySignInAttempts": "Too many sign-in attempts. Try again later.",

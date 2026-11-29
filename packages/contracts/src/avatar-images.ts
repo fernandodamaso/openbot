@@ -8,6 +8,13 @@ export function isAvatarMimeType(value: string): value is AvatarMimeType {
   return isOneOf(AVATAR_MIME_TYPES, value);
 }
 
+export const AVATAR_STATE_SLOTS = ["working", "waiting", "failed", "responded"] as const;
+export type AvatarStateSlot = (typeof AVATAR_STATE_SLOTS)[number];
+
+export function isAvatarStateSlot(value: unknown): value is AvatarStateSlot {
+  return isOneOf(AVATAR_STATE_SLOTS, value);
+}
+
 export function isValidAvatarImage(mimeType: string, bytes: Uint8Array): boolean {
   if (!isAvatarMimeType(mimeType) || bytes.byteLength === 0) return false;
   if (bytes.byteLength > AVATAR_IMAGE_LIMITS.storedBytes) return false;

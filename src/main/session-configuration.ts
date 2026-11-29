@@ -1,5 +1,6 @@
 import { readFile, stat } from "node:fs/promises";
 import { isAbsolute, relative, resolve } from "node:path";
+import { isAvatarStateSlot } from "@openbot/contracts/avatar-images";
 import { CHAT_VISUAL_PAGE_LIMIT, isChatVisualMimeType } from "@openbot/contracts/chat-visual";
 import { LOCAL_SERVER_ID } from "@openbot/contracts/ipc";
 import { createOpenBotLogger, toLogValue } from "@openbot/logging";
@@ -180,8 +181,18 @@ export function configureAttachmentProtocol({
     try {
       const url = new URL(request.url);
       if (url.hostname !== "agent" && url.hostname !== "channel") return new Response("Not found", { status: 404 });
+      const hasSlot = url.searchParams.has("slot");
+      if (url.hostname === "channel" && hasSlot) return new Response("Not found", { status: 404 });
+      const slot = url.searchParams.get("slot");
+      if (url.hostname === "agent" && hasSlot && !isAvatarStateSlot(slot)) {
+        return new Response("Not found", { status: 404 });
+      }
       const id = decodeURIComponent(url.pathname.split("/").filter(Boolean)[0] ?? "");
-      const avatar = !id ? null : url.hostname === "agent" ? agents.resolveAvatar(id) : agents.resolveChannelImage(id);
+      const avatar = !id
+        ? null
+        : url.hostname === "agent"
+          ? agents.resolveAvatar(id, hasSlot && isAvatarStateSlot(slot) ? slot : undefined)
+          : agents.resolveChannelImage(id);
       if (!avatar || avatar.version !== url.searchParams.get("v")) {
         return new Response("Not found", { status: 404 });
       }

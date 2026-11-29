@@ -17,7 +17,14 @@ import {
 } from "node:fs/promises";
 import { createRequire } from "node:module";
 import { basename, dirname, isAbsolute, join, relative, resolve } from "node:path";
-import { avatarFileExtension, isAvatarMimeType, isValidAvatarImage } from "@openbot/contracts/avatar-images";
+import {
+  AVATAR_STATE_SLOTS,
+  type AvatarStateSlot,
+  avatarFileExtension,
+  isAvatarMimeType,
+  isAvatarStateSlot,
+  isValidAvatarImage,
+} from "@openbot/contracts/avatar-images";
 import { INPUT_LIMITS } from "@openbot/contracts/input-limits";
 import type { AgentProfileDraft } from "@openbot/contracts/ipc";
 import {
@@ -57,6 +64,7 @@ import {
   isAvatarColor,
   isAvatarHue,
   isAvatarSeed,
+  isAvatarStateUrls,
   isBrowserProfileId,
   isBusyMessageMode,
   isHiddenAt,
@@ -397,6 +405,17 @@ export class AgentStore {
       const sourceWorkspaceManifest = yield* workspaceMetadataFingerprintEffect(source.workspacePath);
       const sourceAvatar = this.resolveAvatar(source.id);
       const sourceAvatarSignature = sourceAvatar ? yield* fileFingerprintEffect(sourceAvatar.path) : null;
+      const sourceStateAvatars: Partial<
+        Record<AvatarStateSlot, { path: string; version: string; mimeType: AvatarImageInput["mimeType"] }>
+      > = {};
+      const sourceStateAvatarSignatures: Partial<Record<AvatarStateSlot, string>> = {};
+      for (const slot of AVATAR_STATE_SLOTS) {
+        const avatar = this.resolveAvatar(source.id, slot);
+        if (!avatar) continue;
+        sourceStateAvatars[slot] = avatar;
+        sourceStateAvatarSignatures[slot] = yield* fileFingerprintEffect(avatar.path);
+      }
+      const copiesStateAvatars = Object.keys(sourceStateAvatars).length > 0;
       const id = `agent-${randomUUID()}`;
       const record = this.#createRecord(
         id,
@@ -437,6 +456,7 @@ export class AgentStore {
       const stagedAvatarDirectory = `${avatarDirectory}.openbot-stage`;
       const duplicationMarker = this.#duplicationMarkerPath(record.id);
       let stagedAvatarPath: string | null = null;
+      const stagedStateAvatarPaths: Partial<Record<AvatarStateSlot, string>> = {};
       const windowsFolderLinks: string[] = [];
       {
         const attempt1 = yield* Effect.result(
@@ -459,15 +479,37 @@ export class AgentStore {
                   filter: skipFolderLinksOnWindows(source.workspacePath, windowsFolderLinks),
                 }),
               );
-              if (sourceAvatar) {
+              if (sourceAvatar || copiesStateAvatars) {
                 yield* storedIO(() => mkdir(stagedAvatarDirectory, { recursive: true, mode: 0o700 }));
+              }
+              if (sourceAvatar) {
                 const extension = avatarFileExtension(sourceAvatar.mimeType);
                 const avatarCopy = join(stagedAvatarDirectory, `${sourceAvatar.version}.${extension}`);
                 stagedAvatarPath = avatarCopy;
                 yield* storedIO(() => copyFile(sourceAvatar.path, avatarCopy));
                 record.avatarUrl = agentAvatarUrl(record.id, sourceAvatar.version, sourceAvatar.mimeType);
               }
+              for (const slot of AVATAR_STATE_SLOTS) {
+                const avatar = sourceStateAvatars[slot];
+                if (!avatar) continue;
+                const extension = avatarFileExtension(avatar.mimeType);
+                const avatarCopy = join(stagedAvatarDirectory, `${slot}-${avatar.version}.${extension}`);
+                stagedStateAvatarPaths[slot] = avatarCopy;
+                yield* storedIO(() => copyFile(avatar.path, avatarCopy));
+                record.avatarStateUrls = {
+                  ...record.avatarStateUrls,
+                  [slot]: agentAvatarUrl(record.id, avatar.version, avatar.mimeType, slot),
+                };
+              }
+              const stateAvatarChanged = yield* stateAvatarsChangedEffect(
+                this.resolveAvatar.bind(this),
+                source.id,
+                sourceStateAvatars,
+                sourceStateAvatarSignatures,
+                stagedStateAvatarPaths,
+              );
               if (
+                stateAvatarChanged ||
                 duplicationProfileSignature(source) !== sourceProfileSignature ||
                 (yield* workspaceMetadataFingerprintEffect(source.workspacePath)) !== sourceWorkspaceManifest ||
                 (stagedAvatarPath ? yield* fileFingerprintEffect(stagedAvatarPath) : null) !== sourceAvatarSignature ||
@@ -491,7 +533,8 @@ export class AgentStore {
               }
               record.name = duplicateAgentName(source.name, this.#state.agents);
               yield* renameCopiedFolderEffect(stagedWorkspace, record.workspacePath);
-              if (sourceAvatar) yield* renameCopiedFolderEffect(stagedAvatarDirectory, avatarDirectory);
+              if (sourceAvatar || copiesStateAvatars)
+                yield* renameCopiedFolderEffect(stagedAvatarDirectory, avatarDirectory);
               this.#state.agents.unshift(record);
               try {
                 this.#persist("agent.duplicated");
@@ -948,17 +991,66 @@ export class AgentStore {
     return { ...agent, marketplaceSource: structuredClone(source) };
   }
 
-  setAvatar(agentId: string, image: AvatarImageInput | null) {
-    return this.#avatarUpdateQueue.withPermit(this.#setAvatar(agentId, image));
+  setAvatar(agentId: string, image: AvatarImageInput | null, slot?: AvatarStateSlot) {
+    return this.#avatarUpdateQueue.withPermit(this.#setAvatar(agentId, image, slot));
   }
 
   #setAvatar = Effect.fn("AgentStore.setAvatar")(function* (
     this: AgentStore,
     agentId: string,
     image: AvatarImageInput | null,
+    slot?: AvatarStateSlot,
   ): Effect.fn.Return<AgentSummary, StoredStateFailure> {
     try {
       const agent = this.#requireAgent(agentId);
+      if (slot !== undefined) {
+        if (image === null && agent.avatarStateUrls?.[slot] === undefined) return { ...agent };
+        const previous = this.resolveAvatar(agentId, slot);
+        const previousStateUrls = agent.avatarStateUrls;
+        const previousUpdatedAt = agent.updatedAt;
+        if (image === null) {
+          const remaining = { ...agent.avatarStateUrls };
+          delete remaining[slot];
+          if (Object.keys(remaining).length === 0) delete agent.avatarStateUrls;
+          else agent.avatarStateUrls = remaining;
+          agent.updatedAt = new Date().toISOString();
+          try {
+            this.#persist("agent.avatar-state-removed");
+          } catch (error) {
+            this.#restoreAvatarStateUrls(agent, previousStateUrls);
+            agent.updatedAt = previousUpdatedAt;
+            throw error;
+          }
+          if (previous) yield* storedIO(() => rm(previous.path, { force: true }).catch(() => undefined));
+          return { ...agent };
+        }
+        if (!isValidAvatarImage(image.mimeType, image.bytes)) {
+          throw new Error(sourceText("error.team.logoInvalid"));
+        }
+        const version = randomUUID();
+        const extension = avatarFileExtension(image.mimeType);
+        const directory = join(this.#avatarsRoot, agent.id);
+        const target = join(directory, `${slot}-${version}.${extension}`);
+        yield* storedIO(() => mkdir(directory, { recursive: true, mode: 0o700 }));
+        yield* writeFileAtomically(target, image.bytes).pipe(
+          Effect.mapError(({ cause }) => new StoredStateFailure({ cause })),
+        );
+        agent.avatarStateUrls = {
+          ...agent.avatarStateUrls,
+          [slot]: agentAvatarUrl(agent.id, version, image.mimeType, slot),
+        };
+        agent.updatedAt = new Date().toISOString();
+        try {
+          this.#persist("agent.avatar-state-updated");
+        } catch (error) {
+          this.#restoreAvatarStateUrls(agent, previousStateUrls);
+          agent.updatedAt = previousUpdatedAt;
+          yield* storedIO(() => rm(target, { force: true }));
+          throw error;
+        }
+        if (previous) yield* storedIO(() => rm(previous.path, { force: true }).catch(() => undefined));
+        return { ...agent };
+      }
       const previous = this.resolveAvatar(agentId);
       const previousAvatarUrl = agent.avatarUrl;
       const previousUpdatedAt = agent.updatedAt;
@@ -1003,17 +1095,30 @@ export class AgentStore {
     }
   }, Effect.uninterruptible);
 
-  resolveAvatar(agentId: string): { path: string; mimeType: AvatarImageInput["mimeType"]; version: string } | null {
+  resolveAvatar(
+    agentId: string,
+    slot?: AvatarStateSlot,
+  ): { path: string; mimeType: AvatarImageInput["mimeType"]; version: string } | null {
     const agent = this.#requireAgent(agentId);
-    if (!agent.avatarUrl) return null;
-    const parsed = parseAgentAvatarUrl(agent.avatarUrl, agent.id);
-    if (!parsed) return null;
+    const rawUrl = slot === undefined ? agent.avatarUrl : agent.avatarStateUrls?.[slot];
+    if (!rawUrl) return null;
+    const parsed = parseAgentAvatarUrl(rawUrl, agent.id);
+    if (!parsed || parsed.slot !== slot) return null;
     const extension = avatarFileExtension(parsed.mimeType);
     return {
-      path: join(this.#avatarsRoot, agent.id, `${parsed.version}.${extension}`),
+      path: join(
+        this.#avatarsRoot,
+        agent.id,
+        slot === undefined ? `${parsed.version}.${extension}` : `${slot}-${parsed.version}.${extension}`,
+      ),
       mimeType: parsed.mimeType,
       version: parsed.version,
     };
+  }
+
+  #restoreAvatarStateUrls(agent: StoredAgent, previous: StoredAgent["avatarStateUrls"]): void {
+    if (previous === undefined) delete agent.avatarStateUrls;
+    else agent.avatarStateUrls = previous;
   }
 
   deleteAgent = Effect.fn("AgentStore.deleteAgent")(function* (
@@ -1817,6 +1922,29 @@ const fileFingerprintEffect = Effect.fn("AgentStore.fileFingerprint")(function* 
   return hash.digest("hex");
 });
 
+const stateAvatarsChangedEffect = Effect.fn("AgentStore.stateAvatarsChanged")(function* (
+  resolve: (agentId: string, slot: AvatarStateSlot) => { path: string } | null,
+  agentId: string,
+  sourceAvatars: Partial<Record<AvatarStateSlot, { path: string }>>,
+  sourceSignatures: Partial<Record<AvatarStateSlot, string>>,
+  stagedPaths: Partial<Record<AvatarStateSlot, string>>,
+): Effect.fn.Return<boolean, StoredStateFailure> {
+  for (const slot of AVATAR_STATE_SLOTS) {
+    const source = sourceAvatars[slot];
+    const expected = sourceSignatures[slot];
+    if (!source || expected === undefined) {
+      if (resolve(agentId, slot)) return true;
+      continue;
+    }
+    const current = resolve(agentId, slot);
+    if (!current || current.path !== source.path) return true;
+    if ((yield* fileFingerprintEffect(current.path)) !== expected) return true;
+    const staged = stagedPaths[slot];
+    if (staged && (yield* fileFingerprintEffect(staged)) !== expected) return true;
+  }
+  return false;
+});
+
 function validateAgentId(id: string): void {
   if (!isValidAgentId(id)) {
     throw new Error("Invalid agent id.");
@@ -1926,6 +2054,7 @@ function isStoredAgent(value: unknown): value is PersistedStoredAgent {
     (record.avatarHue === null || isAvatarHue(record.avatarHue)) &&
     (record.avatarColor === undefined || isAvatarColor(record.avatarColor)) &&
     (record.chatColor === undefined || isAvatarColor(record.chatColor)) &&
+    (record.avatarStateUrls === undefined || isAvatarStateUrls(record.avatarStateUrls)) &&
     isMarketplaceSource(record.marketplaceSource)
   );
 }
@@ -2036,6 +2165,10 @@ function readStoredAgent(value: unknown): ReadStoredAgent | UnreadableStoredAgen
       : reset("avatarColor", undefined);
   const chatColor =
     value.chatColor === undefined || isAvatarColor(value.chatColor) ? value.chatColor : reset("chatColor", undefined);
+  const avatarStateUrls =
+    value.avatarStateUrls === undefined || isAvatarStateUrls(value.avatarStateUrls)
+      ? value.avatarStateUrls
+      : reset("avatarStateUrls", undefined);
   let marketplaceSource: StoredAgent["marketplaceSource"];
   if (value.marketplaceSource !== undefined) {
     if (isMarketplaceSource(value.marketplaceSource)) {
@@ -2071,6 +2204,7 @@ function readStoredAgent(value: unknown): ReadStoredAgent | UnreadableStoredAgen
     ...(avatarColor === undefined ? {} : { avatarColor }),
     ...(chatColor === undefined ? {} : { chatColor }),
     avatarUrl: isString(value.avatarUrl) ? value.avatarUrl : null,
+    ...(avatarStateUrls === undefined ? {} : { avatarStateUrls: { ...avatarStateUrls } }),
     ...(provider === undefined ? {} : { provider }),
     ...(access === undefined ? {} : { access }),
     ...(additionalFolders === undefined || additionalFolders.length === 0 ? {} : { additionalFolders }),
@@ -2177,16 +2311,33 @@ function readableFolders(value: unknown, repair: () => void): string[] {
 }
 
 function normalizeStoredAgent(agent: PersistedStoredAgent): StoredAgent {
+  const avatarStateUrls = normalizeAvatarStateUrls(agent);
   return {
     ...agent,
     provider: agent.provider ?? providerForLegacyModel(agent.model),
     access: agent.access ?? DEFAULT_AGENT_ACCESS,
     computerUse: agent.computerUse ?? true,
-    avatarUrl: isString(agent.avatarUrl) && parseAgentAvatarUrl(agent.avatarUrl, agent.id) ? agent.avatarUrl : null,
+    avatarUrl:
+      isString(agent.avatarUrl) && parseAgentAvatarUrl(agent.avatarUrl, agent.id)?.slot === undefined
+        ? agent.avatarUrl
+        : null,
+    ...(avatarStateUrls === undefined ? {} : { avatarStateUrls }),
     ...(agent.marketplaceSource === undefined
       ? {}
       : { marketplaceSource: normalizeMarketplaceSource(agent.marketplaceSource) }),
   };
+}
+
+function normalizeAvatarStateUrls(agent: PersistedStoredAgent): Partial<Record<AvatarStateSlot, string>> | undefined {
+  if (agent.avatarStateUrls === undefined) return undefined;
+  const entries: Partial<Record<AvatarStateSlot, string>> = {};
+  for (const slot of AVATAR_STATE_SLOTS) {
+    const rawUrl = agent.avatarStateUrls[slot];
+    if (typeof rawUrl !== "string") continue;
+    if (parseAgentAvatarUrl(rawUrl, agent.id)?.slot !== slot) continue;
+    entries[slot] = rawUrl;
+  }
+  return Object.keys(entries).length === 0 ? undefined : entries;
 }
 
 function normalizeMarketplaceSource(value: unknown): NonNullable<StoredAgent["marketplaceSource"]> {
@@ -2209,17 +2360,18 @@ function stringList(value: unknown): string[] {
   return [...value];
 }
 
-function agentAvatarUrl(agentId: string, version: string, mimeType: string): string {
+function agentAvatarUrl(agentId: string, version: string, mimeType: string, slot?: AvatarStateSlot): string {
   const url = new URL(`openbot-avatar://agent/${encodeURIComponent(agentId)}`);
   url.searchParams.set("v", version);
   url.searchParams.set("type", mimeType);
+  if (slot !== undefined) url.searchParams.set("slot", slot);
   return url.toString();
 }
 
 function parseAgentAvatarUrl(
   value: string,
   expectedAgentId: string,
-): { version: string; mimeType: AvatarImageInput["mimeType"] } | null {
+): { version: string; mimeType: AvatarImageInput["mimeType"]; slot?: AvatarStateSlot } | null {
   try {
     const url = new URL(value);
     const agentId = decodeURIComponent(url.pathname.split("/").filter(Boolean)[0] ?? "");
@@ -2234,7 +2386,10 @@ function parseAgentAvatarUrl(
     ) {
       return null;
     }
-    return { version, mimeType };
+    if (!url.searchParams.has("slot")) return { version, mimeType };
+    const slot = url.searchParams.get("slot");
+    if (!isAvatarStateSlot(slot)) return null;
+    return { version, mimeType, slot };
   } catch {
     return null;
   }

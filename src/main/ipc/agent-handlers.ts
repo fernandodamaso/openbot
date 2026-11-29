@@ -1070,9 +1070,11 @@ export function agentIpcHandlers({
         },
       }),
       setAvatar: scopedHandler(parseSetAgentAvatar, {
-        local: (parsed) => runCauseEffect(service.setAvatar(parsed.agentId, parsed.image)),
-        remote: (parsed, serverId) =>
-          runCauseEffect(remoteServers.setAgentAvatar(parsed.agentId, parsed.image, serverId)),
+        local: (parsed) => runCauseEffect(service.setAvatar(parsed.agentId, parsed.image, parsed.slot)),
+        remote: (parsed, serverId) => {
+          if (parsed.slot !== undefined) throw new Error(sourceText("error.team.avatarStateLocalOnly"));
+          return runCauseEffect(remoteServers.setAgentAvatar(parsed.agentId, parsed.image, serverId));
+        },
       }),
       deleteAgent: scopedHandler(parseAgentId, {
         local: async (agentId) => {

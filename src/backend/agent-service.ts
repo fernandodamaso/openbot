@@ -41,6 +41,7 @@ import type {
   AskSideQuestionInput,
   AttachmentDataInput,
   AvatarImageInput,
+  AvatarStateSlot,
   BranchAgentTaskInput,
   CancelMcpSignInInput,
   CapabilityState,
@@ -4906,9 +4907,10 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     this: AgentService,
     agentId: string,
     image: AvatarImageInput | null,
+    slot?: AvatarStateSlot,
   ) {
     const agent = yield* this.#store
-      .setAvatar(agentId, image)
+      .setAvatar(agentId, image, slot)
       .pipe(Effect.mapError((failure) => new AgentLifecycleFailed({ operation: "set avatar", cause: failure.cause })));
     this.#emit({ type: "agents-changed", agents: this.listAgents() });
     return agent;
@@ -5314,8 +5316,11 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     return this.channels.images.resolve(this.channels.store.get(channelId));
   }
 
-  resolveAvatar(agentId: string): { path: string; mimeType: AvatarImageInput["mimeType"]; version: string } | null {
-    return this.#store.resolveAvatar(agentId);
+  resolveAvatar(
+    agentId: string,
+    slot?: AvatarStateSlot,
+  ): { path: string; mimeType: AvatarImageInput["mimeType"]; version: string } | null {
+    return this.#store.resolveAvatar(agentId, slot);
   }
 
   resolveSharedFile(

@@ -36,6 +36,7 @@ import {
   isAvatarColor,
   isAvatarHue,
   isAvatarSeed,
+  isAvatarStateSlot,
   isBusyMessageMode,
   isFilePreviewPageUrl,
   isMessageReaction,
@@ -878,10 +879,15 @@ export function parseUpdateAgent(value: unknown): UpdateAgentInput {
 
 export function parseSetAgentAvatar(value: unknown): SetAgentAvatarInput {
   if (!isObject(value)) throw new Error("Invalid agent avatar request.");
-  return {
+  const result: SetAgentAvatarInput = {
     agentId: requireString(value.agentId, "agentId"),
     image: parseAvatarImage(value.image),
   };
+  if (value.slot !== undefined) {
+    if (!isAvatarStateSlot(value.slot)) throw new Error("Invalid agent avatar slot.");
+    result.slot = value.slot;
+  }
+  return result;
 }
 
 export function parseSetChannelImage(value: unknown): SetChannelImageInput {

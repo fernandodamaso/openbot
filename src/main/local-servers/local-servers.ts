@@ -117,7 +117,12 @@ function parseWorkingLine(line: string): AgentSummary[] | null {
   if (!line.startsWith(LOCAL_SERVER_WORKING_PREFIX)) return null;
   try {
     const value = JSON.parse(line.slice(LOCAL_SERVER_WORKING_PREFIX.length));
-    return Array.isArray(value) ? value.filter(isAgentSummary).map((agent) => ({ ...agent, avatarUrl: null })) : null;
+    return Array.isArray(value)
+      ? value.filter(isAgentSummary).map((agent) => {
+          const { avatarStateUrls: _stateUrls, ...rest } = agent;
+          return { ...rest, avatarUrl: null };
+        })
+      : null;
   } catch {
     return null;
   }
