@@ -170,12 +170,15 @@ export function AgentAvatar(props: AgentAvatarProps) {
     () => setCustomHovered(true),
     () => setCustomHovered(false),
   );
+  createEffect(customElement, () => () => setCustomHovered(false));
   const hoverUrl = createMemo(() => {
-    const active = showAvatarHover({
-      hovered: customHovered(),
-      reducedMotion: prefersReducedMotion() || documentStillFaces(),
-      hasStatusSlot: stateSlot() !== null,
-    });
+    const active =
+      mood() === "idle" &&
+      showAvatarHover({
+        hovered: customHovered(),
+        reducedMotion: prefersReducedMotion() || documentStillFaces(),
+        hasStatusSlot: stateSlot() !== null,
+      });
     return active ? (stateUrls()?.hover ?? null) : null;
   });
   const shownUrl = createMemo(() => {
