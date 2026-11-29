@@ -37,6 +37,16 @@ interface DragState {
   clientY: number;
 }
 
+async function avatarFileDataUrl(file: File): Promise<string> {
+  const bytes = new Uint8Array(await file.arrayBuffer());
+  let binary = "";
+  const chunkSize = 0x8000;
+  for (let offset = 0; offset < bytes.length; offset += chunkSize) {
+    binary += String.fromCharCode(...bytes.subarray(offset, offset + chunkSize));
+  }
+  return `data:${file.type};base64,${btoa(binary)}`;
+}
+
 export function AvatarCropDialog(props: AvatarCropDialogProps) {
   const { t, format } = useText();
   const [url, setUrl] = createSignal<string | null>(null);
@@ -59,9 +69,13 @@ export function AvatarCropDialog(props: AvatarCropDialogProps) {
         setUrl(null);
         return;
       }
-      const next = URL.createObjectURL(file);
-      setUrl(next);
-      return () => URL.revokeObjectURL(next);
+      let cancelled = false;
+      void avatarFileDataUrl(file).then((next) => {
+        if (!cancelled) setUrl(next);
+      });
+      return () => {
+        cancelled = true;
+      };
     },
   );
 
