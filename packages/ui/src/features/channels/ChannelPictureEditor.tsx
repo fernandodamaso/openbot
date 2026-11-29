@@ -7,8 +7,10 @@ import {
   type ChannelMember,
 } from "@openbot/contracts/ipc";
 import { Button, IconButton, Input, Pencil, Plus, Popover, RotateCcw, toast } from "@openbot/ui";
-import { normalizeAvatarFile } from "@openbot/ui/avatar-image";
+import type { AvatarCrop } from "@openbot/ui/avatar-crop";
+import { normalizeAvatarFile, validateAvatarSourceFile } from "@openbot/ui/avatar-image";
 import { AVATAR_HUE_CHOICES, avatarHueSwatch } from "@openbot/ui/bloub-avatar";
+import { AvatarCropDialog } from "@openbot/ui/features/agents/AvatarCropDialog";
 import { useText } from "@openbot/ui/text";
 import { createSignal, For, Show } from "solid-js";
 import type { AgentProfile } from "../../data";
@@ -30,6 +32,7 @@ export function ChannelPictureEditor(props: ChannelPictureEditorProps) {
   const { t, errorMessage } = useText();
   const [open, setOpen] = createSignal(false);
   const [busy, setBusy] = createSignal(false);
+  const [pendingFile, setPendingFile] = createSignal<File | null>(null);
   let fileInput: HTMLInputElement | undefined;
   const icon = () => knownChannelIcon(props.icon);
   const hasImage = () => Boolean(props.imageUrl);
@@ -45,16 +48,29 @@ export function ChannelPictureEditor(props: ChannelPictureEditorProps) {
     }
   }
 
-  async function upload(file: File | undefined): Promise<void> {
+  function chooseFile(file: File | undefined): void {
+    if (fileInput) fileInput.value = "";
+    if (!file) return;
+    try {
+      validateAvatarSourceFile(file);
+    } catch (error) {
+      toast.error(errorMessage(error, t("agentSettings.avatar.processFailed")));
+      return;
+    }
+    setOpen(false);
+    setPendingFile(file);
+  }
+
+  async function applyCrop(crop: AvatarCrop): Promise<void> {
+    const file = pendingFile();
     if (!file) return;
     await run(async () => {
       try {
-        const image = await normalizeAvatarFile(file);
+        const image = await normalizeAvatarFile(file, crop);
         await props.onSetImage(image);
+        setPendingFile(null);
       } catch (error) {
         toast.error(errorMessage(error, t("agentSettings.avatar.processFailed")));
-      } finally {
-        if (fileInput) fileInput.value = "";
       }
     });
   }
@@ -92,7 +108,7 @@ export function ChannelPictureEditor(props: ChannelPictureEditorProps) {
               aria-label={t("agentSettings.avatar.attachFiles")}
               accept="image/png,image/jpeg,image/gif,image/webp"
               onChange={(event: Event & { currentTarget: HTMLInputElement }) =>
-                void upload(event.currentTarget.files?.[0])
+                chooseFile(event.currentTarget.files?.[0])
               }
             />
             <div class="avatar-editor-heading">
@@ -191,6 +207,14 @@ export function ChannelPictureEditor(props: ChannelPictureEditorProps) {
           </Popover.Content>
         </Popover.Portal>
       </Popover.Root>
+      <AvatarCropDialog
+        file={pendingFile()}
+        frame="square"
+        allowFrameChoice={false}
+        busy={busy()}
+        onCancel={() => setPendingFile(null)}
+        onApply={(result) => applyCrop(result.crop)}
+      />
     </div>
   );
 }

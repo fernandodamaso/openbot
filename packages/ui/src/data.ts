@@ -273,6 +273,7 @@ export interface AgentProfile {
   chatColor?: AvatarColor | undefined;
   avatarUrl: string | null;
   avatarStateUrls?: Partial<Record<AvatarStateSlot, string>> | undefined;
+  avatarFrame?: ClientAgentSummary["avatarFrame"] | undefined;
   marketplaceSource?: NonNullable<ClientAgentSummary["marketplaceSource"]>;
   updatedAt?: string | null;
   time: string;
@@ -281,7 +282,16 @@ export interface AgentProfile {
 
 export type ComposerAgent = Pick<
   AgentProfile,
-  "id" | "name" | "title" | "description" | "avatarSeed" | "avatarHue" | "avatarColor" | "avatarUrl" | "chatColor"
+  | "id"
+  | "name"
+  | "title"
+  | "description"
+  | "avatarSeed"
+  | "avatarHue"
+  | "avatarColor"
+  | "avatarUrl"
+  | "avatarFrame"
+  | "chatColor"
 >;
 
 export type ComposerSkill = Pick<

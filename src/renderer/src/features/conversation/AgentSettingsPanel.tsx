@@ -493,6 +493,7 @@ export default function AgentSettingsPanel(props: AgentSettingsPanelProps) {
         })
       }
       detailOpen={draft.routines.open || draft.files.open || draft.memories.open || draft.instructions.open}
+      avatarFrameEditable={props.localHost === true}
       links={
         <>
           <Show when={sessionSettings()}>

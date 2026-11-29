@@ -1,7 +1,7 @@
 import { BloubBot, type ExpressionId, POSES } from "@norbert_bodziony/bloub";
 import { PlushBot, type PlushState, type PlushTransition } from "@norbert_bodziony/bloub/plush";
 import { type AvatarMood, avatarMoodPresentation, type ShapeSafeStateId } from "@openbot/brand/bloub-avatar-motion";
-import type { AvatarStateSlot } from "@openbot/contracts/avatar-images";
+import type { AvatarFrame, AvatarStateSlot } from "@openbot/contracts/avatar-images";
 import type { AgentStepActivity, AvatarColor, AvatarHue } from "@openbot/contracts/ipc";
 import { prefersReducedMotion } from "@openbot/ui/utils";
 import { createEffect, createMemo, createSignal, onSettled, Show } from "solid-js";
@@ -92,7 +92,10 @@ const STATIC_MOTIONS: ReadonlySet<AvatarMotion> = new Set(["hover", "idle"]);
 const HOVER_GROUP = "[data-avatar-hover], button, a, [role='button'], [role='link'], [role='menuitem']";
 
 interface AgentAvatarProps {
-  agent?: Pick<AgentProfile, "avatarSeed" | "avatarHue" | "avatarColor" | "avatarUrl" | "avatarStateUrls"> | undefined;
+  agent?:
+    | Pick<AgentProfile, "avatarSeed" | "avatarHue" | "avatarColor" | "avatarUrl" | "avatarStateUrls" | "avatarFrame">
+    | undefined;
+  frame?: AvatarFrame | null | undefined;
   seed?: string | undefined;
   hue?: AvatarHue | null;
   color?: AvatarColor | null | undefined;
@@ -124,6 +127,8 @@ export function AgentAvatar(props: AgentAvatarProps) {
   const stateUrls = createMemo<Partial<Record<AvatarStateSlot, string>> | null>(() =>
     props.stateUrls !== undefined ? props.stateUrls : (props.agent?.avatarStateUrls ?? null),
   );
+  const frame = (): AvatarFrame =>
+    props.frame !== undefined ? (props.frame ?? "circle") : (props.agent?.avatarFrame ?? "circle");
   const mood = (): AvatarMood => props.mood ?? "idle";
   const stateSlot = createMemo<AvatarStateSlot | null>(
     () => avatarStateSlotForMood(mood()) ?? (props.unread ? "responded" : null),
@@ -196,6 +201,7 @@ export function AgentAvatar(props: AgentAvatarProps) {
         style={photoStyle()}
         data-avatar="image"
         data-mood={mood()}
+        data-frame={frame() === "square" ? "square" : undefined}
         data-breathe={breathe()}
         aria-hidden="true"
       >

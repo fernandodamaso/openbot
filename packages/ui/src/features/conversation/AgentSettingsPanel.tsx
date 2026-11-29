@@ -5,7 +5,12 @@ import {
   agentSteersTurns,
   foreignProvider,
 } from "@openbot/contracts/agent-providers";
-import { AVATAR_STATE_SLOTS, type AvatarStateSlot, isAvatarStateSlot } from "@openbot/contracts/avatar-images";
+import {
+  AVATAR_STATE_SLOTS,
+  type AvatarFrame,
+  type AvatarStateSlot,
+  isAvatarStateSlot,
+} from "@openbot/contracts/avatar-images";
 import { INPUT_LIMITS } from "@openbot/contracts/input-limits";
 import {
   type AgentBackupModels,
@@ -71,7 +76,8 @@ import {
   toast,
   X,
 } from "@openbot/ui";
-import { normalizeAvatarFile } from "@openbot/ui/avatar-image";
+import type { AvatarCrop } from "@openbot/ui/avatar-crop";
+import { normalizeAvatarFile, validateAvatarSourceFile } from "@openbot/ui/avatar-image";
 import {
   AVATAR_COLOR_CHOICES,
   AVATAR_EXPRESSIONS,
@@ -100,6 +106,7 @@ import {
 } from "@openbot/ui/components/SettingsPanel";
 import type { AgentProfile } from "@openbot/ui/data";
 import { AgentAvatar } from "@openbot/ui/features/agents/AgentAvatar";
+import { AvatarCropDialog } from "@openbot/ui/features/agents/AvatarCropDialog";
 import { InstructionsLimit, instructionsTooLong } from "@openbot/ui/features/agents/InstructionsLimit";
 import {
   type BrowserProfileChoice,
@@ -175,6 +182,7 @@ export interface AgentSettingsPanelProps {
   busyMessageModeEditable?: boolean;
   busyMessageDefaultIsHost?: boolean;
   backupModelsEditable?: boolean;
+  avatarFrameEditable?: boolean | undefined;
   folders?: AgentFolderCalls | undefined;
   usageLimited?: ((choice: AgentModelChoice) => boolean) | undefined;
   providerFailed?: ((choice: AgentModelChoice) => boolean) | undefined;
@@ -285,6 +293,7 @@ export default function AgentSettingsPanel(props: AgentSettingsPanelProps) {
   const [newChatOpen, setNewChatOpen] = createSignal(false);
   const [deleteHistoryOpen, setDeleteHistoryOpen] = createSignal(false);
   const [agentToDelete, setAgentToDelete] = createSignal<AgentProfile | null>(null);
+  const [pendingCrop, setPendingCrop] = createSignal<{ file: File; slot?: AvatarStateSlot } | null>(null);
   const [draft, setDraft] = createStore<AgentSettingsDraft>({
     avatar: {
       hue: null,
@@ -311,6 +320,7 @@ export default function AgentSettingsPanel(props: AgentSettingsPanelProps) {
     saveErrorReference: null,
   });
   const avatarUrl = () => props.agent.avatarUrl ?? null;
+  const avatarFrame = (): AvatarFrame => props.agent.avatarFrame ?? "circle";
   const [page, setPage] = createSignal<AgentSettingsPage | null>(null);
   let returnFocusPage: AgentSettingsPage | null = null;
 
@@ -707,47 +717,50 @@ export default function AgentSettingsPanel(props: AgentSettingsPanelProps) {
     }
   }
 
-  async function uploadAgentAvatar(file: File | undefined): Promise<void> {
+  function queueAvatarCrop(file: File | undefined, slot: AvatarStateSlot | null): void {
+    pendingStateSlot = null;
+    const input = slot === null ? avatarFileInput : stateFileInput;
+    if (input) input.value = "";
     if (!file) return;
-    setDraft((state) => {
-      state.avatar.uploadBusy = true;
-      state.saveError = null;
-    });
-    const agentId = props.agent.id;
     try {
-      const image = await normalizeAvatarFile(file);
-      await props.onSetAgentAvatar(agentId, image);
+      validateAvatarSourceFile(file);
     } catch (error) {
-      reportSaveError(agentId, error, t("agentSettings.avatar.processFailed"));
-    } finally {
-      setDraft((state) => {
-        state.avatar.uploadBusy = false;
-      });
-      if (avatarFileInput) avatarFileInput.value = "";
+      reportSaveError(props.agent.id, error, t("agentSettings.avatar.processFailed"));
+      return;
     }
+    setDraft((state) => {
+      state.avatar.pickerOpen = false;
+    });
+    setPendingCrop(slot === null ? { file } : { file, slot });
   }
 
-  async function uploadAgentAvatarState(file: File | undefined): Promise<void> {
-    const slot = pendingStateSlot;
-    pendingStateSlot = null;
-    if (!file || !slot || draft.avatar.uploadBusy) return;
-    const save = props.onSetAgentAvatarState;
-    if (!save) return;
+  async function applyAvatarCrop(result: { crop: AvatarCrop; frame: AvatarFrame }): Promise<void> {
+    const pending = pendingCrop();
+    if (!pending || draft.avatar.uploadBusy) return;
     setDraft((state) => {
       state.avatar.uploadBusy = true;
       state.saveError = null;
     });
     const agentId = props.agent.id;
     try {
-      const image = await normalizeAvatarFile(file);
-      await save(agentId, slot, image);
+      const image = await normalizeAvatarFile(pending.file, result.crop);
+      if (pending.slot === undefined) {
+        await props.onSetAgentAvatar(agentId, image);
+      } else {
+        const save = props.onSetAgentAvatarState;
+        if (!save) return;
+        await save(agentId, pending.slot, image);
+      }
+      if (props.avatarFrameEditable && result.frame !== avatarFrame()) {
+        await saveAgentPatch({ avatarFrame: result.frame }, agentId);
+      }
+      setPendingCrop(null);
     } catch (error) {
       reportSaveError(agentId, error, t("agentSettings.avatar.processFailed"));
     } finally {
       setDraft((state) => {
         state.avatar.uploadBusy = false;
       });
-      if (stateFileInput) stateFileInput.value = "";
     }
   }
 
@@ -1101,6 +1114,7 @@ export default function AgentSettingsPanel(props: AgentSettingsPanelProps) {
                       hue={draft.avatar.hue}
                       color={draft.avatar.color}
                       url={avatarUrl()}
+                      frame={avatarFrame()}
                       motion="always"
                     />
                     <span class="agent-settings-avatar-badge" aria-hidden="true">
@@ -1115,7 +1129,7 @@ export default function AgentSettingsPanel(props: AgentSettingsPanelProps) {
                       type="file"
                       aria-label={t("agentSettings.avatar.attachFiles")}
                       accept="image/png,image/jpeg,image/gif,image/webp"
-                      onChange={(event) => void uploadAgentAvatar(event.currentTarget.files?.[0])}
+                      onChange={(event) => queueAvatarCrop(event.currentTarget.files?.[0], null)}
                     />
                     <div class="avatar-editor-heading">
                       <span>{t("agentSettings.avatar.image")}</span>
@@ -1153,6 +1167,7 @@ export default function AgentSettingsPanel(props: AgentSettingsPanelProps) {
                             hue={draft.avatar.hue}
                             color={draft.avatar.color}
                             url={avatarUrl()}
+                            frame={avatarFrame()}
                           />
                         </Show>
                       </span>
@@ -1163,6 +1178,29 @@ export default function AgentSettingsPanel(props: AgentSettingsPanelProps) {
                         <small>{t("agentSettings.avatar.imageHint")}</small>
                       </span>
                     </Button>
+                    <Show
+                      when={props.avatarFrameEditable && (Boolean(avatarUrl()) || Boolean(props.agent.avatarStateUrls))}
+                    >
+                      <div class="avatar-editor-frame-row">
+                        <span>{t("agentSettings.avatar.frame")}</span>
+                        <SlidingTabs.Root
+                          value={avatarFrame()}
+                          onChange={(value) => {
+                            const next: AvatarFrame = value === "square" ? "square" : "circle";
+                            if (next !== avatarFrame()) void saveAgentPatch({ avatarFrame: next });
+                          }}
+                        >
+                          <SlidingTabs.List class="avatar-style-tabs" aria-label={t("agentSettings.avatar.frame")}>
+                            <SlidingTabs.Trigger value="circle">
+                              {t("agentSettings.avatar.frameCircle")}
+                            </SlidingTabs.Trigger>
+                            <SlidingTabs.Trigger value="square">
+                              {t("agentSettings.avatar.frameSquare")}
+                            </SlidingTabs.Trigger>
+                          </SlidingTabs.List>
+                        </SlidingTabs.Root>
+                      </div>
+                    </Show>
                     <Show when={props.onSetAgentAvatarState}>
                       <div class="avatar-editor-divider" />
                       <div class="avatar-editor-heading">
@@ -1174,7 +1212,7 @@ export default function AgentSettingsPanel(props: AgentSettingsPanelProps) {
                         type="file"
                         aria-label={t("agentSettings.avatar.attachFiles")}
                         accept="image/png,image/jpeg,image/gif,image/webp"
-                        onChange={(event) => void uploadAgentAvatarState(event.currentTarget.files?.[0])}
+                        onChange={(event) => queueAvatarCrop(event.currentTarget.files?.[0], pendingStateSlot)}
                       />
                       <div class="avatar-state-grid">
                         <For each={AVATAR_STATE_SLOTS}>
@@ -1198,6 +1236,7 @@ export default function AgentSettingsPanel(props: AgentSettingsPanelProps) {
                                   color={draft.avatar.color}
                                   url={avatarUrl()}
                                   stateUrls={props.agent.avatarStateUrls}
+                                  frame={avatarFrame()}
                                   mood={slot}
                                 />
                                 <span class="avatar-state-label">{t(STATE_SLOT_LABELS[slot])}</span>
@@ -1373,6 +1412,14 @@ export default function AgentSettingsPanel(props: AgentSettingsPanelProps) {
                     </fieldset>
                   </Popover.Content>
                 </Popover.Root>
+                <AvatarCropDialog
+                  file={pendingCrop()?.file ?? null}
+                  frame={avatarFrame()}
+                  allowFrameChoice={props.avatarFrameEditable === true}
+                  busy={draft.avatar.uploadBusy}
+                  onCancel={() => setPendingCrop(null)}
+                  onApply={(result) => applyAvatarCrop(result)}
+                />
               </div>
               <SettingsField label={t("agentSettings.name")}>
                 <Input

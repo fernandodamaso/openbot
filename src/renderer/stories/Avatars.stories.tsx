@@ -239,6 +239,35 @@ export const StateImages: AgentStory = {
   ),
 };
 
+export const CustomFrames: AgentStory = {
+  render: () => (
+    <div class="flex items-center gap-8 p-8">
+      {([undefined, "square"] as const).map((avatarFrame) => (
+        <div class="grid gap-3">
+          <div class="flex items-center gap-4">
+            {(["idle", "working", "waiting", "failed", "responded"] as const).map((mood) => (
+              <AgentAvatar
+                agent={{
+                  avatarSeed: "frame-avatar",
+                  avatarHue: 215,
+                  avatarColor: null,
+                  avatarUrl: stateImageUrl("responded"),
+                  avatarStateUrls: STATE_IMAGE_URLS,
+                  avatarFrame,
+                }}
+                mood={mood}
+                motion="hover"
+                class="size-12"
+              />
+            ))}
+          </div>
+          <small style={{ color: "var(--openbot-text-muted)" }}>{avatarFrame ?? "circle"}</small>
+        </div>
+      ))}
+    </div>
+  ),
+};
+
 export const PersonAvatars: AgentStory = {
   render: () => (
     <div class="flex items-center gap-4">

@@ -276,6 +276,7 @@ export function agentProfilesEqual(left: AgentProfile, right: AgentProfile): boo
     left.chatColor === right.chatColor &&
     left.avatarUrl === right.avatarUrl &&
     avatarStateUrlsEqual(left.avatarStateUrls, right.avatarStateUrls) &&
+    (left.avatarFrame ?? "circle") === (right.avatarFrame ?? "circle") &&
     marketplaceSourcesEqual(left.marketplaceSource, right.marketplaceSource) &&
     left.updatedAt === right.updatedAt &&
     left.time === right.time &&

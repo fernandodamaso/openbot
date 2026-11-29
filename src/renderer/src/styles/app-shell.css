@@ -2726,6 +2726,10 @@ textarea {
   overflow: hidden;
 }
 
+.agent-avatar.agent-avatar-custom[data-frame="square"] {
+  border-radius: var(--openbot-radius-logo);
+}
+
 .agent-avatar-custom > img,
 .composer-mention-avatar > img {
   display: block;

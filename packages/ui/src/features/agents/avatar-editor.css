@@ -29,6 +29,21 @@
   }
 }
 
+.avatar-image-upload-preview:has(.agent-avatar-custom[data-frame="square"]) {
+  border-radius: var(--openbot-radius-logo);
+}
+
+.avatar-editor-frame-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--openbot-space-2);
+  padding-block: 3px 7px;
+  padding-inline: 13px 10px;
+  color: var(--openbot-text-secondary);
+  font-size: var(--openbot-text-sm);
+}
+
 .avatar-editor-divider {
   height: 1px;
   background: var(--openbot-border);

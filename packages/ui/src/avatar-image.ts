@@ -2,6 +2,7 @@ import { AVATAR_MIME_TYPES } from "@openbot/contracts/avatar-images";
 import { AVATAR_IMAGE_LIMITS } from "@openbot/contracts/input-limits";
 import type { AvatarImageInput } from "@openbot/contracts/ipc";
 import { isOneOf } from "@openbot/contracts/runtime-values";
+import { type AvatarCrop, avatarCropSourceRect, DEFAULT_AVATAR_CROP } from "./avatar-crop";
 import { currentText } from "./text";
 
 const OUTPUT_SIZES = [512, 448, 384, 320] as const;
@@ -14,20 +15,24 @@ interface AnimationFrame {
   durationMs: number;
 }
 
-export async function normalizeAvatarFile(file: File): Promise<AvatarImageInput> {
+export function validateAvatarSourceFile(file: File): void {
   if (!isOneOf(AVATAR_SOURCE_TYPES, file.type)) throw new Error(currentText().t("app.avatar.type"));
   if (file.size > AVATAR_IMAGE_LIMITS.sourceBytes) {
     throw new Error(currentText().t("app.avatar.size"));
   }
+}
+
+export async function normalizeAvatarFile(file: File, crop?: AvatarCrop): Promise<AvatarImageInput> {
+  validateAvatarSourceFile(file);
   const bytes = new Uint8Array(await file.arrayBuffer());
   const animated = isAnimatedWebp(bytes) || (file.type === "image/gif" && typeof ImageDecoder !== "undefined");
-  const source = animated ? null : await createImageBitmap(file);
+  const source = animated ? null : await createImageBitmap(file, { imageOrientation: "from-image" });
   try {
     for (const [index, outputSize] of OUTPUT_SIZES.entries()) {
       const quality = OUTPUT_QUALITIES[index] ?? 0.7;
       const blob = source
-        ? await renderAvatar(source, source.width, source.height, outputSize, quality)
-        : await renderAnimatedAvatar(bytes, file.type, outputSize, quality);
+        ? await renderAvatar(source, source.width, source.height, outputSize, quality, crop)
+        : await renderAnimatedAvatar(bytes, file.type, outputSize, quality, crop);
       if (blob && blob.size <= AVATAR_IMAGE_LIMITS.storedBytes) {
         return {
           mimeType: "image/webp",
@@ -60,6 +65,7 @@ async function renderAnimatedAvatar(
   type: string,
   outputSize: number,
   quality: number,
+  crop: AvatarCrop | undefined,
 ): Promise<Blob | null> {
   const decoder = new ImageDecoder({ data: bytes, type });
   try {
@@ -70,7 +76,7 @@ async function renderAnimatedAvatar(
     for (let frameIndex = 0; frameIndex < frameCount; frameIndex++) {
       const { image } = await decoder.decode({ frameIndex });
       try {
-        const still = await renderAvatar(image, image.displayWidth, image.displayHeight, outputSize, quality);
+        const still = await renderAvatar(image, image.displayWidth, image.displayHeight, outputSize, quality, crop);
         if (frameCount === 1) return still;
         const data = await frameData(still);
         frameBytes += data.size;
@@ -121,21 +127,13 @@ function littleEndian(value: number, byteLength: number): number[] {
   return Array.from({ length: byteLength }, (_, index) => (value >>> (8 * index)) & 0xff);
 }
 
-function avatarCrop(width: number, height: number): { sourceX: number; sourceY: number; sourceSize: number } {
-  const sourceSize = Math.min(width, height);
-  return {
-    sourceX: Math.max(0, (width - sourceSize) / 2),
-    sourceY: Math.max(0, (height - sourceSize) / 2),
-    sourceSize,
-  };
-}
-
 async function renderAvatar(
   source: CanvasImageSource,
   width: number,
   height: number,
   outputSize: number,
   quality: number,
+  crop: AvatarCrop | undefined,
 ): Promise<Blob> {
   const canvas = document.createElement("canvas");
   canvas.width = outputSize;
@@ -144,8 +142,8 @@ async function renderAvatar(
   if (!context) throw new Error(currentText().t("app.avatar.processingUnavailable"));
   context.imageSmoothingEnabled = true;
   context.imageSmoothingQuality = "high";
-  const crop = avatarCrop(width, height);
-  context.drawImage(source, crop.sourceX, crop.sourceY, crop.sourceSize, crop.sourceSize, 0, 0, outputSize, outputSize);
+  const { sourceX, sourceY, sourceSize } = avatarCropSourceRect(width, height, crop ?? DEFAULT_AVATAR_CROP);
+  context.drawImage(source, sourceX, sourceY, sourceSize, sourceSize, 0, 0, outputSize, outputSize);
   const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, "image/webp", quality));
   if (!blob) throw new Error(currentText().t("app.avatar.processFailed"));
   return blob;
