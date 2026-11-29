@@ -99,8 +99,8 @@ export function zoomAvatarCropAtPoint(
   const sourceCenterY = current.centerY * height;
   return clampAvatarCrop(
     {
-      centerX: sourceCenterX / width - offsetX * (nextSize / width),
-      centerY: sourceCenterY / height - offsetY * (nextSize / height),
+      centerX: sourceCenterX / width + (offsetX * (currentSize - nextSize)) / width,
+      centerY: sourceCenterY / height + (offsetY * (currentSize - nextSize)) / height,
       zoom,
     },
     width,
