@@ -198,7 +198,7 @@ export function AgentAvatar(props: AgentAvatarProps) {
     },
   );
   createEffect(
-    () => [url(), stateUrl(), hoverUrl()] as const,
+    () => [url(), stateUrl(), hoverUrl(), stateUrls()?.hover] as const,
     (active) => {
       setFailedUrls((previous) => {
         const next = new Set([...previous].filter((value) => active.some((entry) => entry === value)));
@@ -243,7 +243,7 @@ export function AgentAvatar(props: AgentAvatarProps) {
         style={photoStyle()}
         data-avatar="image"
         data-mood={mood()}
-        data-hover={hoverUrl() ? "true" : undefined}
+        data-hover={hoverUrl() && shownUrl() === hoverUrl() ? "true" : undefined}
         data-frame={frame() === "square" ? "square" : undefined}
         data-breathe={breathe()}
         aria-hidden="true"
