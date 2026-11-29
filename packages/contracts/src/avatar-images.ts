@@ -15,7 +15,7 @@ export function isAvatarFrame(value: unknown): value is AvatarFrame {
   return isOneOf(AVATAR_FRAMES, value);
 }
 
-export const AVATAR_STATE_SLOTS = ["working", "waiting", "failed", "responded"] as const;
+export const AVATAR_STATE_SLOTS = ["working", "waiting", "failed", "responded", "hover"] as const;
 export type AvatarStateSlot = (typeof AVATAR_STATE_SLOTS)[number];
 
 export function isAvatarStateSlot(value: unknown): value is AvatarStateSlot {

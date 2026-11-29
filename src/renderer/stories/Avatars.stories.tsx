@@ -194,6 +194,7 @@ const STATE_IMAGE_SHAPES: Record<AvatarStateSlot, string> = {
   waiting: '<rect x="16" y="16" width="68" height="68" rx="22" fill="gray"/>',
   failed: '<path d="M50 14 86 80 14 80Z" fill="gray"/>',
   responded: '<path d="M50 12 88 50 50 88 12 50Z" fill="gray"/>',
+  hover: '<circle cx="50" cy="50" r="34" fill="gray"/>',
 };
 
 function stateImageUrl(slot: AvatarStateSlot): string {

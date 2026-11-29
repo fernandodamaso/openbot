@@ -130,6 +130,7 @@ export const messages = defineMessages("agentSettings", {
   "agentSettings.avatar.stateWaiting": "Waiting",
   "agentSettings.avatar.stateFailed": "Failed",
   "agentSettings.avatar.stateReplied": "Replied",
+  "agentSettings.avatar.stateHover": "Hover",
   "agentSettings.avatar.removeState": "Remove the {state} image",
   "agentSettings.avatar.resetToId": "Reset to ID",
   "agentSettings.avatar.shape": "Shape",

@@ -149,6 +149,7 @@ const STATE_SLOT_LABELS: Record<AvatarStateSlot, AppTextKey> = {
   waiting: "agentSettings.avatar.stateWaiting",
   failed: "agentSettings.avatar.stateFailed",
   responded: "agentSettings.avatar.stateReplied",
+  hover: "agentSettings.avatar.stateHover",
 };
 
 export interface AgentRuntimeSettings {
@@ -1235,10 +1236,12 @@ export default function AgentSettingsPanel(props: AgentSettingsPanelProps) {
                                   seed={draft.avatar.seed}
                                   hue={draft.avatar.hue}
                                   color={draft.avatar.color}
-                                  url={avatarUrl()}
+                                  url={
+                                    slot === "hover" ? (props.agent.avatarStateUrls?.hover ?? avatarUrl()) : avatarUrl()
+                                  }
                                   stateUrls={props.agent.avatarStateUrls}
                                   frame={avatarFrame()}
-                                  mood={slot}
+                                  mood={slot === "hover" ? undefined : slot}
                                 />
                                 <span class="avatar-state-label">{t(STATE_SLOT_LABELS[slot])}</span>
                               </Button>

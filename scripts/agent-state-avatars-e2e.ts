@@ -68,7 +68,7 @@ try {
   const current = (): AgentSummary => required(store.list()[0], "the stored agent");
 
   await step("1. contracts and IPC parsing validate slots", async () => {
-    assert.deepEqual([...AVATAR_STATE_SLOTS], ["working", "waiting", "failed", "responded"]);
+    assert.deepEqual([...AVATAR_STATE_SLOTS], ["working", "waiting", "failed", "responded", "hover"]);
     assert.equal(isAvatarStateSlot("working"), true);
     assert.equal(isAvatarStateSlot("idle"), false);
     assert.equal(isAvatarStateSlot(undefined), false);
