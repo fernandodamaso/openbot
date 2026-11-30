@@ -1,4 +1,4 @@
-import { type ChildProcess, spawn } from "node:child_process";
+import { spawn } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { statSync } from "node:fs";
 import { basename } from "node:path";
@@ -75,6 +75,7 @@ import { grokMcpServerName, providerMcpServerName } from "./../mcp-provider-shap
 import { customProvidersOn, openCodeSignInMessage } from "./../opencode-config";
 import { readOpenCodeGoUsage } from "./../opencode-usage";
 import type { ProcessConfinement } from "../process-confinement";
+import type { RunningProcess } from "../process-launch";
 import {
   type AccountLoginCompletedResult,
   type AccountReadResult,
@@ -489,6 +490,9 @@ export class ProviderRuntime implements ProviderPort {
               this.#requestTimeoutMs,
               cliPathEnvironment(cli),
               this.#credentials.codexTurnContext,
+              [],
+              undefined,
+              this.#credentials.launchProcess,
             );
         this.#bindClient(client);
         return client;
@@ -544,6 +548,7 @@ export class ProviderRuntime implements ProviderPort {
             return temp && { ...temp, provider: providerLabel(provider) };
           },
           signInVariables: (provider) => this.#signInVariables(provider),
+          launchProcess: this.#credentials.launchProcess,
           authenticate: (provider, cli, accountEnvironment, longStart) =>
             this.#authenticateClient(provider, cli, {
               accountEnvironment,
@@ -779,7 +784,7 @@ export class ProviderRuntime implements ProviderPort {
       const driver = requireProviderDriver(provider);
       const cliProvider = driver.cliProvider ?? provider;
       const { cli, passedOver } = yield* chooseInstalledFirst(
-        (input) => driver.resolveCli(input),
+        (input) => driver.resolveCli({ ...input, launchProcess: this.#credentials.launchProcess }),
         this.#bundledExecutables[cliProvider],
         preferInstalled,
         this.#installedChosen.has(cliProvider) || this.#installedFallback.has(cliProvider),
@@ -1710,6 +1715,7 @@ export class ProviderRuntime implements ProviderPort {
                   }
                 : {}),
               privateTemp: temp && { ...temp, provider: providerLabel(provider) },
+              launchProcess: this.#credentials.launchProcess,
               ...(provider === "antigravity" && googleSignInByOpenBot(onHost)
                 ? { openSignInPage: { site: "google", open: openExternal } }
                 : {}),
@@ -2122,6 +2128,7 @@ export class ProviderRuntime implements ProviderPort {
               env: { ...codeSignIn.env },
               methodId: codeSignIn.methodId,
               timeoutMs: codeSignIn.timeoutMs,
+              launchProcess: this.#credentials.launchProcess,
               onSignInUrl: (url) => Deferred.doneUnsafe(page, Effect.succeed(url)),
             }).pipe(Effect.map(({ child, done }) => linkSignIn(page, child, done))),
           codeSignIn.timeoutMs,
@@ -3358,7 +3365,7 @@ export class ProviderRuntime implements ProviderPort {
                   ? "codex"
                   : provider;
               const primaryAccount = this.#accounts.get(primaryProvider);
-              this.#conversation.clearLoadedThreads();
+              if (previousClient) this.#conversation.unloadClientThreads(previousClient);
               this.#setStatus({
                 phase: "ready",
                 cliVersion: this.#cli.get(primaryProvider)?.version ?? null,
@@ -4125,7 +4132,7 @@ export class ProviderRuntime implements ProviderPort {
     if (this.#clients.get(client.provider) !== client || this.#hooks.isStopping()) return;
     this.#clients.delete(client.provider);
     Effect.runFork(client.stop().pipe(Effect.ignore, Effect.forkIn(this.#scope)));
-    this.#conversation.clearLoadedThreads();
+    this.#conversation.unloadClientThreads(client);
     this.#hooks.onProviderLost(client);
     this.#exitRecovery.add(client.provider);
     this.#emitProviderError(client.provider, "exited", error);
@@ -4687,7 +4694,7 @@ const startCapturedLinkSignIn = Effect.fnUntraced(function* (cli: AgentCliInfo, 
 
 function linkSignIn(
   page: Deferred.Deferred<string>,
-  child: ChildProcess,
+  child: RunningProcess,
   done: CliLoginProcess["done"],
 ): CliLoginProcess {
   const noLink = () => new CliCodeLoginFailed({ cause: new Error(sourceText("error.provider.codeLoginNoLink")) });
