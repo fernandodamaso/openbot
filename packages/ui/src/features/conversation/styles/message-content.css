@@ -59,6 +59,15 @@
   font-weight: var(--openbot-weight-semibold);
 }
 
+:is(
+    .message-entry-agent .ui-bubble-variant-muted.message-bubble-colored,
+    .agent-dock-bubble.ui-bubble-variant-muted.message-bubble-colored
+  )
+  .message-markdown
+  strong {
+  color: color-mix(in oklch, var(--message-bubble-tint) 45%, var(--openbot-text-primary));
+}
+
 .message-markdown del {
   color: var(--openbot-text-secondary);
 }
