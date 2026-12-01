@@ -65,7 +65,7 @@
     .agent-dock-bubble.ui-bubble-variant-muted.message-bubble-colored
   )
   .message-markdown
-  strong {
+  strong:not(del *) {
   color: color-mix(in oklch, var(--message-bubble-tint) 45%, var(--openbot-text-primary));
 }
 
