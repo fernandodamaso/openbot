@@ -30,7 +30,7 @@ Bold text in an agent's reply is emphasis. Today it differs from the body text o
 
 | # | Approach | Trade-off |
 | --- | --- | --- |
-| A | Mix a share of `--message-bubble-tint` into `--openbot-text-primary` | Pure CSS, keeps the agent's hue, measured 5.9-6.7:1. A near-neutral tint gives weak distinction, not weak contrast. **Chosen.** |
+| A | Mix a share of `--message-bubble-tint` into `--openbot-text-primary` | Pure CSS, keeps the agent's hue, measured 6.15-9.22:1. A near-neutral tint gives weak distinction, not weak contrast. **Chosen.** |
 | B | Use `--openbot-accent-text` for every agent | Highest contrast, but every agent looks the same and bold resembles a link. |
 | C | Measure each bubble with `getComputedStyle` and pick a passing colour | Exact, but adds a style read per bubble in a virtualised list and listeners for theme and backdrop changes. |
 

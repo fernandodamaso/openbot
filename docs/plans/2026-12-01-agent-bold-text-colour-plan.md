@@ -27,7 +27,7 @@
 - A muted agent bubble with no chat colour set: bold stays the normal text colour, never a broken or transparent colour. Checked in Task 2, step 4.
 - A `ghost` agent bubble (image or video reply): bold must not take the tint, because that bubble has no tinted fill. Checked in Task 2, step 5.
 - Glass mode over a light and a dark wallpaper: the effective bubble moves with the wallpaper. Checked in Task 2, step 6.
-- Bold inside a link, inline code or struck text: each child keeps its own colour. Checked in Task 2, step 7.
+- Bold inside a link, inline code or struck text: inline code keeps its own colour, and struck bold stays muted. A bold link takes the tint, because `.message-link` inherits its colour. Checked in Task 2, step 7.
 
 ---
 
@@ -49,16 +49,20 @@ The rule mirrors the selector shape that already paints the tinted fill at `mess
   font-weight: var(--openbot-weight-semibold);
 }
 
-:is(
+:root:not([data-openbot-window-glass])
+  :is(
     .message-entry-agent .ui-bubble-variant-muted.message-bubble-colored,
     .agent-dock-bubble.ui-bubble-variant-muted.message-bubble-colored
   )
-  .message-markdown strong {
+  .message-markdown
+  strong:not(del *) {
   color: color-mix(in oklch, var(--message-bubble-tint) 45%, var(--openbot-text-primary));
 }
 ```
 
 Do not add `currentColor` as a fallback: the selector requires `.message-bubble-colored`, which always sets the tint.
+
+`:root:not([data-openbot-window-glass])` is Task 1b, added after the measurement in Task 2. `strong:not(del *)` is Task 1c: without it, bold inside `~~struck~~` text would take the tint and stop being muted.
 
 - [ ] **Step 2: Check the cascade position by reading the file**
 
@@ -167,7 +171,7 @@ Expected: at least 4.5:1 in light theme. In glass mode, report the measured valu
 
 Open a reply that contains a bold link, bold `` `code` `` and bold `~~struck~~` text. Sample each.
 
-Expected: the link and the struck text keep their own colours, and inline code keeps its own background and colour.
+Expected: inline code keeps its own colour, struck text stays muted, and a bold link takes the tint, because `.message-link` inherits its colour.
 
 - [ ] **Step 8: Record the result and commit**
 
@@ -196,7 +200,8 @@ ratio.
 Body text is `#ffffff` in dark and `#141414` in light, so the bold differs from it in every case and
 keeps the agent's hue.
 
-Selector probes, on detached elements with the real classes:
+Selector probes: real elements with the real classes, attached to the page body so
+`getComputedStyle` resolves, then removed:
 
 | Case | Bold colour | Result |
 | --- | --- | --- |
@@ -205,6 +210,18 @@ Selector probes, on detached elements with the real classes:
 | Own solid bubble | `rgb(255, 255, 255)` | unchanged |
 | Member bubble with a tint | `rgb(255, 255, 255)` | unchanged |
 | Agent dock bubble (`muted`, tinted) | `oklch(0.8561 0.0764 255.05)` | takes the colour |
+| `strong` inside `del` in an agent bubble | `rgb(255, 255, 255)` | unchanged, stays muted |
+
+Bold text inside a link takes the tint, because `.message-link` sets `color: inherit`
+(`message-content.css:1051`). Bold inside inline code keeps the code colour
+(`message-content.css:130`). Bold inside a quote or a table header takes the tint, like the rest of the
+bubble.
+
+A chat colour near neutral is the one weak case. A `#808080` tint keeps the contrast but loses the
+distinction: the mix of a grey tint into `--openbot-text-primary` is a grey close to the body text.
+Computed, not measured in the app: about 5.3:1 against the bubble for the worst case, a black tint.
+Those tints come from the backdrop scene (`chat-colors.ts:52` caps a dark-scheme colour at chroma 0.05),
+not from the 11 presets.
 
 Glass mode, with `data-openbot-window-glass` forced on and the bubble composited over the wallpaper:
 
