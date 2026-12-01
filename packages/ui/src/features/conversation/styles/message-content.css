@@ -59,7 +59,8 @@
   font-weight: var(--openbot-weight-semibold);
 }
 
-:is(
+:root:not([data-openbot-window-glass])
+  :is(
     .message-entry-agent .ui-bubble-variant-muted.message-bubble-colored,
     .agent-dock-bubble.ui-bubble-variant-muted.message-bubble-colored
   )
