@@ -704,6 +704,7 @@ export const messages = {
   "settings.shortcuts.command.back": "后退",
   "settings.shortcuts.command.forward": "前进",
   "settings.shortcuts.command.toggleSidebar": "显示或隐藏侧边栏",
+  "settings.shortcuts.command.toggleSidePanel": "显示或隐藏侧面板",
   "settings.shortcuts.command.showShortcuts": "显示键盘快捷键",
   "settings.shortcuts.command.openSettings": "打开设置",
   "settings.shortcuts.command.stopAllAgents": "停止所有助手",

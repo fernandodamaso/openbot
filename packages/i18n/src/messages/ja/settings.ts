@@ -749,6 +749,7 @@ export const messages = {
   "settings.shortcuts.command.back": "戻る",
   "settings.shortcuts.command.forward": "進む",
   "settings.shortcuts.command.toggleSidebar": "サイドバーの表示/非表示",
+  "settings.shortcuts.command.toggleSidePanel": "サイドパネルの表示/非表示",
   "settings.shortcuts.command.showShortcuts": "キーボードショートカットを表示",
   "settings.shortcuts.command.openSettings": "設定を開く",
   "settings.shortcuts.command.stopAllAgents": "すべてのエージェントを停止",

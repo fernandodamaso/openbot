@@ -19,6 +19,7 @@ export const SHORTCUT_COMMANDS = [
   "back",
   "forward",
   "toggleSidebar",
+  "toggleSidePanel",
   "showShortcuts",
 ] as const;
 
@@ -66,7 +67,8 @@ const DEFAULTS: Record<ShortcutCommand, ShortcutDefaults> = {
   focusComposer: both("Escape", { shift: true }),
   back: { mac: chord("BracketLeft", { meta: true }, true), other: chord("ArrowLeft", { alt: true }, false) },
   forward: { mac: chord("BracketRight", { meta: true }, true), other: chord("ArrowRight", { alt: true }, false) },
-  toggleSidebar: both("KeyB", { primary: true }),
+  toggleSidebar: both("KeyB", { primary: true, shift: true }),
+  toggleSidePanel: both("KeyB", { primary: true }),
   showShortcuts: both("Slash", { primary: true }),
 };
 
@@ -81,6 +83,7 @@ export const SHORTCUT_TITLES: Record<ShortcutCommand, AppTextKey> = {
   back: "settings.shortcuts.command.back",
   forward: "settings.shortcuts.command.forward",
   toggleSidebar: "settings.shortcuts.command.toggleSidebar",
+  toggleSidePanel: "settings.shortcuts.command.toggleSidePanel",
   showShortcuts: "settings.shortcuts.command.showShortcuts",
 };
 

@@ -779,6 +779,7 @@ export const messages = {
   "settings.shortcuts.command.back": "رجوع",
   "settings.shortcuts.command.forward": "تقدم",
   "settings.shortcuts.command.toggleSidebar": "إظهار الشريط الجانبي أو إخفاؤه",
+  "settings.shortcuts.command.toggleSidePanel": "إظهار اللوحة الجانبية أو إخفاؤها",
   "settings.shortcuts.command.showShortcuts": "عرض اختصارات لوحة المفاتيح",
   "settings.shortcuts.command.openSettings": "فتح الإعدادات",
   "settings.shortcuts.command.stopAllAgents": "إيقاف كل الوكلاء",

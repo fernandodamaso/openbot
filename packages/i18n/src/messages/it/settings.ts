@@ -756,6 +756,7 @@ export const messages = {
   "settings.shortcuts.command.back": "Indietro",
   "settings.shortcuts.command.forward": "Avanti",
   "settings.shortcuts.command.toggleSidebar": "Mostra o nascondi la barra laterale",
+  "settings.shortcuts.command.toggleSidePanel": "Mostra o nascondi il pannello laterale",
   "settings.shortcuts.command.showShortcuts": "Mostra le scorciatoie da tastiera",
   "settings.shortcuts.command.openSettings": "Apri le impostazioni",
   "settings.shortcuts.command.stopAllAgents": "Ferma tutti gli agenti",

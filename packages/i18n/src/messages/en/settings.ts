@@ -761,6 +761,7 @@ export const messages = defineMessages("settings", {
   "settings.shortcuts.command.back": "Go back",
   "settings.shortcuts.command.forward": "Go forward",
   "settings.shortcuts.command.toggleSidebar": "Show or hide the sidebar",
+  "settings.shortcuts.command.toggleSidePanel": "Show or hide the side panel",
   "settings.shortcuts.command.showShortcuts": "Show keyboard shortcuts",
   "settings.shortcuts.command.openSettings": "Open settings",
   "settings.shortcuts.command.stopAllAgents": "Stop all agents",

@@ -738,6 +738,7 @@ export const messages = {
   "settings.shortcuts.command.back": "뒤로",
   "settings.shortcuts.command.forward": "앞으로",
   "settings.shortcuts.command.toggleSidebar": "사이드바 표시 또는 숨기기",
+  "settings.shortcuts.command.toggleSidePanel": "사이드 패널 표시 또는 숨기기",
   "settings.shortcuts.command.showShortcuts": "키보드 단축키 보기",
   "settings.shortcuts.command.openSettings": "설정 열기",
   "settings.shortcuts.command.stopAllAgents": "모든 에이전트 중지",

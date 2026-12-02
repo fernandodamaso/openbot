@@ -753,6 +753,7 @@ export const messages = {
   "settings.shortcuts.command.back": "Geri",
   "settings.shortcuts.command.forward": "İleri",
   "settings.shortcuts.command.toggleSidebar": "Kenar çubuğunu göster veya gizle",
+  "settings.shortcuts.command.toggleSidePanel": "Yan paneli göster veya gizle",
   "settings.shortcuts.command.showShortcuts": "Klavye kısayollarını göster",
   "settings.shortcuts.command.openSettings": "Ayarları aç",
   "settings.shortcuts.command.stopAllAgents": "Tüm ajanları durdur",

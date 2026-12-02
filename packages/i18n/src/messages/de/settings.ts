@@ -771,6 +771,7 @@ export const messages = {
   "settings.shortcuts.command.back": "Zurück",
   "settings.shortcuts.command.forward": "Vorwärts",
   "settings.shortcuts.command.toggleSidebar": "Seitenleiste ein- oder ausblenden",
+  "settings.shortcuts.command.toggleSidePanel": "Seitenbereich ein- oder ausblenden",
   "settings.shortcuts.command.showShortcuts": "Tastenkürzel anzeigen",
   "settings.shortcuts.command.openSettings": "Einstellungen öffnen",
   "settings.shortcuts.command.stopAllAgents": "Alle Agenten stoppen",

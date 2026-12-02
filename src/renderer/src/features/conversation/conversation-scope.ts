@@ -1092,6 +1092,12 @@ export function createConversationViewScope(props: ConversationProps) {
     if (matchesShortcut(event, "previousThread")) return () => openNeighborThread(-1);
     if (matchesShortcut(event, "nextThread")) return () => openNeighborThread(1);
     if (matchesShortcut(event, "focusComposer")) return focusComposer;
+    if (matchesShortcut(event, "toggleSidePanel"))
+      return () => {
+        if (!props.agent) return false;
+        toggleSidePanel();
+        return true;
+      };
     return undefined;
   };
   const handleThreadShortcut = (event: KeyboardEvent) => {
