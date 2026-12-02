@@ -52,10 +52,12 @@ export function serverSupportsCapability(
       capability === "whatsapp-connector-v1" ||
       capability === "vault-v1" ||
       capability === "crm-v1" ||
+      capability === "email-v1" ||
       capability === "mac-apps-limit-v1" ||
       capability === "ui-block-preview-edit-v1" ||
       capability === "vault-v2" ||
       capability === "vault-v3" ||
+      capability === "near-wallet-v1" ||
       capability === "browser-secret-vault-v1" ||
       capability === "vault-member-save-v1" ||
       capability === "provider-host-sign-in-v1" ||
@@ -93,6 +95,7 @@ export function serverSupportsCapability(
       capability === "host-timezone-v1" ||
       capability === "host-signal-home-v1" ||
       capability === "host-turn-limits-v1" ||
+      capability === "host-agent-limit-v1" ||
       capability === "host-restart-v1" ||
       capability === "host-appearance-v1" ||
       capability === "agent-memory-limit-v1" ||
