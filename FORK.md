@@ -53,12 +53,14 @@ a new release:
    code typechecks and builds. If anything fails, nothing is installed.
 4. It installs the new OpenBot, moves `custom` forward and pushes it to GitHub.
 
-I get a desktop notification at each step.
+I get a desktop notification at each step. When an update fails, the updater also opens a thread in
+T3 Code, in the `openbot` project, with an opencode agent and a prompt to fix the fault; the same
+thread is reused while the failure stands, and a new one opens after a day if it is still broken.
 
 | Notification | What to do |
 |---|---|
 | **OpenBot fork updated** | Quit OpenBot fully and reopen it to get the new version. If an agent fixed a conflict, the notification names its report; worth a quick read. |
-| **OpenBot fork update failed** | Nothing changed, and my OpenBot keeps working. The log is in the notification. Ask an agent to fix it on `custom`, then run `openbot-fork-update --rebuild`. The failed attempt is kept on a `fork-update-failed/*` branch for reference. |
+| **OpenBot fork update failed** | Nothing changed, and my OpenBot keeps working. A fix thread is open in T3 Code — follow it there. The log path is in the notification. To fix it by hand: ask an agent on `custom`, then run `openbot-fork-update --rebuild`. The failed attempt is kept on a `fork-update-failed/*` branch for reference. |
 | **…uncommitted edits block moving custom** | The new version is installed, but my uncommitted edits are in the way. Commit or stash them, then run `git merge --ff-only fork-installed`. The next run also retries this. |
 
 ## If a new version is broken
