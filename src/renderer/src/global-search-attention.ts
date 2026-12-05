@@ -33,7 +33,7 @@ function threadRank(thread: ThreadItem): 0 | 1 | 2 | undefined {
 }
 
 export function useGlobalSearchAttention() {
-  const { t, format } = useText();
+  const { t, format, sourceText } = useText();
   const { agentList, userHiddenAgentIds } = useAgents();
   const { selectAgent } = useNavigation();
   const { pendingPrompts, approvals } = useTurns();
@@ -122,7 +122,7 @@ export function useGlobalSearchAttention() {
         action: {
           id: `attention:${agent.id}`,
           label: agent.name,
-          detail: sidebarAgentStateLabel(state, t, format),
+          detail: sidebarAgentStateLabel(state, t, format, sourceText),
           group: "attention",
           icon: waiting ? MessageCircleQuestionMark : MessageCircle,
           agent,
