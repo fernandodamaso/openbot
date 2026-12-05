@@ -271,6 +271,8 @@ export interface AgentProfile {
   avatarHue: AvatarHue | null;
   avatarColor?: AvatarColor | null;
   chatColor?: AvatarColor | undefined;
+  liveVoice?: ClientAgentSummary["liveVoice"];
+  spokenVoice?: ClientAgentSummary["spokenVoice"];
   avatarUrl: string | null;
   avatarStateUrls?: Partial<Record<AvatarStateSlot, string>> | undefined;
   avatarFrame?: ClientAgentSummary["avatarFrame"] | undefined;

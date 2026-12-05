@@ -119,7 +119,7 @@ export function SidebarPinnedGroup() {
               const stateLabel = () => {
                 const state = item.chat.kind === "agent" ? props.agentStates[item.chat.id] : channelWait();
                 return state?.kind === "routine" || state?.kind === "waiting" || state?.kind === "limited"
-                  ? sidebarAgentStateLabel(state, t, format)
+                  ? sidebarAgentStateLabel(state, t, format, sourceText)
                   : "";
               };
               const rowLabel = () => {
@@ -208,7 +208,11 @@ export function SidebarPinnedGroup() {
                                   </Show>
                                 </span>
                                 <Show when={agentState()}>
-                                  {(state) => <span class="sr-only">{sidebarAgentStateLabel(state(), t, format)}</span>}
+                                  {(state) => (
+                                    <span class="sr-only">
+                                      {sidebarAgentStateLabel(state(), t, format, sourceText)}
+                                    </span>
+                                  )}
                                 </Show>
                               </>
                             )}

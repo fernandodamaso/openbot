@@ -139,6 +139,7 @@ export function CodeBlock(props: {
   actions?: JSX.Element;
   trailingActions?: JSX.Element;
   body?: ((code: JSX.Element) => JSX.Element) | undefined;
+  canWrap?: boolean | undefined;
 }) {
   const { t } = useText();
   const [lines, setLines] = createSignal<CodeLine[]>(untrack(() => plainCodeLines(props.block.code)));
@@ -249,6 +250,8 @@ export function CodeBlock(props: {
             >
               {expanded() ? t("chat.message.showLess") : t("chat.preview.expandLabel")}
             </Button>
+          </Show>
+          <Show when={props.canWrap !== false}>
             <Button
               type="button"
               variant="ghost"

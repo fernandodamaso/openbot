@@ -39,6 +39,7 @@ import { isBrowserProfileId } from "./ipc-browser-profiles";
 import { isHiddenAt } from "./ipc-hidden-agents";
 import { type BusyMessageMode, isBusyMessageMode } from "./ipc-queue";
 import type { SidebarLayoutSnapshot } from "./ipc-sidebar-layout";
+import { type CodexLiveVoice, isCodexLiveVoice, isSpeechVoice, type SpeechVoice } from "./ipc-voice";
 import { type DynamicRecord, isBoolean, isDynamicRecord, isNumber, isOneOf, isString } from "./runtime-values";
 
 export const AGENT_ACCESS_MODES = ["full", "workspace"] as const;
@@ -144,9 +145,13 @@ export interface AgentModelChoice {
 
 export const AGENT_BACKUP_MODEL_LIMIT = 8;
 
+export interface AgentBackupModelChoice extends AgentModelChoice {
+  reasoningEffort?: AgentReasoningEffort | undefined;
+}
+
 export interface AgentBackupModels {
   automatic: boolean;
-  order: AgentModelChoice[];
+  order: AgentBackupModelChoice[];
 }
 
 export function isAgentModelChoice(value: unknown): value is AgentModelChoice {
@@ -197,7 +202,15 @@ export function isAgentBackupModels(value: unknown): value is AgentBackupModels 
     isBoolean(value.automatic) &&
     Array.isArray(value.order) &&
     value.order.length <= AGENT_BACKUP_MODEL_LIMIT &&
-    value.order.every(isAgentModelChoice)
+    value.order.every(isAgentBackupModelChoice)
+  );
+}
+
+export function isAgentBackupModelChoice(value: unknown): value is AgentBackupModelChoice {
+  return (
+    isAgentModelChoice(value) &&
+    isDynamicRecord(value) &&
+    (value.reasoningEffort === undefined || isReasoningEffort(value.reasoningEffort))
   );
 }
 
@@ -264,6 +277,8 @@ export interface AgentSummary {
   avatarHue: AvatarHue | null;
   avatarColor?: AvatarColor | null;
   chatColor?: AvatarColor;
+  liveVoice?: CodexLiveVoice;
+  spokenVoice?: SpeechVoice;
   avatarUrl: string | null;
   avatarStateUrls?: Partial<Record<AvatarStateSlot, string>>;
   avatarFrame?: AvatarFrame;
@@ -325,6 +340,8 @@ function hasAgentSummaryFields(value: DynamicRecord): boolean {
     (value.avatarHue === null || isAvatarHue(value.avatarHue)) &&
     (value.avatarColor === undefined || value.avatarColor === null || isAvatarColor(value.avatarColor)) &&
     (value.chatColor === undefined || isAvatarColor(value.chatColor)) &&
+    (value.liveVoice === undefined || isCodexLiveVoice(value.liveVoice)) &&
+    (value.spokenVoice === undefined || isSpeechVoice(value.spokenVoice)) &&
     (value.avatarUrl === null || isBoundedString(value.avatarUrl, INPUT_LIMITS.avatarUrl)) &&
     (value.avatarStateUrls === undefined || isAvatarStateUrls(value.avatarStateUrls)) &&
     (value.avatarFrame === undefined || isAvatarFrame(value.avatarFrame)) &&
@@ -384,6 +401,8 @@ export interface UpdateAgentInput {
   avatarColor?: AvatarColor | null;
   chatColor?: AvatarColor | null;
   avatarFrame?: AvatarFrame | null;
+  liveVoice?: CodexLiveVoice | null;
+  spokenVoice?: SpeechVoice | null;
 }
 
 export interface DuplicateAgentResult {

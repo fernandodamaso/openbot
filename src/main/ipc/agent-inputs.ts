@@ -39,11 +39,13 @@ import {
   isAvatarSeed,
   isAvatarStateSlot,
   isBusyMessageMode,
+  isCodexLiveVoice,
   isFilePreviewPageUrl,
   isMessageReaction,
   isProviderAccountId,
   isReasoningEffort,
   isRoutineSchedule,
+  isSpeechVoice,
   type ListArchivedAgentTasksInput,
   type ListChannelRoutineRunsInput,
   type ListRoutineRunsInput,
@@ -846,10 +848,11 @@ export function parseUpdateAgent(value: unknown): UpdateAgentInput {
       throw new Error("Invalid backup models.");
     result.backupModels = value.backupModels && {
       automatic: value.backupModels.automatic,
-      order: value.backupModels.order.map(({ provider, model, providerAccountId }) => ({
+      order: value.backupModels.order.map(({ provider, model, providerAccountId, reasoningEffort }) => ({
         provider,
         model,
         ...(providerAccountId === undefined ? {} : { providerAccountId }),
+        ...(reasoningEffort === undefined ? {} : { reasoningEffort }),
       })),
     };
   }
@@ -878,6 +881,14 @@ export function parseUpdateAgent(value: unknown): UpdateAgentInput {
   if (value.avatarFrame !== undefined) {
     if (value.avatarFrame !== null && !isAvatarFrame(value.avatarFrame)) throw new Error("Invalid avatar frame.");
     result.avatarFrame = value.avatarFrame;
+  }
+  if (value.liveVoice !== undefined) {
+    if (value.liveVoice !== null && !isCodexLiveVoice(value.liveVoice)) throw new Error("Invalid live voice.");
+    result.liveVoice = value.liveVoice;
+  }
+  if (value.spokenVoice !== undefined) {
+    if (value.spokenVoice !== null && !isSpeechVoice(value.spokenVoice)) throw new Error("Invalid spoken voice.");
+    result.spokenVoice = value.spokenVoice;
   }
   return result;
 }

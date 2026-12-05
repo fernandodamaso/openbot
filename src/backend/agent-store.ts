@@ -69,10 +69,12 @@ import {
   isAvatarStateUrls,
   isBrowserProfileId,
   isBusyMessageMode,
+  isCodexLiveVoice,
   isHiddenAt,
   isProviderAccountId,
   isReasoningEffort,
   isSidebarLayoutSnapshot,
+  isSpeechVoice,
   nearestAvatarHue,
   providerForLegacyModel,
   type SaveAgentProfileResult,
@@ -471,6 +473,8 @@ export class AgentStore {
       if (source.avatarColor) record.avatarColor = source.avatarColor;
       if (source.chatColor) record.chatColor = source.chatColor;
       if (source.avatarFrame) record.avatarFrame = source.avatarFrame;
+      if (source.liveVoice) record.liveVoice = source.liveVoice;
+      if (source.spokenVoice) record.spokenVoice = source.spokenVoice;
 
       const stagedWorkspace = `${record.workspacePath}.openbot-stage`;
       const avatarDirectory = join(this.#avatarsRoot, record.id);
@@ -894,6 +898,16 @@ export class AgentStore {
         if (!isAvatarFrame(input.avatarFrame)) throw new Error("Invalid avatar frame.");
         next.avatarFrame = input.avatarFrame;
       }
+      if (input.liveVoice === null) delete next.liveVoice;
+      else if (input.liveVoice !== undefined) {
+        if (!isCodexLiveVoice(input.liveVoice)) throw new Error("Invalid live voice.");
+        next.liveVoice = input.liveVoice;
+      }
+      if (input.spokenVoice === null) delete next.spokenVoice;
+      else if (input.spokenVoice !== undefined) {
+        if (!isSpeechVoice(input.spokenVoice)) throw new Error("Invalid spoken voice.");
+        next.spokenVoice = input.spokenVoice;
+      }
       if (
         input.usageLimitReturn === null ||
         (input.usageLimitReturn === undefined &&
@@ -957,6 +971,8 @@ export class AgentStore {
       if (next.avatarColor === undefined) delete agent.avatarColor;
       if (next.chatColor === undefined) delete agent.chatColor;
       if (next.avatarFrame === undefined) delete agent.avatarFrame;
+      if (next.liveVoice === undefined) delete agent.liveVoice;
+      if (next.spokenVoice === undefined) delete agent.spokenVoice;
       try {
         this.#persist(modelChange ? "agent.model-changed" : "agent.updated", modelChange);
       } catch (error) {
@@ -979,6 +995,8 @@ export class AgentStore {
         if (previous.avatarColor === undefined) delete agent.avatarColor;
         if (previous.chatColor === undefined) delete agent.chatColor;
         if (previous.avatarFrame === undefined) delete agent.avatarFrame;
+        if (previous.liveVoice === undefined) delete agent.liveVoice;
+        if (previous.spokenVoice === undefined) delete agent.spokenVoice;
         throw error;
       }
       return { ...agent };
@@ -2080,6 +2098,8 @@ function isStoredAgent(value: unknown): value is PersistedStoredAgent {
     (record.chatColor === undefined || isAvatarColor(record.chatColor)) &&
     (record.avatarStateUrls === undefined || isAvatarStateUrls(record.avatarStateUrls)) &&
     (record.avatarFrame === undefined || isAvatarFrame(record.avatarFrame)) &&
+    (record.liveVoice === undefined || isCodexLiveVoice(record.liveVoice)) &&
+    (record.spokenVoice === undefined || isSpeechVoice(record.spokenVoice)) &&
     isMarketplaceSource(record.marketplaceSource)
   );
 }
@@ -2198,6 +2218,14 @@ function readStoredAgent(value: unknown): ReadStoredAgent | UnreadableStoredAgen
     value.avatarFrame === undefined || isAvatarFrame(value.avatarFrame)
       ? value.avatarFrame
       : reset("avatarFrame", undefined);
+  const liveVoice =
+    value.liveVoice === undefined || isCodexLiveVoice(value.liveVoice)
+      ? value.liveVoice
+      : reset("liveVoice", undefined);
+  const spokenVoice =
+    value.spokenVoice === undefined || isSpeechVoice(value.spokenVoice)
+      ? value.spokenVoice
+      : reset("spokenVoice", undefined);
   let marketplaceSource: StoredAgent["marketplaceSource"];
   if (value.marketplaceSource !== undefined) {
     if (isMarketplaceSource(value.marketplaceSource)) {
@@ -2232,6 +2260,8 @@ function readStoredAgent(value: unknown): ReadStoredAgent | UnreadableStoredAgen
     avatarHue,
     ...(avatarColor === undefined ? {} : { avatarColor }),
     ...(chatColor === undefined ? {} : { chatColor }),
+    ...(liveVoice === undefined ? {} : { liveVoice }),
+    ...(spokenVoice === undefined ? {} : { spokenVoice }),
     avatarUrl: isString(value.avatarUrl) ? value.avatarUrl : null,
     ...(avatarStateUrls === undefined ? {} : { avatarStateUrls: { ...avatarStateUrls } }),
     ...(avatarFrame === "square" ? { avatarFrame } : {}),
