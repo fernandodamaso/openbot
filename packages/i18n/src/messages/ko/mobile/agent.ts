@@ -382,6 +382,7 @@ export const messages = {
   "mobile.agent.backupModels.moveDown": "{model} 아래로 이동",
   "mobile.agent.backupModels.remove": "{model} 삭제",
   "mobile.agent.backupModels.unavailable": "지금 사용할 수 없음 · 건너뜀",
+  "mobile.agent.backupModels.workspaceOnly": "워크스페이스만에서는 사용할 수 없음 · 건너뜀",
   "mobile.agent.backupModels.withAccount": "{model} · {account}",
   "mobile.agent.backupModels.withProvider": "{model} · {provider}",
   "mobile.agent.backupModels.note":
@@ -496,6 +497,7 @@ export const messages = {
   "mobile.agent.publish.failedBody": "호스트가 이 작업을 완료하지 못했어요.",
   "mobile.agent.publish.unsupported": "이 호스트는 원격 기기에서 에이전트를 게시할 수 없어요.",
   "mobile.agent.usage.tokensWithoutCacheReads": "캐시 읽기를 제외한 토큰",
+  "mobile.agent.usage.cacheHitRate": "캐시 적중률 {rate}",
   "mobile.agent.usage.estimatedCost": "예상 비용",
   "mobile.agent.usage.noCostEstimate": "비용 추정치 없음",
   "mobile.agent.usage.daily": "일별 사용량",

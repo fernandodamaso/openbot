@@ -92,7 +92,15 @@ import {
   takeComposerRequest,
   useComposerRequest,
 } from "../model/composer-requests";
-import { type OutboxMessage, outboxChatKey, outboxChatMessage, outboxRowId, outboxTargetKey } from "../model/outbox";
+import {
+  type OutboxMessage,
+  outboxChatKey,
+  outboxChatMessage,
+  outboxHostCopyOverdue,
+  outboxHostCopyWaitLeft,
+  outboxRowId,
+  outboxTargetKey,
+} from "../model/outbox";
 import type { OutboxDraft, OutboxStore } from "../model/outbox-store";
 import { queueReceiptMessages, queueRowsWithHeldEdit } from "../model/queue-edit-draft";
 import { retainConfirmedAttachments } from "../model/upload-chat-attachments";
@@ -554,6 +562,14 @@ export function ChatView({
       ),
     [projectedMessages, pendingMessages, messageAliases, queuedMessageIds],
   );
+  const hostCaughtUp =
+    ready &&
+    showsOnline(server) &&
+    server?.resuming !== true &&
+    !catchingUp &&
+    !detached &&
+    activeTurnId === null &&
+    !activity;
   useEffect(() => {
     const projectedIds = sendBaselines.current.size ? new Set(projectedMessages.map((message) => message.id)) : null;
     for (const id of sendBaselines.current.keys()) {
@@ -568,17 +584,20 @@ export function ChatView({
       queueSends.current.delete(id);
     }
     const received = outboxMessages.filter((message) => message.messageId !== null);
-    if (received.some((message) => message.messageId !== null && !messageAliases.has(message.messageId)))
-      setMessageAliases((current) => {
-        const next = new Map(current);
-        for (const message of received) if (message.messageId) next.set(message.messageId, outboxRowId(message));
-        return next;
-      });
+    const receivedAliases = new Map(
+      received.flatMap((message) => (message.messageId ? [[message.messageId, outboxRowId(message)] as const] : [])),
+    );
+    if ([...receivedAliases].some(([id, rowId]) => messageAliases.get(id) !== rowId))
+      setMessageAliases((current) => new Map([...current, ...receivedAliases]));
     if (!received.length) return;
-    const drawn = [...projectedMessages, ...queueReceiptMessages(queue?.deliveries ?? [])];
+    const settledReceipts = (queue?.deliveries ?? []).filter(
+      (delivery) => delivery.status !== "starting" && delivery.status !== "running",
+    );
+    const drawn = [...projectedMessages, ...queueReceiptMessages(settledReceipts)];
     const settled = received.filter(
       (message) =>
         message.messageId !== null &&
+        messageAliases.get(message.messageId) === outboxRowId(message) &&
         retainConfirmedAttachments(
           drawn,
           message.messageId,
@@ -599,6 +618,24 @@ export function ChatView({
     queryClient,
     target.serverId,
   ]);
+  useEffect(() => {
+    if (!hostCaughtUp) return;
+    const now = Date.now();
+    const waits = outboxMessages.flatMap((message) => {
+      const left = outboxHostCopyWaitLeft(message, now);
+      return left === null ? [] : [Math.max(0, left)];
+    });
+    if (!waits.length) return;
+    const timer = setTimeout(
+      () => {
+        const at = Date.now();
+        const overdue = outboxMessages.filter((message) => outboxHostCopyOverdue(message, at));
+        if (overdue.length) outbox.settle(overdue.map((message) => message.clientMessageId));
+      },
+      Math.min(...waits),
+    );
+    return () => clearTimeout(timer);
+  }, [hostCaughtUp, outboxMessages, outbox]);
   const answersQuestion = Boolean(
     questionForm?.question && !questionForm.question.isSecret && questionForm.replyInChat,
   );

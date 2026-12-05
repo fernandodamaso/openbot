@@ -1,4 +1,5 @@
 import { spawn } from "node:child_process";
+import { isDeepStrictEqual } from "node:util";
 import { type AgentProviderId, poolsProviderAccounts } from "@openbot/contracts/agent-providers";
 import {
   type AccountUsage,
@@ -124,6 +125,7 @@ export class ProviderAccounts {
   readonly #usage = new Map<string, { limit: AccountUsageLimit; resetCredits: number | null | undefined }>();
   readonly #usageGates = new Map<string, UsageReadGate>();
   readonly #models = new Map<string, AgentModelOption[]>();
+  #modelsRevision = 0;
 
   constructor(store: ProviderAccountStore, host: ProviderAccountsHost) {
     this.#store = store;
@@ -163,6 +165,14 @@ export class ProviderAccounts {
     return cli && support.supports(cli) ? support : undefined;
   }
 
+  connected(provider: AgentProviderId, accountId: string): boolean | undefined {
+    if (!this.#support(provider)) return undefined;
+    if (accountId === DEFAULT_PROVIDER_ACCOUNT_ID) return true;
+    const account = this.#store.get(provider, accountId);
+    if (!account || (isKeyAccount(account) && this.#host.defaultUsesApiKey(provider))) return false;
+    return this.#states.get(account.id)?.state === "connected";
+  }
+
   rows(
     provider: AgentProviderId,
     defaultEmail: string | null,
@@ -200,6 +210,10 @@ export class ProviderAccounts {
 
   models(provider: AgentProviderId, accountId: string | undefined): AgentModelOption[] {
     return this.listedModels(provider, accountId) ?? [];
+  }
+
+  modelsRevision(): number {
+    return this.#modelsRevision;
   }
 
   listedModels(provider: AgentProviderId, accountId: string | undefined): AgentModelOption[] | null {
@@ -893,6 +907,7 @@ export class ProviderAccounts {
           if (limit) this.#host.usageChanged(limit);
           const models = yield* this.#host.readModels(client);
           if (models && this.#states.has(account.id)) {
+            if (!isDeepStrictEqual(this.#models.get(account.id), models)) this.#modelsRevision += 1;
             this.#models.set(account.id, models);
             this.#host.changed();
             if (this.#host.modelsListed) yield* this.#host.modelsListed(provider, account.id);
@@ -1053,7 +1068,7 @@ export class ProviderAccounts {
     this.#codeResults.delete(accountId);
     this.#usage.delete(accountId);
     this.#usageGates.delete(accountId);
-    this.#models.delete(accountId);
+    if (this.#models.delete(accountId)) this.#modelsRevision += 1;
   }
 
   #usageGate(accountId: string): UsageReadGate {

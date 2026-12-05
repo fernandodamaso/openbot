@@ -373,6 +373,7 @@ export const messages = {
   "mobile.agent.backupModels.moveDown": "ย้าย {model} ลง",
   "mobile.agent.backupModels.remove": "นำ {model} ออก",
   "mobile.agent.backupModels.unavailable": "ไม่พร้อมใช้งานตอนนี้ · ข้าม",
+  "mobile.agent.backupModels.workspaceOnly": "ใช้กับเฉพาะเวิร์กสเปซไม่ได้ · ข้าม",
   "mobile.agent.backupModels.withAccount": "{model} · {account}",
   "mobile.agent.backupModels.withProvider": "{model} · {provider}",
   "mobile.agent.backupModels.note":
@@ -480,6 +481,7 @@ export const messages = {
   "mobile.agent.publish.failedBody": "โฮสต์ดำเนินการนี้ไม่สำเร็จ",
   "mobile.agent.publish.unsupported": "โฮสต์นี้เผยแพร่เอเจนต์จากอุปกรณ์ระยะไกลไม่ได้",
   "mobile.agent.usage.tokensWithoutCacheReads": "โทเค็นไม่รวมการอ่านแคช",
+  "mobile.agent.usage.cacheHitRate": "อัตราการพบในแคช {rate}",
   "mobile.agent.usage.estimatedCost": "ค่าใช้จ่ายโดยประมาณ",
   "mobile.agent.usage.noCostEstimate": "ไม่มีค่าใช้จ่ายโดยประมาณ",
   "mobile.agent.usage.daily": "การใช้งานรายวัน",

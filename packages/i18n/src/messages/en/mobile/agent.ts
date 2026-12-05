@@ -379,6 +379,7 @@ export const messages = defineMessages("mobile.agent", {
   "mobile.agent.backupModels.moveDown": "Move {model} down",
   "mobile.agent.backupModels.remove": "Remove {model}",
   "mobile.agent.backupModels.unavailable": "Not available now · skipped",
+  "mobile.agent.backupModels.workspaceOnly": "Does not work with Workspace only · skipped",
   "mobile.agent.backupModels.withAccount": "{model} · {account}",
   "mobile.agent.backupModels.withProvider": "{model} · {provider}",
   "mobile.agent.backupModels.note":
@@ -493,6 +494,7 @@ export const messages = defineMessages("mobile.agent", {
   "mobile.agent.publish.failedBody": "The host could not finish this action.",
   "mobile.agent.publish.unsupported": "This host cannot publish agents from a remote device.",
   "mobile.agent.usage.tokensWithoutCacheReads": "Tokens without cache reads",
+  "mobile.agent.usage.cacheHitRate": "{rate} cache hit rate",
   "mobile.agent.usage.estimatedCost": "Estimated cost",
   "mobile.agent.usage.noCostEstimate": "No cost estimate",
   "mobile.agent.usage.daily": "Daily usage",

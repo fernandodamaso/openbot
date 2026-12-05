@@ -369,6 +369,7 @@ export const messages = {
   "mobile.agent.backupModels.moveDown": "下移 {model}",
   "mobile.agent.backupModels.remove": "移除 {model}",
   "mobile.agent.backupModels.unavailable": "当前不可用 · 已跳过",
+  "mobile.agent.backupModels.workspaceOnly": "不支持仅工作区 · 已跳过",
   "mobile.agent.backupModels.withAccount": "{model} · {account}",
   "mobile.agent.backupModels.withProvider": "{model} · {provider}",
   "mobile.agent.backupModels.note":
@@ -477,6 +478,7 @@ export const messages = {
   "mobile.agent.publish.failedBody": "主机无法完成该操作。",
   "mobile.agent.publish.unsupported": "这台主机不支持从远程设备发布助手。",
   "mobile.agent.usage.tokensWithoutCacheReads": "不含缓存读取的 token",
+  "mobile.agent.usage.cacheHitRate": "缓存命中率 {rate}",
   "mobile.agent.usage.estimatedCost": "预计费用",
   "mobile.agent.usage.noCostEstimate": "无费用估算",
   "mobile.agent.usage.daily": "每日用量",

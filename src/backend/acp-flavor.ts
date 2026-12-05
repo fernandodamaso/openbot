@@ -12,6 +12,7 @@ import { sourceText } from "@openbot/i18n/source";
 import { type CauseCode, classifyFailure } from "@openbot/telemetry";
 import type { GeneratedMediaKind } from "./agent/image-generation";
 import { PLAN_APPROVE, PLAN_STOP, PLAN_UNANSWERED, planApprovalQuestion } from "./agent/plan-approval";
+import { isPlanLimitDiagnostic } from "./agent/provider-diagnostics";
 import { enableCursorMcpServers } from "./cursor-mcp-disabled";
 import { grokMediaItem, grokMediaKind, grokMediaToolKind } from "./grok-media";
 import { grokMcpServerName } from "./mcp-provider-shapes";
@@ -26,9 +27,12 @@ interface AcpRetryNotice {
 
 export type AcpRetryCause = "unreachable" | "outOfMemory" | "serverError";
 
+export type AcpConnectionFailure = "notFound" | "refused" | "certificate" | "unknown";
+
 interface AcpRetryUpdate {
   readonly attempt: number;
   readonly cause: AcpRetryCause;
+  readonly connection?: AcpConnectionFailure;
 }
 
 export interface AcpReplyEvent {
@@ -39,6 +43,7 @@ export interface AcpReplyEvent {
 
 export interface AcpCustomEndpoint {
   readonly name: string;
+  readonly host?: string;
   readonly hasCredentials: boolean;
   readonly stallMs?: number;
   readonly contextWindow?: number;
@@ -83,7 +88,7 @@ export interface AcpFlavor {
     savedKeyShadowed: () => boolean,
     answer: string,
   ): string;
-  failureCause?(error: unknown, answer: string): CauseCode | null;
+  failureCause?(error: unknown, answer: string, endpoint: AcpCustomEndpoint | null): CauseCode | null;
   failureReport?: RegExp;
   emptyAnswerFailure?(
     turn: { reasoned: boolean; answered: boolean; showedPlanOrCompaction: boolean },
@@ -195,6 +200,7 @@ export interface AcpFlavor {
   signInUnusable?(error: RequestError): string | null;
   planUsedUpChunk?: RegExp;
   connectionLostChunk?: RegExp;
+  emptyReplyChunk?: RegExp;
   approvedEditSweep?: RegExp;
   mcpCallInputNamesServer?: true;
   bridgeToolsWithoutCard?: true;
@@ -458,9 +464,18 @@ function lastProviderSaid(text: string): string | null {
   return said || null;
 }
 
+function planLimitLastLine(answer: string): string | null {
+  const line = answer.trimEnd().split("\n").at(-1)?.trim() ?? "";
+  return isPlanLimitDiagnostic(line) ? line : null;
+}
+
 function hermesProviderReason(error: { data: DynamicRecord }, answer: string): string | null {
   const { message } = error.data;
-  return (typeof message === "string" ? lastProviderSaid(message) : null) ?? lastProviderSaid(answer);
+  return (
+    (typeof message === "string" ? lastProviderSaid(message) : null) ??
+    lastProviderSaid(answer) ??
+    planLimitLastLine(answer)
+  );
 }
 
 function hermesFailureCause(error: unknown, answer: string): CauseCode | null {
@@ -469,6 +484,7 @@ function hermesFailureCause(error: unknown, answer: string): CauseCode | null {
   const named = typeof reason === "string" ? HERMES_FAILURE_REASONS[reason] : undefined;
   if (named) return named;
   const said = hermesProviderReason(error, answer);
+  if (said && isPlanLimitDiagnostic(said)) return "usage_limit";
   const cause = said ? classifyFailure(said) : "unknown";
   return cause === "unknown" ? null : cause;
 }
@@ -480,6 +496,8 @@ function hermesModelUnresolved(error: RequestError): boolean {
 function hermesSessionNotFound(error: RequestError): boolean | null {
   return error.code === -32603 && isRecord(error.data) && error.data.details === "not_found" ? true : null;
 }
+
+const HERMES_EMPTY_REPLY_NOTICE = /^\s*⚠[^\n]*`continue`[^\n]*\/model[^\n]*\s*$/u;
 
 const HERMES_MCP_SERVER_LIMIT = 16;
 
@@ -503,6 +521,7 @@ export const HERMES_ACP_FLAVOR: AcpFlavor = {
   turnFailure: hermesFlavorTurnFailure,
   failureCause: hermesFailureCause,
   failureReport: HERMES_FAILURE_SUMMARY,
+  emptyReplyChunk: HERMES_EMPTY_REPLY_NOTICE,
   catalogAsMcpTools: true,
   quietAnswerMarker: true,
 };
@@ -709,6 +728,7 @@ const CUSTOM_AGENT_FLAVORS: Readonly<Partial<Record<string, AcpFlavor>>> = {
     ) => customRefusal(error, hermesTurnFailure(error, detail, redact, answer), label),
     failureCause: (error, answer) => customFailureCause(error) ?? hermesFailureCause(error, answer),
     failureReport: HERMES_FAILURE_SUMMARY,
+    emptyReplyChunk: HERMES_EMPTY_REPLY_NOTICE,
     catalogAsMcpTools: true,
     quietAnswerMarker: true,
   },

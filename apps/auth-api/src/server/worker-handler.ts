@@ -13,8 +13,9 @@ import {
   pruneExpiredRateLimits,
   pruneExpiredRemoteSessions,
 } from "./auth-data-retention";
+import { flushBillingCopyCounts } from "./billing-copy";
 import { billingD1 } from "./billing-d1";
-import { BILLING_D1_COPY_CRONS, tickBillingD1 } from "./billing-d1-copy";
+import { tickBillingD1 } from "./billing-d1-copy";
 import { BillingSales } from "./billing-sales";
 import { BillingService } from "./billing-service";
 import { captureBillingSnapshot } from "./billing-snapshots";
@@ -54,6 +55,7 @@ import {
   tickSessionTruthSweep,
 } from "./session-truth";
 import { checkSignalEntry, SIGNAL_ENTRY_CRON, type SignalEntryBindings } from "./signal-entry-failover";
+import { flushTicketTruthCounts } from "./ticket-truth";
 import type { WorkerBindings } from "./types";
 
 type WorkerFetch = (request: Request) => Response | Promise<Response>;
@@ -76,6 +78,7 @@ type WorkerFetchBindings = Pick<WorkerBindings, "MARKETPLACE_INGRESS_RATE_LIMITE
       | "ACCOUNT_LIVE_MODE"
       | "HOST_STATE"
       | "HOST_LIVE_MODE"
+      | "HOST_LIVE_PUSH"
     >
   >;
 
@@ -217,16 +220,12 @@ export function createWorkerHandler(
         >,
     ) {
       const bindings = { ...workerBindings, DB: observedD1(workerBindings.DB) };
-      const billingCopy =
-        controller.cron !== undefined && BILLING_D1_COPY_CRONS.has(controller.cron)
-          ? runApiEffect(Effect.exit(tickBillingD1(bindings, controller.scheduledTime)))
-          : null;
       if (controller.cron === SIGNAL_ENTRY_CRON) {
         const [, , delivery] = await Promise.all([
           runSignalEntryCheck(bindings),
           runApiEffect(Effect.exit(retryPendingHostStateInvalidations(bindings, controller.scheduledTime))),
           runApiEffect(Effect.exit(deliverRemoteAuthEvents(bindings, controller.scheduledTime))),
-          billingCopy,
+          runApiEffect(Effect.exit(tickBillingD1(bindings, controller.scheduledTime))),
           runApiEffect(
             tickSessionTruthMinute(bindings, controller.scheduledTime).pipe(
               Effect.andThen(tickSessionTruthSweep(bindings, controller.scheduledTime)),
@@ -236,6 +235,8 @@ export function createWorkerHandler(
             Effect.exit(
               retryPendingHostTruthSyncs(bindings, controller.scheduledTime).pipe(
                 Effect.andThen(sweepPendingHostTruth(bindings, controller.scheduledTime)),
+                Effect.andThen(flushTicketTruthCounts(bindings, controller.scheduledTime)),
+                Effect.andThen(flushBillingCopyCounts(bindings, controller.scheduledTime)),
               ),
             ),
           ),
@@ -311,14 +312,19 @@ export function createWorkerHandler(
           ),
         ),
       );
-      await billingCopy;
       if (retention) log(retention);
       if (sites) console.info("Hosted site cleanup completed.", sites);
     },
   } satisfies ExportedHandler<WorkerBindings>;
 }
 
-type SessionTruthBindingKey = "SESSION_TRUTH_MODE" | "SESSION_TRUTH_COMPARE_SAMPLE" | "SESSION_TRUTH_SWEEP_USERS";
+type SessionTruthBindingKey =
+  | "SESSION_TRUTH_MODE"
+  | "SESSION_TRUTH_SOURCE"
+  | "SESSION_TRUTH_COMPARE_SAMPLE"
+  | "SESSION_TRUTH_SWEEP_USERS"
+  | "TRUTH_COUNTERS"
+  | "TRUTH_COUNTER_SINK";
 
 const STRICT_TRANSPORT_SECURITY = "Strict-Transport-Security";
 

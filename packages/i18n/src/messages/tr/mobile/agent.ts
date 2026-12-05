@@ -398,6 +398,7 @@ export const messages = {
   "mobile.agent.backupModels.moveDown": "{model} modelini aşağı taşı",
   "mobile.agent.backupModels.remove": "{model} modelini kaldır",
   "mobile.agent.backupModels.unavailable": "Şu an uygun değil · atlandı",
+  "mobile.agent.backupModels.workspaceOnly": "Yalnızca çalışma alanı ile çalışmaz · atlandı",
   "mobile.agent.backupModels.withAccount": "{model} · {account}",
   "mobile.agent.backupModels.withProvider": "{model} · {provider}",
   "mobile.agent.backupModels.note":
@@ -515,6 +516,7 @@ export const messages = {
   "mobile.agent.publish.failedBody": "Ana makine bu eylemi tamamlayamadı.",
   "mobile.agent.publish.unsupported": "Bu ana makine uzak bir cihazdan ajan yayımlayamaz.",
   "mobile.agent.usage.tokensWithoutCacheReads": "Önbellek okumaları hariç token'lar",
+  "mobile.agent.usage.cacheHitRate": "Önbellek isabet oranı {rate}",
   "mobile.agent.usage.estimatedCost": "Tahmini maliyet",
   "mobile.agent.usage.noCostEstimate": "Maliyet tahmini yok",
   "mobile.agent.usage.daily": "Günlük kullanım",

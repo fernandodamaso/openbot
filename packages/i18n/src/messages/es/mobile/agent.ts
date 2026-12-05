@@ -387,6 +387,7 @@ export const messages = {
   "mobile.agent.backupModels.moveDown": "Bajar {model}",
   "mobile.agent.backupModels.remove": "Quitar {model}",
   "mobile.agent.backupModels.unavailable": "No disponible ahora · omitido",
+  "mobile.agent.backupModels.workspaceOnly": "No funciona con Solo espacio de trabajo · omitido",
   "mobile.agent.backupModels.withAccount": "{model} · {account}",
   "mobile.agent.backupModels.withProvider": "{model} · {provider}",
   "mobile.agent.backupModels.note":
@@ -503,6 +504,7 @@ export const messages = {
   "mobile.agent.publish.failedBody": "El host no pudo terminar esta acción.",
   "mobile.agent.publish.unsupported": "Este host no puede publicar agentes desde un dispositivo remoto.",
   "mobile.agent.usage.tokensWithoutCacheReads": "Tokens sin lecturas de caché",
+  "mobile.agent.usage.cacheHitRate": "{rate} de aciertos de caché",
   "mobile.agent.usage.estimatedCost": "Coste estimado",
   "mobile.agent.usage.noCostEstimate": "Sin estimación de coste",
   "mobile.agent.usage.daily": "Uso diario",

@@ -419,6 +419,7 @@ export const messages = {
   "mobile.agent.backupModels.moveDown": "نقل {model} لأسفل",
   "mobile.agent.backupModels.remove": "إزالة {model}",
   "mobile.agent.backupModels.unavailable": "غير متاح الآن · مُتخطى",
+  "mobile.agent.backupModels.workspaceOnly": "لا يعمل مع مساحة العمل فقط · مُتخطى",
   "mobile.agent.backupModels.withAccount": "{model} · {account}",
   "mobile.agent.backupModels.withProvider": "{model} · {provider}",
   "mobile.agent.backupModels.note":
@@ -544,6 +545,7 @@ export const messages = {
   "mobile.agent.publish.failedBody": "تعذّر على المضيف إكمال هذا الإجراء.",
   "mobile.agent.publish.unsupported": "لا يستطيع هذا المضيف نشر الوكلاء من جهاز بعيد.",
   "mobile.agent.usage.tokensWithoutCacheReads": "الرموز دون قراءات ذاكرة التخزين المؤقت",
+  "mobile.agent.usage.cacheHitRate": "معدل إصابة ذاكرة التخزين المؤقت {rate}",
   "mobile.agent.usage.estimatedCost": "التكلفة المقدّرة",
   "mobile.agent.usage.noCostEstimate": "لا يوجد تقدير للتكلفة",
   "mobile.agent.usage.daily": "الاستخدام اليومي",

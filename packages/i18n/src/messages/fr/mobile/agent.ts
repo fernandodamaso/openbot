@@ -397,6 +397,7 @@ export const messages = {
   "mobile.agent.backupModels.moveDown": "Descendre {model}",
   "mobile.agent.backupModels.remove": "Retirer {model}",
   "mobile.agent.backupModels.unavailable": "Indisponible pour le moment · ignoré",
+  "mobile.agent.backupModels.workspaceOnly": "Incompatible avec Espace de travail seul · ignoré",
   "mobile.agent.backupModels.withAccount": "{model} · {account}",
   "mobile.agent.backupModels.withProvider": "{model} · {provider}",
   "mobile.agent.backupModels.note":
@@ -516,6 +517,7 @@ export const messages = {
   "mobile.agent.publish.failedBody": "L’hôte n’a pas pu terminer cette action.",
   "mobile.agent.publish.unsupported": "Cet hôte ne peut pas publier d’agents depuis un appareil distant.",
   "mobile.agent.usage.tokensWithoutCacheReads": "Jetons hors lectures du cache",
+  "mobile.agent.usage.cacheHitRate": "{rate} de succès du cache",
   "mobile.agent.usage.estimatedCost": "Coût estimé",
   "mobile.agent.usage.noCostEstimate": "Aucune estimation de coût",
   "mobile.agent.usage.daily": "Utilisation quotidienne",

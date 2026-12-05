@@ -3,7 +3,13 @@ import type { AnchoredEndSpaceConfig } from "@legendapp/list/react-native";
 import { avatarHeadColor } from "@openbot/brand/bloub-avatar";
 import { expandAttachmentReferences } from "@openbot/contracts/attachment-references";
 import { expandChatTagReferences } from "@openbot/contracts/chat-tag-references";
-import type { AttachmentSummary, BrowserTakeoverRequest } from "@openbot/contracts/ipc";
+import {
+  type AgentModelChoice,
+  type AttachmentSummary,
+  agentProviderName,
+  type BrowserTakeoverRequest,
+  type TurnRetryOffer,
+} from "@openbot/contracts/ipc";
 import { markdownInlinePlainText, markdownPlainText } from "@openbot/contracts/markdown-preview-text";
 import { router, useIsFocused } from "expo-router";
 import { Button, Spinner, Typography } from "heroui-native";
@@ -79,7 +85,7 @@ import {
 } from "@/features/chat/components/chat-routine-marker";
 import { ChatSubagents } from "@/features/chat/components/chat-subagents";
 import { ChatTurnStepsRow } from "@/features/chat/components/chat-turn-steps-row";
-import { useActivityPresence } from "@/features/chat/components/use-activity-presence";
+import { useActivityPresence, useHeldActivitySpace } from "@/features/chat/components/use-activity-presence";
 import { CHAT_ROW_GAP, type ChatMotion } from "@/features/chat/components/use-chat-motion";
 import { useFoldScrollAnchor } from "@/features/chat/components/use-fold-scroll-anchor";
 import {
@@ -118,6 +124,7 @@ import { type MobileAgent, useMobileWorkspaceSelector } from "@/features/workspa
 import { agentActivityMood, type MobileAgentActivity } from "@/features/workspace/model/agent-activity";
 import type { PendingApproval } from "@/features/workspace/model/pending-approvals";
 import { useColumnWidth } from "@/shared/components/adaptive-split";
+import { MenuView } from "@/shared/components/menu-view";
 import { haptics } from "@/shared/lib/haptics";
 import { useMotionPreference, useReducedMotion } from "@/shared/lib/motion";
 import { useText } from "@/shared/lib/text";
@@ -215,7 +222,7 @@ function ChatBubble({
   style: ComponentProps<typeof Animated.View>["style"];
 }>) {
   const shown = useSharedValue(collapsed ? 0 : 1);
-  useEffect(() => {
+  useLayoutEffect(() => {
     shown.set(collapsed ? 0 : withTiming(1, REPLY_APPEAR));
   }, [collapsed, shown]);
   const background = useAnimatedStyle(() => ({ opacity: shown.get() }));
@@ -497,6 +504,19 @@ function playbackEligible(message: VisibleMessage) {
     !message.superseded &&
     !message.progress &&
     (!message.speaker || message.speaker.kind === "agent")
+  );
+}
+
+function isBareReply(message: VisibleMessage): boolean {
+  return (
+    message.kind === "message" &&
+    message.author === "agent" &&
+    !message.speaker &&
+    !message.sender &&
+    !message.replyToMessageId &&
+    !message.attachments?.length &&
+    !message.imageGeneration &&
+    !message.videoGeneration
   );
 }
 
@@ -1026,7 +1046,13 @@ const MessageRow = memo(function MessageRow({
         </ChatMessageGesture>
       )}
       {message.author === "user" && message.status === "failed" ? (
-        <TurnFailure reason={message.failureReason} link={message.failureLink} />
+        <TurnFailure
+          reason={message.failureReason}
+          link={message.failureLink}
+          retry={message.failureRetry}
+          serverId={shared.serverId}
+          agentId={shared.fileAgentId}
+        />
       ) : null}
       {outbox ? <ChatOutboxStatus status={outbox} /> : null}
       {messageActions.open && shared.screenReaderEnabled ? (
@@ -1395,7 +1421,19 @@ function messageCopyText(message: ChatBubbleMessage): string {
   ).trim();
 }
 
-function TurnFailure({ reason, link }: { reason: string | undefined; link: string | undefined }) {
+function TurnFailure({
+  reason,
+  link,
+  retry,
+  serverId,
+  agentId,
+}: {
+  reason: string | undefined;
+  link: string | undefined;
+  retry: TurnRetryOffer | undefined;
+  serverId: string;
+  agentId: string | undefined;
+}) {
   const { t, errorMessage } = useText();
   const [danger] = useCSSVariable(["--openbot-danger-text"]);
   const text = errorMessage(reason, t("mobile.chat.failure.fallback"));
@@ -1412,13 +1450,83 @@ function TurnFailure({ reason, link }: { reason: string | undefined; link: strin
       </Typography.Paragraph>
     </View>
   );
-  if (!link) return failure;
+  if (!link && !retry) return failure;
   return (
     <View className="items-end gap-2 self-end">
       {failure}
-      <Button size="sm" variant="tertiary" className="rounded-full" onPress={() => openMessageLink(link)}>
-        <Button.Label className="font-sans font-semibold">{t("mobile.chat.failure.verifyAccount")}</Button.Label>
-      </Button>
+      {retry && agentId ? <TurnRetryActions offer={retry} serverId={serverId} agentId={agentId} /> : null}
+      {link ? (
+        <Button size="sm" variant="tertiary" className="rounded-full" onPress={() => openMessageLink(link)}>
+          <Button.Label className="font-sans font-semibold">{t("mobile.chat.failure.verifyAccount")}</Button.Label>
+        </Button>
+      ) : null}
+    </View>
+  );
+}
+
+function TurnRetryActions({ offer, serverId, agentId }: { offer: TurnRetryOffer; serverId: string; agentId: string }) {
+  const { t, errorMessage } = useText();
+  const { theme } = useUniwind();
+  const canRetry = useMobileWorkspaceSelector((workspace) => workspace.canRetryTurn(serverId));
+  const picksModel = useMobileWorkspaceSelector((workspace) => workspace.canRetryTurnOnModel(serverId));
+  const retryTurn = useMobileWorkspaceSelector((workspace) => workspace.retryTurn);
+  const [retrying, setRetrying] = useState(false);
+  const [retryError, setRetryError] = useState<string | null>(null);
+  if (!canRetry) return null;
+  const models = picksModel ? offer.models : [];
+  const modelName = (choice: AgentModelChoice) =>
+    t("mobile.agent.backupModels.withProvider", { model: choice.model, provider: agentProviderName(choice.provider) });
+  const start = (model?: AgentModelChoice) => {
+    if (retrying) return;
+    void haptics.selection();
+    setRetrying(true);
+    setRetryError(null);
+    retryTurn(serverId, { agentId, turnId: offer.turnId, ...(model ? { model } : {}) })
+      .catch((error: unknown) => {
+        void haptics.notification("error");
+        setRetryError(errorMessage(error, t("mobile.chat.failure.retryFailed")));
+      })
+      .finally(() => setRetrying(false));
+  };
+  return (
+    <View className="items-end gap-1.5">
+      <View className="flex-row items-center gap-2">
+        {models.length > 0 ? (
+          <MenuView
+            colorScheme={theme === "dark" ? "dark" : "light"}
+            actions={models.map((model, index) => ({ id: String(index), title: modelName(model) }))}
+            onPressAction={({ nativeEvent }) => {
+              const model = models[Number(nativeEvent.event)];
+              if (model) start(model);
+            }}
+          >
+            <View
+              accessible
+              accessibilityRole="button"
+              accessibilityState={{ disabled: retrying }}
+              className="min-h-9 justify-center rounded-full bg-default px-3.5"
+            >
+              <Typography.Paragraph type="body-sm" weight="semibold" className="text-default-foreground">
+                {t("mobile.chat.failure.retryOn")}
+              </Typography.Paragraph>
+            </View>
+          </MenuView>
+        ) : null}
+        <Button size="sm" variant="tertiary" className="rounded-full" isDisabled={retrying} onPress={() => start()}>
+          {retrying ? <Spinner size="sm" /> : null}
+          <Button.Label className="font-sans font-semibold">{t("common.retry")}</Button.Label>
+        </Button>
+      </View>
+      {retryError ? (
+        <Typography.Paragraph
+          type="body-xs"
+          accessibilityRole="alert"
+          numberOfLines={4}
+          className="px-1 text-danger-text"
+        >
+          {retryError}
+        </Typography.Paragraph>
+      ) : null}
     </View>
   );
 }
@@ -2015,6 +2123,26 @@ export const ChatMessageList = memo(function ChatMessageList({
     [routineGroupsState],
   );
   const listRows = useListRows(rows, routineRowType);
+  const emptyReplyKey = playbackActive
+    ? rows
+        .slice(tailIndex + 1)
+        .filter(
+          (row) =>
+            isBareReply(row) &&
+            awaitingFirstWord(row, arrivals.has(row.id), revealedIds.has(row.id), replySession.progress) &&
+            !dayLabels.has(row.id) &&
+            !turnSummaries?.has(row.id) &&
+            row.id !== unreadLineRowId &&
+            row.id !== rowBranchDivider?.rowId &&
+            row.id !== highlightedRowId,
+        )
+        .map((row) => row.id)
+        .join("\n")
+    : "";
+  const emptyReplySize = useMemo(() => {
+    const ids = new Set(emptyReplyKey ? emptyReplyKey.split("\n") : []);
+    return (row: VisibleMessage) => (ids.has(row.id) ? CHAT_ROW_GAP : undefined);
+  }, [emptyReplyKey]);
   const unreadLine = useMemo(
     () => ({ color: unreadLineColor, animated: unreadLineAnimated }),
     [unreadLineColor, unreadLineAnimated],
@@ -2165,6 +2293,7 @@ export const ChatMessageList = memo(function ChatMessageList({
     (activities?.length ? activities : [activity]).flatMap((entry) => activitySpec(entry) ?? []),
     motion.sendSettling,
   );
+  const activitySpace = useHeldActivitySpace(activityRows.length > 0, tailRow?.id ?? null);
 
   const historyVisible = motion.historyVisible;
   const startReached = useLatest(() => {
@@ -2220,6 +2349,7 @@ export const ChatMessageList = memo(function ChatMessageList({
         dataKey={dataKey}
         keyExtractor={rowKey}
         getItemType={routineRowType}
+        getFixedItemSize={emptyReplySize}
         renderItem={renderRow}
         recycleItems={false}
         estimatedItemSize={ESTIMATED_ROW_SIZE}
@@ -2261,6 +2391,7 @@ export const ChatMessageList = memo(function ChatMessageList({
       listRows,
       dataKey,
       routineRowType,
+      emptyReplySize,
       estimatedListSize,
       drawDistance,
       listStartsAtEnd,
@@ -2321,7 +2452,10 @@ export const ChatMessageList = memo(function ChatMessageList({
   );
   const listFooter = (
     <>
-      <Animated.View style={motion.responseStyle}>
+      <Animated.View
+        style={[motion.responseStyle, activitySpace.minHeight ? { minHeight: activitySpace.minHeight } : null]}
+        onLayout={activitySpace.onLayout}
+      >
         {activityRows.map((spec) => (
           <ChatActivityRow
             key={spec.key}

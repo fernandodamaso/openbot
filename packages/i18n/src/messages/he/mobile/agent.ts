@@ -382,6 +382,7 @@ export const messages = {
   "mobile.agent.backupModels.moveDown": "העברת {model} למטה",
   "mobile.agent.backupModels.remove": "הסרת {model}",
   "mobile.agent.backupModels.unavailable": "לא זמין כעת · מדולג",
+  "mobile.agent.backupModels.workspaceOnly": "לא עובד עם סביבת עבודה בלבד · מדולג",
   "mobile.agent.backupModels.withAccount": "{model} · {account}",
   "mobile.agent.backupModels.withProvider": "{model} · {provider}",
   "mobile.agent.backupModels.note":
@@ -497,6 +498,7 @@ export const messages = {
   "mobile.agent.publish.failedBody": "המארח לא הצליח להשלים את הפעולה הזאת.",
   "mobile.agent.publish.unsupported": "המארח הזה לא יכול לפרסם סוכנים מהתקן מרוחק.",
   "mobile.agent.usage.tokensWithoutCacheReads": "טוקנים ללא קריאות מטמון",
+  "mobile.agent.usage.cacheHitRate": "שיעור פגיעות במטמון {rate}",
   "mobile.agent.usage.estimatedCost": "עלות משוערת",
   "mobile.agent.usage.noCostEstimate": "אין הערכת עלות",
   "mobile.agent.usage.daily": "שימוש יומי",

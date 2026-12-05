@@ -1698,6 +1698,7 @@ export default function AgentSettingsPanel(props: AgentSettingsPanelProps) {
                   providers: props.agentStatus.providers,
                   limited: props.usageLimited,
                   failed: props.providerFailed,
+                  workspaceOnly: workspaceAccessEnforced(props.agent),
                 }}
                 picker={backupModelPicker()}
                 onChange={(next) => void saveBackupModels(next)}
