@@ -45,7 +45,7 @@ function ThreadsPaneRow(props: {
       >
         <Show when={props.thread.stem}>{(stem) => <ThreadStemMark stem={stem()} />}</Show>
         <span class="fork-thread-text">
-          <ThreadTitle class="threads-pane-title" title={props.thread.title} />
+          <ThreadTitle class="threads-pane-title" title={props.thread.title} naming={props.thread.naming} />
           <Show when={props.preview}>
             {(text) => (
               <span class="fork-thread-preview" dir="auto">

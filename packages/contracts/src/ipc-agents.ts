@@ -22,6 +22,7 @@ import {
   isAvatarSeed,
   isReasoningEffort,
 } from "./ipc-agent-identity";
+import type { AgentMemorySource } from "./ipc-agent-memory-source";
 import {
   type AgentSessionSettingOverrides,
   isAgentSessionSettingOverrides,
@@ -254,6 +255,7 @@ export interface AgentSummary {
   excludedFolders?: string[];
   computerUse?: boolean;
   memory?: boolean;
+  memorySource?: AgentMemorySource;
   allowAutomation?: boolean;
   allowNewChat?: boolean;
   quickAcknowledgement?: boolean;
@@ -386,6 +388,7 @@ export interface UpdateAgentInput {
   access?: AgentAccess;
   computerUse?: boolean;
   memory?: boolean;
+  memorySource?: AgentMemorySource | null;
   allowAutomation?: boolean | null;
   allowNewChat?: boolean | null;
   quickAcknowledgement?: boolean | null;

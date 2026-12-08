@@ -22,6 +22,7 @@ import type {
   AgentInstructionsFile,
   AgentMemory,
   AgentMemorySelectionState,
+  AgentMemorySourceSettings,
   AgentModelId,
   AgentModelOption,
   AgentNewChatSettings,
@@ -69,6 +70,8 @@ import type {
   ConversationSnapshot,
   CreateRoutineInput,
   CreateWorkflowInput,
+  DashboardAction,
+  DashboardSnapshot,
   DecideWorkflowStepInput,
   DeleteBrowserProxyInput,
   DraftAttachment,
@@ -185,6 +188,7 @@ import type {
   UpdateAgentDefaultsInput,
   UpdateAgentHostSettingsInput,
   UpdateAgentInput,
+  UpdateAgentMemorySourceInput,
   UpdateAgentNewChatInput,
   UpdateAgentPlanCardInput,
   UpdateAgentSpeedInput,
@@ -710,6 +714,7 @@ export interface MobileWorkspaceContextValue {
   loadAgentStorage: (agentId: string, serverId: string, force?: boolean) => Promise<StorageUsage | null>;
   canReadServerStorage: (serverId: string) => boolean;
   canOrganizeLibrary: (serverId: string) => boolean;
+  canUseDashboard: (serverId: string) => boolean;
   canReadMachineMetrics: (serverId: string) => boolean;
   loadMachineMetrics: (serverId: string) => Promise<MachineMetrics>;
   canControlComputer: (serverId: string) => boolean;
@@ -717,6 +722,8 @@ export interface MobileWorkspaceContextValue {
   loadServerStorage: (serverId: string, force?: boolean) => Promise<StorageUsage>;
   loadLibraryFolders: (serverId: string) => Promise<LibraryFoldersSnapshot>;
   changeLibraryFolders: (action: LibraryFolderAction, serverId: string) => Promise<LibraryFoldersSnapshot>;
+  loadDashboard: (serverId: string) => Promise<DashboardSnapshot>;
+  changeDashboard: (action: DashboardAction, serverId: string) => Promise<DashboardSnapshot>;
   loadServerDisk: (serverId: string) => Promise<StorageDisk | null>;
   clearServerStorage: (category: ClearableStorageCategory, serverId: string) => Promise<void>;
   loadAgentAdminSettings: (agentId: string, serverId: string) => Promise<AgentAdminSettings | null>;
@@ -743,6 +750,12 @@ export interface MobileWorkspaceContextValue {
     input: UpdateAgentBuiltinMemoryInput,
     serverId: string,
   ) => Promise<AgentBuiltinMemorySettings>;
+  canManageAgentMemorySource: (serverId: string) => boolean;
+  loadAgentMemorySource: (agentId: string, serverId: string) => Promise<AgentMemorySourceSettings | null>;
+  updateAgentMemorySource: (
+    input: UpdateAgentMemorySourceInput,
+    serverId: string,
+  ) => Promise<AgentMemorySourceSettings>;
   canManageAgentDefaults: (serverId: string) => boolean;
   loadAgentDefaults: (serverId: string) => Promise<AgentDefaultsOverview | null>;
   updateAgentDefaults: (input: UpdateAgentDefaultsInput, serverId: string) => Promise<AgentDefaultsOverview>;
@@ -965,6 +978,7 @@ export type MobileWorkspaceCapabilityCheck =
   | "canPauseWorkflows"
   | "canReadServerStorage"
   | "canOrganizeLibrary"
+  | "canUseDashboard"
   | "canControlComputer"
   | "canSetAgentNotificationLevel"
   | "canSetNotificationRules";
@@ -1047,6 +1061,7 @@ type ServerCheckKey =
   | "canManageAgentNewChat"
   | "canManageAgentPlanCard"
   | "canManageAgentBuiltinMemory"
+  | "canManageAgentMemorySource"
   | "canManageAgentDefaults"
   | "canManageBackgroundProcesses"
   | "canManageAgentInstructions"
