@@ -114,8 +114,9 @@ const Layout = createSimpleContext({
       return PAGE_RAIL_HIDEABLE_ITEMS.filter((item) => choices[item] === true);
     });
     const [usagePaceChoices, setUsagePaceChoices] = createSignal<RailPinChoices>(readUsagePaceChoices());
-    const usagePaceShown = createMemo(() =>
-      Object.entries(usagePaceChoices()).flatMap(([key, shown]) => (shown === true ? [key] : [])),
+    // pace lines are on unless the owner turned them off for that provider
+    const usagePaceHidden = createMemo(() =>
+      Object.entries(usagePaceChoices()).flatMap(([key, shown]) => (shown === false ? [key] : [])),
     );
     const [leftPanelAutoCompact, setLeftPanelAutoCompact] = createSignal(false);
     const [sidebarClosed, setSidebarClosedSignal] = createSignal(
@@ -203,8 +204,8 @@ const Layout = createSimpleContext({
 
     function setUsagePaceShown(key: string, shown: boolean): void {
       const choices: RailPinChoices = { ...usagePaceChoices(), ...readUsagePaceChoices() };
-      if (shown) choices[key] = true;
-      else delete choices[key];
+      if (shown) delete choices[key];
+      else choices[key] = false;
       setUsagePaceChoices(choices);
       try {
         window.localStorage.setItem(USAGE_PACE_STORAGE_KEY, JSON.stringify(choices));
@@ -236,7 +237,7 @@ const Layout = createSimpleContext({
       setRailPinned,
       railHidden,
       setRailHidden,
-      usagePaceShown,
+      usagePaceHidden,
       setUsagePaceShown,
     };
   },

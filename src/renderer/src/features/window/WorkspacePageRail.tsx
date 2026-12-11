@@ -146,7 +146,7 @@ export function WorkspacePageRail(props: { hidden: boolean }) {
       pinned={railPinned()}
       onPinChange={layout.setRailPinned}
       usageRows={usageRows()}
-      usagePace={{ shown: layout.usagePaceShown(), onChange: layout.setUsagePaceShown }}
+      usagePace={{ hidden: layout.usagePaceHidden(), onChange: layout.setUsagePaceShown }}
       customAgentUsage={localAgentUsage()}
       mediaCredits={mediaCredits()}
       creditModels={creditModels()}

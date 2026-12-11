@@ -33,6 +33,7 @@ import {
   type AccountUsagePaceChoice,
   type AccountUsageProviderRow,
   accountUsageRowKey,
+  usagePaceLineShown,
 } from "@openbot/ui/features/account/account-usage-view";
 import { useText } from "@openbot/ui/text";
 import { Dynamic, type JSX } from "@solidjs/web";
@@ -209,7 +210,7 @@ function UsageRings(props: {
   };
   const windows = () => [...ringRow().ringWindows].reverse().slice(0, 2);
   const paceShown = () =>
-    [props.row, ...props.shared].some((row) => props.pace?.shown.includes(accountUsageRowKey(row)) === true);
+    [props.row, ...props.shared].some((row) => usagePaceLineShown(props.pace, accountUsageRowKey(row)));
   const unavailable = () => props.row.readFailed && windows().length === 0;
   const outerRadius = (RING.size - RING.stroke) / 2;
   const [now, setNow] = createSignal(Date.now());

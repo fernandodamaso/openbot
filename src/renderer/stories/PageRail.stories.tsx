@@ -159,7 +159,7 @@ function RailPreview(props: {
   const [creditAgents, setCreditAgents] = createSignal(props.creditAgents);
   const [creditAsk, setCreditAsk] = createSignal(props.creditAsk);
   const [hidden, setHidden] = createSignal<readonly PageRailHideableItem[]>(props.hiddenItems ?? []);
-  const [paceShown, setPaceShown] = createSignal<readonly string[]>([]);
+  const [paceHidden, setPaceHidden] = createSignal<readonly string[]>([]);
   function crmAction(): (() => void) | undefined {
     if (!props.crm) return undefined;
     return () => setCurrent("crm");
@@ -184,9 +184,9 @@ function RailPreview(props: {
           }
           usageRows={props.usageRows ?? usageRows}
           usagePace={{
-            shown: paceShown(),
+            hidden: paceHidden(),
             onChange: (key, shown) =>
-              setPaceShown((keys) => (shown ? [...keys, key] : keys.filter((other) => other !== key))),
+              setPaceHidden((keys) => (shown ? keys.filter((other) => other !== key) : [...keys, key])),
           }}
           customAgentUsage={props.customAgentUsage}
           mediaCredits={props.mediaCredits}

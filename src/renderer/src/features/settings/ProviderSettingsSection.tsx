@@ -271,7 +271,7 @@ function ProviderSettingsSection(props: ProviderSettingsSectionProps) {
         }
         disabled={Boolean(saving.pending)}
         usage={props.usage}
-        usagePace={{ shown: layout.usagePaceShown(), onChange: layout.setUsagePaceShown }}
+        usagePace={{ hidden: layout.usagePaceHidden(), onChange: layout.setUsagePaceShown }}
         customProviders={customProviders()}
         customProviderHarnesses={Boolean(harnesses())}
         onDownloadProvider={props.onDownloadProvider ? downloadProvider : undefined}

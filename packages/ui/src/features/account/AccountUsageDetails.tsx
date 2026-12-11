@@ -12,6 +12,7 @@ import {
   accountUsageRowKey,
   accountUsageRowLabel,
   formatUsageResetIn,
+  usagePaceLineShown,
 } from "./account-usage-view";
 
 const RESET_CLOCK_MS = 30_000;
@@ -153,7 +154,7 @@ export function AccountUsageProviderPace(props: {
           {(pace) => (
             <PaceToggle
               label={t("account.usage.paceLines", { name: props.name })}
-              shown={pace().shown.includes(key())}
+              shown={!pace().hidden.includes(key())}
               onChange={(shown) => pace().onChange(key(), shown)}
             />
           )}
@@ -162,7 +163,7 @@ export function AccountUsageProviderPace(props: {
       <AccountUsageWindowList
         windows={props.row.windows}
         now={props.now}
-        paceShown={props.pace?.shown.includes(key()) === true}
+        paceShown={usagePaceLineShown(props.pace, key())}
       />
     </>
   );

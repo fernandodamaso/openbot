@@ -97,8 +97,13 @@ export function accountUsageRowKey(row: AccountUsageProviderRow): string {
 }
 
 export interface AccountUsagePaceChoice {
-  shown: readonly string[];
+  /** Provider rows whose owner hid the pace lines; every other row shows them. */
+  hidden: readonly string[];
   onChange: (key: string, shown: boolean) => void;
+}
+
+export function usagePaceLineShown(pace: AccountUsagePaceChoice | undefined, key: string): boolean {
+  return pace !== undefined && !pace.hidden.includes(key);
 }
 
 function usageRow(
