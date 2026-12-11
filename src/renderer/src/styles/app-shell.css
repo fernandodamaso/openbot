@@ -299,7 +299,6 @@
 .global-search-result[data-indented] {
   height: var(--openbot-control-sm);
   min-height: 0;
-  padding-left: 15px;
   font-size: var(--openbot-text-sm);
 }
 
