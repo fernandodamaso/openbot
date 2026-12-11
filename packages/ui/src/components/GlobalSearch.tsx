@@ -143,6 +143,9 @@ const SEARCH_DEBOUNCE_MS = 150;
 const RESULT_HEIGHT = 36;
 const SECTION_HEIGHT = 28;
 const SPACED_SECTION_HEIGHT = 34;
+// Fork: the All tab is compact, so an agent header and its threads sit tighter than a result row
+const AGENT_SECTION_HEIGHT = 28;
+const NESTED_RESULT_HEIGHT = 28;
 
 const TAB_LABEL = {
   all: "conversation.globalSearch.tab.all",
@@ -273,8 +276,8 @@ function section(
 }
 
 // Fork: a thread row that sits under its agent in the All tab
-function indentedResult(result: GlobalSearchResult): boolean {
-  return result.kind === "action" && result.action.indented === true;
+function indentedResult(value: GlobalSearchResult | GlobalSearchSection): boolean {
+  return "kind" in value && value.kind === "action" && value.action.indented === true;
 }
 
 function isSectionKey(key: GlobalSearchSection["key"]): key is SectionKey {
@@ -1001,7 +1004,15 @@ export function GlobalSearch(props: GlobalSearchProps) {
                       }}
                       scrollElement={() => results}
                       estimateSize={(node, index) =>
-                        node.type === "item" ? RESULT_HEIGHT : index === 0 ? SECTION_HEIGHT : SPACED_SECTION_HEIGHT
+                        node.type === "item"
+                          ? indentedResult(node.rawValue) === true
+                            ? NESTED_RESULT_HEIGHT
+                            : RESULT_HEIGHT
+                          : sectionOf(node.rawValue)?.agent
+                            ? AGENT_SECTION_HEIGHT
+                            : index === 0
+                              ? SECTION_HEIGHT
+                              : SPACED_SECTION_HEIGHT
                       }
                       registerScrollToItem={(scroll) => {
                         scrollToKey = scroll;
