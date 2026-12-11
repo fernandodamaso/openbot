@@ -1,7 +1,7 @@
 import { agentMentionRank } from "@openbot/contracts/agent-mention-rank";
 import { expandAttachmentReferences } from "@openbot/contracts/attachment-references";
 import { expandChatTagReferences } from "@openbot/contracts/chat-tag-references";
-import type { AppTextKey } from "@openbot/i18n";
+import type { AppFormat, AppTextKey } from "@openbot/i18n";
 import {
   ArrowDown,
   ArrowRightToLine,
@@ -26,6 +26,7 @@ import type { AgentMessage, AgentProfile } from "@openbot/ui/data";
 import { AgentAvatar } from "@openbot/ui/features/agents/AgentAvatar";
 import type { ThreadStatus } from "@openbot/ui/features/conversation/threads/thread-types";
 import { SidebarWaitIcon } from "@openbot/ui/features/sidebar/SidebarAgentIndicator";
+import { sidebarMessageTime } from "@openbot/ui/features/sidebar/sidebar-filtering";
 import type { SidebarAgentState } from "@openbot/ui/features/sidebar/sidebar-types";
 import { useText } from "@openbot/ui/text";
 import { Dynamic, type JSX } from "@solidjs/web";
@@ -294,6 +295,12 @@ function section(
 // Fork: a thread row that sits under its agent in the All tab
 function indentedResult(value: GlobalSearchResult | GlobalSearchSection): boolean {
   return "kind" in value && value.kind === "action" && value.action.indented === true;
+}
+
+// Fork: a thread row wears the same date the sidebar gives it
+function threadTime(action: GlobalSearchAction, format: AppFormat): string | undefined {
+  if (!action.thread || action.group === "attention") return undefined;
+  return action.updatedAt ? sidebarMessageTime(action.updatedAt, format) : undefined;
 }
 
 function threadNeedsYou(result: GlobalSearchResult): boolean {
@@ -607,6 +614,7 @@ function ResultRow(props: {
   query: string;
   agentStates?: Readonly<Record<string, SidebarAgentState | undefined>> | undefined;
 }) {
+  const { format } = useText();
   const result = untrack(() => props.result);
   switch (result.kind) {
     case "agent":
@@ -668,7 +676,7 @@ function ResultRow(props: {
                 idle={() => ""}
               />
             </span>
-            <NamedRow name={result.action.label} query={props.query} />
+            <NamedRow name={result.action.label} time={threadTime(result.action, format)} query={props.query} />
           </>
         );
       }
@@ -677,7 +685,12 @@ function ResultRow(props: {
           <Show when={result.action.agent} fallback={<ResultIcon icon={result.action.icon} />}>
             {(agent) => <AgentAvatar agent={agent()} motion="hover" class="global-search-avatar" />}
           </Show>
-          <NamedRow name={result.action.label} detail={result.action.detail} query={props.query} />
+          <NamedRow
+            name={result.action.label}
+            detail={result.action.detail}
+            time={threadTime(result.action, format)}
+            query={props.query}
+          />
         </>
       );
   }
