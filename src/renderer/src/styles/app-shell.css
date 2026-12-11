@@ -331,11 +331,6 @@
   place-items: center;
 }
 
-.global-search-tone-emoji {
-  font-size: var(--openbot-text-sm);
-  line-height: 1;
-}
-
 .global-search-tone-slot .agent-threads-tab-mark {
   justify-content: center;
 }

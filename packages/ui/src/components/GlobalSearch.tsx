@@ -310,15 +310,6 @@ function attentionResult(value: GlobalSearchResult | GlobalSearchSection): boole
   return "kind" in value && value.kind === "action" && value.action.group === "attention";
 }
 
-// Fork: a thread title that opens with an emoji lends it to the lead slot, so every title starts on one edge
-const LEADING_EMOJI = /^(\p{Extended_Pictographic}(?:\uFE0F|\u200D\p{Extended_Pictographic})*)\s+(.*)$/u;
-
-function splitLeadingEmoji(label: string): { emoji: string | undefined; text: string } {
-  const match = LEADING_EMOJI.exec(label);
-  if (!match) return { emoji: undefined, text: label };
-  return { emoji: match[1] ?? undefined, text: match[2] ?? label };
-}
-
 // Fork: the same state the sidebar row paints, in a compact mark for the All tab header
 function agentStateMark(state: SidebarAgentState | undefined): JSX.Element {
   if (!state) return null;
@@ -668,17 +659,16 @@ function ResultRow(props: {
       );
     case "action":
       if (result.action.indented) {
-        const title = splitLeadingEmoji(result.action.label);
         return (
           <>
             <span class="global-search-tone-slot">
               <ThreadTabIcon
                 status={result.action.threadStatus ?? { kind: "idle" }}
                 unread={result.action.unread}
-                idle={() => (title.emoji ? <span class="global-search-tone-emoji">{title.emoji}</span> : "")}
+                idle={() => ""}
               />
             </span>
-            <NamedRow name={title.text} query={props.query} />
+            <NamedRow name={result.action.label} query={props.query} />
           </>
         );
       }
