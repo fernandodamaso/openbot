@@ -76,6 +76,7 @@ export function useGlobalSearchAttention() {
               icon: Split,
               agent,
               thread: true,
+              updatedAt: thread.updatedAt,
               run: () => void selectAgent(agent.id, thread.id),
             }),
           ),

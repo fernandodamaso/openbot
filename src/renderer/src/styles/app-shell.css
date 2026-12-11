@@ -271,6 +271,43 @@
   height: calc(var(--openbot-control-sm) + var(--openbot-space-1-5));
 }
 
+/* Fork: in the All tab each agent heads its own group, with its active threads indented below */
+.global-search-section[data-agent] {
+  align-items: center;
+  gap: var(--openbot-space-1-5);
+  padding-bottom: 0;
+  color: var(--openbot-text-primary);
+}
+
+.global-search-section[data-agent] .global-search-section-name {
+  flex: 1;
+  overflow: hidden;
+  font-size: var(--openbot-text-md);
+  font-weight: var(--openbot-weight-semibold);
+  line-height: var(--openbot-leading-md);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.global-search-section-avatar.agent-avatar {
+  width: var(--openbot-icon-lg);
+  height: var(--openbot-icon-lg);
+  flex: 0 0 auto;
+}
+
+.global-search-result[data-indented] {
+  padding-left: var(--openbot-space-8);
+}
+
+.global-search-nested-dot {
+  width: 5px;
+  height: 5px;
+  flex: 0 0 auto;
+  margin-inline-start: var(--openbot-space-2);
+  border-radius: var(--openbot-radius-pill);
+  background: var(--openbot-text-dim);
+}
+
 .global-search-section-count {
   font-variant-numeric: tabular-nums;
 }

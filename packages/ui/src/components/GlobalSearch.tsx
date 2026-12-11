@@ -76,6 +76,10 @@ export interface GlobalSearchAction {
   thread?: boolean | undefined;
   detail?: string | undefined;
   keywords?: string;
+  /** Fork: when the thread was last used, to order agent groups by their newest thread. */
+  updatedAt?: string | undefined;
+  /** Fork: drawn under its agent in the All tab, so it drops the repeated avatar and detail. */
+  indented?: boolean | undefined;
   run: () => void;
 }
 
@@ -101,10 +105,12 @@ type SectionKey =
   | "threads";
 
 interface GlobalSearchSection {
-  key: SectionKey;
+  key: SectionKey | `agent:${string}`;
   total: number;
   more: boolean;
   items: GlobalSearchResult[];
+  /** Fork: in the All tab a section is one agent, with its active threads indented below. */
+  agent?: AgentProfile | undefined;
 }
 
 export interface GlobalSearchPage<T> {
@@ -264,6 +270,15 @@ function section(
     more: options.more ?? false,
     items: options.limit === undefined ? results : results.slice(0, options.limit),
   };
+}
+
+// Fork: a thread row that sits under its agent in the All tab
+function indentedResult(result: GlobalSearchResult): boolean {
+  return result.kind === "action" && result.action.indented === true;
+}
+
+function isSectionKey(key: GlobalSearchSection["key"]): key is SectionKey {
+  return !key.startsWith("agent:");
 }
 
 function sectionOf(value: GlobalSearchResult | GlobalSearchSection): GlobalSearchSection | undefined {
@@ -461,8 +476,23 @@ function FilterPill() {
 function SectionRow(props: { section: GlobalSearchSection; spaced: boolean; row: VirtualRowProps }) {
   const { t } = useText();
   return (
-    <Combobox.Section class="global-search-section" data-spaced={props.spaced ? "" : undefined} {...props.row}>
-      <span>{t(SECTION_LABEL[props.section.key])}</span>
+    <Combobox.Section
+      class="global-search-section"
+      data-spaced={props.spaced ? "" : undefined}
+      data-agent={props.section.agent ? "" : undefined}
+      {...props.row}
+    >
+      <Show
+        when={props.section.agent}
+        fallback={<span>{isSectionKey(props.section.key) ? t(SECTION_LABEL[props.section.key]) : null}</span>}
+      >
+        {(agent) => (
+          <>
+            <AgentAvatar agent={agent()} motion="hover" class="global-search-section-avatar" />
+            <span class="global-search-section-name">{agent().name}</span>
+          </>
+        )}
+      </Show>
       <span class="global-search-section-count">
         {props.section.more
           ? t("conversation.globalSearch.countMore", { shown: props.section.total })
@@ -561,6 +591,14 @@ function ResultRow(props: { result: GlobalSearchResult; query: string }) {
         </>
       );
     case "action":
+      if (result.action.indented) {
+        return (
+          <>
+            <span class="global-search-nested-dot" aria-hidden="true" />
+            <NamedRow name={result.action.label} query={props.query} />
+          </>
+        );
+      }
       return (
         <>
           <Show when={result.action.agent} fallback={<ResultIcon icon={result.action.icon} />}>
@@ -673,6 +711,32 @@ export function GlobalSearch(props: GlobalSearchProps) {
     ),
   );
 
+  // Fork: one section per agent, ordered by its newest active thread, threads indented under it
+  const agentThreadGroups = (results: GlobalSearchResult[]): GlobalSearchSection[] => {
+    const grouped = new Map<string, { agent: AgentProfile; items: GlobalSearchResult[]; at: string }>();
+    for (const result of results) {
+      if (result.kind !== "action") continue;
+      const agent = result.action.agent;
+      if (!agent) continue;
+      const entry = grouped.get(agent.id) ?? { agent, items: [], at: "" };
+      entry.items.push(result);
+      const at = result.action.updatedAt ?? "";
+      if (at > entry.at) entry.at = at;
+      grouped.set(agent.id, entry);
+    }
+    return [...grouped.values()]
+      .sort((left, right) => right.at.localeCompare(left.at))
+      .map(({ agent, items }) => ({
+        key: `agent:${agent.id}` as const,
+        agent,
+        total: items.length,
+        more: false,
+        items: items.map((result) =>
+          result.kind === "action" ? { ...result, action: { ...result.action, indented: true } } : result,
+        ),
+      }));
+  };
+
   const sections = createMemo<GlobalSearchSection[]>(() => {
     const value = normalizedQuery();
     const category = tab();
@@ -698,23 +762,32 @@ export function GlobalSearch(props: GlobalSearchProps) {
     else if (category === "files") groups = [section("files", matching(fileItems(), value), remote(fileSearch))];
     else if (category === "routines") groups = list("routines", matching(routineItems(), value));
     else if (!value) {
+      // Fork: the All tab lists each agent once, with its active threads indented below
+      const agentGroups = agentThreadGroups(actionItems().filter((result) => result.action.group === "threads"));
+      const nested = new Set(agentGroups.flatMap((group) => (group.agent ? [group.agent.id] : [])));
       groups = [
         // Fork: what is waiting for the user comes first
         ...list(
           "attention",
           actionItems().filter((result) => result.action.group === "attention"),
         ),
-        ...list("agents", agentItems()),
+        ...agentGroups,
+        section(
+          "agents",
+          agentItems().filter((item) => !nested.has(item.agent.id)),
+        ),
         ...list("channels", channelItems()),
       ];
     } else {
       const actions = matching(actionItems(), value);
       const preview = { limit: ALL_SECTION_LIMIT };
+      const agentGroups = agentThreadGroups(actions.filter((result) => result.action.group === "threads"));
+      const nested = new Set(agentGroups.flatMap((group) => (group.agent ? [group.agent.id] : [])));
       groups = [
-        section("agents", matchingAgents(agentItems(), value), preview),
+        ...agentGroups,
         section(
-          "threads",
-          actions.filter((result) => result.action.group === "threads"),
+          "agents",
+          matchingAgents(agentItems(), value).filter((item) => !nested.has(item.agent.id)),
           preview,
         ),
         section("channels", matching(channelItems(), value), preview),
@@ -945,6 +1018,7 @@ export function GlobalSearch(props: GlobalSearchProps) {
                                 item={node()}
                                 class="global-search-result"
                                 data-first={node().key === firstKey() ? "" : undefined}
+                                data-indented={indentedResult(result()) ? "" : undefined}
                                 {...row}
                               >
                                 <ResultRow result={result()} query={query()} />
