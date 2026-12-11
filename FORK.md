@@ -14,9 +14,9 @@ into my fork, then built and installed for me.
 Use the normal **OpenBot** entry in the app launcher. It opens
 `/home/admin/Applications/OpenBot.AppImage`, which is always my fork's build.
 
-Its window always opens in the hidden scratchpad (a Hyprland rule in
-`/home/admin/.config/hypr/hosts/desktop.lua`). **SUPER+SHIFT+S** shows or hides it. If the launcher
-seems to do nothing, OpenBot is already running in the scratchpad.
+Its window opens on its own workspace (16) of the right-hand monitor, without taking focus (a
+Hyprland rule in `/home/admin/.config/hypr/hosts/desktop.lua`). Reach it with **SUPER+wheel**, or by
+switching to workspace 16. If the launcher seems to do nothing, OpenBot is already running there.
 
 ## Making a UI/UX change
 
