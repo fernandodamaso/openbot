@@ -93,7 +93,7 @@ export interface GlobalSearchAction {
   run: () => void;
 }
 
-type AgentResult = { kind: "agent"; agent: AgentProfile };
+type AgentResult = { kind: "agent"; agent: AgentProfile; grouped?: boolean | undefined };
 type ChannelResult = { kind: "channel"; channel: GlobalSearchChannel };
 type MessageResult = { kind: "message"; agent: AgentProfile; message: AgentMessage };
 type FileResult = { kind: "file"; agent: AgentProfile; file: GlobalSearchFile };
@@ -158,7 +158,8 @@ const RESULT_HEIGHT = 36;
 const SECTION_HEIGHT = 24;
 const SPACED_SECTION_HEIGHT = 32;
 // Fork: the All tab is compact and its rows share one text edge, so the heights are explicit
-const AGENT_SECTION_HEIGHT = 32;
+const AGENT_SECTION_HEIGHT = 0;
+const AGENT_ROW_HEIGHT = 36;
 const ATTENTION_RESULT_HEIGHT = 32;
 const NESTED_RESULT_HEIGHT = 28;
 
@@ -299,6 +300,10 @@ function threadNeedsYou(result: GlobalSearchResult): boolean {
   if (result.kind !== "action") return false;
   const action = result.action;
   return (action.unread ?? 0) > 0 || action.threadStatus?.kind === "waiting" || action.threadStatus?.kind === "failed";
+}
+
+function groupedAgentResult(value: GlobalSearchResult | GlobalSearchSection): boolean {
+  return "kind" in value && value.kind === "agent" && value.grouped === true;
 }
 
 function attentionResult(value: GlobalSearchResult | GlobalSearchSection): boolean {
@@ -548,19 +553,8 @@ function SectionRow(props: { section: GlobalSearchSection; spaced: boolean; row:
       data-agent={props.section.agent ? "" : undefined}
       {...props.row}
     >
-      <Show
-        when={props.section.agent}
-        fallback={<span>{isSectionKey(props.section.key) ? t(SECTION_LABEL[props.section.key]) : null}</span>}
-      >
-        {(agent) => (
-          <>
-            <AgentAvatar agent={agent()} motion="hover" class="global-search-section-avatar" />
-            <span class="global-search-section-name">{agent().name}</span>
-            <Show when={props.section.state}>{(state) => agentStateMark(state())}</Show>
-          </>
-        )}
-      </Show>
       <Show when={!props.section.agent}>
+        <span>{isSectionKey(props.section.key) ? t(SECTION_LABEL[props.section.key]) : null}</span>
         <span class="global-search-section-count">
           {props.section.more
             ? t("conversation.globalSearch.countMore", { shown: props.section.total })
@@ -617,10 +611,23 @@ function MessageResultRow(props: { result: MessageResult; query: string }) {
   );
 }
 
-function ResultRow(props: { result: GlobalSearchResult; query: string }) {
+function ResultRow(props: {
+  result: GlobalSearchResult;
+  query: string;
+  agentStates?: Readonly<Record<string, SidebarAgentState | undefined>> | undefined;
+}) {
   const result = untrack(() => props.result);
   switch (result.kind) {
     case "agent":
+      if (result.grouped) {
+        return (
+          <>
+            <AgentAvatar agent={result.agent} motion="hover" class="global-search-avatar" />
+            <span class="global-search-group-name">{result.agent.name}</span>
+            <Show when={props.agentStates?.[result.agent.id]}>{(state) => agentStateMark(state())}</Show>
+          </>
+        );
+      }
       return (
         <>
           <AgentAvatar agent={result.agent} motion="hover" class="global-search-avatar" />
@@ -668,7 +675,7 @@ function ResultRow(props: { result: GlobalSearchResult; query: string }) {
               <ThreadTabIcon
                 status={result.action.threadStatus ?? { kind: "idle" }}
                 unread={result.action.unread}
-                idle={() => (title.emoji ? <span class="global-search-tone-emoji">{title.emoji}</span> : null)}
+                idle={() => (title.emoji ? <span class="global-search-tone-emoji">{title.emoji}</span> : "")}
               />
             </span>
             <NamedRow name={title.text} query={props.query} />
@@ -801,15 +808,25 @@ export function GlobalSearch(props: GlobalSearchProps) {
         state: props.agentStates?.[agent.id],
         total: items.length,
         more: false,
-        items: [...items]
-          .sort(
-            (left, right) =>
-              Number(threadNeedsYou(right)) - Number(threadNeedsYou(left)) ||
-              updatedAt(right).localeCompare(updatedAt(left)),
-          )
-          .map((result) =>
-            result.kind === "action" ? { ...result, action: { ...result.action, indented: true } } : result,
-          ),
+        items: [
+          {
+            kind: "agent" as const,
+            agent,
+            grouped: true,
+            key: `agent-row:${agent.id}`,
+            label: agent.name,
+            text: agent.name,
+          },
+          ...[...items]
+            .sort(
+              (left, right) =>
+                Number(threadNeedsYou(right)) - Number(threadNeedsYou(left)) ||
+                updatedAt(right).localeCompare(updatedAt(left)),
+            )
+            .map((result) =>
+              result.kind === "action" ? { ...result, action: { ...result.action, indented: true } } : result,
+            ),
+        ],
       }));
   };
 
@@ -1095,9 +1112,11 @@ export function GlobalSearch(props: GlobalSearchProps) {
                         node.type === "item"
                           ? indentedResult(node.rawValue) === true
                             ? NESTED_RESULT_HEIGHT
-                            : attentionResult(node.rawValue) === true
-                              ? ATTENTION_RESULT_HEIGHT
-                              : RESULT_HEIGHT
+                            : groupedAgentResult(node.rawValue) === true
+                              ? AGENT_ROW_HEIGHT
+                              : attentionResult(node.rawValue) === true
+                                ? ATTENTION_RESULT_HEIGHT
+                                : RESULT_HEIGHT
                           : sectionOf(node.rawValue)?.agent
                             ? AGENT_SECTION_HEIGHT
                             : index === 0
@@ -1121,9 +1140,10 @@ export function GlobalSearch(props: GlobalSearchProps) {
                                 data-first={node().key === firstKey() ? "" : undefined}
                                 data-indented={indentedResult(result()) ? "" : undefined}
                                 data-attention={attentionResult(result()) ? "" : undefined}
+                                data-agent-row={groupedAgentResult(result()) ? "" : undefined}
                                 {...row}
                               >
-                                <ResultRow result={result()} query={query()} />
+                                <ResultRow result={result()} query={query()} agentStates={props.agentStates} />
                                 <Kbd class="global-search-result-enter" aria-hidden="true">
                                   <CornerDownLeft />
                                 </Kbd>

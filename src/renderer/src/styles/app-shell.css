@@ -273,16 +273,22 @@
 
 /* Fork: in the All tab each agent heads its own group, with its active threads indented below */
 .global-search-section[data-agent] {
-  height: calc(var(--openbot-control-sm) + var(--openbot-space-1));
-  align-items: flex-end;
-  gap: var(--openbot-space-2);
-  padding: 0 var(--openbot-space-2) var(--openbot-space-1);
-  color: var(--openbot-text-primary);
+  height: 0;
+  padding: 0;
 }
 
-.global-search-section[data-agent] .global-search-section-name {
+/* Fork: the agent of a group is a real row, so its name opens the agent */
+.global-search-result[data-agent-row] {
+  height: calc(var(--openbot-control-sm) + var(--openbot-space-2));
+  min-height: 0;
+  align-items: flex-end;
+  padding-bottom: var(--openbot-space-1);
+}
+
+.global-search-group-name {
   flex: 1;
   overflow: hidden;
+  color: var(--openbot-text-primary);
   font-size: var(--openbot-text-sm);
   font-weight: var(--openbot-weight-semibold);
   line-height: var(--openbot-leading-sm);
@@ -290,15 +296,10 @@
   white-space: nowrap;
 }
 
-.global-search-section-avatar.agent-avatar {
-  width: var(--openbot-icon-lg);
-  height: var(--openbot-icon-lg);
-  flex: 0 0 auto;
-}
-
 .global-search-result[data-indented] {
   height: var(--openbot-control-sm);
   min-height: 0;
+  padding-left: 15px;
   font-size: var(--openbot-text-sm);
 }
 
