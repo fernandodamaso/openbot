@@ -20,7 +20,6 @@ import {
   Search,
   type Settings,
   Spinner,
-  Split,
   Tabs,
 } from "@openbot/ui";
 import type { AgentMessage, AgentProfile } from "@openbot/ui/data";
@@ -80,6 +79,8 @@ export interface GlobalSearchAction {
   icon: typeof Settings;
   agent?: AgentProfile | undefined;
   thread?: boolean | undefined;
+  /** Fork: the thread this row opens, so the Needs you block can skip rows already nested below. */
+  threadId?: string | undefined;
   detail?: string | undefined;
   keywords?: string;
   /** Fork: when the thread was last used, to order agent groups by their newest thread. */
@@ -154,10 +155,11 @@ interface GlobalSearchProps {
 const ALL_SECTION_LIMIT = 5;
 const SEARCH_DEBOUNCE_MS = 150;
 const RESULT_HEIGHT = 36;
-const SECTION_HEIGHT = 28;
-const SPACED_SECTION_HEIGHT = 34;
-// Fork: the All tab is compact, so an agent header and its threads sit tighter than a result row
-const AGENT_SECTION_HEIGHT = 28;
+const SECTION_HEIGHT = 24;
+const SPACED_SECTION_HEIGHT = 32;
+// Fork: the All tab is compact and its rows share one text edge, so the heights are explicit
+const AGENT_SECTION_HEIGHT = 32;
+const ATTENTION_RESULT_HEIGHT = 32;
 const NESTED_RESULT_HEIGHT = 28;
 
 const TAB_LABEL = {
@@ -291,6 +293,25 @@ function section(
 // Fork: a thread row that sits under its agent in the All tab
 function indentedResult(value: GlobalSearchResult | GlobalSearchSection): boolean {
   return "kind" in value && value.kind === "action" && value.action.indented === true;
+}
+
+function threadNeedsYou(result: GlobalSearchResult): boolean {
+  if (result.kind !== "action") return false;
+  const action = result.action;
+  return (action.unread ?? 0) > 0 || action.threadStatus?.kind === "waiting" || action.threadStatus?.kind === "failed";
+}
+
+function attentionResult(value: GlobalSearchResult | GlobalSearchSection): boolean {
+  return "kind" in value && value.kind === "action" && value.action.group === "attention";
+}
+
+// Fork: a thread title that opens with an emoji lends it to the lead slot, so every title starts on one edge
+const LEADING_EMOJI = /^(\p{Extended_Pictographic}(?:\uFE0F|\u200D\p{Extended_Pictographic})*)\s+(.*)$/u;
+
+function splitLeadingEmoji(label: string): { emoji: string | undefined; text: string } {
+  const match = LEADING_EMOJI.exec(label);
+  if (!match) return { emoji: undefined, text: label };
+  return { emoji: match[1] ?? undefined, text: match[2] ?? label };
 }
 
 // Fork: the same state the sidebar row paints, in a compact mark for the All tab header
@@ -539,11 +560,13 @@ function SectionRow(props: { section: GlobalSearchSection; spaced: boolean; row:
           </>
         )}
       </Show>
-      <span class="global-search-section-count">
-        {props.section.more
-          ? t("conversation.globalSearch.countMore", { shown: props.section.total })
-          : props.section.total}
-      </span>
+      <Show when={!props.section.agent}>
+        <span class="global-search-section-count">
+          {props.section.more
+            ? t("conversation.globalSearch.countMore", { shown: props.section.total })
+            : props.section.total}
+        </span>
+      </Show>
     </Combobox.Section>
   );
 }
@@ -638,32 +661,24 @@ function ResultRow(props: { result: GlobalSearchResult; query: string }) {
       );
     case "action":
       if (result.action.indented) {
+        const title = splitLeadingEmoji(result.action.label);
         return (
           <>
             <span class="global-search-tone-slot">
               <ThreadTabIcon
                 status={result.action.threadStatus ?? { kind: "idle" }}
                 unread={result.action.unread}
-                idle={() => <span class="global-search-nested-dot" aria-hidden="true" />}
+                idle={() => (title.emoji ? <span class="global-search-tone-emoji">{title.emoji}</span> : null)}
               />
             </span>
-            <NamedRow name={result.action.label} query={props.query} />
+            <NamedRow name={title.text} query={props.query} />
           </>
         );
       }
       return (
         <>
           <Show when={result.action.agent} fallback={<ResultIcon icon={result.action.icon} />}>
-            {(agent) => (
-              <span class="global-search-avatar-wrap">
-                <AgentAvatar agent={agent()} motion="hover" class="global-search-avatar" />
-                <Show when={result.action.thread}>
-                  <span class="global-search-avatar-mark" aria-hidden="true">
-                    <Split />
-                  </span>
-                </Show>
-              </span>
-            )}
+            {(agent) => <AgentAvatar agent={agent()} motion="hover" class="global-search-avatar" />}
           </Show>
           <NamedRow name={result.action.label} detail={result.action.detail} query={props.query} />
         </>
@@ -763,31 +778,57 @@ export function GlobalSearch(props: GlobalSearchProps) {
     ),
   );
 
-  // Fork: one section per agent, ordered by its newest active thread, threads indented under it
+  // Fork: one section per agent, the ones that need you first, then by newest active thread
   const agentThreadGroups = (results: GlobalSearchResult[]): GlobalSearchSection[] => {
-    const grouped = new Map<string, { agent: AgentProfile; items: GlobalSearchResult[]; at: string }>();
+    const grouped = new Map<string, { agent: AgentProfile; items: GlobalSearchResult[]; at: string; hot: boolean }>();
     for (const result of results) {
       if (result.kind !== "action") continue;
       const agent = result.action.agent;
       if (!agent) continue;
-      const entry = grouped.get(agent.id) ?? { agent, items: [], at: "" };
+      const entry = grouped.get(agent.id) ?? { agent, items: [], at: "", hot: false };
       entry.items.push(result);
       const at = result.action.updatedAt ?? "";
       if (at > entry.at) entry.at = at;
+      if (threadNeedsYou(result)) entry.hot = true;
       grouped.set(agent.id, entry);
     }
+    const updatedAt = (result: GlobalSearchResult) => (result.kind === "action" ? (result.action.updatedAt ?? "") : "");
     return [...grouped.values()]
-      .sort((left, right) => right.at.localeCompare(left.at))
+      .sort((left, right) => Number(right.hot) - Number(left.hot) || right.at.localeCompare(left.at))
       .map(({ agent, items }) => ({
         key: `agent:${agent.id}` as const,
         agent,
         state: props.agentStates?.[agent.id],
         total: items.length,
         more: false,
-        items: items.map((result) =>
-          result.kind === "action" ? { ...result, action: { ...result.action, indented: true } } : result,
-        ),
+        items: [...items]
+          .sort(
+            (left, right) =>
+              Number(threadNeedsYou(right)) - Number(threadNeedsYou(left)) ||
+              updatedAt(right).localeCompare(updatedAt(left)),
+          )
+          .map((result) =>
+            result.kind === "action" ? { ...result, action: { ...result.action, indented: true } } : result,
+          ),
       }));
+  };
+
+  // Fork: the Needs you block only keeps rows that are not already a thread row below
+  const attentionWithoutDuplicates = (nested: GlobalSearchSection[]): GlobalSearchResult[] => {
+    const threads = new Set<string>();
+    const agents = new Set<string>();
+    for (const group of nested) {
+      if (group.agent) agents.add(group.agent.id);
+      for (const item of group.items) {
+        if (item.kind === "action" && item.action.threadId) threads.add(item.action.threadId);
+      }
+    }
+    return actionItems().filter((result) => {
+      if (result.kind !== "action" || result.action.group !== "attention") return false;
+      if (result.action.threadId) return !threads.has(result.action.threadId);
+      const agentId = result.action.agent?.id;
+      return !agentId || !agents.has(agentId);
+    });
   };
 
   const sections = createMemo<GlobalSearchSection[]>(() => {
@@ -820,10 +861,7 @@ export function GlobalSearch(props: GlobalSearchProps) {
       const nested = new Set(agentGroups.flatMap((group) => (group.agent ? [group.agent.id] : [])));
       groups = [
         // Fork: what is waiting for the user comes first
-        ...list(
-          "attention",
-          actionItems().filter((result) => result.action.group === "attention"),
-        ),
+        ...list("attention", attentionWithoutDuplicates(agentGroups)),
         ...agentGroups,
         section(
           "agents",
@@ -1057,7 +1095,9 @@ export function GlobalSearch(props: GlobalSearchProps) {
                         node.type === "item"
                           ? indentedResult(node.rawValue) === true
                             ? NESTED_RESULT_HEIGHT
-                            : RESULT_HEIGHT
+                            : attentionResult(node.rawValue) === true
+                              ? ATTENTION_RESULT_HEIGHT
+                              : RESULT_HEIGHT
                           : sectionOf(node.rawValue)?.agent
                             ? AGENT_SECTION_HEIGHT
                             : index === 0
@@ -1080,6 +1120,7 @@ export function GlobalSearch(props: GlobalSearchProps) {
                                 class="global-search-result"
                                 data-first={node().key === firstKey() ? "" : undefined}
                                 data-indented={indentedResult(result()) ? "" : undefined}
+                                data-attention={attentionResult(result()) ? "" : undefined}
                                 {...row}
                               >
                                 <ResultRow result={result()} query={query()} />
