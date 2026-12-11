@@ -248,6 +248,7 @@ export function useGlobalSearchSources(open: () => boolean) {
     routines,
     routinesLoading,
     actions: () => [...attention(), ...actions()],
+    agentStates: attention.agentStates,
     searchFiles: () => (filesSearchable() ? searchFiles : undefined),
     openChannel: (channelId: string) => void channels.open(channelId),
     selectRoutine,

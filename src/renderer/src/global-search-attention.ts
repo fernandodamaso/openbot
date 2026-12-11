@@ -77,6 +77,8 @@ export function useGlobalSearchAttention() {
               agent,
               thread: true,
               updatedAt: thread.updatedAt,
+              threadStatus: thread.status,
+              unread: thread.unread,
               run: () => void selectAgent(agent.id, thread.id),
             }),
           ),
@@ -136,5 +138,5 @@ export function useGlobalSearchAttention() {
 
   // Fork: the ranked list is also exposed for the Alt+U shortcut
   useNextAttentionShortcut(attention);
-  return Object.assign(() => [...attention(), ...threadActions()], { attention });
+  return Object.assign(() => [...attention(), ...threadActions()], { attention, agentStates });
 }

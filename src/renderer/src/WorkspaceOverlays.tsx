@@ -1273,6 +1273,7 @@ function GlobalMessageSearch() {
       routines={sources.routines()}
       routinesLoading={sources.routinesLoading()}
       actions={sources.actions()}
+      agentStates={sources.agentStates()}
       onSearchMessages={searchGlobalMessages}
       onSearchFiles={sources.searchFiles()}
       onOpenChange={setGlobalSearchVisibility}

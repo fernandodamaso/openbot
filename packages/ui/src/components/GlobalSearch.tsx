@@ -8,6 +8,7 @@ import {
   ArrowUp,
   Button,
   CalendarClock,
+  Clock3,
   Combobox,
   Command,
   CornerDownLeft,
@@ -24,6 +25,9 @@ import {
 } from "@openbot/ui";
 import type { AgentMessage, AgentProfile } from "@openbot/ui/data";
 import { AgentAvatar } from "@openbot/ui/features/agents/AgentAvatar";
+import type { ThreadStatus } from "@openbot/ui/features/conversation/threads/thread-types";
+import { SidebarWaitIcon } from "@openbot/ui/features/sidebar/SidebarAgentIndicator";
+import type { SidebarAgentState } from "@openbot/ui/features/sidebar/sidebar-types";
 import { useText } from "@openbot/ui/text";
 import { Dynamic, type JSX } from "@solidjs/web";
 import {
@@ -37,10 +41,12 @@ import {
   Show,
   untrack,
 } from "solid-js";
+import { ThreadTabIcon } from "../features/conversation/threads/ThreadStatusMark";
 import { createScrollFades } from "./createScrollFades";
 import { GlobalSearchPlush } from "./GlobalSearchPlush";
 import { playDialogExit, trackResultHighlight, trackResultsHeight } from "./global-search-motion";
 import { matchParts, normalizedSearchText, snippetAround } from "./global-search-text";
+import { TypingDots } from "./TypingDots";
 import { VirtualListbox, type VirtualRowProps } from "./VirtualListbox";
 
 const SEARCH_TABS = ["all", "agents", "threads", "channels", "messages", "files", "routines"] as const;
@@ -78,6 +84,9 @@ export interface GlobalSearchAction {
   keywords?: string;
   /** Fork: when the thread was last used, to order agent groups by their newest thread. */
   updatedAt?: string | undefined;
+  /** Fork: the thread's own state, so the All tab shows working, waiting and unread like the sidebar. */
+  threadStatus?: ThreadStatus | undefined;
+  unread?: number | undefined;
   /** Fork: drawn under its agent in the All tab, so it drops the repeated avatar and detail. */
   indented?: boolean | undefined;
   run: () => void;
@@ -111,6 +120,8 @@ interface GlobalSearchSection {
   items: GlobalSearchResult[];
   /** Fork: in the All tab a section is one agent, with its active threads indented below. */
   agent?: AgentProfile | undefined;
+  /** Fork: what the agent is doing right now, the same state the sidebar row shows. */
+  state?: SidebarAgentState | undefined;
 }
 
 export interface GlobalSearchPage<T> {
@@ -129,6 +140,8 @@ interface GlobalSearchProps {
   routines?: GlobalSearchRoutine[] | undefined;
   routinesLoading?: boolean;
   actions?: GlobalSearchAction[];
+  /** Fork: agent states for the All tab headers. */
+  agentStates?: Readonly<Record<string, SidebarAgentState | undefined>> | undefined;
   onSearchMessages?: PagedSearch<MessageHit>;
   onSearchFiles?: PagedSearch<GlobalSearchFile> | undefined;
   onOpenChange: (open: boolean) => void;
@@ -278,6 +291,35 @@ function section(
 // Fork: a thread row that sits under its agent in the All tab
 function indentedResult(value: GlobalSearchResult | GlobalSearchSection): boolean {
   return "kind" in value && value.kind === "action" && value.action.indented === true;
+}
+
+// Fork: the same state the sidebar row paints, in a compact mark for the All tab header
+function agentStateMark(state: SidebarAgentState | undefined): JSX.Element {
+  if (!state) return null;
+  switch (state.kind) {
+    case "working":
+      return (
+        <span class="global-search-agent-state" data-kind="working">
+          <TypingDots class="agent-row-thinking-dots" />
+        </span>
+      );
+    case "waiting":
+      return (
+        <span class="global-search-agent-state" data-kind="waiting">
+          <SidebarWaitIcon reason={state.reason} />
+        </span>
+      );
+    case "unread":
+      return <span class="global-search-agent-unread">{state.count}</span>;
+    case "limited":
+      return (
+        <span class="global-search-agent-state" data-kind="limited">
+          <Clock3 />
+        </span>
+      );
+    default:
+      return null;
+  }
 }
 
 function isSectionKey(key: GlobalSearchSection["key"]): key is SectionKey {
@@ -493,6 +535,7 @@ function SectionRow(props: { section: GlobalSearchSection; spaced: boolean; row:
           <>
             <AgentAvatar agent={agent()} motion="hover" class="global-search-section-avatar" />
             <span class="global-search-section-name">{agent().name}</span>
+            <Show when={props.section.state}>{(state) => agentStateMark(state())}</Show>
           </>
         )}
       </Show>
@@ -597,7 +640,13 @@ function ResultRow(props: { result: GlobalSearchResult; query: string }) {
       if (result.action.indented) {
         return (
           <>
-            <span class="global-search-nested-dot" aria-hidden="true" />
+            <span class="global-search-tone-slot">
+              <ThreadTabIcon
+                status={result.action.threadStatus ?? { kind: "idle" }}
+                unread={result.action.unread}
+                idle={() => <span class="global-search-nested-dot" aria-hidden="true" />}
+              />
+            </span>
             <NamedRow name={result.action.label} query={props.query} />
           </>
         );
@@ -732,6 +781,7 @@ export function GlobalSearch(props: GlobalSearchProps) {
       .map(({ agent, items }) => ({
         key: `agent:${agent.id}` as const,
         agent,
+        state: props.agentStates?.[agent.id],
         total: items.length,
         more: false,
         items: items.map((result) =>
