@@ -42,6 +42,20 @@ the fork rules win. The full guide for people is `FORK.md`.
 - Keep bun at exactly the `packageManager` version in `package.json`. Dev mode refuses any other
   version.
 
+## Talking to OpenBot agents (openbot-cli)
+
+To send a task to an OpenBot agent (Chief, Nyx, Omarchy, ...) and wait for the reply, use
+`openbot-cli`. It is on PATH on this machine (wrapper in `~/.local/bin/openbot-cli`, added
+2026-12-11), so the short name works from any folder:
+
+    openbot-cli list
+    openbot-cli run "Chief" "<task>" --wait
+    openbot-cli run "Nyx" - --wait < task.md
+
+Only agents with Local scripts on are found. If the short name ever fails, call the file
+directly: `node /home/admin/Projects/openbot/resources/cli/openbot-cli.mjs run "Chief" "<task>" --wait`.
+Full reference: `docs/automation.md`.
+
 ## Communication
 
 Use ASD-STE100 Simplified Technical English for all text you write: questions, updates,
