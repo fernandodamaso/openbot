@@ -11,6 +11,7 @@ import {
 import { createEffect, createMemo, createSignal, onSettled } from "solid-js";
 import { z } from "zod";
 import { readPanelWidth } from "./components/panel-width-storage";
+import { createNarrowWindow, type NarrowPane } from "./features/window/narrow-window";
 import {
   CONVERSATION_MIN_WIDTH,
   LEFT_PANEL_CLOSED_STORAGE_KEY,
@@ -125,7 +126,9 @@ const Layout = createSimpleContext({
       window.localStorage.getItem(LEFT_PANEL_CLOSED_STORAGE_KEY) === "true",
     );
     const leftPanelNarrow = createMemo(() => leftPanelCollapsed() || leftPanelAutoCompact());
-    const leftPanelCompact = createMemo(() => sidebarClosed() || leftPanelNarrow());
+    const narrowWindow = createNarrowWindow();
+    const [narrowPane, setNarrowPane] = createSignal<NarrowPane>("conversation");
+    const leftPanelCompact = createMemo(() => !narrowWindow() && (sidebarClosed() || leftPanelNarrow()));
     const serverRailVisible = createMemo(
       () => platform.appInfo() !== null && !platform.secondaryWindow && serverView() === "rail",
     );
@@ -225,6 +228,9 @@ const Layout = createSimpleContext({
       setLeftPanelWidth,
       leftPanelCompact,
       leftPanelNarrow,
+      narrowWindow,
+      narrowPane,
+      setNarrowPane,
       setSidebarCollapsed,
       sidebarClosed,
       setSidebarClosed,

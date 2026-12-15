@@ -105,7 +105,7 @@ import { createComposerRowsResize } from "../createComposerRowsResize";
 import type { MessageFileTarget } from "../message-file-target";
 import { type AgentThreadBranchSource, BranchDivider } from "./BranchDivider";
 import { createThreadScrollRail } from "./ThreadScrollRail";
-import { MAIN_THREAD_ID } from "./thread-types";
+import { MAIN_THREAD_ID, type ThreadReadingPlace, type ThreadReadingPlaces } from "./thread-types";
 
 const HOLD_TEXT = {
   "agent-restarting": "conversation.threads.hold.agentRestarting",
@@ -119,6 +119,7 @@ const HOLD_TEXT = {
 const STICK_DISTANCE = 48;
 
 const READER_INPUT_WINDOW_MS = 250;
+const PLACE_WAIT_FRAMES = 30;
 
 const UP_SCROLL_KEYS: ReadonlySet<string> = new Set(["ArrowUp", "PageUp", "Home"]);
 
@@ -240,6 +241,7 @@ export interface AgentThreadViewProps {
     | undefined;
   onOpenDraftAttachment?: ((attachment: DraftAttachment) => void) | undefined;
   onAttachFiles?: (() => void) | undefined;
+  onTeach?: (() => void) | undefined;
   onSideQuestion?: (() => void) | undefined;
   voice?: AgentThreadVoice | undefined;
   focusRequest?: number | undefined;
@@ -277,6 +279,7 @@ export interface AgentThreadViewProps {
   backgroundWorkSince?: number | undefined;
   stepsOpenByDefault?: boolean | undefined;
   scrollRef?: ((element: HTMLElement) => void) | undefined;
+  readingPlaces?: ThreadReadingPlaces | undefined;
   leaveLatestRequest?: number | undefined;
   showFullMessage?: ((message: AgentMessage) => boolean) | undefined;
   sendShortcut?: SendShortcut | undefined;
@@ -328,7 +331,9 @@ export function AgentThreadView(props: AgentThreadViewProps) {
   const otherThreads = createMemo(() => props.threads?.filter((thread) => thread.id !== props.task?.id));
   let scroller: HTMLElement | undefined;
   let messageList: HTMLDivElement | undefined;
-  let atEnd = true;
+  const savedPlace = (taskId: string | undefined) => (taskId ? props.readingPlaces?.read(taskId) : undefined);
+  let placeToRestore: ThreadReadingPlace | undefined = untrack(() => savedPlace(props.task?.id));
+  let atEnd = placeToRestore === undefined;
   const [awayFromEnd, setAwayFromEnd] = createSignal(false);
   let olderAnchor: { firstId: string | undefined; content: HTMLElement; top: number } | undefined;
   let autoLoadedFirstId: string | undefined | null = null;
@@ -340,6 +345,60 @@ export function AgentThreadView(props: AgentThreadViewProps) {
   }
   function contentTop(content: HTMLElement, element: HTMLElement): number {
     return content.getBoundingClientRect().top - element.getBoundingClientRect().top + element.scrollTop;
+  }
+  function messageTop(element: HTMLElement, message: HTMLElement): number {
+    return message.getBoundingClientRect().top - element.getBoundingClientRect().top;
+  }
+  function firstMessageInView(element: HTMLElement): HTMLElement | undefined {
+    const messages = element.querySelectorAll<HTMLElement>("[data-chat-search-message]");
+    const viewTop = element.getBoundingClientRect().top;
+    let low = 0;
+    let high = messages.length;
+    while (low < high) {
+      const middle = (low + high) >> 1;
+      const message = messages[middle];
+      if (message && message.getBoundingClientRect().bottom <= viewTop) low = middle + 1;
+      else high = middle;
+    }
+    return messages[low];
+  }
+  function rememberPlace(element: HTMLElement): void {
+    const taskId = shownTaskId;
+    const places = props.readingPlaces;
+    if (!taskId || !places || placeToRestore) return;
+    if (atEnd) {
+      places.write(taskId, undefined);
+      return;
+    }
+    const message = firstMessageInView(element);
+    const messageId = message?.dataset.chatSearchMessage;
+    if (message && messageId) places.write(taskId, { messageId, offset: messageTop(element, message) });
+  }
+  let placeFrame: number | undefined;
+  function stopPlaceWait(): void {
+    if (placeFrame !== undefined) cancelAnimationFrame(placeFrame);
+    placeFrame = undefined;
+  }
+  onCleanup(stopPlaceWait);
+  function restorePlace(element: HTMLElement, frame = 0): void {
+    stopPlaceWait();
+    const place = placeToRestore;
+    if (!place) return;
+    const message = element.querySelector<HTMLElement>(`[data-chat-search-message="${CSS.escape(place.messageId)}"]`);
+    if (message) {
+      placeToRestore = undefined;
+      element.scrollTop += messageTop(element, message) - place.offset;
+      return;
+    }
+    const messages = untrack(() => props.messages);
+    if (messages.length === 0) return;
+    if (frame < PLACE_WAIT_FRAMES && messages.some((shown) => shown.id === place.messageId)) {
+      placeFrame = requestAnimationFrame(() => restorePlace(element, frame + 1));
+      return;
+    }
+    placeToRestore = undefined;
+    atEnd = true;
+    element.scrollTop = element.scrollHeight;
   }
   function loadOlder(older: AgentThreadOlderMessages): void {
     const row = scroller && firstVisibleRow(scroller);
@@ -385,7 +444,7 @@ export function AgentThreadView(props: AgentThreadViewProps) {
       if (request !== undefined && request !== shownLeaveRequest) leaveRequestAt = performance.now();
     },
   );
-  let shownTaskId = untrack(() => props.task?.id);
+  let shownTaskId: string | undefined = untrack(() => props.task?.id);
   const rotatingActivityLabel = nextAgentActivityLabel();
   const plainActivity = () => props.responseStyle === "natural";
   const activityLabel = (): AgentActivityLabel => (plainActivity() ? "Thinking it through…" : rotatingActivityLabel);
@@ -396,15 +455,21 @@ export function AgentThreadView(props: AgentThreadViewProps) {
     reply: (message) => (message.author === "you" ? undefined : message.body),
   });
   createEffect(
-    () => props.task?.id,
-    (taskId) => {
+    () => {
+      const taskId = props.task?.id;
+      return { taskId, place: untrack(() => savedPlace(taskId)) };
+    },
+    ({ taskId, place }) => {
       if (taskId === shownTaskId) return;
       shownTaskId = taskId;
-      atEnd = true;
+      placeToRestore = place;
+      atEnd = place === undefined;
       setAwayFromEnd(false);
       olderAnchor = undefined;
       autoLoadedFirstId = null;
-      if (scroller) scroller.scrollTop = scroller.scrollHeight;
+      if (!scroller) return;
+      if (atEnd) scroller.scrollTop = scroller.scrollHeight;
+      else restorePlace(scroller);
     },
   );
   onSettled(() => {
@@ -471,6 +536,7 @@ export function AgentThreadView(props: AgentThreadViewProps) {
       else if (scrollTop < lastTop && atEnd) element.scrollTop = element.scrollHeight;
       setAwayFromEnd(element.scrollHeight - element.scrollTop - element.clientHeight >= STICK_DISTANCE);
       lastTop = scrollTop;
+      rememberPlace(element);
       loadOlderNearTop(element);
     };
     const follow = new ResizeObserver(() => {
@@ -478,12 +544,14 @@ export function AgentThreadView(props: AgentThreadViewProps) {
       if (anchor && untrack(() => props.messages[0]?.id) !== anchor.firstId) {
         olderAnchor = undefined;
         if (anchor.content.isConnected) element.scrollTop += contentTop(anchor.content, element) - anchor.top;
-      } else if (atEnd) element.scrollTop = element.scrollHeight;
+      } else if (placeToRestore) restorePlace(element);
+      else if (atEnd) element.scrollTop = element.scrollHeight;
       setAwayFromEnd(element.scrollHeight - element.scrollTop - element.clientHeight >= STICK_DISTANCE);
       loadOlderNearTop(element);
     });
     follow.observe(list);
     if (atEnd) element.scrollTop = element.scrollHeight;
+    else restorePlace(element);
     loadOlderNearTop(element);
     element.addEventListener("scroll", onScroll, { passive: true });
     element.addEventListener("wheel", onWheel, { passive: true });
@@ -1333,6 +1401,7 @@ export function AgentThreadView(props: AgentThreadViewProps) {
               disabled={sending() || voicePhase() === "transcribing"}
               onAttach={props.onAttachFiles}
               onPickSkill={() => setSkillPickerRequest((current) => current + 1)}
+              onTeach={props.onTeach}
               onSideQuestion={props.onSideQuestion}
             />
             <div class="composer-primary-actions">

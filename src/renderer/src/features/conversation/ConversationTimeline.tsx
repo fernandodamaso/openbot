@@ -644,6 +644,7 @@ export function ConversationTimeline() {
     },
   );
   const webhookRoutines = createChatWebhookRoutines(webhookRoutineSource);
+  const threadTitle = (taskId: string) => props.threads?.tasks.find((task) => task.id === taskId)?.title;
   const openRoutineThread = (routineId: string) => {
     const routine =
       props.routines?.find((candidate) => candidate.id === routineId) ??
@@ -1196,6 +1197,7 @@ export function ConversationTimeline() {
                                                                       availableRoutineIds(),
                                                                     )}
                                                                     onSelectAgent={props.onSelectAgent}
+                                                                    threadTitle={threadTitle}
                                                                     onOpenRoutine={openRoutineSettings}
                                                                     openRoutineThread={openRoutineThread}
                                                                     routineRunFailure={routineRunFailure}

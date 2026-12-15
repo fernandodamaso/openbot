@@ -147,6 +147,12 @@ export function conversationThreads(input: ConversationThreadsInput): Conversati
         rememberClosedTabs(agentId, closedEntries(lists.tabs.filter((tab) => tab.id !== id).map((tab) => tab.id)));
         tabs.closeOthers(agentId, id);
       },
+      onCloseToTheLeft: (id) => {
+        const index = lists.tabs.findIndex((tab) => tab.id === id);
+        if (index < 0) return;
+        rememberClosedTabs(agentId, closedEntries(lists.tabs.slice(0, index).map((tab) => tab.id)));
+        tabs.closeToTheLeft(agentId, id);
+      },
       onCloseToTheRight: (id) => {
         const index = lists.tabs.findIndex((tab) => tab.id === id);
         if (index < 0) return;

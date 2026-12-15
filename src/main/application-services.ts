@@ -7,6 +7,7 @@ import { homedir, hostname, tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { createInterface } from "node:readline";
 import type { Readable } from "node:stream";
+import { avatarHeadColor } from "@openbot/brand/bloub-avatar";
 import type { HostLiveActivityResult } from "@openbot/contracts/account-live";
 import { isKeyOnlyProvider, isManagedRuntimeProvider } from "@openbot/contracts/agent-providers";
 import { leadingAddress } from "@openbot/contracts/chat-tag-references";
@@ -15,12 +16,15 @@ import { selfHostedApiOrigin } from "@openbot/contracts/invite-links";
 import type {
   AgentEvent,
   AgentStatus,
+  AgentSummary,
   AppVariant,
   BrowserDisplayState,
   CapabilityState,
   CentralAuthState,
   CentralAuthUser,
+  ComputerUseHighlightAgent,
   ComputerUseState,
+  EmailErrorCode,
   HostVoiceModelChange,
   ProviderRuntimeSnapshot,
   SpeechModelStatus,
@@ -37,6 +41,7 @@ import {
   decodeChannel,
   defaultVoiceSettings,
   IPC_ENDPOINTS,
+  isAvatarColor,
   isGroqVoiceModelId,
   isLocalVoiceModelId,
   isManagedToolRuntime,
@@ -52,7 +57,7 @@ import { isValidSemver } from "@openbot/contracts/release-version";
 import { AGENT_TASKS_ROUTES } from "@openbot/contracts/team-protocol/agent-tasks-v1";
 import { AGENT_THREAD_FILES_ROUTES } from "@openbot/contracts/team-protocol/agent-thread-files-v1";
 import { CHANNEL_ROUTES } from "@openbot/contracts/team-protocol/channels-v1";
-import { localeDirection } from "@openbot/i18n";
+import { CLIENT_COMPUTER_USE_CAPABILITY } from "@openbot/contracts/team-protocol/client-computer-v1";
 import { sourceText } from "@openbot/i18n/source";
 import { createOpenBotLogger, redactSecrets, registerSecretValue, toLogValue } from "@openbot/logging";
 import { REMOTE_ACCOUNT_CHECK_INTERVAL_MS } from "@openbot/team-client";
@@ -116,6 +121,7 @@ import { McpOAuth } from "../backend/mcp-oauth-provider";
 import { DiscordConnectFailed, toDiscordConnectFailed } from "../backend/messaging/discord/discord-connect";
 import { discordDriver, downloadDiscordAttachment } from "../backend/messaging/discord/discord-driver";
 import { MessagingOperationFailed, MessagingService } from "../backend/messaging/messaging-service";
+import type { MessagingPostFailure } from "../backend/messaging/messaging-threads";
 import { SlackConnectFailed, toSlackConnectFailed } from "../backend/messaging/slack/slack-connect";
 import { slackDriver } from "../backend/messaging/slack/slack-driver";
 import { telegramDriver } from "../backend/messaging/telegram/telegram-driver";
@@ -151,6 +157,7 @@ import { WorkflowStore } from "../backend/workflows/workflow-store";
 import { WorkflowTriggers, workflowScheduleDueAt } from "../backend/workflows/workflow-triggers";
 import {
   createWorkflows,
+  type WorkflowEmailResult,
   type WorkflowNotice,
   type WorkflowsHandle,
   workflowNoticeEvent,
@@ -196,6 +203,12 @@ import { AppearanceService } from "./appearance-service";
 import { ApprovalAutomation, readApprovalAutomation } from "./approval-automation-store";
 import { AttachmentPreviews } from "./attachment-previews";
 import { AutomationServer } from "./automation-server";
+import { automationTeammateCreator } from "./automation-teammate";
+import {
+  type BackgroundCompactionControl,
+  backgroundCompactionControl,
+  createBackgroundCompactionPreferenceStore,
+} from "./background-compaction-preference-store";
 import { listBackgroundProcesses, stopBackgroundProcess } from "./background-processes";
 import { BillingDesktopService } from "./billing-service";
 import { managedBitwardenCli } from "./bitwarden-cli-installer";
@@ -236,6 +249,10 @@ import {
   createClaudeUserSetupPreferenceStore,
 } from "./claude-user-setup-preference-store";
 import { ClientBrowserHub } from "./client-browser-hub";
+import { ClientComputerClient } from "./client-computer-client";
+import { electronComputerDevice, encodeComputerUseImage } from "./client-computer-device";
+import { ClientComputerHub } from "./client-computer-hub";
+import { RemoteComputerUse } from "./client-computer-use";
 import { createComputerIdle } from "./computer-idle";
 import { ComputerUseDisplayAwake, caffeinateDisplayHold } from "./computer-use-display-awake";
 import { ComputerUseHighlightController } from "./computer-use-highlight-window";
@@ -290,8 +307,9 @@ import {
 import { DOWNLOAD_URL } from "./download-url";
 import { performDynamicIslandCriticalAction } from "./dynamic-island-actions";
 import { DynamicIslandFailed, DynamicIslandWindowController, toDynamicIslandFailed } from "./dynamic-island-window";
-import type { EmailService } from "./email/email-operations";
+import type { EmailError, EmailService } from "./email/email-operations";
 import { createEmailService } from "./email/email-service";
+import type { EmailArrival } from "./email/email-watcher";
 import {
   createExternalLinkPreferenceStore,
   ExternalLinkOpener,
@@ -344,6 +362,7 @@ import {
   HOSTED_UPDATE_TRIGGER,
   HostedUpdateAdapter,
 } from "./hosted-update-adapter";
+import { HumanCheckWindow } from "./human-check-window";
 import { IdleRestart } from "./idle-restart";
 import { loadIngressQueueKey } from "./ingress-queue-key";
 import { InstanceTransferService } from "./instance-transfer-service";
@@ -383,12 +402,13 @@ import { localSkillTools } from "./local-skill-tools";
 import { createLoginItem } from "./login-item";
 import { LogoColorService } from "./logo-color-service";
 import type { MacHapticFeedback } from "./mac-haptic-feedback";
+import { macHotkeyHeldByAnotherApp } from "./mac-hotkey-probe";
 import { restartFromInstalledCopy } from "./mac-installed-copy";
 import { hidePanelFromWindowSwitchers } from "./mac-panel-activation";
 import { MAC_PERMISSION_URLS } from "./mac-permission-urls";
 import { stageSquirrelUpdate } from "./mac-squirrel-stage";
 import { MACHINE_ALERTS_PREFERENCE_FILE, MachineAlertMonitor, MachineAlertPreferenceStore } from "./machine-alerts";
-import { MachineMetricsSampler } from "./machine-metrics";
+import { desktopMemoryLow, MachineMetricsSampler } from "./machine-metrics";
 import { MainStallStackCapture } from "./main-stall-stack";
 import {
   computerUseCoveringWindowIds,
@@ -409,6 +429,7 @@ import {
   type MainWindowController,
   sendComputerUseHighlightPlacement,
   showMainWindow,
+  startPermissionGuide,
   startWindowsShow,
   windowsOpenInBackground,
 } from "./main-window";
@@ -576,6 +597,11 @@ import { VaultService } from "./vault-service";
 import { VaultStore } from "./vault-store";
 import { VideoReader } from "./video-reader";
 import { VoiceApiKeyStore } from "./voice-api-key-store";
+import {
+  createVoiceAudioPreferenceStore,
+  type VoiceAudioControl,
+  voiceAudioControl,
+} from "./voice-audio-preference-store";
 import { openScribeSocket } from "./voice-cloud-stream";
 import {
   BARK_PLUS_MODEL_DIRECTORY,
@@ -644,7 +670,9 @@ const SERVER_SHARED_INSTRUCTIONS_PREFERENCE_FILE = "openbot-server-shared-instru
 const PROMPT_CACHE_TTL_PREFERENCE_FILE = "openbot-prompt-cache-ttl-v1.json";
 const CLAUDE_USER_SETUP_PREFERENCE_FILE = "openbot-claude-user-setup-v1.json";
 const CACHE_EXPIRY_COMPACTION_PREFERENCE_FILE = "openbot-cache-expiry-compaction-v1.json";
+const BACKGROUND_COMPACTION_PREFERENCE_FILE = "openbot-background-compaction-v1.json";
 const PROMPT_SUGGESTIONS_PREFERENCE_FILE = "openbot-prompt-suggestions-v1.json";
+const VOICE_AUDIO_PREFERENCE_FILE = "openbot-voice-audio-v1.json";
 const MEDIA_APPROVAL_CREDITS_PREFERENCE_FILE = "openbot-media-approval-credits-v1.json";
 const GOOGLE_APPS_USAGE_PREFERENCE_FILE = "openbot-google-apps-usage-v1.json";
 const CREDIT_ASKS_MUTED_PREFERENCE_FILE = "openbot-credit-asks-muted-v1.json";
@@ -731,7 +759,9 @@ const TEARDOWN_ORDER = {
   hostLive: 89,
   host: 90,
   clientBrowser: 98,
+  clientComputer: 98.5,
   browserEgress: 99,
+  computerSharing: 99.5,
   teamWebRtcBridge: 100,
   routineFlows: 103,
   workflows: 103.5,
@@ -831,6 +861,7 @@ export interface ApplicationServices {
   browserPictureInPicture: BrowserPictureInPicture;
   detachedBrowserWindow: DetachedBrowserWindow;
   localSignIn: LocalSignInWindows;
+  humanCheck: HumanCheckWindow;
   browserDock: BrowserDockOverlay;
   browserView: BrowserViewClient;
   updater: UpdateService;
@@ -879,7 +910,9 @@ export interface ApplicationServices {
   promptCacheTtl: PromptCacheTtlPreferenceStore;
   claudeUserSetup: ClaudeUserSetupControl;
   cacheExpiryCompaction: CacheExpiryCompactionControl;
+  backgroundCompaction: BackgroundCompactionControl;
   promptSuggestions: PromptSuggestionsControl;
+  voiceAudio: VoiceAudioControl;
   mediaApprovalCredits: MediaApprovalCreditsControl;
   googleAppsUsage: GoogleAppsUsageControl;
   creditAsks: CreditAsksControl;
@@ -936,6 +969,7 @@ export interface ApplicationServices {
   hyprlandWorkAreas: HyprlandWorkAreas | null;
   agentTerminals: AgentTerminals;
   cuaDriver: CuaDriverRuntime;
+  remoteComputerUse: RemoteComputerUse;
   computerUseHighlight: ComputerUseHighlightController;
   computerUsePermissionHelp: ComputerUsePermissionHelpWindowController;
   analytics: HostAnalytics;
@@ -947,6 +981,23 @@ export interface ApplicationServices {
   teamStore: TeamStore;
   appliedAccount: CentralAuthState;
   centralAuthInitialization: Effect.Effect<CentralAuthState, RemoteWorkflowError>;
+}
+
+function emailPostFailure(code: EmailErrorCode): MessagingPostFailure {
+  switch (code) {
+    case "missing":
+      return "gone";
+    case "auth":
+    case "app-password":
+    case "oauth-only":
+    case "network":
+    case "tls":
+      return "not-running";
+    case "timeout":
+      return "unknown";
+    default:
+      return "refused";
+  }
 }
 
 function computerUseCapability(state: ComputerUseState): CapabilityState {
@@ -1400,36 +1451,61 @@ export async function createApplicationServices({
     available: windowKind !== null && !hasSeparateAgentDisplay(process.platform),
     screen,
     shortcuts: globalShortcut,
-    captureDisplay: (displayId) => screenCapturer.capture({ target: "screen", displayId }, "selection"),
+    heldByAnotherApp: macHotkeyHeldByAnotherApp,
+    captureDisplay: (displayId) => {
+      computerUsePermissionHelp.closeScreenRecordingHelp();
+      return screenCapturer.capture({ target: "screen", displayId }, "selection");
+    },
     getMainWindow: windows.getMainWindow,
     presentMainWindow: showMainWindow,
     createWindow: createScreenAskWindow,
     loadWindow: loadScreenAskRenderer,
     showInDock: (target, displayId) => agentDock.showScreenChat(target, displayId),
     reportFailure(reason) {
-      const t = language.translate;
-      const permission = reason === "permission";
-      void dialog
-        .showMessageBox({
-          type: "warning",
-          message: t(
-            permission
-              ? "agent.screenAsk.permission"
-              : reason === "send"
-                ? "chat.errorStatus.send"
-                : "error.agent.screenCaptureFailed",
-          ),
-          ...(permission && {
-            buttons: [t("settings.testNotification.openSettings"), t("common.cancel")],
-            cancelId: 1,
-          }),
-        })
-        .then(({ response }) => {
-          if (permission && response === 0) return shell.openExternal(MAC_PERMISSION_URLS["screen-recording"]);
-        })
-        .catch(() => logger.warn("Could not show the screen capture help."));
+      if (
+        reason === "permission" &&
+        process.platform === "darwin" &&
+        systemPreferences.getMediaAccessStatus("screen") !== "granted"
+      ) {
+        void shell
+          .openExternal(MAC_PERMISSION_URLS["screen-recording"])
+          .then(() =>
+            Effect.runPromise(
+              computerUsePermissionHelp.show("screen-recording", screenAsk.accelerator ? "screen-ask" : undefined),
+            ),
+          )
+          .catch((cause: unknown) => {
+            logger.warn("Could not show the Screen Recording steps.", { cause: toLogValue(cause) });
+            showScreenAskFailure(reason);
+          });
+        return;
+      }
+      showScreenAskFailure(reason);
     },
   });
+  function showScreenAskFailure(reason: "permission" | "capture" | "send"): void {
+    const t = language.translate;
+    const permission = reason === "permission";
+    void dialog
+      .showMessageBox({
+        type: "warning",
+        message: t(
+          permission
+            ? "agent.screenAsk.permission"
+            : reason === "send"
+              ? "chat.errorStatus.send"
+              : "error.agent.screenCaptureFailed",
+        ),
+        ...(permission && {
+          buttons: [t("settings.testNotification.openSettings"), t("common.cancel")],
+          cancelId: 1,
+        }),
+      })
+      .then(({ response }) => {
+        if (permission && response === 0) return shell.openExternal(MAC_PERMISSION_URLS["screen-recording"]);
+      })
+      .catch(() => logger.warn("Could not show the screen capture help."));
+  }
   teardown.push(TEARDOWN_ORDER.screenAsk, "screen selection", () => screenAsk.destroy());
   const centralAuth = createCentralAuthManager({
     companySignInBrowser: { open: (url) => shell.openExternal(url), language: () => language },
@@ -1437,6 +1513,7 @@ export async function createApplicationServices({
   });
   teardown.push(TEARDOWN_ORDER.centralAuth, "the account runtime", () => Effect.runPromise(centralAuth.dispose()));
   centralAuth.on("changed", forwardCentralAuth);
+  const humanCheck = new HumanCheckWindow({ parent: () => windows.getMainWindow(), locale: () => language.locale });
   const centralAuthInitialization = Effect.runSync(Effect.cached(centralAuth.initialize().pipe(toRemoteWorkflowError)));
   void Effect.runPromise(centralAuthInitialization).catch((error) =>
     logger.warn("The account did not initialize.", toLogValue(error)),
@@ -1677,6 +1754,11 @@ export async function createApplicationServices({
   teardown.push(TEARDOWN_ORDER.browserEgress, "the computer proxies of members", () => browserEgress.dispose());
   const clientBrowser = new ClientBrowserHub();
   teardown.push(TEARDOWN_ORDER.clientBrowser, "the shared Chrome tabs of members", () => clientBrowser.dispose());
+  const clientComputer = new ClientComputerHub(
+    undefined,
+    (agentId) => computerUseHighlightAgent(store.get(agentId)).agent?.color ?? null,
+  );
+  teardown.push(TEARDOWN_ORDER.clientComputer, "the shared computers of members", () => clientComputer.dispose());
   const hostMemory =
     hostedServer || serverModeEnvironment
       ? new ServerMemory({
@@ -1730,6 +1812,7 @@ export async function createApplicationServices({
   let agentBrowserProfiles: BrowserProfileService | null = null;
   let browserMemberName: (memberId: string) => string | null = () => null;
   let crmHandle: CrmHandle | null = null;
+  let emailHandle: EmailService | null = null;
   const agentThreads = new AgentThreadStore(store.database);
   const agentMemoryOn = (agentId: string) => {
     const agent = store.get(agentId);
@@ -1738,13 +1821,14 @@ export async function createApplicationServices({
   const browser = new BrowserHost(mainWindow, store.downloadsRoot, join(app.getPath("userData"), BROWSER_STATE_FILE), {
     memoryLow: () => (hostMemory?.level() ?? "ok") !== "ok",
     memoryCritical: () => hostMemory?.level() === "critical",
-    ...(hostMemory ? { tabLimit: () => hostMemory.browserTabLimit() } : {}),
+    ...(hostMemory ? { tabLimit: () => hostMemory.browserTabLimit() } : { idleMemoryLow: desktopMemoryLow }),
     browserProfile: (agentId) => {
       const agent = store.get(agentId);
       return agent ? agentBrowserProfile(agent) : { kind: "shared" };
     },
     profileExists: (profileId) => browserProfileStore.get(profileId) !== undefined,
     agentChat: (threadId) => browserAgentChat(store, agentThreads, threadId),
+    runningThreadIds: () => new Set(store.database.readRunningTurnIds().keys()),
     profileProxy: (profileId) => browserProxyConnection(browserProxyStore, browserProxyCipher, profileId),
     onProxyStatusChanged: () => browserProxyStatusChanged(),
     computerExit: (memberId) => browserEgress.exit(memberId),
@@ -1888,8 +1972,14 @@ export async function createApplicationServices({
   const cacheExpiryCompaction = createCacheExpiryCompactionPreferenceStore(
     join(app.getPath("userData"), CACHE_EXPIRY_COMPACTION_PREFERENCE_FILE),
   );
+  const backgroundCompaction = createBackgroundCompactionPreferenceStore(
+    join(app.getPath("userData"), BACKGROUND_COMPACTION_PREFERENCE_FILE),
+  );
   const promptSuggestions = createPromptSuggestionsPreferenceStore(
     join(app.getPath("userData"), PROMPT_SUGGESTIONS_PREFERENCE_FILE),
+  );
+  const voiceAudioPreference = createVoiceAudioPreferenceStore(
+    join(app.getPath("userData"), VOICE_AUDIO_PREFERENCE_FILE),
   );
   const mediaApprovalCredits = createMediaApprovalCreditsPreferenceStore(
     join(app.getPath("userData"), MEDIA_APPROVAL_CREDITS_PREFERENCE_FILE),
@@ -1959,7 +2049,9 @@ export async function createApplicationServices({
       promptCacheTtl.load(),
       claudeUserSetup.load(),
       cacheExpiryCompaction.load(),
+      backgroundCompaction.load(),
       promptSuggestions.load(),
+      voiceAudioPreference.load(),
       mediaApprovalCredits.load(),
       googleAppsAllowance.load(),
       creditAsksMuted.load(),
@@ -2414,8 +2506,22 @@ export async function createApplicationServices({
     quitting,
   });
   teardown.push(TEARDOWN_ORDER.cuaDriver, "the Computer Use driver", () => runCauseEffect(cuaDriver.stop()));
+  const remoteComputerUse = new RemoteComputerUse({
+    listAddress: () => (cuaDriver.mcpServerForProviders() ? cuaDriver.tapAddress() : null),
+    addressFor: (tapId) => cuaDriver.computerUseAddress(tapId),
+    turnStarted: (tapId, threadId) => cuaDriver.agentTurnStarted(tapId, threadId),
+    turnEnded: (tapId, threadId) => cuaDriver.agentTurnEnded(tapId, threadId),
+    stopAgent: (tapId) => cuaDriver.stopAgentComputerUse(tapId),
+    encodeImage: encodeComputerUseImage,
+  });
+  const computerUseHighlightLabel = (agentId: string): { agent?: ComputerUseHighlightAgent } => {
+    const local = computerUseHighlightAgent(store.get(agentId));
+    if (local.agent) return local;
+    const remote = remoteComputerUse.label(agentId);
+    return remote && isAvatarColor(remote.color) ? { agent: { name: remote.name, color: remote.color } } : {};
+  };
   const computerUseDisplayAwake = new ComputerUseDisplayAwake({
-    turnRunning: () => service.earliestRunningTurnStartedAt() !== null,
+    turnRunning: () => service.earliestRunningTurnStartedAt() !== null || remoteComputerUse.active(),
     hold: caffeinateDisplayHold((error) =>
       logger.warn("The Computer Use display hold did not start.", toLogValue(error)),
     ),
@@ -2430,12 +2536,12 @@ export async function createApplicationServices({
     loadWindow: loadComputerUseHighlightRenderer,
     place: sendComputerUseHighlightPlacement,
     displays: computerUseDisplays,
-    idle: () => service.earliestRunningTurnStartedAt() === null,
+    idle: () => service.earliestRunningTurnStartedAt() === null && !remoteComputerUse.active(),
     readTargets: (previous) =>
       Effect.gen(function* () {
         if (!cuaDriver.mcpServerForProviders()) return [];
         const turnStartedAt = service.earliestRunningTurnStartedAt();
-        if (turnStartedAt === null) return [];
+        if (turnStartedAt === null && !remoteComputerUse.active()) return [];
         const sessions = cuaDriver.computerUseSessions();
         if (sessions.length > 0) {
           const windows = yield* computerUseReads.listWindows();
@@ -2451,8 +2557,10 @@ export async function createApplicationServices({
             id: agentId,
             target,
             cursor: pointer ? computerUseDesktopPoint(pointer) : null,
+            ...computerUseHighlightLabel(agentId),
           }));
         }
+        if (turnStartedAt === null) return [];
         const session = liveSession(yield* computerUseReads.sessions(), (Date.now() - turnStartedAt) / 1000);
         if (!session) return [];
         const windows = yield* computerUseReads.listWindows();
@@ -2479,8 +2587,8 @@ export async function createApplicationServices({
     await Effect.runPromise(computerUseReads.close());
   });
   const computerUsePermissionHelp = new ComputerUsePermissionHelpWindowController({
-    createWindow: () =>
-      createComputerUsePermissionHelpWindow(language.translate, () => localeDirection(language.locale)),
+    createWindow: () => createComputerUsePermissionHelpWindow(language.translate),
+    startGuide: startPermissionGuide,
     loadWindow: loadComputerUsePermissionHelpRenderer,
     bundlePath: () => applicationBundlePath(app.getPath("exe"), process.platform),
     bundleIcon: async (path) => {
@@ -2488,7 +2596,7 @@ export async function createApplicationServices({
       const names: string[] = await readdir(resources).catch(() => []);
       const iconName = applicationIconName(path, names);
       const icon = iconName ? nativeImage.createFromPath(join(resources, iconName)) : nativeImage.createEmpty();
-      return (icon.isEmpty() ? nativeImage.createFromPath(appIconPath) : icon).resize({ width: 32, height: 32 });
+      return (icon.isEmpty() ? nativeImage.createFromPath(appIconPath) : icon).resize({ width: 144, height: 144 });
     },
     revealPath: (path) => shell.showItemInFolder(path),
   });
@@ -2596,6 +2704,7 @@ export async function createApplicationServices({
     conversationSearch,
     finishCheck: true,
     cacheExpiryCompaction: () => cacheExpiryCompaction.get().enabled,
+    backgroundCompaction: () => backgroundCompaction.get().enabled,
     promptSuggestions: () => promptSuggestions.get().enabled,
     contextCompactionSize: (provider) => openBotContextCompactionSize(contextCompactionSizes, provider),
     mediaApprovalCredits: () => mediaApprovalCredits.get(),
@@ -2666,6 +2775,7 @@ export async function createApplicationServices({
     },
     mcpAgentAccess: (mcpServerId, agentId) => mcpAccessStore.allowsAgent(mcpServerId, agentId),
     hiddenModels: (provider) => modelVisibility.hiddenIn(provider),
+    sendsVoiceAudio: (provider) => voiceAudioPreference.get().providers.includes(provider),
     prepareMcpTest: (config) =>
       prepareToolRuntimeForTest(config, {
         startToolRuntimes: () => {
@@ -2750,6 +2860,7 @@ export async function createApplicationServices({
       }),
     },
     computerUseMcpServer: (agentId) => cuaDriver.mcpServerForProviders(agentId),
+    stopComputerUse: (agentId) => cuaDriver.stopAgentComputerUse(agentId),
     githubConnector: {
       mcpServer: () => githubConnector.mcpServer(),
       mcpAuthorization: () => githubConnector.mcpAuthorization().pipe(toMcpGatewayFailed),
@@ -2768,7 +2879,9 @@ export async function createApplicationServices({
     browserProfiles: () => agentBrowserProfiles,
     agentFolders: () => agentFolders,
     clientBrowser,
+    clientComputer,
     crm: () => crmHandle,
+    email: () => emailHandle,
     crmAgentVisibleToMembers: (agentId) => host.agentVisibleToMembers(agentId),
     personCanAdminister: (personId) => host.personCanAdminister(personId),
     mcpServerOwners: {
@@ -2850,7 +2963,15 @@ export async function createApplicationServices({
   const agentMemoryLimitSetting = reloadingAgentMemoryLimit(agentMemoryLimit, service);
   promptCacheTtl.onChange(() => service.notifyProviderSettingsChanged());
   const cacheExpiryCompactionSetting = cacheExpiryCompactionControl(cacheExpiryCompaction);
+  const backgroundCompactionSetting = backgroundCompactionControl(backgroundCompaction, (enabled) =>
+    service.backgroundCompactionChanged(enabled),
+  );
   const promptSuggestionsSetting = promptSuggestionsControl(promptSuggestions);
+  const voiceAudio = voiceAudioControl(
+    voiceAudioPreference,
+    () => service.listModels(),
+    () => service.notifyProviderSettingsChanged(),
+  );
   const claudeUserSetupSetting = claudeUserSetupControl(claudeUserSetup, () => service.notifyProviderSettingsChanged());
   const claudeCompactWindowSetting = claudeCompactWindowControl(claudeCompactWindow, () =>
     service.notifyProviderSettingsChanged(),
@@ -2871,6 +2992,7 @@ export async function createApplicationServices({
   await runCauseEffect(modelVisibility.load());
   const turnAnswer = (agentId: string, turnId: string): string | null =>
     latestTurnAnswer(store.database.readTurnAssistantMessages(agentId, turnId), turnId)?.text ?? null;
+  const agentInstructions = createAgentInstructionsFiles(service);
   const automation = new AutomationServer({
     root: store.automationRoot,
     listAgents: () => service.listAgents(),
@@ -2879,6 +3001,12 @@ export async function createApplicationServices({
     poolModel: (provider, model) => service.poolModel(provider, model),
     providerStatuses: () => service.getStatus().providers ?? [],
     listRoutines: (agentId) => service.listRoutines(agentId),
+    createRoutine: (input) => service.createRoutine(input),
+    updateRoutine: (input) => service.updateRoutine(input),
+    deleteRoutine: (input) => service.deleteRoutine(input),
+    readInstructions: (agentId) => agentInstructions.read(agentId),
+    saveInstructions: (input) => agentInstructions.save(input),
+    createTeammate: automationTeammateCreator({ service, sidebarLayout, approvalAutomation }),
     runRoutine: (input) => service.runRoutineFromAutomation(input),
     sendMessage: (input) => service.sendQueuedMessage(input),
     getLocalAttention: (agentId) => service.getLocalAttention(agentId),
@@ -3006,6 +3134,23 @@ export async function createApplicationServices({
       discordSend: (connectionId, send) => service.messaging.discordSend(connectionId, send),
       telegramSend: (connectionId, send) => service.messaging.telegramSend(connectionId, send),
       slackSend: (connectionId, send) => service.messaging.slackSend(connectionId, send),
+      emailSend: (accountId, send) =>
+        email.settings().pipe(
+          Effect.flatMap(
+            ({ enabled }): Effect.Effect<WorkflowEmailResult, EmailError> =>
+              enabled
+                ? email
+                    .sendFromWorkflow({ accountId, ...send })
+                    .pipe(
+                      Effect.map(
+                        (result): WorkflowEmailResult =>
+                          result.ok ? { posted: true } : { failure: emailPostFailure(result.error) },
+                      ),
+                    )
+                : Effect.succeed({ failure: "email-off" }),
+          ),
+          Effect.catch((failure) => Effect.succeed<WorkflowEmailResult>({ failure: emailPostFailure(failure.code) })),
+        ),
       changed: (workflowId, agentId) => service.notifyWorkflowsChanged(workflowId, agentId),
       rearm: () => service.armRoutines(),
       timezone: () => serverTimezone.effective(),
@@ -3067,7 +3212,9 @@ export async function createApplicationServices({
       ),
     ),
   );
+  let workflowsOpen = true;
   teardown.push(TEARDOWN_ORDER.workflows, "the workflows", () => {
+    workflowsOpen = false;
     service.messaging.setMentionHandler(null);
     service.messaging.setTelegramMentionHandler(null);
     service.messaging.setSlackMentionHandler(null);
@@ -3134,7 +3281,39 @@ export async function createApplicationServices({
       discard: (ids) => Effect.forEach(ids, (id) => Effect.ignore(mailbox.discardDraft(id)), { discard: true }),
     },
   });
-  teardown.push(TEARDOWN_ORDER.email, "the email service", () => email.dispose());
+  const receiveEmailArrival = Effect.fn("receiveEmailArrival")(function* (arrival: EmailArrival) {
+    if (!workflowsOpen || !workflowRuntime.matchesEmail(arrival)) return;
+    const mail = yield* email.readArrival(arrival).pipe(
+      Effect.catch((failure) =>
+        Effect.sync(() => {
+          logger.warn("OpenBot could not read a new email for the workflows.", { code: failure.code });
+          return null;
+        }),
+      ),
+    );
+    if (!mail || !workflowsOpen) return;
+    yield* workflowRuntime
+      .receiveEmail(arrival, mail)
+      .pipe(
+        Effect.catch((failure) =>
+          Effect.sync(() =>
+            logger.warn("A new email could not reach the workflows.", { cause: String(failure.cause) }),
+          ),
+        ),
+      );
+  });
+  email.setArrivalListener({
+    wants: (accountId) => workflowsOpen && workflowRuntime.wantsEmail(accountId),
+    arrived: (arrivals) => {
+      Effect.runFork(Effect.forEach(arrivals, receiveEmailArrival, { discard: true }));
+    },
+  });
+  emailHandle = email;
+  teardown.push(TEARDOWN_ORDER.email, "the email service", () => {
+    emailHandle = null;
+    email.setArrivalListener(null);
+    return email.dispose();
+  });
   const routineResultRuntime = await Effect.runPromise(
     createRoutineResults({
       store: new RoutineResultStore(store.database),
@@ -3201,9 +3380,18 @@ export async function createApplicationServices({
       logger.warn("Provider tools did not refresh.", toLogValue(error)),
     );
   });
+  if (drawsComputerUseHighlight) {
+    cuaDriver.onToolCall(() => {
+      if (cuaDriver.mcpServerForProviders()) computerUseHighlight.wake();
+    });
+  }
   const startComputerUseHighlight = () => {
     if (drawsComputerUseHighlight && cuaDriver.mcpServerForProviders()) computerUseHighlight.start();
   };
+  remoteComputerUse.onChanged(() => {
+    if (remoteComputerUse.active()) startComputerUseHighlight();
+    else computerUseDisplayAwake.turnEnded();
+  });
   cuaDriver.onMcpServerChanged(() => {
     if (cuaDriver.mcpServerForProviders()) {
       startComputerUseHighlight();
@@ -3482,7 +3670,6 @@ export async function createApplicationServices({
     userDataPath: app.getPath("userData"),
     browse: agentFolders.browse,
   });
-  const agentInstructions = createAgentInstructionsFiles(service);
   browserMemberName = (memberId) => {
     const member = teamStore.getMember(memberId);
     return member?.name || member?.username || null;
@@ -3717,6 +3904,10 @@ export async function createApplicationServices({
         get: () => cacheExpiryCompaction.get().enabled,
         set: (enabled) => cacheExpiryCompactionSetting.set(enabled),
       },
+      backgroundCompaction: {
+        get: () => backgroundCompaction.get().enabled,
+        set: (enabled) => backgroundCompactionSetting.set(enabled),
+      },
       promptSuggestions: {
         get: () => promptSuggestions.get().enabled,
         set: (enabled) => promptSuggestionsSetting.set(enabled),
@@ -3864,7 +4055,13 @@ export async function createApplicationServices({
     memberServersLimited: () => mcpAccessStore.memberServersLimited(),
     limitMemberServers: (limits) => mcpAccessStore.limitMemberServers(limits),
   };
-  const agentHostSettings = createAgentHostSettings({ agents: service, busyMessageMode, agentDefaults, mcpAccess });
+  const agentHostSettings = createAgentHostSettings({
+    agents: service,
+    busyMessageMode,
+    agentDefaults,
+    mcpAccess,
+    voiceAudio,
+  });
   const remoteDesktopRuntimeCredentials = { username: "openbot", password: randomBytes(32).toString("base64url") };
   const attachmentPreviews = new AttachmentPreviews(join(app.getPath("userData"), "attachment-previews"));
   const resolveHostOwner = () => {
@@ -3953,6 +4150,7 @@ export async function createApplicationServices({
     agents: service,
     signInWaits: service.signInWaits,
     workflowNotices,
+    taskReports: service,
     agentsReady: () => agentInitialization.awaitRoster(),
     events,
     skills,
@@ -3998,6 +4196,7 @@ export async function createApplicationServices({
     },
     geminiLive,
     clientBrowser,
+    clientComputer,
     voiceTranscription: {
       transcribe: (audio) => {
         if (voiceServer.dictates()) return voiceServer.transcribe(audio, voice.getSettings().language);
@@ -4115,7 +4314,9 @@ export async function createApplicationServices({
       promptCacheTtl,
       claudeUserSetup: claudeUserSetupSetting,
       cacheExpiryCompaction: cacheExpiryCompactionSetting,
+      backgroundCompaction: backgroundCompactionSetting,
       promptSuggestions: promptSuggestionsSetting,
+      voiceAudio,
       mediaApprovalCredits: mediaApprovalCreditsSetting,
       googleAppsUsage: googleAppsAllowance,
       creditAsks,
@@ -4309,7 +4510,7 @@ export async function createApplicationServices({
           if (action === "reveal") shell.showItemInFolder(appPath);
           else {
             await shell.openExternal(MAC_PERMISSION_URLS[action]);
-            await computerUsePermissionHelp.show(action, appPath);
+            await Effect.runPromise(computerUsePermissionHelp.show(action, { sunshineAppPath: appPath }));
           }
         },
         catch: (cause) => new RemoteWorkflowError({ cause }),
@@ -4535,6 +4736,7 @@ export async function createApplicationServices({
   const analyticsPreferences = new AnalyticsPreferenceService({
     path: analyticsPreferenceFile,
     account: centralAuth,
+    server: runsAsServer,
     setTrackingEnabled: (enabled) => {
       accountActivity.setAnalyticsOn(enabled);
       serverUsage?.setAnalyticsOn(enabled);
@@ -4545,6 +4747,7 @@ export async function createApplicationServices({
         sendToRenderer(window, IPC_ENDPOINTS.app.analyticsPreference, { enabled });
     },
   });
+  teardown.push(TEARDOWN_ORDER.analytics, "the analytics region check", () => analyticsPreferences.dispose());
   analytics.flushPending();
   service.on("failure", (failure) => analytics.handleFailure(failure));
   reportWebhookDelivery = (report) => analytics.handleWebhookDelivery(report);
@@ -4712,6 +4915,49 @@ export async function createApplicationServices({
   teardown.push(TEARDOWN_ORDER.browserEgress, "the computer proxy of this computer", () => {
     remoteServers.off("changed", browserEgressClient.reconcile);
     browserEgressClient.dispose();
+  });
+  const clientComputerClient = new ClientComputerClient(
+    {
+      computerId: () => remoteServers.computerId(),
+      computerName: () => remoteServers.computerName(),
+      renameComputer: (name) => remoteServers.renameComputer(name),
+      sharedServerIds: () => remoteServers.sharedComputerServerIds(),
+      computerUseHost: (serverId) => remoteServers.supportsCapability(serverId, CLIENT_COMPUTER_USE_CAPABILITY),
+      access: (serverId) => remoteServers.computerSharingAccess(serverId),
+      serverName: (serverId) => remoteServers.list().find((server) => server.id === serverId)?.name ?? serverId,
+      post: (serverId, route, body) => remoteServers.postClientComputer(serverId, route, body),
+    },
+    electronComputerDevice({
+      dialog,
+      shell,
+      captureScreen: () => screenCapturer.capture({ target: "screen" }),
+      translate: () => language.translate,
+      attention: () => {
+        if (process.platform === "darwin") app.dock?.bounce("informational");
+        else windows.getMainWindow()?.flashFrame(true);
+      },
+    }),
+    {
+      platform: process.platform,
+      home: homedir(),
+      shell: process.env.SHELL,
+      environment: process.env,
+    },
+    remoteComputerUse,
+  );
+  remoteServers.on("changed", clientComputerClient.reconcile);
+  remoteServers.on("clientComputerCommand", clientComputerClient.receive);
+  const stopComputerUseReconcile = cuaDriver.onMcpServerChanged(() => {
+    if (!remoteComputerUse.available()) remoteComputerUse.endAll();
+    clientComputerClient.reconcile();
+  });
+  clientComputerClient.reconcile();
+  teardown.push(TEARDOWN_ORDER.computerSharing, "the shared computer of this member", () => {
+    remoteServers.off("changed", clientComputerClient.reconcile);
+    remoteServers.off("clientComputerCommand", clientComputerClient.receive);
+    stopComputerUseReconcile();
+    clientComputerClient.dispose();
+    remoteComputerUse.dispose();
   });
   performance.mark("openbot:services.plugin-catalog");
   const localServers =
@@ -5362,6 +5608,7 @@ export async function createApplicationServices({
     browserPictureInPicture,
     detachedBrowserWindow,
     localSignIn,
+    humanCheck,
     browserDock,
     browserView,
     updater,
@@ -5404,7 +5651,9 @@ export async function createApplicationServices({
     promptCacheTtl,
     claudeUserSetup: claudeUserSetupSetting,
     cacheExpiryCompaction: cacheExpiryCompactionSetting,
+    backgroundCompaction: backgroundCompactionSetting,
     promptSuggestions: promptSuggestionsSetting,
+    voiceAudio,
     mediaApprovalCredits: mediaApprovalCreditsSetting,
     googleAppsUsage: googleAppsAllowance,
     creditAsks,
@@ -5466,6 +5715,7 @@ export async function createApplicationServices({
     hyprlandWorkAreas,
     agentTerminals,
     cuaDriver,
+    remoteComputerUse,
     computerUseHighlight,
     computerUsePermissionHelp,
     analytics,
@@ -5483,6 +5733,12 @@ export async function createApplicationServices({
 function newPins(current: readonly SidebarPin[], incoming: readonly SidebarPin[]): SidebarPin[] {
   const known = new Set(current.map(sidebarPinKey));
   return incoming.filter((pin) => !known.has(sidebarPinKey(pin)));
+}
+
+function computerUseHighlightAgent(agent: AgentSummary | undefined): { agent?: ComputerUseHighlightAgent } {
+  if (!agent) return {};
+  const color = avatarHeadColor(agent.avatarSeed, agent.avatarHue, agent.avatarColor ?? null);
+  return isAvatarColor(color) ? { agent: { name: agent.name, color } } : {};
 }
 
 function browserAgentChat(store: AgentStore, threads: AgentThreadStore, threadId: string): BrowserAgentChat | null {
