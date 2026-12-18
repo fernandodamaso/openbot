@@ -80,6 +80,10 @@ export interface PromptAnswerOptions {
   onError?: ((error: unknown) => void) | undefined;
 }
 
+export interface ApprovalAnswerOptions extends PromptAnswerOptions {
+  scope?: "request" | undefined;
+}
+
 export interface ConversationChannelSource {
   id: string;
   loading?: () => boolean;
@@ -245,6 +249,7 @@ export interface ConversationProps {
   onPromptResolutionPresented?: ((agentId: string, turnId: string, requestId: string | number) => void) | undefined;
   onRespondToApproval: (decision: "accept" | "decline") => Promise<boolean>;
   onAlwaysAllowApproval?: (() => Promise<boolean>) | undefined;
+  onAllowForRequestApproval?: (() => Promise<boolean>) | undefined;
   mediaApproval?: MediaApprovalControls | undefined;
   agentAutoApproves?: boolean | undefined;
   remoteBackupModelsLoaded?: boolean | undefined;

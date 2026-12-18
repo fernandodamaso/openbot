@@ -30,6 +30,7 @@ import { sidebarMessageTime } from "@openbot/ui/features/sidebar/sidebar-filteri
 import type { SidebarAgentState } from "@openbot/ui/features/sidebar/sidebar-types";
 import { useText } from "@openbot/ui/text";
 import { Dynamic, type JSX } from "@solidjs/web";
+import { matchesKeyboardEvent } from "@tanstack/hotkeys";
 import {
   type Accessor,
   createEffect,
@@ -138,6 +139,7 @@ type MessageHit = { agentId: string; message: AgentMessage };
 interface GlobalSearchProps {
   open: boolean;
   openedByKeyboard?: boolean;
+  isToggleShortcut?: (event: KeyboardEvent) => boolean;
   agents: AgentProfile[];
   channels?: GlobalSearchChannel[] | undefined;
   routines?: GlobalSearchRoutine[] | undefined;
@@ -1006,7 +1008,7 @@ export function GlobalSearch(props: GlobalSearchProps) {
   }
 
   function onInputKeyDown(event: KeyboardEvent): void {
-    if (event.isComposing) return;
+    if (event.isComposing || event.keyCode === 229 || event.key === "Process") return;
     if (event.key === "Tab" && !event.metaKey && !event.ctrlKey && !event.altKey) {
       event.preventDefault();
       if (!event.shiftKey && retryButton?.isConnected) retryButton.focus();
@@ -1022,7 +1024,7 @@ export function GlobalSearch(props: GlobalSearchProps) {
     }
     if (!(event.metaKey || event.ctrlKey) || event.altKey || event.shiftKey) return;
     const index = Number(event.key) - 1;
-    if (!Number.isInteger(index) || index < 0 || index > 8) return;
+    if (!Number.isInteger(index) || index < 0 || index > 8 || props.isToggleShortcut?.(event)) return;
     event.preventDefault();
     activate(flatResults()[index]);
   }
@@ -1037,7 +1039,11 @@ export function GlobalSearch(props: GlobalSearchProps) {
           data-instant={openedByKeyboard ? "" : undefined}
           aria-describedby={undefined}
           onKeyDown={(event) => {
-            if (event.key === "Escape" && !event.isComposing) props.onOpenChange(false);
+            if (matchesKeyboardEvent(event, "Escape")) props.onOpenChange(false);
+            else if (props.isToggleShortcut?.(event)) {
+              event.preventDefault();
+              if (!event.repeat) props.onOpenChange(false);
+            }
           }}
         >
           <DialogMotion dialog={() => dialog} keyboard={openedByKeyboard} />

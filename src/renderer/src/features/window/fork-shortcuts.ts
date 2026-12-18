@@ -1,7 +1,7 @@
 // Fork: Alt+U opens the next item that needs the user (waiting, then failed, then unread) and focuses its composer.
 import type { GlobalSearchAction } from "@openbot/ui/components/GlobalSearch";
 import { onSettled } from "solid-js";
-import { insideOverlay } from "./workspace-shortcuts";
+import { insideOverlay } from "../../keyboard-shortcut-preference";
 
 const COMPOSER_SURFACE = '.composer-editor-surface[contenteditable="true"]';
 const FOCUS_FRAMES = 30;

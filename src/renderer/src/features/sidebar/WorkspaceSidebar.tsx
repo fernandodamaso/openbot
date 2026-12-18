@@ -4,7 +4,6 @@ import { CONVERSATION_UNREAD_FROM_CAPABILITY } from "@openbot/contracts/team-pro
 import { AGENT_HIDDEN_CAPABILITY } from "@openbot/contracts/team-protocol/current";
 import { SIDEBAR_FOLDER_PINS_CAPABILITY } from "@openbot/contracts/team-protocol/sidebar-pins-v1";
 import { MAIN_THREAD_ID } from "@openbot/ui/features/conversation/threads/thread-types";
-import { numberedShortcutIndex } from "@openbot/ui/features/settings/keyboard-shortcuts";
 import { setForkTurnProgressReader } from "@openbot/ui/features/sidebar/fork-activity";
 import { Sidebar } from "@openbot/ui/features/sidebar/Sidebar";
 import { SidebarChromeExtensionCard } from "@openbot/ui/features/sidebar/SidebarChromeExtensionCard";
@@ -19,7 +18,6 @@ import { useText } from "@openbot/ui/text";
 import { createMemo, createSignal, onCleanup, onSettled, Show } from "solid-js";
 import { appPort } from "../../app-port";
 import { type ChatHistoryEntry, chatHistoryKeys } from "../../chat-history";
-import { shortcutEnvironment } from "../../keyboard-shortcut-preference";
 import { useLayout } from "../../layout";
 import { DirectConversation } from "../../lazy-views";
 import { useNavigation } from "../../navigation";
@@ -53,7 +51,7 @@ import { useSettings } from "../settings/settings-context";
 import { usePresence } from "../team/team-context";
 import { SidebarUpdateIsland } from "../updates/SidebarUpdateIsland";
 import { useWindowPage } from "../window/window-page-context";
-import { insideOverlay } from "../window/workspace-shortcuts";
+import { createNumberedShortcuts } from "../window/workspace-shortcuts";
 import { useWrapped } from "../wrapped/wrapped-context";
 import { createCommunityCardVisibility } from "./community-card";
 import { DevWorktreeLabel } from "./DevWorktreeLabel";
@@ -226,7 +224,12 @@ export function WorkspaceSidebar(props: { peopleEnabled: boolean }) {
     content: () => (
       <Show when={wrapped.entry()}>
         {(entry) => (
-          <WrappedPromoCard year={entry().year} onOpen={() => entry().onOpen()} onDismiss={wrapped.dismissPromo} />
+          <WrappedPromoCard
+            year={entry().year}
+            onOpen={() => entry().onOpen()}
+            onDismiss={wrapped.dismissPromo}
+            onSeen={wrapped.markPromoSeen}
+          />
         )}
       </Show>
     ),
@@ -287,29 +290,12 @@ export function WorkspaceSidebar(props: { peopleEnabled: boolean }) {
       pinned.has(agent.id) || !folderClosed(sectionOf(agent.id)) ? [agent.id] : [],
     );
   };
-  onSettled(() => {
-    const jumpToAgent = (event: KeyboardEvent) => {
-      if (
-        platform.landingPreview ||
-        !platform.appInfo() ||
-        event.defaultPrevented ||
-        event.isComposing ||
-        event.repeat ||
-        insideOverlay(event.target)
-      ) {
-        return;
-      }
-      const environment = shortcutEnvironment();
-      if (environment.browser) return;
-      const index = numberedShortcutIndex(event, "switchAgent", environment);
-      const agentId = index === null ? undefined : agentJumpOrder()[index];
-      if (!agentId) return;
-      event.preventDefault();
-      event.stopImmediatePropagation();
-      openAgent(agentId);
-    };
-    window.addEventListener("keydown", jumpToAgent);
-    return () => window.removeEventListener("keydown", jumpToAgent);
+  createNumberedShortcuts("switchAgent", (index) => {
+    if (platform.landingPreview || !platform.appInfo()) return false;
+    const agentId = agentJumpOrder()[index];
+    if (!agentId) return false;
+    openAgent(agentId);
+    return true;
   });
   const sideThreads = createMemo(() =>
     platform.secondaryWindow
