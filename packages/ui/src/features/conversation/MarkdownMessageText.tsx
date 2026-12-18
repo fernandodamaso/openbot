@@ -1614,12 +1614,12 @@ const IMAGE_FILE_LIMIT = INPUT_LIMITS.attachments;
 export type MessageImageFile = FileDirectoryContext;
 export type MessageFileTarget = MessageImageFile & { asWritten?: string };
 
-function bodyFileTargets(body: string, files: Map<string, MessageFileTarget>) {
+function bodyFileTargets(body: string, files: Map<string, MessageFileTarget>, includeTables: boolean) {
   if (!body.includes("`") && !body.includes("[")) return;
   const tokens = lexBlockTokens(body, replyMarkdown);
   const directories = replyFileDirectories(tokens);
   for (const [index, block] of tokens.entries()) {
-    if (block.type === "table" || block.type === "code") continue;
+    if (block.type === "code" || (block.type === "table" && !includeTables)) continue;
     const directory = directories?.get(index) ?? null;
     void markdown.walkTokens([block], (token) => {
       const file = tokenIs(token, "codespan")
@@ -1634,12 +1634,14 @@ function bodyFileTargets(body: string, files: Map<string, MessageFileTarget>) {
 
 export function messageFileTargets(blocks: readonly string[]): MessageFileTarget[] {
   const files = new Map<string, MessageFileTarget>();
-  for (const body of blocks) bodyFileTargets(body, files);
+  for (const body of blocks) bodyFileTargets(body, files, true);
   return [...files.values()];
 }
 
 export function messageImageFiles(body: string): MessageImageFile[] {
-  return messageFileTargets([body])
+  const files = new Map<string, MessageFileTarget>();
+  bodyFileTargets(body, files, false);
+  return [...files.values()]
     .filter((file) => IMAGE_FILE_PATTERN.test(fileReferenceName(file.path)))
     .map((file) => ({ path: file.path, kind: file.kind }))
     .slice(0, IMAGE_FILE_LIMIT);
