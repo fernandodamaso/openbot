@@ -9,14 +9,15 @@ import { z } from "zod";
 import { BrowserHost } from "../src/backend/browser-host";
 import { runCauseEffect } from "../src/backend/effect-boundary";
 import type { DynamicToolCallParams, DynamicToolResult } from "../src/backend/protocol";
+import {
+  argument,
+  fixturePaths,
+  hiddenFixtureWindow,
+  launchFixture,
+  listenOnLoopback,
+} from "./browser-electron-fixture";
 
-const argument = (name: string) => {
-  const value = process.argv.find((item) => item.startsWith(`--${name}=`))?.slice(name.length + 3);
-  if (!value) throw new Error(`Missing ${name}.`);
-  return value;
-};
-const fixtureRoot = argument("fixture-root");
-const reportPath = argument("report-path");
+const { fixtureRoot, reportPath } = fixturePaths();
 const runId = argument("run-id");
 const pagePreload = argument("page-preload");
 const armPagePreload = argument("arm-page-preload");
@@ -107,34 +108,16 @@ let window: BrowserWindow | undefined;
 let sequence = 0;
 let currentPhase = "entry";
 
-void main().catch((error) => {
-  process.stderr.write(`${redactText(String(error))}\n`);
-  app.exit(1);
-});
+void launchFixture(fixtureRoot, main);
 
 async function main(): Promise<void> {
-  app.setPath("userData", join(fixtureRoot, "profile"));
-  app.setPath("sessionData", join(fixtureRoot, "session"));
-  if (process.platform === "darwin") app.setActivationPolicy("accessory");
   phase("entry-start");
   try {
-    await new Promise<void>((resolve, reject) => {
-      server.once("error", reject);
-      server.listen(0, "127.0.0.1", resolve);
-    });
-    const address = server.address();
-    assert(address && typeof address === "object", "Fixture server address missing.");
-    const origin = `http://127.0.0.1:${address.port}`;
+    const fixturePort = await listenOnLoopback(server);
+    const origin = `http://127.0.0.1:${fixturePort}`;
     await app.whenReady();
     phase("electron-ready");
-    window = new BrowserWindow({
-      show: false,
-      opacity: process.platform === "linux" ? 1 : 0,
-      width: 1024,
-      height: 768,
-      focusable: false,
-      webPreferences: { sandbox: true, contextIsolation: true, nodeIntegration: false },
-    });
+    window = hiddenFixtureWindow(1024, 768, process.platform === "linux" ? 1 : 0);
     browser = new BrowserHost(window, join(fixtureRoot, "downloads"), join(fixtureRoot, "tabs.json"), {
       pagePreload,
     });

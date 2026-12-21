@@ -880,11 +880,10 @@ export class ContextCompaction {
   }
 
   endThread(threadId: string): void {
-    const compaction = this.#compacting.get(threadId);
-    this.#compacting.delete(threadId);
+    const hold = this.#takeCompaction(threadId);
     this.forgetThread(threadId);
     this.#endRefusal(threadId);
-    if (compaction) this.#scheduleDrain(compaction.agentId);
+    if (hold) this.#scheduleDrain(hold.agentId);
   }
 
   forgetAgent(agentId: string): void {
@@ -1049,7 +1048,14 @@ export class ContextCompaction {
       budget.phase = "idle";
       budget.compactionTurnId = null;
     }
-    if (this.#compacting.get(threadId)?.agentId === agentId) this.#compacting.delete(threadId);
+    this.#takeCompaction(threadId, agentId);
+  }
+
+  #takeCompaction(threadId: string, agentId?: string): CompactionHold | undefined {
+    const hold = this.#compacting.get(threadId);
+    if (!hold || (agentId !== undefined && hold.agentId !== agentId)) return undefined;
+    this.#compacting.delete(threadId);
+    return hold;
   }
 
   #clearTimer(threadId: string): void {

@@ -158,6 +158,12 @@ export interface ConversationQuestionPrompt {
   resolution: AgentPromptResolution | null;
 }
 
+function validMessagePrompts(question: unknown, plan: unknown, block: unknown): boolean {
+  if (question !== undefined && !isConversationQuestionPrompt(question)) return false;
+  if (plan !== undefined && !isConversationPlan(plan)) return false;
+  return block === undefined || isConversationUiBlock(block);
+}
+
 function isConversationQuestionPrompt(value: unknown): value is ConversationQuestionPrompt {
   if (!isDynamicRecord(value)) return false;
   return (
@@ -344,13 +350,11 @@ export function isConversationMessage(value: unknown): value is ConversationMess
         isBoundedString(value.routine.scheduledFor, 160))) &&
     (value.imageGeneration === undefined || isImageGenerationInfo(value.imageGeneration)) &&
     (value.videoGeneration === undefined || isVideoGenerationInfo(value.videoGeneration)) &&
-    (value.questionPrompt === undefined || isConversationQuestionPrompt(value.questionPrompt)) &&
-    (value.plan === undefined || isConversationPlan(value.plan)) &&
+    validMessagePrompts(value.questionPrompt, value.plan, value.uiBlock) &&
     (value.subagents === undefined || isConversationSubagents(value.subagents)) &&
     (value.memoryChanges === undefined || isConversationMemoryChanges(value.memoryChanges)) &&
     (value.instructionsChange === undefined || isAgentInstructionsChange(value.instructionsChange)) &&
     (value.skillSuggestion === undefined || isConversationSkillSuggestion(value.skillSuggestion)) &&
-    (value.uiBlock === undefined || isConversationUiBlock(value.uiBlock)) &&
     (value.nearPayment === undefined || isConversationNearPayment(value.nearPayment)) &&
     (value.trace === undefined || isConversationTurnTrace(value.trace))
   );
@@ -366,6 +370,7 @@ function isConversationDelivery(value: unknown): boolean {
 }
 
 export const ROUTINE_QUIET_ANSWER_ITEM_TYPE = "routine_quiet_answer";
+export const ROUTINE_REPORTED_ANSWER_ITEM_TYPE = "routine_reported_answer";
 
 export function routineQuietStepsItemId(turnId: string): string {
   return `${turnId}:quiet-steps`;

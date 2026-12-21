@@ -1,5 +1,5 @@
 import { EventEmitter } from "node:events";
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync } from "node:fs";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
@@ -11,7 +11,7 @@ import type { AgentCliInfo } from "../src/backend/cli";
 import type { AppServerNotification, AppServerRequest, RequestId, ResponseDecoder } from "../src/backend/protocol";
 import { providerSync } from "../src/backend/provider-client-effects";
 import { completeLines } from "./complete-lines";
-import { installFakeAgent } from "./provider-fakes/host";
+import { installFakeAgent, writeProviderReport } from "./provider-fakes/host";
 
 const OUT = resolve(import.meta.dirname, "../.openbot-build/pi-prompt-suggestion-e2e");
 const root = await mkdtemp(join(tmpdir(), "openbot-pi-prompt-suggestion-"));
@@ -288,9 +288,8 @@ try {
   await runCauseEffect(agents.stop()).catch(() => {});
   database.close();
   if (!report.passed) report.fakeLog = fakeLog();
-  mkdirSync(OUT, { recursive: true });
-  writeFileSync(join(OUT, "report.json"), `${JSON.stringify(report, null, 2)}\n`);
+  const output = await writeProviderReport(OUT, report);
   await rm(root, { recursive: true, force: true });
-  process.stdout.write(`${JSON.stringify(report, null, 2)}\n`);
+  process.stdout.write(output);
   if (!report.passed) process.exitCode = 1;
 }

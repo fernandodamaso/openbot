@@ -213,41 +213,37 @@ export function CustomProviderDialog(props: CustomProviderDialogProps) {
     },
   ];
 
-  const contextWindowColumn: RepeatableColumn<ModelRow> = {
-    label: (number) => t("customProvider.model.contextWindow", { number }),
-    placeholder: () => t("customProvider.model.contextWindowPlaceholder"),
-    maxlength: 16,
-    identifier: true,
-    numeric: true,
-    read: (row) => row.contextWindow ?? "",
-    editText: tokenCountEditText,
-    restText: (value) => tokenCountRestText(value, format),
-    write: (index, value) =>
-      setDraft((state) => {
-        const model = state.models[index];
-        if (model) model.contextWindow = value;
-      }),
-  };
-  const maxOutputColumn: RepeatableColumn<ModelRow> = {
-    label: (number) => t("customProvider.model.maxOutput", { number }),
-    placeholder: () => t("customProvider.model.maxOutputPlaceholder"),
-    maxlength: 16,
-    identifier: true,
-    numeric: true,
-    read: (row) => row.maxOutput ?? "",
-    editText: tokenCountEditText,
-    restText: (value) => tokenCountRestText(value, format),
-    write: (index, value) =>
-      setDraft((state) => {
-        const model = state.models[index];
-        if (model) model.maxOutput = value;
-      }),
-  };
+  function tokenColumn(field: "contextWindow" | "maxOutput"): RepeatableColumn<ModelRow> {
+    return {
+      label: (number) =>
+        t(field === "contextWindow" ? "customProvider.model.contextWindow" : "customProvider.model.maxOutput", {
+          number,
+        }),
+      placeholder: () =>
+        t(
+          field === "contextWindow"
+            ? "customProvider.model.contextWindowPlaceholder"
+            : "customProvider.model.maxOutputPlaceholder",
+        ),
+      identifier: true,
+      numeric: true,
+      maxlength: 16,
+      editText: tokenCountEditText,
+      restText: (value) => tokenCountRestText(value, format),
+      read: (row) => row[field] ?? "",
+      write(index, value) {
+        setDraft((state) => {
+          const row = state.models[index];
+          if (row) row[field] = value;
+        });
+      },
+    };
+  }
   const tableColumns: readonly RepeatableColumn<ModelRow>[] = [
     { ...modelNameColumns[0], mono: true },
     modelNameColumns[1],
-    contextWindowColumn,
-    maxOutputColumn,
+    tokenColumn("contextWindow"),
+    tokenColumn("maxOutput"),
   ];
   const modelColumns = () => (props.contextWindows ? tableColumns : modelNameColumns);
 

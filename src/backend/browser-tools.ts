@@ -18,7 +18,7 @@ import {
   BROWSER_FILL_FIELDS_MAX_TEXT_BYTES,
   BROWSER_FILL_FIELDS_MAX_TIMEOUT_MS,
 } from "./browser-fill-fields";
-import { repairBrowserStep, repairBrowserToolInput } from "./browser-tool-input";
+import { BROWSER_ELEMENT_REF, repairBrowserStep, repairBrowserToolInput } from "./browser-tool-input";
 import { PASSWORD_MANAGER_BRAND_NAMES } from "./password-vault";
 
 export const OPENBOT_BROWSER_NAMESPACE = "openbot_browser";
@@ -32,6 +32,9 @@ const requiredString = (max: number) =>
     .refine((value) => value.trim().length > 0);
 const tabId = requiredString(INPUT_LIMITS.identifier);
 const revision = z.number().int().nonnegative();
+const elementRef = identifier
+  .regex(BROWSER_ELEMENT_REF, 'Copy the full ref from the element line, for example "2:main:17" with revision 2.')
+  .describe("Full ref like 2:main:7");
 const timeout = z.number().int().min(0).max(30_000).optional();
 const image = z.enum(["auto", "always", "never"]).optional();
 const nonBlankString = (max: number) => z.string().max(max).trim().min(1);
@@ -51,7 +54,7 @@ const nth = z
   .exactOptional();
 
 const browserTargetSchema = z.discriminatedUnion("kind", [
-  z.object({ kind: z.literal("ref"), ref: identifier, revision: revision.describe("Required for kind=ref.") }),
+  z.object({ kind: z.literal("ref"), ref: elementRef, revision }),
   z.object({
     kind: z.literal("role"),
     role: nonBlankString(64),
@@ -148,6 +151,38 @@ const typeFields = {
   mode: z.enum(["replace", "append"]).optional(),
   submit: z.boolean().optional(),
 };
+const fieldInput = z.strictObject({
+  ref: identifier,
+  text: z.string().max(BROWSER_FILL_FIELDS_MAX_TEXT_BYTES),
+});
+
+const fillFieldsTool = browserTool({
+  name: "fill_fields",
+  description:
+    "Replace 1 to 16 already inspected ordinary main-frame text fields from one fresh snapshot, with at most 16 KiB combined UTF-8 text. Performs one queued operation and returns one final snapshot. Does not submit. Refuses known password, code, and payment fields: use fill_card for card fields. Partial results report confirmed and uncertain zero-based indices. Read the page before continuing; never automatically retry or undo a partial fill.",
+  shape: {
+    tabId,
+    revision,
+    fields: z
+      .array(fieldInput)
+      .min(1)
+      .max(BROWSER_FILL_FIELDS_MAX_FIELDS)
+      .superRefine((entries, context) => {
+        const seen = new Set<string>();
+        const utf8 = new TextEncoder();
+        let total = 0;
+        for (const { ref, text } of entries) {
+          seen.add(ref);
+          total += utf8.encode(text).length;
+        }
+        if (seen.size !== entries.length) context.addIssue({ code: "custom", message: "Duplicate field refs." });
+        if (total > BROWSER_FILL_FIELDS_MAX_TEXT_BYTES) {
+          context.addIssue({ code: "custom", message: "Combined field text exceeds 16 KiB UTF-8." });
+        }
+      }),
+    timeoutMs: z.number().int().min(1).max(BROWSER_FILL_FIELDS_MAX_TIMEOUT_MS).optional(),
+  },
+});
 const pressFields = { key: requiredString(128), target: browserTargetSchema.optional(), timeoutMs: timeout };
 const hoverFields = { target: browserTargetSchema, timeoutMs: timeout };
 const scrollFields = {
@@ -329,7 +364,7 @@ export const BROWSER_TOOL_DEFINITIONS = [
   browserTool({
     name: "request_vault_item",
     description:
-      'Ask the user to add a login, card or contact info to the Vault, and wait. The chat shows a card that opens the Vault form with the fields that you give. The user types the password, card number and security code; you never see them. Use it when a task needs an item that list_vault_items does not have. Result JSON: {"status":"saved","id","kind","name"}, {"status":"skipped"}, or {"status":"expired"}. Only the owner or an admin can save. Not in a Slack, Discord or Telegram chat.',
+      'Ask for a login, card or contact missing from list_vault_items and wait. A chat card opens the Vault form with your fields. You never see the password, card number or security code. Result JSON: {"status":"saved","id","kind","name"}, {"status":"skipped","next"}, or {"status":"expired"}. Follow next. After Skip, do not reopen unless asked. Only the owner or an admin can save. Not in a Slack, Discord or Telegram chat.',
     shape: {
       kind: z.enum(UI_VAULT_REQUEST_KINDS),
       title: requiredString(UI_BLOCK_LIMITS.title).describe(
@@ -455,27 +490,7 @@ export const BROWSER_TOOL_DEFINITIONS = [
     description: `Type in a unique target via trusted CDP input. ${ACTION_RESULT} Omit target for keystrokes at focus. For a canvas grid, focus the cell first. Tab advances a column and newline commits a row. Check focus for the destination. Mode requires a target.`,
     shape: { tabId, ...typeFields, snapshot: actionSnapshot },
   }),
-  browserTool({
-    name: "fill_fields",
-    description:
-      "Replace 1 to 16 already inspected ordinary main-frame text fields from one fresh snapshot, with at most 16 KiB combined UTF-8 text. Performs one queued operation and returns one final snapshot. Does not submit. Refuses known password, code, and payment fields: use fill_card for card fields. Partial results report confirmed and uncertain zero-based indices. Read the page before continuing; never automatically retry or undo a partial fill.",
-    shape: {
-      tabId,
-      revision,
-      fields: z
-        .array(z.strictObject({ ref: identifier, text: z.string().max(BROWSER_FILL_FIELDS_MAX_TEXT_BYTES) }))
-        .min(1)
-        .max(BROWSER_FILL_FIELDS_MAX_FIELDS)
-        .refine((fields) => new Set(fields.map((field) => field.ref)).size === fields.length, "Duplicate field refs.")
-        .refine(
-          (fields) =>
-            fields.reduce((bytes, field) => bytes + new TextEncoder().encode(field.text).byteLength, 0) <=
-            BROWSER_FILL_FIELDS_MAX_TEXT_BYTES,
-          "Combined field text exceeds 16 KiB UTF-8.",
-        ),
-      timeoutMs: z.number().int().min(1).max(BROWSER_FILL_FIELDS_MAX_TIMEOUT_MS).optional(),
-    },
-  }),
+  fillFieldsTool,
   browserTool({
     name: "press",
     description: `Press a key or shortcut such as Enter, Control+A, or Meta+Shift+P. ${ACTION_RESULT}`,

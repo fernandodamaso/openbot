@@ -13,7 +13,7 @@ import {
   MarkdownMessageText,
   markdownPlainText,
 } from "../features/conversation/MarkdownMessageText";
-import { isSendShortcutKey, type SendShortcut, sendShortcutAriaKey } from "../features/conversation/send-shortcut";
+import { type SendShortcut, sendShortcutAriaKey, submitsOnEnter } from "../features/conversation/send-shortcut";
 
 export interface QuestionPromptComposerAnswer {
   available: () => boolean;
@@ -371,10 +371,7 @@ export function QuestionPromptBubble(props: QuestionPromptBubbleProps) {
 
   function handleCustomKey(event: KeyboardEvent, question: AgentPromptQuestion, page: number): void {
     if (event.isComposing || event.keyCode === 229) return;
-    const sendShortcut = props.sendShortcut ?? "enter";
-    if (sendShortcut === "enter") {
-      if (event.key !== "Enter") return;
-    } else if (!isSendShortcutKey(event, sendShortcut)) return;
+    if (!submitsOnEnter(event, props.sendShortcut, "single")) return;
     event.preventDefault();
     if (answerOf(question).length > 0) goOn(page);
   }

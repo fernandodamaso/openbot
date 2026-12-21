@@ -10,7 +10,7 @@ import type { AgentClient, DiagnosticOrigin } from "../src/backend/agent-client"
 import type { AgentCliInfo } from "../src/backend/cli";
 import type { AppServerNotification, AppServerRequest, RequestId, ResponseDecoder } from "../src/backend/protocol";
 import { providerSync } from "../src/backend/provider-client-effects";
-import { installFakeAgent, readJsonl } from "./provider-fakes/host";
+import { installFakeAgent, readJsonl, waitForProvider } from "./provider-fakes/host";
 
 const OUT = resolve(import.meta.dirname, "../.openbot-build/pi-compaction-marker-e2e");
 const root = await mkdtemp(join(tmpdir(), "openbot-pi-compaction-marker-"));
@@ -127,16 +127,6 @@ const browser: AgentBrowserHost = {
   agentTab: () => null,
 };
 
-async function waitFor<T>(label: string, read: () => T | null | undefined | false, timeoutMs = 30_000): Promise<T> {
-  const deadline = Date.now() + timeoutMs;
-  for (;;) {
-    const value = read();
-    if (value) return value;
-    if (Date.now() > deadline) throw new Error(`Timed out waiting for ${label}.`);
-    await new Promise((done) => setTimeout(done, 25));
-  }
-}
-
 const report: {
   compaction?: NonNullable<AgentContextState["compaction"]>;
   usageAfter?: number | null;
@@ -176,9 +166,9 @@ try {
       model: MODEL,
     }),
   );
-  await waitFor("the first turn to end", () => idle(agent.id) && contextState(agent.id)?.usage?.usedTokens);
+  await waitForProvider("the first turn to end", () => idle(agent.id) && contextState(agent.id)?.usage?.usedTokens);
   await runCauseEffect(agents.compactAgentContext(agent.id));
-  const compaction = await waitFor("the compaction to end", () => {
+  const compaction = await waitForProvider("the compaction to end", () => {
     const current = contextState(agent.id)?.compaction;
     return current?.status === "completed" ? current : null;
   });

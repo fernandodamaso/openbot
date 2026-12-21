@@ -10,6 +10,7 @@ import type { AgentClient } from "../src/backend/agent-client";
 import { type CodexCliInfo, resolveCodexCli } from "../src/backend/cli";
 import { runCauseEffect } from "../src/backend/effect-boundary";
 import { NO_PROVIDER_CREDENTIALS, requireProviderDriver } from "../src/backend/provider-drivers";
+import { writeProviderReport } from "./provider-fakes/host";
 
 const OUT = resolve(import.meta.dirname, "../.openbot-build/codex-login-path-e2e");
 const ROOT_VARIABLE = "OPENBOT_CODEX_LOGIN_PATH_E2E_ROOT";
@@ -47,7 +48,6 @@ interface Report {
 }
 const report: Report = { passed: false, cases: {} };
 const clients: AgentClient[] = [];
-let passed = false;
 
 async function writeStandIn(folder: string, name: string, codexFolder: string, recorded: string): Promise<string> {
   await mkdir(folder, { recursive: true });
@@ -141,15 +141,12 @@ try {
   const missing = await failure({ systemCandidates: [], bundledExecutable: null });
   assert.deepEqual(missing, { state: "error", version: null, message: sourceText("error.provider.codexMissing") });
   report.cases.statusMessages = { managed, system, missing };
-  passed = true;
+  report.passed = true;
 } catch (error) {
   report.error = error instanceof Error ? error.message : String(error);
 } finally {
   for (const client of clients) await runCauseEffect(client.stop()).catch(() => undefined);
 }
 
-report.passed = passed;
-await mkdir(OUT, { recursive: true });
-await writeFile(join(OUT, "report.json"), `${JSON.stringify(report, null, 2)}\n`);
-process.stdout.write(`${JSON.stringify(report, null, 2)}\n`);
-process.exit(passed ? 0 : 1);
+process.stdout.write(await writeProviderReport(OUT, report));
+process.exit(report.passed ? 0 : 1);

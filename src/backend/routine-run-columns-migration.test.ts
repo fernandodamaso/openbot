@@ -1,7 +1,7 @@
 // @vitest-environment node
 import { DatabaseSync, type SQLOutputValue } from "node:sqlite";
 import { afterEach, describe, expect, it } from "vitest";
-import { migrateOpenBotDatabase } from "./openbot-database-schema";
+import { LATEST_SCHEMA_VERSION, migrateOpenBotDatabase } from "./openbot-database-schema";
 
 const databases: DatabaseSync[] = [];
 afterEach(() => {
@@ -107,7 +107,9 @@ function withAddedColumns(before: Record<string, TableRow[]>): Record<string, Ta
               limit_policy: "wait",
               ...row,
               missed_policy: "skip",
-              ...(table === "projection_agent_routines" ? { run_in: "chat", check_script: null } : {}),
+              ...(table === "projection_agent_routines"
+                ? { run_in: "chat", check_script: null, ends_at: null, ended_at: null, end_reason: null }
+                : {}),
             }
           : table.endsWith("_runs")
             ? { missed_count: null, missed_until: null, ...row, run_source: null }
@@ -126,7 +128,9 @@ describe("routine missed-run and run source migrations", () => {
       const before = rows(db);
       migrateOpenBotDatabase(db);
       expect(rows(db, Object.keys(before))).toEqual(withAddedColumns(before));
-      expect(db.prepare("SELECT MAX(version) AS version FROM schema_migrations").get()).toEqual({ version: 82 });
+      expect(db.prepare("SELECT MAX(version) AS version FROM schema_migrations").get()).toEqual({
+        version: LATEST_SCHEMA_VERSION,
+      });
       expect(db.prepare("PRAGMA foreign_keys").get()).toEqual({ foreign_keys: 1 });
       expect(db.prepare("PRAGMA foreign_key_check").all()).toEqual([]);
       expect(db.prepare("PRAGMA integrity_check").get()).toEqual({ integrity_check: "ok" });
@@ -181,9 +185,10 @@ describe("routine missed-run and run source migrations", () => {
     const db = databaseAt(32);
     seedRoutines(db, 32);
     const before = rows(db);
-    db.exec("INSERT INTO schema_migrations VALUES(83, 'now')");
+    db.prepare("INSERT INTO schema_migrations VALUES (?, 'now')").run(LATEST_SCHEMA_VERSION + 1);
     expect(() => migrateOpenBotDatabase(db)).toThrow("newer than this application supports");
-    db.exec("DELETE FROM schema_migrations WHERE version =  83; DELETE FROM schema_migrations WHERE version = 27");
+    db.prepare("DELETE FROM schema_migrations WHERE version = ?").run(LATEST_SCHEMA_VERSION + 1);
+    db.exec("DELETE FROM schema_migrations WHERE version = 27");
     expect(() => migrateOpenBotDatabase(db)).toThrow("missing version 27");
     expect(rows(db)).toEqual(before);
   });
@@ -238,9 +243,10 @@ describe("routine run source migration", () => {
     const db = databaseAt(34);
     seedRoutines(db, 34);
     const before = rows(db);
-    db.exec("INSERT INTO schema_migrations VALUES(83, 'now')");
+    db.prepare("INSERT INTO schema_migrations VALUES (?, 'now')").run(LATEST_SCHEMA_VERSION + 1);
     expect(() => migrateOpenBotDatabase(db)).toThrow("newer than this application supports");
-    db.exec("DELETE FROM schema_migrations WHERE version =  83; DELETE FROM schema_migrations WHERE version = 33");
+    db.prepare("DELETE FROM schema_migrations WHERE version = ?").run(LATEST_SCHEMA_VERSION + 1);
+    db.exec("DELETE FROM schema_migrations WHERE version = 33");
     expect(() => migrateOpenBotDatabase(db)).toThrow("missing version 33");
     expect(rows(db)).toEqual(before);
   });

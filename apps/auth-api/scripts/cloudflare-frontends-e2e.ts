@@ -1,12 +1,12 @@
 import assert from "node:assert/strict";
-import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { mkdir, readdir, readFile, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import {
   isNewerMobileVersion,
   MOBILE_CHANGELOG_PATH,
   parseMobileReleaseNotes,
 } from "@openbot/contracts/mobile-features";
-import { createTestHarness } from "wrangler";
+import { createTestHarness, unstable_splitSqlQuery } from "wrangler";
 import { parseChangelog } from "../src/lib/changelog";
 import { CONTENT_COLLECTIONS } from "../src/lib/content";
 import { articlePath } from "../src/lib/content-collection";
@@ -90,6 +90,12 @@ try {
     }
   }
   const account = site.getWorker("openbot-auth-api");
+  const hosts: D1Database = (await account.getEnv()).HOST_DB;
+  const migrations = join(root, "apps/auth-api/migrations-hosts");
+  for (const file of (await readdir(migrations)).filter((name) => name.endsWith(".sql")).sort()) {
+    const statements = unstable_splitSqlQuery(await readFile(join(migrations, file), "utf8"));
+    await hosts.batch(statements.map((statement) => hosts.prepare(statement)));
+  }
   for (const path of ["/app", "/app/"]) {
     const link = await account.fetch(`https://api.openbot.run${path}?from=transfer`, { redirect: "manual" });
     assert.equal(link.headers.get("location"), "https://openbot.run/app?from=transfer");

@@ -3,6 +3,7 @@ import { ATTACHMENT_LIMITS, INPUT_LIMITS } from "@openbot/contracts/input-limits
 import {
   type AcknowledgeFailedTurnInput,
   type AgentIpcRequest,
+  type AgentMemoryArchiveInput,
   type AgentMemorySelectionChange,
   type AgentTaskInput,
   agentThreadTitle,
@@ -24,6 +25,7 @@ import {
   type DeleteRoutineInput,
   type DownloadAttachmentsInput,
   type EditQueuedMessageInput,
+  type EditSpreadsheetCellInput,
   type FileAction,
   type ImportAttachmentsInput,
   type InterruptTurnInput,
@@ -45,6 +47,7 @@ import {
   isMessageReaction,
   isProviderAccountId,
   isReasoningEffort,
+  isRoutineEndTime,
   isRoutineSchedule,
   isSpeechVoice,
   type ListArchivedAgentTasksInput,
@@ -87,8 +90,16 @@ import {
   type SetMessagePinnedInput,
   type SetMessageReactionInput,
   type SidebarLayoutAction,
+  SPREADSHEET_CELL_LIMITS,
+  SPREADSHEET_PREVIEW_LIMITS,
+  type SpreadsheetCellInput,
+  type SpreadsheetFileTarget,
+  type SpreadsheetMediaInput,
+  type SpreadsheetPreviewCellInput,
+  type SpreadsheetViewportInput,
   type StartAgentTaskInput,
   type SteerQueuedMessageInput,
+  type StopRoutineRunInput,
   type TestChannelRoutineInput,
   type TestRoutineInput,
   type UpdateAgentInput,
@@ -132,7 +143,7 @@ export function parseAgentId(value: unknown): string {
 }
 
 export function parseAgentIdList(value: unknown): string[] {
-  return parseIdentifierList(value, "agent IDs", AGENT_ACTIVE_QUEUES_LIMIT);
+  return parseIdentifierList(value, "agent IDs");
 }
 
 export function parseChannelId(value: unknown): string {
@@ -149,8 +160,8 @@ export function parsePreviewPageHtml(value: unknown): string {
 }
 
 export function parseFilePreviewPageUrl(value: unknown): string {
-  if (!isFilePreviewPageUrl(value)) throw new Error("Invalid file preview page URL.");
-  return value;
+  if (isFilePreviewPageUrl(value)) return value;
+  throw new Error("Invalid file preview page URL.");
 }
 
 export function parseOptionalAgentId(value: unknown): string | undefined {
@@ -305,7 +316,23 @@ export function parseDeleteAgentMemory(value: unknown): DeleteAgentMemoryInput {
   };
 }
 
+export function parseAgentMemoryArchive(value: unknown): AgentMemoryArchiveInput {
+  if (!isObject(value)) throw new Error("Invalid memory archive request.");
+  return {
+    agentId: requireString(value.agentId, "agentId", INPUT_LIMITS.identifier),
+    memoryId: requireString(value.memoryId, "memoryId", INPUT_LIMITS.identifier),
+  };
+}
+
 export function parseCreateRoutine(value: unknown): CreateRoutineInput {
+  return routineCreation(value, false);
+}
+
+export function parseLocalCreateRoutine(value: unknown): CreateRoutineInput {
+  return routineCreation(value, true);
+}
+
+function routineCreation(value: unknown, endTime: boolean): CreateRoutineInput {
   if (!isObject(value)) throw new Error("Invalid routine creation request.");
   if (!isBoolean(value.active)) throw new Error("active must be a boolean.");
   return {
@@ -318,10 +345,19 @@ export function parseCreateRoutine(value: unknown): CreateRoutineInput {
     ...optionalLimitPolicy(value.limitPolicy),
     ...optionalMissedPolicy(value.missedPolicy),
     ...optionalRunPlace(value.runIn),
+    ...(endTime ? optionalEndTime(value.endsAt) : {}),
   };
 }
 
 export function parseUpdateRoutine(value: unknown): UpdateRoutineInput {
+  return routineUpdate(value, false);
+}
+
+export function parseLocalUpdateRoutine(value: unknown): UpdateRoutineInput {
+  return routineUpdate(value, true);
+}
+
+function routineUpdate(value: unknown, endTime: boolean): UpdateRoutineInput {
   if (!isObject(value)) throw new Error("Invalid routine update request.");
   const parsed: UpdateRoutineInput = {
     agentId: requireString(value.agentId, "agentId", INPUT_LIMITS.identifier),
@@ -346,8 +382,16 @@ export function parseUpdateRoutine(value: unknown): UpdateRoutineInput {
     if (value.checkScript !== null) throw new Error("checkScript can only be removed.");
     parsed.checkScript = null;
   }
+  if (endTime && value.endsAt === null) parsed.endsAt = null;
+  else if (endTime) Object.assign(parsed, optionalEndTime(value.endsAt));
   if (Object.keys(parsed).length === 2) throw new Error("A routine update is required.");
   return parsed;
+}
+
+function optionalEndTime(value: unknown): { endsAt?: string } {
+  if (value === undefined) return {};
+  if (!isRoutineEndTime(value)) throw new Error(sourceText("error.backend.routineEndTimeInvalid"));
+  return { endsAt: value };
 }
 
 function optionalLimitPolicy(value: unknown): { limitPolicy?: RoutineLimitPolicy } {
@@ -374,6 +418,11 @@ export function parseDeleteRoutine(value: unknown): DeleteRoutineInput {
     agentId: requireString(value.agentId, "agentId", INPUT_LIMITS.identifier),
     routineId: requireString(value.routineId, "routineId", INPUT_LIMITS.identifier),
   };
+}
+
+export function parseStopRoutineRun(value: unknown): StopRoutineRunInput {
+  if (!isObject(value)) throw new Error("Invalid routine run request.");
+  return { ...parseDeleteRoutine(value), runId: requireString(value.runId, "runId", INPUT_LIMITS.identifier) };
 }
 
 export function parseTestRoutine(value: unknown): TestRoutineInput {
@@ -941,7 +990,17 @@ export function parseImportAttachments(value: unknown): ImportAttachmentsInput {
   if (!value.paths.every((path) => isString(path) && path.length > 0 && path.length <= INPUT_LIMITS.path)) {
     throw new Error("Invalid attachment path.");
   }
-  const data = value.data.map((item) => {
+  return {
+    paths: value.paths,
+    data: decodeAttachmentItems(value.data),
+    ...(value.requestId === undefined
+      ? {}
+      : { requestId: requireString(value.requestId, "requestId", INPUT_LIMITS.identifier) }),
+  };
+}
+
+function decodeAttachmentItems(items: unknown[]): ImportAttachmentsInput["data"] {
+  return items.map((item) => {
     if (
       !isObject(item) ||
       !isString(item.name) ||
@@ -954,18 +1013,13 @@ export function parseImportAttachments(value: unknown): ImportAttachmentsInput {
     }
     return { name: item.name, mimeType: item.mimeType, bytes: item.bytes };
   });
-  return {
-    paths: value.paths,
-    data,
-    ...(value.requestId === undefined
-      ? {}
-      : { requestId: requireString(value.requestId, "requestId", INPUT_LIMITS.identifier) }),
-  };
 }
 
 export function parseAttachmentData(value: unknown): ImportAttachmentsInput["data"] {
   if (!Array.isArray(value)) throw new Error("Invalid attachment data.");
-  return parseImportAttachments({ paths: [], data: value }).data;
+  if (value.length > INPUT_LIMITS.attachments)
+    throw new Error(sourceText("error.attachment.tooMany", { limit: INPUT_LIMITS.attachments }));
+  return decodeAttachmentItems(value);
 }
 
 export function parseChooseAttachments(value: unknown): ChooseAttachmentsInput {
@@ -1046,6 +1100,86 @@ export function parsePreviewWorkspaceFile(value: unknown): PreviewWorkspaceFileI
   };
 }
 
+function parseSpreadsheetFileTarget(value: unknown): SpreadsheetFileTarget {
+  if (!isObject(value)) throw new Error("Invalid spreadsheet file.");
+  const path = requireString(value.path, "path", INPUT_LIMITS.path);
+  if (value.kind === "shared") return { kind: "shared", path };
+  if (value.kind === "workspace")
+    return { kind: "workspace", agentId: requireString(value.agentId, "agentId", INPUT_LIMITS.identifier), path };
+  throw new Error("Invalid spreadsheet file.");
+}
+
+function spreadsheetIndex(value: unknown, limit: number, field: string): number {
+  if (typeof value !== "number" || !Number.isSafeInteger(value) || value < 0 || value >= limit)
+    throw new Error(`Invalid spreadsheet ${field}.`);
+  return value;
+}
+
+export function parseSpreadsheetCell(value: unknown): SpreadsheetCellInput {
+  if (!isObject(value)) throw new Error("Invalid spreadsheet cell request.");
+  return {
+    file: parseSpreadsheetFileTarget(value.file),
+    sheet: requireString(value.sheet, "sheet", SPREADSHEET_CELL_LIMITS.sheetName),
+    row: spreadsheetIndex(value.row, SPREADSHEET_CELL_LIMITS.rows, "row"),
+    column: spreadsheetIndex(value.column, SPREADSHEET_CELL_LIMITS.columns, "column"),
+  };
+}
+
+export function parseEditSpreadsheetCell(value: unknown): EditSpreadsheetCellInput {
+  const cell = parseSpreadsheetCell(value);
+  if (!isObject(value) || !isString(value.input) || value.input.length > SPREADSHEET_CELL_LIMITS.input)
+    throw new Error("Invalid spreadsheet cell input.");
+  return { ...cell, input: value.input };
+}
+
+export function parseSpreadsheetPreviewBytes(value: unknown): Uint8Array {
+  if (!(value instanceof Uint8Array) || value.byteLength === 0 || value.byteLength > SPREADSHEET_PREVIEW_LIMITS.bytes)
+    throw new Error("Invalid spreadsheet workbook.");
+  return value;
+}
+
+export function parseSpreadsheetPreviewHandle(value: unknown): string {
+  return requireString(value, "handleId", SPREADSHEET_PREVIEW_LIMITS.handleId);
+}
+
+function spreadsheetViewportNumber(value: unknown, min: number, max: number, field: string): number {
+  if (typeof value !== "number" || !Number.isFinite(value) || value < min || value > max)
+    throw new Error(`Invalid spreadsheet viewport ${field}.`);
+  return value;
+}
+
+export function parseSpreadsheetViewportInput(value: unknown): SpreadsheetViewportInput {
+  if (!isObject(value) || !isObject(value.viewport)) throw new Error("Invalid spreadsheet viewport request.");
+  return {
+    handleId: parseSpreadsheetPreviewHandle(value.handleId),
+    sheetIndex: spreadsheetIndex(value.sheetIndex, SPREADSHEET_PREVIEW_LIMITS.sheets, "sheetIndex"),
+    viewport: {
+      x: spreadsheetViewportNumber(value.viewport.x, 0, SPREADSHEET_PREVIEW_LIMITS.viewportOffset, "x"),
+      y: spreadsheetViewportNumber(value.viewport.y, 0, SPREADSHEET_PREVIEW_LIMITS.viewportOffset, "y"),
+      width: spreadsheetViewportNumber(value.viewport.width, 1, SPREADSHEET_PREVIEW_LIMITS.viewportExtent, "width"),
+      height: spreadsheetViewportNumber(value.viewport.height, 1, SPREADSHEET_PREVIEW_LIMITS.viewportExtent, "height"),
+    },
+  };
+}
+
+export function parseSpreadsheetMediaInput(value: unknown): SpreadsheetMediaInput {
+  if (!isObject(value)) throw new Error("Invalid spreadsheet media request.");
+  return {
+    handleId: parseSpreadsheetPreviewHandle(value.handleId),
+    assetId: requireString(value.assetId, "assetId", SPREADSHEET_PREVIEW_LIMITS.assetId),
+  };
+}
+
+export function parseSpreadsheetPreviewCellInput(value: unknown): SpreadsheetPreviewCellInput {
+  if (!isObject(value)) throw new Error("Invalid spreadsheet preview cell request.");
+  return {
+    handleId: parseSpreadsheetPreviewHandle(value.handleId),
+    sheetIndex: spreadsheetIndex(value.sheetIndex, SPREADSHEET_PREVIEW_LIMITS.sheets, "sheetIndex"),
+    row: spreadsheetIndex(value.row, SPREADSHEET_CELL_LIMITS.rows, "row"),
+    column: spreadsheetIndex(value.column, SPREADSHEET_CELL_LIMITS.columns, "column"),
+  };
+}
+
 function optionalPreviewByteLimit(value: unknown): { maxBytes?: number } {
   if (value === undefined) return {};
   if (typeof value !== "number" || !Number.isSafeInteger(value) || value < 1 || value > ATTACHMENT_LIMITS.fileBytes)
@@ -1109,15 +1243,22 @@ export function parseReorderQueue(value: unknown): ReorderQueueInput {
   if (!isObject(value)) throw new Error("Invalid queue reorder request.");
   return {
     agentId: requireString(value.agentId, "agentId"),
-    deliveryIds: parseIdentifierList(value.deliveryIds, "delivery ids", INPUT_LIMITS.queueReorder),
+    deliveryIds: parseIdentifierList(value.deliveryIds, "delivery ids"),
     ...(value.taskId === undefined ? {} : { taskId: requireString(value.taskId, "taskId", INPUT_LIMITS.identifier) }),
   };
 }
 
-function parseIdentifierList(value: unknown, label: string, limit: number = INPUT_LIMITS.messageRecipients): string[] {
+const identifierLimits = {
+  "agent IDs": AGENT_ACTIVE_QUEUES_LIMIT,
+  "attachment ids": INPUT_LIMITS.messageRecipients,
+  "attachment drafts": INPUT_LIMITS.messageRecipients,
+  "delivery ids": INPUT_LIMITS.queueReorder,
+};
+
+function parseIdentifierList(value: unknown, label: keyof typeof identifierLimits): string[] {
   if (
     !Array.isArray(value) ||
-    value.length > limit ||
+    value.length > identifierLimits[label] ||
     !value.every((item) => isString(item) && item.length <= INPUT_LIMITS.identifier)
   ) {
     throw new Error(`Invalid ${label}.`);

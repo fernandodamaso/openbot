@@ -1153,6 +1153,10 @@ export const messages = {
   "mobile.server.connectors.whatsapp.statusReactions": "Reações de status",
   "mobile.server.connectors.whatsapp.statusReactionsDescription":
     "O OpenBot reage com 👀 quando uma mensagem chega e com ✅ quando a resposta está pronta. Desative para não enviar reações.",
+  "mobile.server.connectors.whatsapp.privateGroupFailures": "Enviar avisos de falha dos grupos em particular",
+  "mobile.server.connectors.whatsapp.privateGroupFailuresDescription":
+    "O OpenBot envia o aviso, o nome do grupo e o horário para “Mensagem para você mesmo”. O grupo não recebe o aviso nem a reação ❌.",
+  "mobile.server.connectors.whatsapp.failureLanguage": "Idioma do aviso",
   "mobile.server.connectors.whatsapp.orchestratorTitle": "Orquestrador do WhatsApp",
   "mobile.server.connectors.whatsapp.orchestratorDescription":
     "Este agente recebe as mensagens para o OpenBot de todos os seus números vinculados. Ele mesmo responde às curtas, encaminha o restante do trabalho ao agente certo e responde no WhatsApp.",
@@ -1509,6 +1513,8 @@ export const messages = {
   "mobile.server.mcp.gone": "Este servidor MCP não está mais neste servidor.",
   "mobile.server.mcp.addTitle": "Adicionar servidor MCP",
   "mobile.server.mcp.addConfirm": "Adicionar",
+  "mobile.server.mcp.fromLink":
+    "Estes valores vêm de um link externo. Confira o nome e o endereço antes de adicionar o servidor.",
   "mobile.server.mcp.name": "Nome",
   "mobile.server.mcp.namePlaceholder": "Nome do servidor MCP",
   "mobile.server.mcp.nameReserved": "O OpenBot já usa o nome {name}.",
@@ -2037,6 +2043,14 @@ export const messages = {
   "mobile.server.dashboard.autoUpdate": "Atualiza automaticamente",
   "mobile.server.dashboard.autoUpdateFailed": "A última atualização automática falhou",
   "mobile.server.dashboard.source": "{agent} · “{request}”",
+  "mobile.server.dashboard.updatedNow": "Atualizado agora",
+  "mobile.server.dashboard.updatedMinutes": {
+    one: "Atualizado há {count} minuto",
+    other: "Atualizado há {count} minutos",
+  },
+  "mobile.server.dashboard.updatedHours": { one: "Atualizado há {count} hora", other: "Atualizado há {count} horas" },
+  "mobile.server.dashboard.updatedDays": { one: "Atualizado há {count} dia", other: "Atualizado há {count} dias" },
+  "mobile.server.dashboard.updatedOn": "Atualizado em {date}",
   "mobile.server.dashboard.askUpdatePrompt": "Atualize o cartão do painel “{title}” (ID {id}) com dados atuais.",
   "mobile.server.dashboard.changeFailed": "A alteração no painel não foi guardada.",
   "mobile.server.dashboard.tryAgain": "Tente novamente.",

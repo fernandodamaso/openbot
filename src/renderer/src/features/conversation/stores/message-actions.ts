@@ -14,8 +14,7 @@ import type { AgentMessage } from "@openbot/ui/data";
 import { currentText } from "@openbot/ui/text";
 import { createEffect, createStore } from "solid-js";
 import { desktopAnalytics } from "../../../analytics";
-import { writeClipboardText } from "../../../clipboard";
-import { copiedFileRead, copyMessageWithAttachments } from "../composer-clipboard";
+import { copiedFileRead, copyChatMessage } from "../composer-clipboard";
 import type { StoredQueueEdit } from "../composer-draft";
 import { conversationRuntime } from "../conversation-runtime";
 import type { ComposerDraft, ConversationProps, ConversationTarget } from "../conversation-types";
@@ -191,18 +190,11 @@ export function createMessageActions(deps: MessageActionsDeps) {
 
   async function copyMessage(message: AgentMessage) {
     const text = messageText(message);
-    if (!text && !message.attachments?.length) return;
+    if (text.length === 0 && (message.attachments?.length ?? 0) === 0) return;
     const agentId = conversationOwnerId(deps.props);
     const target = agentId ? { agentId, serverId: deps.props.server?.id ?? "local" } : undefined;
     try {
-      if (message.attachments?.length)
-        await copyMessageWithAttachments(
-          message.body,
-          text,
-          message.attachments,
-          deps.props.runtime?.previewAttachment,
-        );
-      else await writeClipboardText(text);
+      await copyChatMessage(message, text, deps.props.runtime?.previewAttachment);
       deps.setCopiedMessageId(message.id);
       window.setTimeout(() => {
         if (deps.copiedMessageId() === message.id) deps.setCopiedMessageId(null);

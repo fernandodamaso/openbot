@@ -1,80 +1,59 @@
 import assert from "node:assert/strict";
-import { chmod, mkdir, mkdtemp, rm, symlink, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
+import { redactText } from "@openbot/logging";
 import { Effect } from "effect";
-import type { AgentClient } from "../src/backend/agent-client";
 import { runInLoginShell } from "../src/backend/cli";
 import { runCauseEffect } from "../src/backend/effect-boundary";
+import { decodeModelListResponse } from "../src/backend/protocol";
 import { requireProviderDriver } from "../src/backend/provider-drivers";
 import { createCustomAgentChanges } from "../src/main/custom-agent-changes";
 import { CustomAgentStore } from "../src/main/custom-agent-store";
-import { stopClients, xorCipher } from "./provider-fakes/host";
+import { prepareLoginShell, stopClients, xorCipher } from "./provider-fakes/host";
 
-const INTERPRETER = "openbot-login-path-node";
+const interpreter = "openbot-login-path-node";
+const sandbox = await mkdtemp(join(tmpdir(), "openbot-login-path-e2e-"));
+const result: { passed: boolean; check?: unknown; models?: unknown; error?: string } = { passed: false };
 
-const FAKE_AGENT = `#!/usr/bin/env ${INTERPRETER}
-const NL = String.fromCharCode(10);
-let buffer = "";
-const write = (message) => process.stdout.write(JSON.stringify({ jsonrpc: "2.0", ...message }) + NL);
-process.stdin.setEncoding("utf8");
-process.stdin.on("data", (chunk) => {
-  buffer += chunk;
-  let index;
-  while ((index = buffer.indexOf(NL)) >= 0) {
-    const line = buffer.slice(0, index);
-    buffer = buffer.slice(index + 1);
-    if (line.trim()) handle(JSON.parse(line));
+async function installAgent() {
+  const home = join(sandbox, "home");
+  const bin = join(home, "tools");
+  await mkdir(bin, { recursive: true });
+  const executable = join(bin, interpreter);
+  await symlink(process.execPath, executable);
+  const environment = `export PATH=${JSON.stringify(bin)}:"$PATH"\n`;
+  await prepareLoginShell(home, environment, process.env.LOGIN_PATH_CONTROL ? bin : undefined);
+
+  const found = await runCauseEffect(runInLoginShell(`command -v ${interpreter}`));
+  assert.ok(found.trim().endsWith(`/tools/${interpreter}`), "Precondition: the login shell finds the interpreter.");
+  const command = join(sandbox, "fake-acp-agent");
+  const support = resolve(import.meta.dirname, "provider-fakes/acp-agent.ts");
+  await writeFile(
+    command,
+    `#!/usr/bin/env ${interpreter}
+import { serveFakeAcpAgent } from ${JSON.stringify(support)};
+serveFakeAcpAgent({
+  initialize(request, peer) {
+    const agentInfo = { name: "fake", version: "1.0.0" };
+    peer.reply(request, { agentInfo, protocolVersion: 1, agentCapabilities: {} });
+  },
+  "session/new"(request, peer) {
+    const availableModels = [{ name: "Fast", modelId: "fast" }];
+    peer.reply(request, { sessionId: "s-1", models: { currentModelId: "fast", availableModels } });
   }
 });
-function handle(message) {
-  if (message.id === undefined) return;
-  if (message.method === "initialize") {
-    write({ id: message.id, result: { protocolVersion: 1, agentInfo: { name: "fake", version: "1.0.0" }, agentCapabilities: {} } });
-    return;
-  }
-  if (message.method === "session/new") {
-    write({ id: message.id, result: { sessionId: "s-1", models: { availableModels: [{ modelId: "fast", name: "Fast" }], currentModelId: "fast" } } });
-    return;
-  }
-  write({ id: message.id, result: {} });
-}
-setInterval(() => {}, 1000);
-`;
-
-const OUT = resolve(import.meta.dirname, "../.openbot-build/custom-acp-agent-login-path-e2e");
-const report: { passed: boolean; check?: unknown; models?: unknown; error?: string } = { passed: false };
-
-const root = await mkdtemp(join(tmpdir(), "openbot-login-path-e2e-"));
-const clients: AgentClient[] = [];
-let passed = false;
-
-try {
-  const home = join(root, "home");
-  const tools = join(home, "tools");
-  await mkdir(tools, { recursive: true });
-  await symlink(process.execPath, join(tools, INTERPRETER));
-  const profile = `export PATH="${tools}:$PATH"\n`;
-  for (const name of [".zprofile", ".zshrc", ".bash_profile", ".profile"]) await writeFile(join(home, name), profile);
-  process.env.HOME = home;
-  delete process.env.ZDOTDIR;
-  if (process.platform !== "darwin") process.env.SHELL = "/bin/bash";
-
-  process.env.PATH = "/usr/bin:/bin:/usr/sbin:/sbin";
-  if (process.env.LOGIN_PATH_CONTROL) process.env.PATH = `${tools}:${process.env.PATH}`;
-
-  const found = await runCauseEffect(runInLoginShell(`command -v ${INTERPRETER}`));
-  assert.ok(found.trim().endsWith(`/tools/${INTERPRETER}`), "Precondition: the login shell finds the interpreter.");
-
-  const executable = join(root, "fake-acp-agent");
-  await writeFile(executable, FAKE_AGENT);
-  await chmod(executable, 0o755);
-  const store = new CustomAgentStore({ path: join(root, "custom-agents.json"), cipher: xorCipher });
-  await runCauseEffect(store.load());
-  await runCauseEffect(
-    store.save({ id: "alpha", name: "Alpha", command: executable, args: [], env: [], usagePrompt: null }),
+`,
+    { mode: 0o755 },
   );
+  return { command, args: [], env: [] };
+}
 
+async function verify() {
+  const settings = await installAgent();
+  const store = new CustomAgentStore({ cipher: xorCipher, path: join(sandbox, "custom-agents.json") });
+  await runCauseEffect(store.load());
+  await runCauseEffect(store.save({ ...settings, id: "alpha", name: "Alpha", usagePrompt: null }));
   const unused = () => Effect.die(new Error("Check agent changes no agent."));
   const changes = createCustomAgentChanges({
     service: {
@@ -85,35 +64,50 @@ try {
     },
     customAgents: store,
   });
-  const check = await runCauseEffect(changes.check({ command: executable, args: [], env: [] }));
-  report.check = check;
+  const check = await runCauseEffect(changes.check(settings));
+  result.check = check;
   assert.equal(check.agentName, "fake", "Check agent starts the agent.");
 
   const driver = requireProviderDriver("acp");
-  const context = {
-    apiKey: () => null,
-    customProviders: () => [],
-    mcpServers: () => [],
-    customAgents: () => store.configs(),
-  };
   const cli = await runCauseEffect(driver.resolveCli());
-  const client = driver.createClient(cli, 20_000, context, undefined);
-  clients.push(client);
-  client.start();
-  const models = await runCauseEffect(client.request("model/list", {}, (value) => value));
-  const text = JSON.stringify(models);
-  report.models = models;
-  assert.ok(text.includes('"alpha/fast"'), "The agent lists its model.");
-  passed = true;
-} catch (error) {
-  report.error = error instanceof Error ? error.message : String(error);
-} finally {
-  await stopClients(clients);
-  await rm(root, { recursive: true, force: true });
+  const client = driver.createClient(
+    cli,
+    20_000,
+    {
+      customAgents: () => store.configs(),
+      customProviders: () => [],
+      apiKey: () => null,
+      mcpServers: () => [],
+    },
+    undefined,
+  );
+  try {
+    client.start();
+    result.models = await runCauseEffect(client.request("model/list", {}, (response) => response));
+    const { data } = decodeModelListResponse(result.models);
+    assert.ok(
+      data.some(({ model }) => model === "alpha/fast"),
+      "The agent lists its model.",
+    );
+  } finally {
+    await stopClients([client]);
+  }
 }
 
-report.passed = passed;
-await mkdir(OUT, { recursive: true });
-await writeFile(join(OUT, "report.json"), `${JSON.stringify(report, null, 2)}\n`);
-process.stdout.write(`${JSON.stringify(report, null, 2)}\n`);
-process.exit(passed ? 0 : 1);
+try {
+  await verify();
+  result.passed = true;
+} catch (failure) {
+  result.error = redactText(failure instanceof Error ? failure.message : String(failure)).replaceAll(
+    sandbox,
+    "[private-root]",
+  );
+} finally {
+  await rm(sandbox, { recursive: true, force: true });
+}
+const directory = resolve(import.meta.dirname, "../.openbot-build/custom-acp-agent-login-path-e2e");
+await mkdir(directory, { recursive: true });
+const json = JSON.stringify(result, null, 2).concat("\n");
+await writeFile(join(directory, "report.json"), json);
+process.stdout.write(json);
+process.exit(result.passed ? 0 : 1);

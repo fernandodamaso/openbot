@@ -5,6 +5,7 @@ import {
   AGENT_WELCOME_ITEM_TYPE,
   type AgentAccessLevel,
   agentAccessRank,
+  CHANNEL_PARALLEL_LIMIT_CAPABILITY,
   CHANNEL_RESUME_ITEM_TYPE,
   CHANNEL_TASK_RETRY_CAPABILITY,
   type ConversationMessage,
@@ -275,10 +276,25 @@ export function requireOwner(member: TeamMemberSummary): void {
   if (member.role !== "owner") throw new HttpError(403, sourceText("error.team.ownerRequired"));
 }
 
-export function requireListedAgent(agents: { listAgents(): readonly { id: string }[] }, agentId: string): void {
-  if (!agents.listAgents().some((agent) => agent.id === agentId)) {
-    throw new HttpError(404, sourceText("error.team.agentNotFound"));
+export interface AgentListing {
+  listAgents(): ReadonlyArray<{ id: string }>;
+}
+
+export function requireListedAgent(directory: AgentListing, agentId: string): void {
+  for (const entry of directory.listAgents()) {
+    if (entry.id === agentId) return;
   }
+  throw new HttpError(404, sourceText("error.team.agentNotFound"));
+}
+
+export async function readListedAgentBody(
+  request: IncomingMessage,
+  directory: AgentListing,
+  agentId: string,
+): Promise<DynamicRecord> {
+  const body = await readJson(request);
+  requireListedAgent(directory, agentId);
+  return body;
 }
 
 export function requireVisibleBodyAgent(body: DynamicRecord, hiddenAgentIds: ReadonlySet<string>): void {
@@ -336,6 +352,7 @@ export async function readJson(request: IncomingMessage): Promise<DynamicRecord>
         channelPicture: capabilities.has(CHANNEL_PICTURE_CAPABILITY),
         channelBrowser: capabilities.has(CHANNEL_BROWSER_CAPABILITY),
         channelTaskRetry: capabilities.has(CHANNEL_TASK_RETRY_CAPABILITY),
+        channelParallelLimit: capabilities.has(CHANNEL_PARALLEL_LIMIT_CAPABILITY),
         providerManyAccounts: capabilities.has(PROVIDER_MANY_ACCOUNTS_CAPABILITY),
         providerManyAccountsV2: capabilities.has(PROVIDER_MANY_ACCOUNTS_V2_CAPABILITY),
       });

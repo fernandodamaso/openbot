@@ -49,13 +49,14 @@ import {
   type BillingCopySync,
 } from "./billing-copy-store";
 import { D1AuthRepository } from "./d1-auth-repository";
-import { withD1ReplicaReads } from "./d1-request-session";
 import { runApiEffect } from "./effect-runtime";
 import { hostCopySinkName } from "./host-copy-sink-shard";
-import { hostD1WriteTruth } from "./host-d1";
+import { hostD1WriteTruth, withHostD1Truth } from "./host-d1";
 import { HostListCopy, type HostListCopyReply } from "./host-list-copy";
+import { HostListReads } from "./host-list-reads";
 import { outboxRetriesSpent, outboxRetryAt } from "./host-truth-outbox";
 import { OBJECT_RESTORE_RESTART, type ObjectRestorePoint, objectRestorePoint } from "./object-restore-point";
+import { observedD1 } from "./observed-d1";
 import { RemoteControlPlane, RemoteControlPlaneError, type SignedInAccount } from "./remote-control-plane";
 import { sessionActivity } from "./session-truth";
 import {
@@ -198,13 +199,15 @@ function closeSocket(socket: WebSocket, code: number, reason: string): void {
 }
 
 export class AccountLive extends DurableObject<WorkerBindings> {
-  #version: number;
-  #schema: boolean;
+  #version: number | undefined;
+  #schema = false;
   #ticketsInFlight = 0;
   #hostsInFlight = 0;
   #bookmark: string | null = null;
   #remote: RemoteControlPlane | null = null;
+  #remoteHostTruth: D1Database | null = null;
   #auth: D1AuthRepository | null = null;
+  #authHostTruth: D1Database | null = null;
   #truth: SessionTruthStore | null = null;
   #billingCopy: BillingCopyStore | null = null;
   #signInNoticeAt: number | null | undefined;
@@ -220,45 +223,51 @@ export class AccountLive extends DurableObject<WorkerBindings> {
   #copiedAt: number | null = null;
   #copying: Promise<void> | null = null;
   readonly #madeAt = Date.now();
+  readonly #hostListReads = new HostListReads();
   readonly #hostListCopy = new HostListCopy({
     read: (user, bookmark) =>
-      withD1ReplicaReads(this.env.DB, newerAccountBookmark(this.#bookmark, bookmark), () =>
-        runApiEffect(this.#remoteControlPlane().listHostsWithTransfers(user)),
+      withHostD1Truth(this.env, () =>
+        this.#hostListReads.read(this.env.DB, newerAccountBookmark(this.#bookmark, bookmark), this.env.HOST_DB, () =>
+          runApiEffect(this.#remoteControlPlane().listHostsWithTransfers(user)),
+        ),
       ).then((listed) => ({ body: listed.value, bookmark: listed.bookmark })),
   });
 
   constructor(ctx: DurableObjectState, env: WorkerBindings) {
     super(ctx, env);
-    this.#schema = ctx.storage.sql.exec(SCHEMA_EXISTS).toArray().length > 0;
-    const [row] = this.#schema ? ctx.storage.sql.exec<{ version: number }>(VERSION).toArray() : [];
-    this.#version = row?.version ?? 0;
     ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair(ACCOUNT_LIVE_PING, ACCOUNT_LIVE_PONG));
+  }
+
+  #currentVersion(): number {
+    if (this.#version !== undefined) return this.#version;
+    const sql = this.ctx.storage.sql;
+    this.#schema = sql.exec(SCHEMA_EXISTS).toArray().length > 0;
+    const [row] = this.#schema ? sql.exec<{ version: number }>(VERSION).toArray() : [];
+    this.#version = row?.version ?? 0;
+    return this.#version;
   }
 
   override async fetch(request: Request): Promise<Response> {
     if (request.headers.get("Upgrade")?.toLowerCase() !== "websocket") return new Response(null, { status: 426 });
+    const version = this.#currentVersion();
+    const features = accountLiveFeatures(this.env);
+    const waiting = features.includes("sign-in-requests") && this.#signInWaiting(Date.now());
+    const state = encodeAccountLiveMessage(
+      features.length > 0 ? { type: "state", version, features } : { type: "state", version },
+    );
+    const account = requestAccount(request);
     const pair = new WebSocketPair();
     const client = pair[0];
     const server = pair[1];
     this.ctx.acceptWebSocket(server);
-    const account = requestAccount(request);
     server.serializeAttachment({
       connectedAt: Date.now(),
       ...(account ? { account } : {}),
       ...(wantsPresence(request) ? { presence: true } : {}),
     } satisfies AccountLiveSocket);
     this.#closeOldest();
-    const features = accountLiveFeatures(this.env);
-    server.send(
-      encodeAccountLiveMessage(
-        features.length > 0
-          ? { type: "state", version: this.#version, features }
-          : { type: "state", version: this.#version },
-      ),
-    );
-    if (features.includes("sign-in-requests") && this.#signInWaiting(Date.now())) {
-      server.send(ACCOUNT_LIVE_SIGN_IN_REQUESTS);
-    }
+    server.send(state);
+    if (waiting) server.send(ACCOUNT_LIVE_SIGN_IN_REQUESTS);
     return new Response(null, { status: 101, webSocket: client });
   }
 
@@ -282,7 +291,7 @@ export class AccountLive extends DurableObject<WorkerBindings> {
     if (this.#ticketsInFlight >= ACCOUNT_LIVE_TICKETS_IN_FLIGHT) return ticketError(request.id, 429, "rate_limited");
     this.#ticketsInFlight += 1;
     try {
-      return await runApiEffect(this.#issueTicket(account, request));
+      return await withHostD1Truth(this.env, () => runApiEffect(this.#issueTicket(account, request)));
     } catch (error) {
       if (error instanceof RemoteControlPlaneError) return ticketError(request.id, error.status, error.code);
       console.error("Account live ticket failed.");
@@ -317,8 +326,13 @@ export class AccountLive extends DurableObject<WorkerBindings> {
     if (this.#hostsInFlight >= ACCOUNT_LIVE_HOSTS_IN_FLIGHT) return hostsError(request.id, 429, "rate_limited");
     this.#hostsInFlight += 1;
     try {
-      const listed = await withD1ReplicaReads(this.env.DB, newerAccountBookmark(this.#bookmark, request.bookmark), () =>
-        runApiEffect(this.#listHosts(account)),
+      const listed = await withHostD1Truth(this.env, () =>
+        this.#hostListReads.read(
+          this.env.DB,
+          newerAccountBookmark(this.#bookmark, request.bookmark),
+          this.env.HOST_DB,
+          () => runApiEffect(this.#listHosts(account)),
+        ),
       );
       if (!listed.value) return hostsError(request.id, 401, "unauthorized");
       const reply = encodeAccountLiveHostsReply({
@@ -354,19 +368,25 @@ export class AccountLive extends DurableObject<WorkerBindings> {
   }
 
   #authRepository(): D1AuthRepository {
+    const hostTruth = hostD1WriteTruth(this.env);
+    if (this.#auth && this.#authHostTruth !== hostTruth) this.#auth = null;
+    this.#authHostTruth = hostTruth;
     this.#auth ??=
       activityTruthMode(this.env) === "object"
-        ? new D1AuthRepository(this.env.DB, {
+        ? new D1AuthRepository(observedD1(this.env.DB), {
             activity: sessionActivity(this.env, (work) =>
               this.ctx.waitUntil(runApiEffect(work).catch(() => undefined)),
             ),
-            hostTruth: hostD1WriteTruth(this.env),
+            hostTruth,
           })
-        : new D1AuthRepository(this.env.DB, { hostTruth: hostD1WriteTruth(this.env) });
+        : new D1AuthRepository(observedD1(this.env.DB), { hostTruth });
     return this.#auth;
   }
 
   #remoteControlPlane(): RemoteControlPlane {
+    const hostTruth = hostD1WriteTruth(this.env);
+    if (this.#remote && this.#remoteHostTruth !== hostTruth) this.#remote = null;
+    this.#remoteHostTruth = hostTruth;
     this.#remote ??= new RemoteControlPlane(requireWorkerBindings(this.env), {
       schedule: (work) => this.ctx.waitUntil(runApiEffect(work).catch(() => undefined)),
       localTicketAccount: {
@@ -390,14 +410,18 @@ export class AccountLive extends DurableObject<WorkerBindings> {
   }
 
   changed(topics: readonly AccountLiveTopic[], bookmark: string | null): number {
+    const previous = this.#currentVersion();
     this.#bookmark = newerAccountBookmark(this.#bookmark, bookmark);
-    if (topics.includes("servers") || topics.includes("profile")) this.#hostListCopy.clear();
+    if (topics.includes("servers") || topics.includes("profile")) {
+      this.#hostListReads.changed();
+      this.#hostListCopy.clear();
+    }
     if (!this.#schema) {
       this.ctx.storage.sql.exec(SCHEMA);
       this.#schema = true;
     }
     const [row] = this.ctx.storage.sql.exec<{ version: number }>(NEXT_VERSION).toArray();
-    this.#version = row?.version ?? this.#version + 1;
+    this.#version = row?.version ?? previous + 1;
     const message = encodeAccountLiveMessage({ type: "changed", version: this.#version, topics, bookmark });
     const expiredBefore = Date.now() - ACCOUNT_LIVE_SOCKET_MAX_AGE_MS;
     for (const socket of this.ctx.getWebSockets()) {

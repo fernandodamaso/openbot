@@ -125,6 +125,12 @@ export const messages = {
   "routine.history.ranLate": "Se ejecutó tarde a las {time}",
   "routine.history.range": "{from} – {until}",
   "routine.history.activityFailed": "No se pudieron cargar las solicitudes del webhook.",
+  "routine.card.running": { one: "Ejecutando {count} rutina", other: "Ejecutando {count} rutinas" },
+  "routine.card.ran": { one: "Se ejecutó {count} rutina", other: "Se ejecutaron {count} rutinas" },
+  "routine.card.settings": "Ajustes de la rutina",
+  "routine.card.stopped": { one: "{count} detenida", other: "{count} detenidas" },
+  "routine.card.progressLabel": "Rutinas finalizadas",
+  "routine.card.actions": "Más acciones para {name}",
   "routine.runStatus.queued": "En cola",
   "routine.runStatus.running": "En ejecución",
   "routine.runStatus.needsAttention": "Requiere atención",
@@ -353,6 +359,7 @@ export const messages = {
   "routine.settings.missedPolicy.skip": "Omitir ejecución",
   "routine.settings.missedPolicy.runOnce": "Ejecutar una vez al abrir OpenBot",
   "routine.settings.runInThread": "Ejecutar en un hilo aparte",
+  "routine.settings.keepReportsInThread": "Conservar los informes en el hilo de la rutina",
   "routine.settings.runInSaveFailed": "La rutina está guardada, pero su ajuste de hilo aparte no. Inténtalo de nuevo.",
   "routine.settings.checkScript.label": "Script de comprobación",
   "routine.settings.checkScript.help":
@@ -378,5 +385,15 @@ export const messages = {
   "routine.webhook.domainHint":
     "Un proxy en este dominio debe enviar cada solicitud sin cambios a hooks.openbot.run. Todos los endpoints de webhook de este servidor lo usan. Déjalo vacío para usar el predeterminado.",
   "routine.webhook.domainChecking": "Comprobando el dominio…",
+  "routine.end.cutoffNotice": "La rutina «{name}» llegó a su hora de fin y se detuvo. No se harán más comprobaciones.",
+  "routine.settings.endTime.label": "Hora de fin",
+  "routine.settings.endTime.help":
+    "A esta hora, OpenBot detiene la rutina y publica una actualización en el chat. El agente puede terminarla antes cuando la tarea esté hecha.",
+  "routine.settings.endTime.add": "Añadir hora de fin",
+  "routine.settings.endTime.remove": "Quitar hora de fin",
+  "routine.settings.endsAt": "Termina {time}",
+  "routine.settings.endedDone": "Finalizada · {time}",
+  "routine.settings.endedCutoff": "Detenida a su hora de fin · {time}",
+  "routine.settings.endTime.resumeHint": "Para reanudar esta rutina, elige una hora de fin posterior o quítala.",
   "routine.webhook.domainFailed": "No se pudo guardar el dominio.",
 } as const satisfies PartialTranslation<typeof source>;

@@ -1,10 +1,10 @@
 import { createHash, randomUUID } from "node:crypto";
-import type { EventEmitter } from "node:events";
 import { createWriteStream } from "node:fs";
 import { type FileHandle, mkdir, open, readFile, rm } from "node:fs/promises";
 import { basename, join } from "node:path";
 import { Readable } from "node:stream";
 import { pipeline } from "node:stream/promises";
+import { ReadableStream } from "node:stream/web";
 import { isString } from "@openbot/contracts/runtime-values";
 import {
   decodeTeamProtocolV2FileChunk,
@@ -20,7 +20,7 @@ import { Deferred, Effect, Result, Semaphore } from "effect";
 import { sha256File } from "../backend/file-hash";
 import { recordRestartActivity } from "../backend/restart-activity";
 import { RemoteWorkflowError, remoteCall, remoteDecode, toRemoteWorkflowError } from "./remote-service-effects";
-import type { TeamWebRtcBridge } from "./team-webrtc-bridge";
+import type { TeamWebRtcBridge, TeamWebRtcChannel } from "./team-webrtc-bridge";
 
 const FILE_CHUNK_BYTES = 60 * 1024;
 const FILE_PART_BYTES = FILE_CHUNK_BYTES * 16;
@@ -28,6 +28,12 @@ const ACK_INTERVAL_BYTES = 1024 * 1024;
 const TRANSFER_RESUME_MILLISECONDS = 10 * 60_000;
 const STOPPED_WATCH_MILLISECONDS = 60_000;
 const SPOOL_BYTES = TEAM_PROTOCOL_V2_MAX_FILE_SET_BYTES + TEAM_PROTOCOL_V2_MAX_FILE_BYTES;
+
+function outgoingSource(body: AsyncIterable<Uint8Array> | Iterable<Uint8Array>) {
+  if (body instanceof Readable) return body;
+  if (body instanceof ReadableStream) return Readable.fromWeb(body);
+  return Readable.from(body);
+}
 
 interface SpoolReservation {
   peerId: string;
@@ -41,10 +47,15 @@ function spoolReservation(expectedSize: number | undefined): number {
   return Math.min(expectedSize, TEAM_PROTOCOL_V2_MAX_FILE_BYTES);
 }
 
-type BridgeEvents = TeamWebRtcBridge extends EventEmitter<infer Events> ? Events : never;
 type FileOpenFrame = Extract<TeamProtocolV2FileControlFrame, { type: "file-open" }>;
-type FileTransferBridge = Pick<EventEmitter<BridgeEvents>, "on" | "off"> &
-  Pick<TeamWebRtcBridge, "send" | "disconnectPeer">;
+type FileChannelListener = (peerId: string, channel: TeamWebRtcChannel, data: string | ArrayBuffer) => void;
+
+interface TransferPort extends Pick<TeamWebRtcBridge, "send" | "disconnectPeer"> {
+  on(event: "data", listener: FileChannelListener): void;
+  on(event: "disconnected", listener: (peerId: string) => void): void;
+  off(event: "data", listener: FileChannelListener): void;
+  off(event: "disconnected", listener: (peerId: string) => void): void;
+}
 
 interface IncomingTransfer {
   peerId: string;
@@ -102,7 +113,7 @@ export interface ReceivedWebRtcFile {
 export class TeamFileTooLargeError extends Error {}
 
 export class TeamWebRtcFileTransfer {
-  readonly #bridge: FileTransferBridge;
+  readonly #bridge: TransferPort;
   readonly #writingAbort = new AbortController();
   readonly #operations = new Set<Deferred.Deferred<void>>();
   readonly #directory: string;
@@ -131,7 +142,7 @@ export class TeamWebRtcFileTransfer {
   #stopped = false;
 
   constructor(
-    bridge: FileTransferBridge,
+    bridge: TransferPort,
     directory: string,
     resumeMilliseconds = TRANSFER_RESUME_MILLISECONDS,
     acceptPeer: (peerId: string) => boolean = () => true,
@@ -209,13 +220,9 @@ export class TeamWebRtcFileTransfer {
         const path = join(this.#directory, `${randomUUID()}.outgoing`);
         let file: FileHandle | null = null;
         const deadline = Date.now() + this.#resumeMilliseconds;
-        const pending: SpoolReservation = { peerId, size: 0, reserved: spoolReservation(input.expectedSize) };
         return yield* Effect.acquireUseRelease(
-          Effect.sync(() => {
-            this.#spoolWaiting.add(pending);
-            recordRestartActivity();
-          }),
-          () =>
+          Effect.sync(() => this.#queueSpool(peerId, expectedSize)),
+          (pending) =>
             Effect.gen({ self: this }, function* () {
               yield* this.#waitUntilEffect(() => this.#reserveSpool(pending), deadline).pipe(
                 Effect.mapError((error) => this.#noRoomError(error)),
@@ -224,7 +231,7 @@ export class TeamWebRtcFileTransfer {
               const check = (size: number) => this.#checkSpool(pending, size);
               yield* remoteCall(() =>
                 pipeline(
-                  Readable.from(input.body),
+                  outgoingSource(input.body),
                   async function* (chunks: AsyncIterable<Uint8Array>) {
                     for await (const chunk of chunks) {
                       pending.size += chunk.byteLength;
@@ -260,7 +267,7 @@ export class TeamWebRtcFileTransfer {
               );
               return { transferId, size };
             }),
-          () =>
+          (pending) =>
             Effect.gen({ self: this }, function* () {
               this.#spoolWaiting.delete(pending);
               this.#writing.delete(pending);
@@ -272,6 +279,13 @@ export class TeamWebRtcFileTransfer {
       }),
     );
   }).bind(this);
+
+  #queueSpool(peerId: string, expectedSize: number | undefined): SpoolReservation {
+    const reservation = { peerId, size: 0, reserved: spoolReservation(expectedSize) };
+    this.#spoolWaiting.add(reservation);
+    recordRestartActivity();
+    return reservation;
+  }
 
   #checkOutgoing(size: number): void {
     if (this.#stopped) throw new Error(sourceText("error.remote.fileTransportIsStopped"));

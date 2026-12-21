@@ -33,7 +33,7 @@ import { OwnChatColorTrigger } from "@openbot/ui/features/settings/ChatColorSett
 import { LanguageSelect } from "@openbot/ui/features/settings/LanguageSelect";
 import { NotificationMatrix, NotificationScopeTitle } from "@openbot/ui/features/settings/NotificationMatrix";
 import { NotificationRules } from "@openbot/ui/features/settings/NotificationRules";
-import { SendShortcutSelect } from "@openbot/ui/features/settings/SendShortcutSelect";
+import { SendShortcutRow } from "@openbot/ui/features/settings/SendShortcutSelect";
 import { SettingsDialogShell, type SettingsPagePlacement } from "@openbot/ui/features/settings/SettingsDialogShell";
 import { SettingsProfileTab } from "@openbot/ui/features/settings/SettingsProfileTab";
 import { SidebarChatOrderSelect } from "@openbot/ui/features/settings/SidebarChatOrderSelect";
@@ -43,6 +43,7 @@ import { TalkKeyRecorder } from "@openbot/ui/features/settings/TalkKeyRecorder";
 import { TextStyleRows } from "@openbot/ui/features/settings/TextStyleRows";
 import { useText } from "@openbot/ui/text";
 import { createEffect, createSignal, onCleanup, Show } from "solid-js";
+import { setShowAcpNotes, useShowAcpNotes } from "../../acp-notes-preference";
 import { readActionSoundChoice, setActionSoundChoice } from "../../action-sounds";
 import { setShowAgentSteps, useShowAgentSteps } from "../../agent-steps-preference";
 import { setChatBubbleStyle, useChatBubbleStyle } from "../../chat-bubble-style-preference";
@@ -139,9 +140,10 @@ export default function WebAccountSettings(props: WebAccountSettingsProps) {
     () => props.usage,
   );
   const [taskSound, setTaskSoundChoice] = createSignal(readTaskSound());
-  const sendShortcutMode = useSendShortcutMode();
+  const shortcut = useSendShortcutMode();
   const layout = useLayout();
   const showAgentSteps = useShowAgentSteps();
+  const showAcpNotes = useShowAcpNotes();
   const compactMessageActions = useCompactMessageActions();
   const bubbleStyle = useChatBubbleStyle();
   const chatBackground = useWebChatBackground();
@@ -290,7 +292,7 @@ export default function WebAccountSettings(props: WebAccountSettingsProps) {
         <Show when={props.followUpSettings}>
           {(settings) => (
             <Tabs.Content value="proactivity" class="settings-modal-tab-panel" data-tab="proactivity">
-              <FollowUpSettingsPanel settings={settings()} />
+              <FollowUpSettingsPanel settings={settings()} selectMount={modalElement} />
             </Tabs.Content>
           )}
         </Show>
@@ -306,20 +308,12 @@ export default function WebAccountSettings(props: WebAccountSettingsProps) {
         <Tabs.Content value="preferences" class="settings-modal-tab-panel" data-tab="preferences">
           <SettingsSection title={t("settings.appBehavior.title")}>
             <ItemGroup class="settings-modal-card">
-              <Item class="settings-modal-row">
-                <ItemContent>
-                  <ItemTitle>{t("settings.sendShortcut.title")}</ItemTitle>
-                  <ItemDescription>{t("settings.sendShortcut.description")}</ItemDescription>
-                </ItemContent>
-                <ItemActions>
-                  <SendShortcutSelect
-                    value={sendShortcutMode()}
-                    onChange={(mode) => setSendShortcutMode(mode)}
-                    devicePlatform={currentDevicePlatform()}
-                    {...(modalElement ? { mount: modalElement } : {})}
-                  />
-                </ItemActions>
-              </Item>
+              <SendShortcutRow
+                value={shortcut()}
+                devicePlatform={currentDevicePlatform()}
+                mount={modalElement}
+                onChange={setSendShortcutMode}
+              />
               <Item class="settings-modal-row">
                 <ItemContent>
                   <ItemTitle>{t("sidebar.order.title")}</ItemTitle>
@@ -338,6 +332,12 @@ export default function WebAccountSettings(props: WebAccountSettingsProps) {
                 onChange={(checked) => setShowAgentSteps(checked)}
                 label={t("settings.showAgentSteps.title")}
                 description={t("settings.showAgentSteps.description")}
+              />
+              <SwitchField
+                checked={showAcpNotes()}
+                onChange={setShowAcpNotes}
+                label={t("settings.showAcpNotes.title")}
+                description={t("settings.showAcpNotes.description")}
               />
               <SwitchField
                 checked={compactMessageActions()}

@@ -330,7 +330,8 @@ class SpeechModule : Module() {
     }
 
     AsyncFunction("keyboardLanguage") {
-      val keyboard = appContext.reactContext?.getSystemService(InputMethodManager::class.java)
+      val context = appContext.reactContext ?: return@AsyncFunction null
+      val keyboard = context.getSystemService(Context.INPUT_METHOD_SERVICE) as? InputMethodManager
       val subtype = keyboard?.currentInputMethodSubtype ?: return@AsyncFunction null
       if (subtype.mode != "keyboard") return@AsyncFunction null
       keyboardLocale(subtype).toLanguageTag().takeUnless { it == "und" }

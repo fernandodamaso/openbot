@@ -10,6 +10,7 @@ import {
   AGENT_EXCHANGE_ITEM_TYPE,
   mergeImageGenerationInfo,
   ROUTINE_QUIET_ANSWER_ITEM_TYPE,
+  ROUTINE_REPORTED_ANSWER_ITEM_TYPE,
 } from "@openbot/contracts/ipc";
 import { isString } from "@openbot/contracts/runtime-values";
 import { displayMessageReferences, type TeammatePrompt, teammatePrompts } from "./agent/delivery-content";
@@ -293,6 +294,10 @@ function mergeConversationMessages(
         ? {
             ...previous,
             ...message,
+            ...(previous.itemType === ROUTINE_REPORTED_ANSWER_ITEM_TYPE ||
+            previous.itemType === ROUTINE_QUIET_ANSWER_ITEM_TYPE
+              ? { itemType: previous.itemType }
+              : {}),
             ...(exchange ? { exchange } : {}),
             attachments: message.attachments ?? previous.attachments,
             imageGeneration: mergeImageGenerationInfo(previous.imageGeneration, message.imageGeneration),
@@ -426,7 +431,9 @@ function isClaudeNarration(message: ConversationMessage): boolean {
 function isClaudeAnswer(message: ConversationMessage): boolean {
   return (
     message.author === "assistant" &&
-    (message.itemType === "agentMessage" || message.itemType === ROUTINE_QUIET_ANSWER_ITEM_TYPE)
+    (message.itemType === "agentMessage" ||
+      message.itemType === ROUTINE_QUIET_ANSWER_ITEM_TYPE ||
+      message.itemType === ROUTINE_REPORTED_ANSWER_ITEM_TYPE)
   );
 }
 
@@ -449,7 +456,8 @@ export function isClaudeLocalCommand(text: string): boolean {
 }
 
 export function isClaudeInterruptMarker(text: string): boolean {
-  return /^\[Request interrupted by user[^\]]*\]$/.test(text.trim());
+  const marker = text.trim();
+  return marker.startsWith("[Request interrupted by user") && marker.indexOf("]") === marker.length - 1;
 }
 
 function isStoredClaudeNotice(message: ConversationMessage): boolean {

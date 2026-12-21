@@ -136,10 +136,23 @@ export function MobileChatView({
   const projected = useMemo(
     () =>
       withQuestionContext(
-        projectChatMessages(conversation?.messages ?? [], memberId, accountUserId, progressUpdates),
+        projectChatMessages(
+          conversation?.messages ?? [],
+          memberId,
+          accountUserId,
+          progressUpdates,
+          conversation?.detached,
+        ),
         conversation?.activeTurnId,
       ),
-    [conversation?.messages, conversation?.activeTurnId, memberId, accountUserId, progressUpdates],
+    [
+      conversation?.messages,
+      conversation?.activeTurnId,
+      memberId,
+      accountUserId,
+      progressUpdates,
+      conversation?.detached,
+    ],
   );
   const references = useMemo(
     () => projectChatMessages(Object.values(conversation?.references ?? {}), memberId, accountUserId),
@@ -339,6 +352,13 @@ export function MobileChatView({
     () => loadLatestMessages(agent.id, agent.serverId),
     [agent.id, agent.serverId, loadLatestMessages],
   );
+  const loadPrompt = useCallback(
+    (byUser: boolean) =>
+      byUser
+        ? loadLatestMessages(agent.id, agent.serverId)
+        : loadConversation(agent.id, agent.serverId).then(() => undefined),
+    [agent.id, agent.serverId, loadLatestMessages, loadConversation],
+  );
   const loadOlder = useCallback(() => {
     void loadOlderMessages(agent.id, agent.serverId);
   }, [agent.id, agent.serverId, loadOlderMessages]);
@@ -516,6 +536,13 @@ export function MobileChatView({
   );
   const canPlaceFocus =
     focus && (focus.loaded || conversation?.messages.some((message) => message.id === focus.messageId));
+  const arrivedUnreadFocusId = online && focus?.unread && !focus.loaded && canPlaceFocus ? focus.messageId : null;
+  useEffect(() => {
+    if (!arrivedUnreadFocusId) return;
+    setFocus((current) =>
+      current?.messageId === arrivedUnreadFocusId && !current.loaded ? { ...current, loaded: true } : current,
+    );
+  }, [arrivedUnreadFocusId]);
   return (
     <ChatView
       target={target}
@@ -569,6 +596,7 @@ export function MobileChatView({
       onFocusPlaced={clearFocus}
       detached={detached}
       showLatestMessages={showLatestMessages}
+      loadPrompt={loadPrompt}
       onLeave={onLeave}
       onSwipeForward={swipeForward}
       onPullPastEnd={pullOn ? openInfo : null}

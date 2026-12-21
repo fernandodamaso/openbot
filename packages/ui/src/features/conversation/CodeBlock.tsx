@@ -38,38 +38,40 @@ interface HighlightedCode {
   restarts: boolean[];
 }
 
-const LANGUAGE_ALIASES: Record<string, ShjBuiltinLanguage> = {
-  assembly: "asm",
-  shell: "bash",
-  sh: "bash",
-  zsh: "bash",
-  cpp: "c",
-  cxx: "c",
-  dockerfile: "docker",
-  golang: "go",
-  htaccess: "http",
-  htm: "html",
-  javascript: "js",
-  jsx: "js",
-  mjs: "js",
-  cjs: "js",
-  makefile: "make",
-  markdown: "md",
-  mts: "ts",
-  cts: "ts",
-  patch: "diff",
-  perl: "pl",
-  plaintext: "plain",
-  text: "plain",
-  txt: "plain",
-  python: "py",
-  rust: "rs",
-  scss: "css",
-  typescript: "ts",
-  tsx: "ts",
-  svg: "xml",
-  yml: "yaml",
-};
+const LANGUAGE_ALIASES = new Map<string, ShjBuiltinLanguage>(
+  Object.entries({
+    assembly: "asm",
+    shell: "bash",
+    sh: "bash",
+    zsh: "bash",
+    cpp: "c",
+    cxx: "c",
+    dockerfile: "docker",
+    golang: "go",
+    htaccess: "http",
+    htm: "html",
+    javascript: "js",
+    jsx: "js",
+    mjs: "js",
+    cjs: "js",
+    makefile: "make",
+    markdown: "md",
+    mts: "ts",
+    cts: "ts",
+    patch: "diff",
+    perl: "pl",
+    plaintext: "plain",
+    text: "plain",
+    txt: "plain",
+    python: "py",
+    rust: "rs",
+    scss: "css",
+    typescript: "ts",
+    tsx: "ts",
+    svg: "xml",
+    yml: "yaml",
+  } as const),
+);
 
 const SUPPORTED_LANGUAGES = new Set<string>([
   "asm",
@@ -116,7 +118,7 @@ const LANGUAGE_TEXT_KEYS = {
   regex: "chat.code.language.regex",
 } as const satisfies Partial<Record<ShjBuiltinLanguage, AppTextKey>>;
 
-const PLAIN_LANGUAGE_LABELS: Record<string, string> = { mermaid: "Mermaid", mmd: "Mermaid" };
+const MERMAID_LANGUAGES = new Set(["mermaid", "mmd"]);
 
 const LANGUAGE_LABELS: Partial<Record<ShjBuiltinLanguage, string>> = {
   c: "C",
@@ -147,6 +149,7 @@ export function CodeBlock(props: {
   block: MessageCodeBlock;
   document?: boolean | undefined;
   streaming?: boolean | undefined;
+  previewTitle?: string | undefined;
   actions?: JSX.Element;
   trailingActions?: JSX.Element;
   body?: ((code: JSX.Element) => JSX.Element) | undefined;
@@ -273,7 +276,9 @@ export function CodeBlock(props: {
           <Show when={props.block.filename}>
             {(filename) => <span class="message-code-filename">{filename()}</span>}
           </Show>
-          <span class="message-code-language">{languageLabel()}</span>
+          <Show when={props.previewTitle} fallback={<span class="message-code-language">{languageLabel()}</span>}>
+            {(title) => <span class="message-preview-title">{title()}</span>}
+          </Show>
         </div>
         <div class="message-code-actions">
           {props.actions}
@@ -331,7 +336,7 @@ export function CodeBlock(props: {
 export function codeLanguage(language: string): ShjBuiltinLanguage {
   const normalized = language.trim().toLowerCase();
   if (!normalized) return "plain";
-  const alias = Object.hasOwn(LANGUAGE_ALIASES, normalized) ? LANGUAGE_ALIASES[normalized] : undefined;
+  const alias = LANGUAGE_ALIASES.get(normalized);
   if (alias) return alias;
   return isSupportedLanguage(normalized) ? normalized : "plain";
 }
@@ -373,11 +378,7 @@ export function codeLanguageLabel(language: string, t: AppTranslate): string {
     return LANGUAGE_LABELS[normalized] ?? normalized.toUpperCase();
   }
   const original = language.trim();
-  const plainLanguage = original.toLowerCase();
-  const plainLabel = Object.hasOwn(PLAIN_LANGUAGE_LABELS, plainLanguage)
-    ? PLAIN_LANGUAGE_LABELS[plainLanguage]
-    : undefined;
-  if (plainLabel) return plainLabel;
+  if (MERMAID_LANGUAGES.has(original.toLowerCase())) return "Mermaid";
   return original ? original.toUpperCase() : t(LANGUAGE_TEXT_KEYS.plain);
 }
 

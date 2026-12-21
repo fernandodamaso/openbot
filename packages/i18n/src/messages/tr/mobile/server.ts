@@ -1134,6 +1134,10 @@ export const messages = {
   "mobile.server.connectors.whatsapp.statusReactions": "Durum tepkileri",
   "mobile.server.connectors.whatsapp.statusReactionsDescription":
     "OpenBot bir mesaj geldiğinde 👀, yanıt hazır olduğunda ✅ tepkisi verir. Hiç tepki göndermemek için kapatın.",
+  "mobile.server.connectors.whatsapp.privateGroupFailures": "Grup hata bildirimlerini özel olarak gönder",
+  "mobile.server.connectors.whatsapp.privateGroupFailuresDescription":
+    "OpenBot bildirimi, grup adını ve saati “Kendine mesaj gönder” sohbetine gönderir. Gruba bildirim veya ❌ tepkisi gönderilmez.",
+  "mobile.server.connectors.whatsapp.failureLanguage": "Bildirim dili",
   "mobile.server.connectors.whatsapp.orchestratorTitle": "WhatsApp Düzenleyicisi",
   "mobile.server.connectors.whatsapp.orchestratorDescription":
     "Bu ajan bağlı tüm numaralarınızdan OpenBot'a gelen mesajları alır. Kısa olanları kendisi yanıtlar, diğer işleri doğru ajana iletir ve WhatsApp'ta yanıt verir.",
@@ -1479,6 +1483,8 @@ export const messages = {
   "mobile.server.mcp.gone": "Bu MCP sunucusu artık bu sunucuda değil.",
   "mobile.server.mcp.addTitle": "MCP sunucusu ekle",
   "mobile.server.mcp.addConfirm": "Ekle",
+  "mobile.server.mcp.fromLink":
+    "Bu değerler harici bir bağlantıdan geliyor. Sunucuyu eklemeden önce adı ve adresi kontrol et.",
   "mobile.server.mcp.name": "Ad",
   "mobile.server.mcp.namePlaceholder": "MCP sunucusu adı",
   "mobile.server.mcp.nameReserved": "OpenBot {name} adını zaten kullanıyor.",
@@ -2002,6 +2008,17 @@ export const messages = {
   "mobile.server.dashboard.autoUpdate": "Otomatik olarak güncellenir",
   "mobile.server.dashboard.autoUpdateFailed": "Son otomatik güncelleme başarısız oldu",
   "mobile.server.dashboard.source": "{agent} · “{request}”",
+  "mobile.server.dashboard.updatedNow": "Az önce güncellendi",
+  "mobile.server.dashboard.updatedMinutes": {
+    one: "{count} dakika önce güncellendi",
+    other: "{count} dakika önce güncellendi",
+  },
+  "mobile.server.dashboard.updatedHours": {
+    one: "{count} saat önce güncellendi",
+    other: "{count} saat önce güncellendi",
+  },
+  "mobile.server.dashboard.updatedDays": { one: "{count} gün önce güncellendi", other: "{count} gün önce güncellendi" },
+  "mobile.server.dashboard.updatedOn": "{date} tarihinde güncellendi",
   "mobile.server.dashboard.askUpdatePrompt": "“{title}” pano kartını (kimlik {id}) güncel verilerle güncelle.",
   "mobile.server.dashboard.changeFailed": "Pano değişikliği kaydedilmedi.",
   "mobile.server.dashboard.tryAgain": "Tekrar deneyin.",

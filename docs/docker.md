@@ -67,11 +67,11 @@ For Amazon ECS, see [AWS ECS](aws-ecs.md).
 The container publishes no port. OpenBot only connects out: to the account server, to the providers,
 and to Signal and TURN for remote use. The Team API listens on `127.0.0.1` in the container.
 The container does not serve a web interface, except the setup page of
-`OPENBOT_SETUP_PAGE_PORT` (see [Umbrel](umbrel.md#the-setup-page)). After `openbot login`, use
-[`openbot.run/app`](https://openbot.run/app) with the same account to select the server. A web
-client at your own origin is not included in this image. The
-[self-hosted account service](self-hosting.md#what-changes) is a separate deployment with its own
-client limits.
+`OPENBOT_SETUP_PAGE_PORT` (see [Umbrel](umbrel.md#the-setup-page)). Run `openbot login`. Then
+sign in to [`openbot.run/app`](https://openbot.run/app) with that account and select the server.
+The image includes no web client for your own domain. Deploy the
+[self-hosted account service](self-hosting.md#what-changes) separately if you need it.
+See that guide for client restrictions.
 
 ## Network
 
@@ -370,13 +370,14 @@ openbot-instance restore main 20261014T040000Z --replace
 openbot-instance up main
 ```
 
-`restore` checks the checksums and verifies the backup in a temporary folder before it stops the
-container. It uses the same checks and temporary space as `verify`, even if the backup was verified
-before. Thus `restore` also needs `sqlite3` 3.37 or later on the host. A failed verification keeps
-the target in its current state and its data unchanged. The verification status records the failure
-and keeps the last successful result. After verification, `restore` stops the container and unpacks
-the backup next to the data. Only when the archive is unpacked does it replace `/data`. When the
-instance has data, `restore` needs `--replace`, which deletes that data, so back it up first.
+`restore` needs `sqlite3` 3.37 or later on the host and as much temporary space as `verify`.
+It checks the backup checksums and repeats the full `verify` procedure in a temporary folder,
+even if you verified this backup earlier. If verification fails, the container and its data stay
+as they were. The verification status shows the failure and retains the last successful result.
+
+Only after these checks pass does `restore` stop the container. It unpacks the archive beside
+the current data and checks the required files before it replaces the contents of `/data`.
+When the instance has data, `restore` needs `--replace`, which deletes that data, so back it up first.
 Because the old data stays until the end, the disk of the instance needs free space for the data of
 the backup. When it has less, copy the old data to another disk, delete it from
 `/srv/openbot/<name>/data`, and restore into the empty folder.
@@ -410,47 +411,47 @@ OpenBot does not update itself in a container. A new image replaces it. An insta
 [Updates from the app](#updates-from-the-app). Do not go back to an older tag: an older OpenBot cannot
 open a database that a newer one migrated, so it does not start.
 
-### Update automation
+### Select a release in an update script
 
-`latest` follows the newest published release. The release workflow does not publish a floating
-minor tag such as `0.39`, or a separate `stable` tag. For a controlled upgrade, keep an exact
-version in your Compose file or `OPENBOT_TAG` in the instance env file.
+To control when you upgrade, specify the full version in Compose or set `OPENBOT_TAG` in the
+instance env file. The `latest` tag changes with each published release. The release workflow
+publishes neither `stable` nor a tag for a minor series such as `0.39`.
 
-The [GitHub latest-release API](https://docs.github.com/en/rest/releases/releases#get-the-latest-release)
-is the machine-readable source for the newest full release. For example, this read-only command
-prints its tag:
+A script can read the tag of the most recent full release from the
+[GitHub latest-release API](https://docs.github.com/en/rest/releases/releases#get-the-latest-release).
+This command only reads the release information.
 
 ```sh
 gh api repos/openbot-hub/openbot/releases/latest --jq '.tag_name'
 ```
 
-Automation can poll that metadata and download an image. Installation needs these checks:
+You can automate the lookup and download. Before you install the image, do these steps.
 
-1. Read the release notes and check that the candidate is newer than the running version. Stop on
-   an API error or an unexpected tag. Do not substitute `latest` for a failed version lookup.
-2. Compare your deployment files with the files at the candidate release tag. Check
-   `docker/compose.yaml` and `docker/seccomp.json`. For an instance of `docker/instances`, check
-   the `docker/instances/` files too. These files can change between releases; there is no promise
-   that an old copy remains sufficient. Stop for operator review when they change. Keep local
-   settings.
-3. Pull the exact image tag and check its release version and architecture before replacing the
-   container. The release workflow publishes the GitHub release before the image tags, so a new
-   release can appear while its image is not available yet. A failed pull leaves installation pending.
-4. Back up the complete `/data` recovery unit, including the keyring and password file. For an
-   instance of `docker/instances`, run `openbot-instance backup <name> --verify`, see
-   [Backups](#backups). For a container from `docker/compose.yaml` or `docker run`, stop the
-   container, confirm that it stopped, and copy the volume, see [Data](#data). Keep the previous
-   complete backup.
-5. Replace the container with the chosen image and the same volume and runtime options. For an
-   instance of `docker/instances`, set `OPENBOT_TAG` in its env file and run
-   `openbot-instance upgrade <name>`. This command takes the lock of the instance, so no backup,
-   restore or update from the app runs at the same time. A manual replacement does not take the
-   lock. Check `openbot status` and the container log before the upgrade is reported as complete.
+1. Stop if the API call fails or returns an unexpected tag. Never use `latest` as a substitute.
+   Read the release notes and verify that the version is newer than the one in use.
+2. Compare your copies of `docker/compose.yaml` and `docker/seccomp.json` with the versions at
+   the release tag. If you use `docker/instances`, include the files in `docker/instances/`.
+   Older files can be incompatible with the new image. If any file changed, stop the upgrade
+   until an operator reviews the changes. Preserve your local settings.
+3. Pull the image with the full version tag. GitHub can show the release before the workflow
+   publishes the image. If the pull fails, wait to install the release. Verify the version and
+   architecture of the image before you replace the container.
+4. Keep your previous full backup. Make a new copy of all of `/data`, including the keyring
+   and its password file.
+   - With `docker/instances`, run `openbot-instance backup <name> --verify`. See [Backups](#backups).
+   - With `docker/compose.yaml` or `docker run`, stop the container. Confirm that it is no longer
+     running before you copy the volume. See [Data](#data).
+5. Use the selected image to replace the container. Reuse its volume and runtime options.
+   For `docker/instances`, set `OPENBOT_TAG` in the instance env file and run
+   `openbot-instance upgrade <name>`. The command locks the instance to prevent a backup,
+   a restore or an update from the app during the upgrade. If you replace the container
+   manually, you have no such lock. Before you report success, run `openbot status` and
+   inspect the container log.
 
-An unattended image watcher does not perform these checks or make a consistent backup. Keep the
-installation step under operator control unless your own job implements them. A failed upgrade
-must not start an older image against the upgraded data. Recovery uses the complete backup with
-a compatible release, not an image-tag rollback of the live volume.
+Keep an operator in control of installation unless your automation performs all five steps.
+An image watcher alone cannot verify the deployment or make a consistent backup.
+If the upgrade fails, restore the complete backup with a compatible release. Never start an
+older image with the live volume after a database upgrade.
 
 ## Memory
 

@@ -75,14 +75,17 @@ const Agents = createSimpleContext({
     );
     const agentListConnecting = createMemo(() => {
       if (agentListSettled()) return false;
-      const server = activeServer();
-      if (!server || server.kind === "local") return true;
-      return (
-        server?.kind === "remote" &&
-        (server.state === "offline" || server.state === "connecting" || server.state === "online") &&
-        server.issue == null &&
-        server.hostedSleep !== "sleeping"
-      );
+      const host = activeServer();
+      if (!host || host.kind === "local") return true;
+      if (host.issue != null || host.hostedSleep === "sleeping") return false;
+      switch (host.state) {
+        case "connecting":
+        case "offline":
+        case "online":
+          return true;
+        default:
+          return false;
+      }
     });
     const [settingsRequest, setSettingsRequest] = createSignal<AgentSettingsRequest | null>(null);
     const [providerStatus, setAgentStatus] = createSignal<AgentStatus>(FALLBACK_STATUS);

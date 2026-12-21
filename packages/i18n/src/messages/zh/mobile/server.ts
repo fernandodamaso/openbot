@@ -1060,6 +1060,10 @@ export const messages = {
   "mobile.server.connectors.whatsapp.statusReactions": "状态表情回应",
   "mobile.server.connectors.whatsapp.statusReactionsDescription":
     "消息到达时，OpenBot 会用 👀 回应；回答准备好后用 ✅ 回应。关闭后不发送任何表情回应。",
+  "mobile.server.connectors.whatsapp.privateGroupFailures": "私下发送群聊失败通知",
+  "mobile.server.connectors.whatsapp.privateGroupFailuresDescription":
+    "OpenBot 会将通知、群名和时间发送到“给自己发消息”。群里不会收到通知或 ❌ 表情回应。",
+  "mobile.server.connectors.whatsapp.failureLanguage": "通知语言",
   "mobile.server.connectors.whatsapp.orchestratorTitle": "WhatsApp 调度助手",
   "mobile.server.connectors.whatsapp.orchestratorDescription":
     "该助手接收你所有已关联号码中发给 OpenBot 的消息。简单的问题它自己回答，其余的交给合适的助手处理，并在 WhatsApp 中回答。",
@@ -1384,6 +1388,7 @@ export const messages = {
   "mobile.server.mcp.gone": "此 MCP 服务器已不在该服务器上。",
   "mobile.server.mcp.addTitle": "新增 MCP 服务器",
   "mobile.server.mcp.addConfirm": "新增",
+  "mobile.server.mcp.fromLink": "这些值来自外部链接。添加服务器前，请检查名称和地址。",
   "mobile.server.mcp.name": "名字",
   "mobile.server.mcp.namePlaceholder": "MCP 服务器的名字",
   "mobile.server.mcp.nameReserved": "OpenBot 已在使用名称 {name}。",
@@ -1891,6 +1896,11 @@ export const messages = {
   "mobile.server.dashboard.autoUpdate": "自动更新",
   "mobile.server.dashboard.autoUpdateFailed": "上次自动更新失败",
   "mobile.server.dashboard.source": "{agent} · “{request}”",
+  "mobile.server.dashboard.updatedNow": "刚刚更新",
+  "mobile.server.dashboard.updatedMinutes": { other: "{count} 分钟前更新" },
+  "mobile.server.dashboard.updatedHours": { other: "{count} 小时前更新" },
+  "mobile.server.dashboard.updatedDays": { other: "{count} 天前更新" },
+  "mobile.server.dashboard.updatedOn": "更新于 {date}",
   "mobile.server.dashboard.askUpdatePrompt": "请用最新数据更新仪表板卡片“{title}”（ID {id}）。",
   "mobile.server.dashboard.changeFailed": "仪表板更改未保存。",
   "mobile.server.dashboard.tryAgain": "请重试。",

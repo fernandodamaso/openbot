@@ -10,17 +10,15 @@ import { useText } from "@openbot/ui/text";
 import { createEffect, createMemo, Show } from "solid-js";
 import { appPort } from "../../app-port";
 import { useLayout } from "../../layout";
-import { WorkflowsPage } from "../../lazy-views";
+import { AgentUsagePanel, LibraryPanel, WorkflowsPage } from "../../lazy-views";
 import { usePlatform } from "../../platform";
 import { useAuth } from "../account/account-context";
 import { useAgents } from "../agents/agents-context";
 import { useCreditModels } from "../credits/credits-context";
 import { useCustomAgents } from "../custom-agents/custom-agents-context";
 import { serverHasDashboard } from "../dashboard/dashboard-access";
-import { createDashboardCardCount } from "../dashboard/dashboard-card-count";
-import { dashboardPort } from "../dashboard/dashboard-port";
 import { serverHasEmail } from "../email/email-access";
-import { serverHasStorage } from "../files/storage-usage";
+import { LIBRARY_FILES_INPUT, prefetchStorageUsage, serverHasStorage } from "../files/storage-usage";
 import { prefetchSchedule } from "../schedule/schedule-cache";
 import { desktopScheduleSource } from "../schedule/schedule-port";
 import { createCreditAgentsRail } from "../servers/credit-agents-rail";
@@ -38,6 +36,8 @@ import { useUpdates } from "../updates/updates-context";
 import { useWhatsNew } from "../updates/whats-new-context";
 import { usePlanLimitRows } from "../usage/plan-limit-rows";
 import { useUsage } from "../usage/usage-context";
+import { usagePort } from "../usage/usage-port";
+import { prefetchUsageReport, USAGE_WARM_UP_DELAY_MS } from "../usage/usage-report-cache";
 import { createWorkflowMediaCredits } from "../workflows/workflow-media-credits";
 import { desktopMediaCredits } from "../workflows/workflows-port";
 import { useWrapped } from "../wrapped/wrapped-context";
@@ -66,6 +66,22 @@ export function WorkspacePageRail(props: { hidden: boolean }) {
     return info && info.platform !== "darwin" ? { variant: info.variant } : undefined;
   };
   const usageRows = usePlanLimitRows();
+  function readyUsageServerId(): string | undefined {
+    const server = activeServer();
+    return server && (server.kind === "local" || server.state === "online") ? server.id : undefined;
+  }
+  function preloadUsage(serverId: string | undefined) {
+    void AgentUsagePanel.preload();
+    if (serverId) prefetchUsageReport(usagePort(), serverId);
+  }
+  createEffect(
+    () => (props.hidden ? undefined : readyUsageServerId()),
+    (serverId) => {
+      if (!serverId) return;
+      const timer = setTimeout(() => preloadUsage(serverId), USAGE_WARM_UP_DELAY_MS);
+      return () => clearTimeout(timer);
+    },
+  );
   const auth = useAuth();
   const { refreshHostAccountUsage } = useAgents();
   async function refreshUsage() {
@@ -140,10 +156,6 @@ export function WorkspacePageRail(props: { hidden: boolean }) {
     if (!server || !dashboardRailAction() || !platform.appInfo() || platform.secondaryWindow) return undefined;
     return () => void appPort().openDashboardWindow({ serverId: server.id });
   }
-  const dashboardCards = createDashboardCardCount(() => {
-    const server = activeServer();
-    return serverHasDashboard(server) ? server.id : null;
-  }, dashboardPort);
   const creditWallet = createMemo(() =>
     creditsRailMenu(
       windowPage.creditsMenu(),
@@ -184,14 +196,11 @@ export function WorkspacePageRail(props: { hidden: boolean }) {
     }
     return page === "pricing" ? null : page;
   };
-  const railPinned = createMemo(() =>
-    layout.railPinnedWithContent(dashboardCards() > 0 || current() === "dashboard" ? ["dashboard"] : []),
-  );
   return (
     <PageRail
       hidden={props.hidden}
       current={current()}
-      pinned={railPinned()}
+      pinned={layout.railPinned()}
       onPinChange={layout.setRailPinned}
       usageRows={usageRows()}
       onRefreshUsage={refreshUsage}
@@ -221,7 +230,14 @@ export function WorkspacePageRail(props: { hidden: boolean }) {
       onSchedule={windowPage.openSchedule}
       onTasks={tasksAvailable() ? windowPage.openTasks : undefined}
       onUsage={windowPage.openUsage}
+      onPreloadUsage={() => preloadUsage(readyUsageServerId())}
       onLibrary={serverHasStorage(activeServer()) ? windowPage.openLibrary : undefined}
+      onPreloadLibrary={() => {
+        const server = activeServer();
+        if (!serverHasStorage(server)) return;
+        void LibraryPanel.preload();
+        prefetchStorageUsage({ serverId: server.id, input: LIBRARY_FILES_INPUT });
+      }}
       onProviders={openProviders()}
       onCrm={crmRailAction()}
       onCrmConnectors={crmConnectorsAction()}

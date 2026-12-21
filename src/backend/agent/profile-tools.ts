@@ -58,9 +58,7 @@ export const createAgentToolSchema = z
     initialMessage: z.string().trim().min(1).max(INPUT_LIMITS.messageText),
     provider: z
       .enum(AGENT_PROVIDERS)
-      .describe(
-        "Provider for the new agent. Omit provider and model for your provider, model and account. See list_models.",
-      )
+      .describe("Omit provider and model for your provider, model and account. See list_models.")
       .optional(),
     model: z
       .string()
@@ -240,14 +238,19 @@ export function profileToolErrorMessage(
   unsupportedFields: (path: readonly PropertyKey[]) => string = () => UNSUPPORTED_PROFILE_FIELDS,
 ): string {
   if (!(error instanceof z.ZodError)) return error instanceof Error ? error.message : String(error);
-  const details = error.issues.map((issue) => {
-    if (issue.code === "unrecognized_keys") return unsupportedFields(issue.path);
+  const details: string[] = [];
+  for (const issue of error.issues) {
+    if (issue.code === "unrecognized_keys") {
+      details.push(unsupportedFields(issue.path));
+      continue;
+    }
     const field = issue.path.join(".") || "arguments";
     if (issue.code === "too_big" && issue.origin === "string" && typeof issue.input === "string") {
-      return `${field} must have at most ${issue.maximum} characters; received ${issue.input.length}. Shorten it and retry.`;
+      details.push(`${field} has ${issue.input.length} characters. Reduce it to ${issue.maximum} characters or fewer.`);
+    } else {
+      details.push(`${field}: ${issue.message}`);
     }
-    return `${field}: ${issue.message}`;
-  });
+  }
   return `${details.join(" ")} Correct the arguments and retry.`;
 }
 

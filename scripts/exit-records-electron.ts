@@ -7,17 +7,9 @@ import { startMainLog } from "../src/main/provider-log";
 import { ResourceMonitor } from "../src/main/resource-monitor";
 import { StatementTimings } from "../src/main/resource-summary";
 import { TraceFile } from "../src/main/trace-file";
+import { configureProbeProfile } from "./electron-probe-profile";
 
-function argument(name: string): string {
-  const value = process.argv.find((item) => item.startsWith(`--${name}=`));
-  if (!value) throw new Error(`Missing --${name}=`);
-  return value.slice(name.length + 3);
-}
-
-process.stdout.on("error", () => undefined);
-process.stderr.on("error", () => undefined);
-const userDataPath = argument("user-data");
-app.setPath("userData", userDataPath);
+const { argument, userDataPath } = configureProbeProfile();
 const logs = join(userDataPath, "logs");
 startMainLog(logs);
 crashReporter.start({ uploadToServer: false });

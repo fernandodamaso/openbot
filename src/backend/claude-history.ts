@@ -355,7 +355,7 @@ async function buildIndex(
   });
 }
 
-async function* readTranscriptLines(
+export async function* readTranscriptLines(
   filePath: string,
   signal: AbortSignal,
   startOffset: number,
@@ -951,35 +951,41 @@ async function readMessage(
   };
 }
 
+function historyRequestKind(text: string) {
+  if (text.length === 0 || isClaudeInterruptMarker(text)) return "ignore";
+  if (isClaudeCompactionSummary(text)) return "summary";
+  return isClaudeTaskNotification(text) || isClaudeLocalCommand(text) ? "internal" : "request";
+}
+
 function historyFragments(messages: readonly ClaudeSessionMessage[], includeItems: boolean): ProviderHistoryFragment[] {
   const fragments: ProviderHistoryFragment[] = [];
-  let current: ProviderHistoryFragment | null = null;
+  const start = (message: ClaudeSessionMessage, position: number) => {
+    const fragment: ProviderHistoryFragment = {
+      turnId: message.uuid,
+      startedAt: turnStartedAt(message.timestamp, position),
+      status: "completed",
+      complete: true,
+      items: [],
+    };
+    fragments.push(fragment);
+    return fragment;
+  };
+  let current: ProviderHistoryFragment | "compacted" | undefined;
   let currentThinking: ThreadItem | null = null;
   let currentAnswer: ThreadItem | null = null;
-  let skippingCompaction = false;
   for (const [messageIndex, message] of messages.entries()) {
     const text = messageText(message.message);
     if (message.type === "user") {
-      if (!text || isClaudeInterruptMarker(text)) continue;
-      if (isClaudeCompactionSummary(text)) {
-        skippingCompaction = true;
-        current = null;
-        currentThinking = null;
-        currentAnswer = null;
-        continue;
-      }
-      skippingCompaction = false;
-      current = {
-        turnId: message.uuid,
-        status: "completed",
-        startedAt: turnStartedAt(message.timestamp, messageIndex),
-        items: [],
-        complete: true,
-      };
-      fragments.push(current);
+      const kind = historyRequestKind(text);
+      if (kind === "ignore") continue;
       currentThinking = null;
       currentAnswer = null;
-      if (includeItems && !isClaudeTaskNotification(text) && !isClaudeLocalCommand(text))
+      if (kind === "summary") {
+        current = "compacted";
+        continue;
+      }
+      current = start(message, messageIndex);
+      if (includeItems && kind === "request")
         current.items.push({
           id: message.uuid,
           type: "userMessage",
@@ -988,18 +994,12 @@ function historyFragments(messages: readonly ClaudeSessionMessage[], includeItem
         });
       continue;
     }
-    if (message.type !== "assistant" || skippingCompaction || isClaudeNoResponsePlaceholder(message.message)) continue;
+    if (current === "compacted" || message.type !== "assistant" || isClaudeNoResponsePlaceholder(message.message))
+      continue;
     const thinking = messageThinking(message.message);
     const endsStep = messageToolCalls(message.message).length > 0;
     if (!thinking && !text && !endsStep) continue;
-    current ??= {
-      turnId: message.uuid,
-      status: "completed",
-      startedAt: turnStartedAt(message.timestamp, messageIndex),
-      items: [],
-      complete: true,
-    };
-    if (!fragments.includes(current)) fragments.push(current);
+    current ??= start(message, messageIndex);
     if (!includeItems) continue;
     const beforeThinking = thinking ? textBeforeThinking(message.message) : "";
     if (thinking) {

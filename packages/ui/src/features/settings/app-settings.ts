@@ -6,12 +6,13 @@ import {
   DEFAULT_AGENT_MEMORY_LIMIT,
   DEFAULT_BUSY_MESSAGE_MODE,
   DEFAULT_EXTERNAL_LINK_PREFERENCE,
+  DEFAULT_REMOTE_SESSION_REUSE_PREFERENCE,
   type ExternalLinkTarget,
   type QuitGuard,
 } from "@openbot/contracts/ipc";
-import type { SendShortcutMode } from "../conversation/send-shortcut";
+import { SEND_SHORTCUT_MODES } from "../conversation/send-shortcut";
 
-export type { SendShortcutMode };
+export type SendShortcutMode = (typeof SEND_SHORTCUT_MODES)[number];
 
 export const SOUND_THEMES = ["default", "mech", "bubble", "press"] as const;
 export type SoundTheme = (typeof SOUND_THEMES)[number];
@@ -48,7 +49,7 @@ export interface GeneralSettingsValue {
   busyMessageMode: BusyMessageMode;
   agentDefaults: AgentDefaults;
   agentMemoryLimit: AgentMemoryLimit;
-  keepRemoteSessions: boolean;
+  keepRemoteSessions: typeof DEFAULT_REMOTE_SESSION_REUSE_PREFERENCE.keepBetweenRuns;
   soundFeedback: boolean;
   soundTheme: SoundTheme;
   autoDownloadUpdates: boolean;
@@ -80,13 +81,13 @@ export const DEFAULT_GENERAL_SETTINGS: GeneralSettingsValue = {
   macBookNotchServers: {},
   macBookNotchNewServers: true,
   taskSound: "classic",
-  sendShortcut: "enter",
+  sendShortcut: SEND_SHORTCUT_MODES[0],
   showAgentSteps: false,
   compactMessageActions: true,
   busyMessageMode: DEFAULT_BUSY_MESSAGE_MODE,
   agentDefaults: DEFAULT_AGENT_DEFAULTS,
   agentMemoryLimit: DEFAULT_AGENT_MEMORY_LIMIT,
-  keepRemoteSessions: true,
+  keepRemoteSessions: DEFAULT_REMOTE_SESSION_REUSE_PREFERENCE.keepBetweenRuns,
   soundFeedback: false,
   soundTheme: "default",
   autoDownloadUpdates: true,

@@ -34,18 +34,12 @@ function message(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
 }
 
-async function bounded<T>(promise: Promise<T>, label: string, ms: number): Promise<T> {
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  try {
-    return await Promise.race([
-      promise,
-      new Promise<never>((_, reject) => {
-        timer = setTimeout(() => reject(new Error(`${label}: deadline exceeded`)), ms);
-      }),
-    ]);
-  } finally {
-    clearTimeout(timer);
-  }
+function bounded<T>(promise: Promise<T>, label: string, ms: number) {
+  const result = Promise.withResolvers<T>();
+  const expire = () => result.reject(new Error(`${label}: deadline exceeded`));
+  const timeout = setTimeout(expire, ms);
+  promise.then(result.resolve, result.reject);
+  return result.promise.finally(() => clearTimeout(timeout));
 }
 
 function brokenServer(): McpServerConfig {

@@ -1,22 +1,28 @@
 import assert from "node:assert/strict";
-import { chmod, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import type { AgentClient } from "../src/backend/agent-client";
 import { requireProviderDriver } from "../src/backend/provider-drivers";
 import { referenceRequest } from "./provider-fakes/api-reference";
-import { readJsonl, runTurn, startThread, stopClients } from "./provider-fakes/host";
+import {
+  installFakeAgent,
+  readJsonl,
+  runTurn,
+  startThread,
+  stopClients,
+  writeProviderReport,
+} from "./provider-fakes/host";
 
-const OUT = resolve(import.meta.dirname, "../.openbot-build/pi-long-instructions-e2e");
-const INSTRUCTIONS = `You are a careful assistant.\n${"Rule for the assistant: prefer the smallest change that solves the problem. ".repeat(200)}`;
+const instructions = Array.from(
+  { length: 220 },
+  (_, n) => `Rule ${n + 1}. Check the input and keep the result in the current workspace.`,
+).join("\n");
 
-interface LogEntry {
-  event: string;
-  commandLine?: string;
-  promptIsFile?: boolean;
-  promptLength?: number;
-  text?: string;
-}
+type LogEntry =
+  | { event: "argv"; promptIsFile: boolean; promptPath?: string; promptLength: number; commandLine: string }
+  | { event: "prompt"; text: string }
+  | { event: "abort" };
 
 interface Report {
   passed: boolean;
@@ -33,29 +39,29 @@ interface Report {
   failure?: string;
 }
 
-const root = await mkdtemp(join(tmpdir(), "openbot-pi-long-instructions-e2e-"));
-const report: Report = { passed: false, referenceProviders: [] };
+const root = await mkdtemp(join(tmpdir(), "openbot-pi-cli-"));
+const logFile = join(root, "agent.jsonl");
 const clients: AgentClient[] = [];
+const report: Report = { passed: false, referenceProviders: [] };
 
-async function installFakePi(bin: string): Promise<string> {
-  const fake = resolve(import.meta.dirname, "provider-fakes/agents/pi-instructions.ts");
-  const env = { FAKE_LOG: join(root, "agent.jsonl"), FAKE_DIR: root };
-  await mkdir(bin, { recursive: true });
-  if (process.platform === "win32") {
-    const wrapper = join(bin, "pi.cmd");
-    const sets = Object.entries(env)
-      .map(([name, value]) => `set "${name}=${value}"\r\n`)
-      .join("");
-    await writeFile(wrapper, `@echo off\r\n${sets}"${process.execPath}" "${fake}" %*\r\n`);
-    return wrapper;
+async function installFakePi(bin: string) {
+  const env = { FAKE_LOG: logFile, FAKE_DIR: root };
+  if (process.platform !== "win32") {
+    const path = join(bin, "pi");
+    await installFakeAgent(path, "pi-instructions", env);
+    return path;
   }
-  const wrapper = join(bin, "pi");
-  const exports = Object.entries(env)
-    .map(([name, value]) => `export ${name}=${JSON.stringify(value)}\n`)
-    .join("");
-  await writeFile(wrapper, `#!/bin/sh\n${exports}exec "${process.execPath}" "${fake}" "$@"\n`);
-  await chmod(wrapper, 0o755);
-  return wrapper;
+  const launcher = join(bin, "pi.cmd");
+  await mkdir(bin, { recursive: true });
+  const script = resolve(import.meta.dirname, "provider-fakes/agents/pi-instructions.ts");
+  const lines = [
+    "@echo off",
+    ...Object.entries(env).map(([key, value]) => `set "${key}=${value}"`),
+    `"${process.execPath}" "${script}" %*`,
+    "",
+  ];
+  await writeFile(launcher, lines.join("\r\n"));
+  return launcher;
 }
 
 async function open(provider: "pi" | "inception" | "deepseek" | "openrouter" = "pi"): Promise<AgentClient> {
@@ -74,49 +80,43 @@ async function open(provider: "pi" | "inception" | "deepseek" | "openrouter" = "
   return client;
 }
 
-const argvEntry = async (): Promise<LogEntry | undefined> =>
-  (await readJsonl<LogEntry>(join(root, "agent.jsonl"))).find((entry) => entry.event === "argv");
+async function checkLaunch(client: AgentClient, include: boolean) {
+  const before = (await readJsonl<LogEntry>(logFile)).length;
+  const options = include ? { cwd: root, developerInstructions: instructions } : { cwd: root };
+  const thread = await startThread(client, options);
+  const result = await runTurn(client, thread, { text: include ? "summarize the rules" : "say ok", timeoutMs: 30_000 });
+  assert.equal(result.error, null);
+  assert.equal(result.status, "completed");
+  const launches = (await readJsonl<LogEntry>(logFile)).slice(before).filter((record) => record.event === "argv");
+  const launch = launches.at(-1);
+  assert.ok(launch, "Each new session must start Pi.");
+  const { promptLength, promptIsFile, promptPath, commandLine } = launch;
+  const { status, reply, error } = result;
+  if (!include) {
+    assert.equal(promptLength, 0);
+    assert.ok(!commandLine.includes("--append-system-prompt"));
+    report.withoutInstructions = { reply, status, promptArgument: false };
+    return;
+  }
+  assert.ok(instructions.length > 8191 && commandLine.length < 8191);
+  assert.ok(promptIsFile && promptPath && commandLine.includes(`--append-system-prompt ${promptPath}`));
+  assert.equal(promptLength, Buffer.byteLength(instructions));
+  assert.equal(await readFile(promptPath, "utf8"), instructions);
+  assert.match(reply, /long instructions ok/u);
+  report.withInstructions = {
+    status,
+    reply,
+    error,
+    instructionsArrived: true,
+    commandLineLength: commandLine.length,
+    promptIsFile,
+  };
+}
 
 try {
   const client = await open();
-
-  const thread = await startThread(client, {
-    cwd: root,
-    developerInstructions: INSTRUCTIONS,
-  });
-  const turn = await runTurn(client, thread, { text: "summarize the rules", timeoutMs: 30_000 });
-  const entry = await argvEntry();
-  assert.ok(entry, "The fake Pi must log its command line.");
-  assert.ok((entry.commandLine ?? "").length < 8191, "The launch line must stay under the cmd.exe limit.");
-  assert.equal(entry.promptIsFile, true, "The instructions must arrive as a file path.");
-  const path = (entry.commandLine ?? "").match(/--append-system-prompt (\S+)/u)?.[1];
-  assert.ok(path, "The launch line must name the instructions file.");
-  assert.equal(await readFile(path, "utf8"), INSTRUCTIONS, "The file must hold the full instructions.");
-  assert.equal(turn.error, null);
-  assert.equal(turn.status, "completed");
-  assert.match(turn.reply, /long instructions ok/u);
-  report.withInstructions = {
-    reply: turn.reply,
-    status: turn.status,
-    error: turn.error,
-    commandLineLength: (entry.commandLine ?? "").length,
-    promptIsFile: entry.promptIsFile,
-    instructionsArrived: true,
-  };
-
-  const plain = await startThread(client, { cwd: root });
-  const plainTurn = await runTurn(client, plain, { text: "say ok", timeoutMs: 30_000 });
-  const entries = await readJsonl<LogEntry>(join(root, "agent.jsonl"));
-  const last = entries.filter((entry2) => entry2.event === "argv").pop();
-  assert.ok(last, "The fake Pi must log its command line.");
-  assert.equal(plainTurn.error, null);
-  assert.equal(plainTurn.status, "completed");
-  assert.equal(last.promptLength, 0, "No prompt argument may reach the CLI without instructions.");
-  report.withoutInstructions = {
-    reply: plainTurn.reply,
-    status: plainTurn.status,
-    promptArgument: (last.promptLength ?? 0) > 0,
-  };
+  await checkLaunch(client, true);
+  await checkLaunch(client, false);
 
   for (const provider of ["pi", "deepseek", "inception", "openrouter"] as const) {
     const driver = provider === "pi" ? client : await open(provider);
@@ -126,7 +126,7 @@ try {
     assert.equal(result.status, "completed");
     const next = await runTurn(driver, session, { text: "continue", timeoutMs: 30_000 });
     assert.equal(next.status, "completed");
-    const prompts = (await readJsonl<LogEntry>(join(root, "agent.jsonl"))).filter((row) => row.event === "prompt");
+    const prompts = (await readJsonl<LogEntry>(logFile)).filter((row) => row.event === "prompt");
     const received = prompts.at(-2)?.text;
     assert.ok(received?.includes(request.openBotApiReference) && received.includes(request.text));
     assert.equal(prompts.at(-1)?.text, "continue");
@@ -138,8 +138,7 @@ try {
   process.exitCode = 1;
 } finally {
   await stopClients(clients);
-  await mkdir(OUT, { recursive: true });
-  await writeFile(join(OUT, "report.json"), `${JSON.stringify(report, null, 2)}\n`);
-  await rm(root, { recursive: true, force: true });
-  process.stdout.write(`${JSON.stringify(report, null, 2)}\n`);
+  const output = resolve(import.meta.dirname, "../.openbot-build/pi-long-instructions-e2e");
+  process.stdout.write(await writeProviderReport(output, report));
+  await rm(root, { force: true, recursive: true });
 }

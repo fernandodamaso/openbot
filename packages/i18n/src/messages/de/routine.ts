@@ -125,6 +125,12 @@ export const messages = {
   "routine.history.ranLate": "Verspätet ausgeführt um {time}",
   "routine.history.range": "{from} – {until}",
   "routine.history.activityFailed": "Die Webhook-Anfragen konnten nicht geladen werden.",
+  "routine.card.running": { one: "{count} Routine läuft", other: "{count} Routinen laufen" },
+  "routine.card.ran": { one: "{count} Routine ausgeführt", other: "{count} Routinen ausgeführt" },
+  "routine.card.settings": "Routineneinstellungen",
+  "routine.card.stopped": { one: "{count} gestoppt", other: "{count} gestoppt" },
+  "routine.card.progressLabel": "Abgeschlossene Routinen",
+  "routine.card.actions": "Weitere Aktionen für {name}",
   "routine.runStatus.queued": "In Warteschlange",
   "routine.runStatus.running": "Wird ausgeführt",
   "routine.runStatus.needsAttention": "Handlungsbedarf",
@@ -355,6 +361,7 @@ export const messages = {
   "routine.settings.missedPolicy.skip": "Diese Ausführung überspringen",
   "routine.settings.missedPolicy.runOnce": "Einmal ausführen, wenn OpenBot öffnet",
   "routine.settings.runInThread": "In einem eigenen Thread ausführen",
+  "routine.settings.keepReportsInThread": "Berichte im Thread der Routine behalten",
   "routine.settings.runInSaveFailed":
     "Die Routine ist gespeichert, die Einstellung für den eigenen Thread aber nicht. Versuche es erneut.",
   "routine.settings.checkScript.label": "Prüfskript",
@@ -381,5 +388,17 @@ export const messages = {
   "routine.webhook.domainHint":
     "Ein Proxy auf dieser Domain muss jede Anfrage unverändert an hooks.openbot.run senden. Alle Webhook-Endpunkte auf diesem Server verwenden sie. Leer lassen, um die Standarddomain zu verwenden.",
   "routine.webhook.domainChecking": "Domain wird geprüft…",
+  "routine.end.cutoffNotice":
+    "Die Routine „{name}“ hat ihre Endzeit erreicht und wurde beendet. Es laufen keine weiteren Prüfungen.",
+  "routine.settings.endTime.label": "Endzeit",
+  "routine.settings.endTime.help":
+    "Zu dieser Zeit beendet OpenBot die Routine und schreibt ein Update in den Chat. Der Agent kann sie früher beenden, wenn die Aufgabe erledigt ist.",
+  "routine.settings.endTime.add": "Endzeit hinzufügen",
+  "routine.settings.endTime.remove": "Endzeit entfernen",
+  "routine.settings.endsAt": "Endet {time}",
+  "routine.settings.endedDone": "Abgeschlossen · {time}",
+  "routine.settings.endedCutoff": "Zur Endzeit beendet · {time}",
+  "routine.settings.endTime.resumeHint":
+    "Um die Routine fortzusetzen, lege eine spätere Endzeit fest oder entferne sie.",
   "routine.webhook.domainFailed": "Die Domain konnte nicht gespeichert werden.",
 } as const satisfies PartialTranslation<typeof source>;

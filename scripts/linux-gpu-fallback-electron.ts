@@ -1,59 +1,48 @@
-import { writeFileSync } from "node:fs";
+import { createInterface } from "node:readline";
 import { app, BrowserWindow, crashReporter } from "electron";
 import { configureLinuxGpu } from "../src/main/linux-gpu-mode";
 
-function argument(name: string): string {
-  const value = process.argv.find((item) => item.startsWith(`--${name}=`));
-  if (!value) throw new Error(`Missing --${name}=`);
-  return value.slice(name.length + 3);
-}
-
-process.stdout.on("error", () => undefined);
-process.stderr.on("error", () => undefined);
-const userDataPath = argument("user-data");
-app.setPath("userData", userDataPath);
+const flags = app.commandLine;
+const profile = flags.getSwitchValue("user-data-dir");
+if (!profile) throw new Error("Specify a test profile.");
+app.setPath("userData", profile);
 crashReporter.start({ uploadToServer: false });
 const mode = configureLinuxGpu({
-  userDataPath,
   ownsInstance: true,
-  server: process.argv.includes("--server"),
-  startConfirmMs: Number(argument("confirm-ms")),
+  startConfirmMs: Number(flags.getSwitchValue("confirm-ms")),
+  userDataPath: profile,
+  server: flags.hasSwitch("server"),
 });
-if (process.argv.includes("--hang-on-quit")) app.on("before-quit", (event) => event.preventDefault());
+
+if (flags.hasSwitch("hang-on-quit")) app.on("before-quit", (event) => event.preventDefault());
 void app.whenReady().then(async () => {
-  if (process.argv.includes("--context-lost")) {
+  if (flags.hasSwitch("context-lost")) {
     app.emit("child-process-gone", {}, { type: "GPU", reason: "abnormal-exit", exitCode: 34 << 8 });
   }
-  const window = new BrowserWindow({ width: 480, height: 320 });
-  await window.loadURL(
-    `data:text/html,${encodeURIComponent(
-      "<body style='margin:0;background:linear-gradient(45deg,#f60,#06f)'>" +
-        "<div style='margin:40px;height:200px;backdrop-filter:blur(24px)'>GPU fallback</div></body>",
-    )}`,
-  );
-  const webglRenderer: string | null = await window.webContents.executeJavaScript(
+  const view = new BrowserWindow({ width: 400, height: 300 });
+  const markup = '<canvas width="300" height="200" style="background:linear-gradient(to bottom,teal,white)"></canvas>';
+  await view.loadURL(`data:text/html;charset=utf-8,${encodeURIComponent(markup)}`);
+  const webglRenderer: string | null = await view.webContents.executeJavaScript(
     `(() => {
-      const gl = document.createElement("canvas").getContext("webgl");
-      if (!gl) return null;
-      const info = gl.getExtension("WEBGL_debug_renderer_info");
-      return String(info ? gl.getParameter(info.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER));
-    })()`,
+    const gl = document.querySelector("canvas").getContext("webgl");
+    if (!gl) return null;
+    const debug = gl.getExtension("WEBGL_debug_renderer_info");
+    return String(gl.getParameter(debug?.UNMASKED_RENDERER_WEBGL ?? gl.RENDERER));
+  })()`,
   );
-  writeFileSync(
-    argument("ready-file"),
-    JSON.stringify({
-      pid: process.pid,
-      mode,
-      hardwareAccelerationEnabled: app.isHardwareAccelerationEnabled(),
-      gpuCompositing: app.getGPUFeatureStatus().gpu_compositing,
-      webglRenderer,
-      crashDumps: app.getPath("crashDumps"),
-    }),
-  );
-  process.stdin.setEncoding("utf8");
-  process.stdin.on("data", (chunk: string) => {
-    if (chunk.includes("crash")) process.crash();
-    if (chunk.includes("quit")) app.quit();
+  const input = createInterface({ input: process.stdin });
+  input.on("line", (command) => {
+    if (command === "quit") app.quit();
+    if (command === "crash") process.crash();
   });
-  process.stdin.on("end", () => app.quit());
+  input.on("close", () => app.quit());
+  const message = {
+    mode,
+    crashDumps: app.getPath("crashDumps"),
+    webglRenderer,
+    gpuCompositing: app.getGPUFeatureStatus().gpu_compositing,
+    hardwareAccelerationEnabled: app.isHardwareAccelerationEnabled(),
+    pid: process.pid,
+  };
+  process.stdout.write(`OPENBOT_PROBE ${JSON.stringify(message)}\n`);
 });

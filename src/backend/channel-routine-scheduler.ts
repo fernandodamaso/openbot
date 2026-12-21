@@ -134,10 +134,8 @@ export class ChannelRoutineScheduler implements RoutineDueSource {
     if (!access.webhook && this.#routines.getRecord(channelId, input.routineId)?.trigger.kind === "webhook") {
       throw new Error(sourceText("error.backend.routineGone"));
     }
-    this.#channels.withdrawRequests(
-      channelId,
-      new Set(this.#routines.activeRuns(channelId, input.routineId).flatMap((run) => run.requestMessageId ?? [])),
-    );
+    const runs = this.#routines.activeRuns(channelId, input.routineId);
+    this.#channels.withdrawRequests(channelId, requestIds(runs));
     this.#routines.delete(channelId, input.routineId);
     this.#changed(input.channelId);
   }
@@ -289,7 +287,7 @@ export class ChannelRoutineScheduler implements RoutineDueSource {
   #hasLiveRun(channelId: string, routineId: string): boolean {
     const active = this.#routines.activeRuns(channelId, routineId);
     if (active.some((run) => this.#issuing.has(run.id))) return true;
-    const requests = new Set(active.flatMap((run) => run.requestMessageId ?? []));
+    const requests = requestIds(active);
     if (!requests.size) return false;
     return this.#channels.store
       .tasks(channelId)
@@ -319,6 +317,7 @@ export class ChannelRoutineScheduler implements RoutineDueSource {
     const requestMessageId = run.requestMessageId;
     if (!requestMessageId)
       return yield* new ChannelRoutineFailed({ cause: new Error("The routine run has no request message.") });
+    const exists = () => this.#routines.getRecord(run.channelId, run.routineId) !== null;
     const issued = yield* Effect.result(
       this.#channels
         .command(
@@ -332,16 +331,16 @@ export class ChannelRoutineScheduler implements RoutineDueSource {
             origin: { kind: "routine", routineId: run.routineId, routineName: run.routineName, runId: run.id },
           },
           this.#actor(run),
-          (queued) => (this.#routines.getRecord(run.channelId, run.routineId) ? queued : null),
+          (command) => (exists() ? command : null),
         )
         .pipe(toChannelRoutineFailed),
     );
-    if (!this.#routines.getRecord(run.channelId, run.routineId)) {
-      yield* channelRoutineStep(() => {
-        this.#channels.withdrawRequests(run.channelId, new Set([requestMessageId]));
+    if (!exists()) {
+      return yield* channelRoutineStep(() => {
+        this.#channels.withdrawRequests(run.channelId, requestIds([run]));
         this.#changed(run.channelId);
+        return run;
       });
-      return run;
     }
     if (Result.isFailure(issued)) {
       const error = issued.failure.cause;
@@ -389,3 +388,11 @@ class ChannelRoutineFailed extends Schema.TaggedError<ChannelRoutineFailed>()("C
 }) {}
 
 const { sync: channelRoutineStep, rewrap: toChannelRoutineFailed } = causeHelpers(ChannelRoutineFailed);
+
+function requestIds(runs: readonly ChannelRoutineRun[]): Set<string> {
+  const ids = new Set<string>();
+  for (const { requestMessageId } of runs) {
+    if (requestMessageId != null) ids.add(requestMessageId);
+  }
+  return ids;
+}

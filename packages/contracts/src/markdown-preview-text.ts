@@ -1,83 +1,76 @@
-import { Marked, type Token, type Tokens } from "marked";
+import { Marked, type Token, type TokenizerExtension, type Tokens } from "marked";
 import { attachmentReferenceAt } from "./attachment-references";
 import { blockChatMath, chatMathBlockStart, chatMathStart, inlineChatMath } from "./chat-math";
 import { chatTagReferenceAt, expandChatTagReferences } from "./chat-tag-references";
 
+function mathExtension(level: "inline" | "block"): TokenizerExtension {
+  const block = level === "block";
+  const name = block ? "blockMath" : "inlineMath";
+  const scan = block ? blockChatMath : inlineChatMath;
+  return {
+    name,
+    level,
+    start: block ? chatMathBlockStart : chatMathStart,
+    tokenizer(input) {
+      const match = scan(input);
+      if (!match) return;
+      return { raw: match.raw, text: match.tex, type: name };
+    },
+  };
+}
+
+function readTag(input: string): Tokens.Generic | undefined {
+  const type = "chatTag";
+  const attachment = attachmentReferenceAt(input);
+  if (attachment) return { type, text: attachment.name, raw: attachment.marker };
+  const tag = chatTagReferenceAt(input);
+  if (!tag) return;
+  const raw = input.substring(0, tag.end);
+  return { type, raw, text: tag.kind === "quote" ? `“${tag.name}”` : expandChatTagReferences(raw) };
+}
+
 const markdown = new Marked({
-  gfm: true,
   breaks: true,
+  gfm: true,
   extensions: [
-    {
-      name: "blockMath",
-      level: "block",
-      start: chatMathBlockStart,
-      tokenizer(source) {
-        const math = blockChatMath(source);
-        if (math) return { type: "blockMath", raw: math.raw, text: math.tex };
-      },
-    },
-    {
-      name: "inlineMath",
-      level: "inline",
-      start: chatMathStart,
-      tokenizer(source) {
-        const math = inlineChatMath(source);
-        if (math) return { type: "inlineMath", raw: math.raw, text: math.tex };
-      },
-    },
-    {
-      name: "chatTag",
-      level: "inline",
-      start: (source) => source.indexOf("@["),
-      tokenizer(source) {
-        const file = attachmentReferenceAt(source);
-        if (file) return { type: "chatTag", raw: file.marker, text: file.name };
-        const reference = chatTagReferenceAt(source);
-        if (!reference) return undefined;
-        const raw = source.slice(0, reference.end);
-        const text = reference.kind === "quote" ? `“${reference.name}”` : expandChatTagReferences(raw);
-        return { type: "chatTag", raw, text };
-      },
-    },
+    mathExtension("block"),
+    mathExtension("inline"),
+    { name: "chatTag", level: "inline", start: (input) => input.indexOf("@["), tokenizer: readTag },
   ],
 });
 
 const WORD_CHARACTER = /[\p{L}\p{N}]/u;
+const silent = new Set(["space", "hr", "def", "checkbox"]);
 
-function plainText(token: Token, lineBreak = " "): string {
-  switch (token.type) {
-    case "space":
-    case "hr":
-    case "def":
-    case "checkbox":
-      return "";
-    case "br":
-      return lineBreak;
-    case "html":
-      return token.raw.replace(/<[^>]*>/gu, " ");
-    case "list":
-      return token.items.map((item: Tokens.ListItem) => plainText(item)).join(" ");
-    case "blockquote":
-    case "list_item":
-      return (token.tokens ?? []).map((child) => plainText(child)).join(" ");
-    case "table":
-      return [token.header, ...token.rows].flat().map(plainTextOf).join(" ");
-  }
-  if ("tokens" in token && Array.isArray(token.tokens)) return inlineText(token.tokens, lineBreak);
-  return "text" in token && typeof token.text === "string" ? token.text : token.raw;
+function plainTextOf({ tokens }: Tokens.TableCell): string {
+  return inlineText(tokens);
 }
 
-function plainTextOf(cell: { tokens: Token[] }): string {
-  return inlineText(cell.tokens);
+function previewBlocks(children: Token[]): string {
+  return children.map((child) => plainText(child)).join(" ");
 }
 
-function inlineText(tokens: Token[], lineBreak = " "): string {
-  let text = "";
-  for (const [index, token] of tokens.entries()) {
-    const intraword = isWordStarEmphasis(token, text, tokens[index + 1]?.raw ?? "");
-    text += intraword ? token.raw : plainText(token, lineBreak);
+function plainText(node: Token, separator = " "): string {
+  if (silent.has(node.type)) return "";
+  if (node.type === "br") return separator;
+  if (node.type === "html") return node.raw.replace(/<[^>]*>/gu, " ");
+  if (isList(node)) return previewBlocks(node.items);
+  if (node.type === "blockquote" || node.type === "list_item") return previewBlocks(node.tokens ?? []);
+  if (node.type === "table") {
+    const cells = node.header.map(plainTextOf);
+    for (const row of node.rows) cells.push(...row.map(plainTextOf));
+    return cells.join(" ");
   }
-  return text;
+  if ("tokens" in node && Array.isArray(node.tokens)) return inlineText(node.tokens, separator);
+  if ("text" in node && typeof node.text === "string") return node.text;
+  return node.raw;
+}
+
+function inlineText(tokens: Token[], separator = " "): string {
+  return tokens.reduce((prefix, node, index) => {
+    const literal = isWordStarEmphasis(node, prefix, tokens[index + 1]?.raw ?? "");
+    return prefix + (literal ? node.raw : plainText(node, separator));
+  }, "");
 }
 
 export function isWordStarEmphasis(token: Token, before: string, after: string): boolean {
@@ -98,12 +91,7 @@ export function markdownPreviewSource(body: string, limit = MARKDOWN_PREVIEW_SOU
 }
 
 export function markdownPreviewText(body: string): string {
-  return markdown
-    .lexer(body)
-    .map((token) => plainText(token))
-    .join(" ")
-    .replace(/\s+/gu, " ")
-    .trim();
+  return previewBlocks(markdown.lexer(body)).trim().replace(/\s+/gu, " ");
 }
 
 export function markdownImageName(alt: string, url: string): string {

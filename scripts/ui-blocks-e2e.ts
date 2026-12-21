@@ -73,6 +73,7 @@ import {
   type UiBlockValue,
   type UiBlockVaultRequest,
   uiBlockAnswersFromResponse,
+  uiConfirmAnswersWithPreview,
 } from "@openbot/contracts/ui-blocks";
 import { Effect } from "effect";
 import { AttentionRegistry, type PromptResponder } from "../src/backend/agent/attention-registry";
@@ -553,6 +554,63 @@ try {
     assert.deepEqual(client.answers.get(id)?.value, { status: "skipped", blockId: `block-${id}` });
     assert.equal(message.uiBlock?.state.status, "closed");
     assert.equal(message.uiBlock?.state.outcome, undefined);
+  });
+
+  await step("each complete choice label takes priority over punctuation", async () => {
+    const { id, spec, message } = ask(
+      {
+        type: "choice",
+        multiple: true,
+        title: "Select the stops",
+        options: [
+          { id: "a", label: "Paris, France" },
+          { id: "b", label: "Rome" },
+          { id: "c", label: "Paris" },
+          { id: "d", label: "France" },
+        ],
+      },
+      "stops",
+    );
+    const response = { actionId: "submit", values: { selected: ["a", "b"] } };
+    const submitted = uiConfirmAnswersWithPreview(spec, response, "An unrelated draft");
+    assert.deepEqual(submitted, { choice: ["Paris, France\nRome"] });
+    await answer(id, submitted, OWNER);
+    assert.deepEqual(client.answers.get(id)?.value?.values, response.values);
+    assert.deepEqual(message.uiBlock?.state.response, response);
+    return message.uiBlock?.state;
+  });
+
+  await step("submit a form with optional fields that share names with object properties", async () => {
+    const { id, spec, message } = ask(
+      {
+        type: "form",
+        title: "Choose a station",
+        fields: [
+          { kind: "text", label: "Station", id: "station", required: true },
+          { kind: "text", label: "Builder", id: "constructor" },
+          { kind: "text", label: "Format", id: "toString" },
+        ],
+      },
+      "station",
+    );
+    const response = { actionId: "submit", values: { station: "Central" } };
+    const submitted = asNewClient(spec, response);
+    assert.deepEqual(submitted, { station: ["Central"] });
+    await answer(id, submitted, OWNER);
+    assert.deepEqual(message.uiBlock?.state.response, response);
+    assert.deepEqual(client.answers.get(id)?.value?.values, response.values);
+    return message.uiBlock?.state;
+  });
+
+  await step("an unchanged confirmation sends no preview edit", async () => {
+    const { id, spec } = ask(draftSpec, "confirm-unchanged");
+    const submitted = uiConfirmAnswersWithPreview(spec, { actionId: "send" }, draftSpec.preview);
+    assert.equal(Object.hasOwn(submitted, UI_CONFIRM_PREVIEW_ANSWER_ID), false);
+    await answer(id, submitted, OWNER);
+    const sent = client.answers.get(id);
+    assert.equal(sent?.value?.actionId, "send");
+    assert.equal(sent?.value?.preview, undefined);
+    return sent?.value;
   });
 
   await step("a phone's location reaches the agent once and is never stored", async () => {

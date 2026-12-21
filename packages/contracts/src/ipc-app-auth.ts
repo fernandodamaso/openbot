@@ -20,6 +20,7 @@ export interface AppInfo {
   analyticsInstallId?: string;
   telemetryOff?: true;
   softwareRendering?: boolean;
+  meetEnabled?: boolean;
   hourCycle?: HourCycle;
   aboveAppsSupport?: AboveAppsSupport;
   dynamicIslandUnavailable?: boolean;
@@ -368,6 +369,7 @@ export interface ComputerUsePermission {
 }
 
 export interface ComputerUseState {
+  browserProfileAccess: boolean;
   status: ComputerUseStatus;
   permissions: readonly ComputerUsePermission[];
   message: string | null;

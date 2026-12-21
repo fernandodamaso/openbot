@@ -19,12 +19,10 @@ const STORIES: StoryCase[] = [
   { id: "conversation-conversation--streaming-while-reading-long-history", anchor: REPLY },
   {
     id: "conversation-conversation--reply-burst-while-reading-history",
-
     composer: AGENT_COMPOSER,
   },
   {
     id: "conversation-conversation--reply-burst-while-reading-long-history",
-
     composer: AGENT_COMPOSER,
   },
   { id: "conversation-channel--streaming-while-reading-history", anchor: REPLY },
@@ -56,16 +54,10 @@ interface HoldResult {
   anchorMoved: number;
 }
 
-interface BottomHold {
-  samples: number;
-  maxRemaining: number;
-  minScrollTopDelta: number;
-}
-
 interface StoryResult {
   follows?: Position;
   followsAfterSidewaysSwipe?: Position;
-  staysAtBottom?: BottomHold;
+  staysAtBottom?: Awaited<ReturnType<typeof measureFollowing>>;
   shortScrollUp?: HoldResult;
   longScrollUp?: HoldResult;
   followsAgain?: Position;
@@ -178,88 +170,123 @@ async function assertFollows(page: Page, story: StoryCase, name: string): Promis
   return result;
 }
 
-async function assertStaysAtBottom(page: Page, story: StoryCase): Promise<BottomHold> {
-  const { samples, grew } = await page.evaluate(
-    ({ scrollSelector, growth }) => {
-      const scroll = document.querySelector<HTMLElement>(scrollSelector);
-      if (!scroll) throw new Error("The conversation is missing.");
-      const from = scroll.scrollHeight;
-      const samples: Array<{ scrollTop: number; remaining: number }> = [];
-      const record = () => {
-        samples.push({
-          scrollTop: scroll.scrollTop,
-          remaining: scroll.scrollHeight - scroll.scrollTop - scroll.clientHeight,
-        });
-      };
-      record();
-      return new Promise<{ samples: Array<{ scrollTop: number; remaining: number }>; grew: boolean }>((done) => {
-        const step = () => {
-          record();
-          const grew = scroll.scrollHeight >= from + growth;
-          if (grew || samples.length > 1_800) done({ samples, grew });
-          else requestAnimationFrame(step);
+async function measureFollowing(page: Page, story: StoryCase) {
+  const observation = await page.evaluate(
+    async ({ selector, minimum }) => {
+      const area = document.querySelector(selector);
+      if (!area) throw new Error("The conversation is missing.");
+      const frame = () => new Promise<number>((resolve) => requestAnimationFrame(resolve));
+      const read = () => {
+        const { scrollHeight, scrollTop, clientHeight } = area;
+        const row = Array.from(area.querySelectorAll("[data-index]")).at(-1);
+        return {
+          scrollHeight,
+          scrollTop,
+          clientHeight,
+          gap: scrollHeight - clientHeight - scrollTop,
+          lastIndex: row?.getAttribute("data-index"),
+          rowHeight: row?.getBoundingClientRect().height,
+          attached: area.isConnected,
         };
-        requestAnimationFrame(step);
-      });
+      };
+      const first = read();
+      const started = performance.now();
+      let before = first;
+      const start = first.scrollHeight;
+      let largestDrop: { before: typeof before; after: typeof before } | undefined;
+      let lost = false;
+      let maxRemaining = 0;
+      let minScrollTopDelta = 0;
+      let samples = 1;
+      while (samples <= 1800) {
+        await frame();
+        samples++;
+        const after = read();
+        if (before.gap > 80 && after.gap > 80) lost = true;
+        maxRemaining = Math.max(after.gap, maxRemaining);
+        const delta = after.scrollTop - before.scrollTop;
+        if (delta < minScrollTopDelta) {
+          minScrollTopDelta = delta;
+          largestDrop = { before, after };
+        }
+        before = after;
+        if (after.scrollHeight - start >= minimum) break;
+      }
+      const current = document.querySelector(selector);
+      return {
+        start,
+        end: area.scrollHeight,
+        first,
+        last: before,
+        elapsed: Math.round(performance.now() - started),
+        visibility: document.visibilityState,
+        sameArea: current === area,
+        currentHeight: current?.scrollHeight,
+        lost,
+        samples,
+        maxRemaining,
+        minScrollTopDelta,
+        largestDrop,
+      };
     },
-    { scrollSelector: SCROLL, growth: GROWTH },
+    { selector: SCROLL, minimum: GROWTH },
   );
-  assert.ok(grew && samples.length >= 2, `${story.id}: the chat did not grow at the bottom.`);
-  let maxRemaining = 0;
-  let minScrollTopDelta = 0;
-  for (let index = 1; index < samples.length; index += 1) {
-    const previous = samples[index - 1];
-    const current = samples[index];
-    if (!previous || !current) continue;
-    maxRemaining = Math.max(maxRemaining, current.remaining);
-    minScrollTopDelta = Math.min(minScrollTopDelta, current.scrollTop - previous.scrollTop);
-    assert.ok(
-      current.remaining <= 80 || previous.remaining <= 80,
-      `${story.id}: the chat left the bottom while a turn ran (remaining ${current.remaining}).`,
-    );
-    assert.ok(current.scrollTop + TOLERANCE >= previous.scrollTop, `${story.id}: the chat jumped up while a turn ran.`);
-  }
-  return { samples: samples.length, maxRemaining, minScrollTopDelta };
+  const { start, end, samples, maxRemaining, minScrollTopDelta, lost } = observation;
+  assert(
+    end - start >= GROWTH && samples > 1,
+    `Expected ${story.id} to grow by at least ${GROWTH} px. ${JSON.stringify(observation)}`,
+  );
+  assert(!lost, `Two frames in ${story.id} were more than 80 pixels from the latest message.`);
+  assert(
+    minScrollTopDelta >= -TOLERANCE,
+    `The chat moved up ${-minScrollTopDelta} px in ${story.id}. ${JSON.stringify(observation.largestDrop)}`,
+  );
+  await page.waitForFunction(
+    ({ selector, limit }) => {
+      const area = document.querySelector(selector);
+      return area && area.scrollHeight - area.scrollTop <= area.clientHeight + limit;
+    },
+    { selector: SCROLL, limit: TOLERANCE },
+  );
+  return { maxRemaining, minScrollTopDelta, samples };
 }
 
 async function focusAbove(page: Page, preventScroll = false): Promise<void> {
-  await page.evaluate(
-    ({ scrollSelector, preventScroll }) => {
-      const scroll = document.querySelector<HTMLElement>(scrollSelector);
-      if (!scroll) throw new Error("The conversation is missing.");
-      const top = scroll.getBoundingClientRect().top;
-      const control = [...scroll.querySelectorAll<HTMLElement>("button")]
-        .filter((element) => element !== document.activeElement && element.getBoundingClientRect().bottom < top - 200)
-        .at(-1);
-      if (!control) throw new Error("No control above the view.");
-      control.focus({ preventScroll });
-      return new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(() => done(undefined))));
-    },
-    { scrollSelector: SCROLL, preventScroll },
-  );
+  await page
+    .locator(SCROLL)
+    .first()
+    .evaluate(async (area, stay) => {
+      const ceiling = area.getBoundingClientRect().top - 200;
+      const buttons = Array.from(area.querySelectorAll("button"));
+      const target = buttons.findLast(
+        (button) => button !== document.activeElement && button.getBoundingClientRect().bottom < ceiling,
+      );
+      if (!target) throw new Error("The test needs a button above the visible messages.");
+      target.focus({ preventScroll: stay });
+      for (let frame = 0; frame < 2; frame++) await new Promise<number>((resolve) => requestAnimationFrame(resolve));
+    }, preventScroll);
 }
 
 async function railJump(page: Page): Promise<void> {
-  await page.evaluate((scrollSelector) => {
-    const scroll = document.querySelector<HTMLElement>(scrollSelector);
-    if (!scroll) throw new Error("The conversation is missing.");
-    const link = [...document.querySelectorAll<HTMLElement>(".chat-scroll-rail-link")].at(-5);
-    if (!link) throw new Error("The scroll rail has no section to jump to.");
-    link.click();
-    return new Promise((done, reject) => {
-      let frames = 0;
-      let last = scroll.scrollTop;
-      let still = 0;
-      const step = () => {
-        still = scroll.scrollTop === last ? still + 1 : 0;
-        last = scroll.scrollTop;
-        if (still >= 6) done(undefined);
-        else if (++frames > 1_800) reject(new Error("The scroll rail jump did not settle."));
-        else requestAnimationFrame(step);
-      };
-      requestAnimationFrame(step);
+  await page
+    .locator(SCROLL)
+    .first()
+    .evaluate(async (area) => {
+      const sections = document.querySelectorAll<HTMLElement>(".chat-scroll-rail-link");
+      const target = sections[sections.length - 5];
+      if (!target) throw new Error("The test needs at least five sections on the rail.");
+      target.click();
+      let lastMovement = 0;
+      let previous = area.scrollTop;
+      for (let frame = 1; frame <= 1801; frame++) {
+        await new Promise<number>((resolve) => requestAnimationFrame(resolve));
+        const next = area.scrollTop;
+        if (previous !== next) lastMovement = frame;
+        if (frame - lastMovement >= 6) return;
+        previous = next;
+      }
+      throw new Error("The chat continued to scroll after the rail jump.");
     });
-  }, SCROLL);
 }
 
 async function newMessageCount(page: Page): Promise<number> {
@@ -269,7 +296,21 @@ async function newMessageCount(page: Page): Promise<number> {
 
 async function openStory(page: Page, story: StoryCase): Promise<void> {
   await page.goto(`${storybook}/iframe.html?id=${story.id}&viewMode=story`);
-  await page.locator(`${SCROLL} [data-index]`).first().waitFor();
+  const selector = `${SCROLL} ${story.anchor ?? '[data-chat-search-message^="reply-burst-"]'}`;
+  const latest = page.locator(selector).last();
+  await latest.waitFor();
+  await page.evaluate(async () => {
+    await document.fonts.ready;
+  });
+  const firstText = await latest.textContent();
+  await page.waitForFunction(
+    ({ selector, initial }) => {
+      const replies = document.querySelectorAll(selector);
+      const text = replies.item(replies.length - 1)?.textContent;
+      return text && text !== initial;
+    },
+    { selector, initial: firstText },
+  );
 }
 
 async function checkStory(page: Page, story: StoryCase, result: StoryResult): Promise<void> {
@@ -283,15 +324,7 @@ async function checkStory(page: Page, story: StoryCase, result: StoryResult): Pr
   await page.mouse.wheel(-60, -1);
   result.followsAfterSidewaysSwipe = await assertFollows(page, story, "new content after a sideways swipe");
 
-  result.staysAtBottom = await assertStaysAtBottom(page, story);
-  await page.waitForFunction(
-    ([selector, tolerance]) => {
-      const scroll = document.querySelector(selector);
-      return scroll && scroll.scrollHeight - scroll.clientHeight - scroll.scrollTop <= tolerance;
-    },
-    [SCROLL, TOLERANCE] as const,
-  );
-
+  result.staysAtBottom = await measureFollowing(page, story);
   result.shortScrollUp = await holds(page, story, () => wheel(page, -40));
   result.longScrollUp = await holds(page, story, () => longScrollUp(page));
   await page.screenshot({ path: resolve(OUT, `${story.id.replace("conversation-", "")}.png`) });

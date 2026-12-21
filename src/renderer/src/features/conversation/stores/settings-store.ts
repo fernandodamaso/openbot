@@ -99,29 +99,21 @@ export function createSettingsStore(deps: SettingsStoreDeps) {
     if (latestAttempt?.generation !== generation) return { saved: true };
     latestAttempt.pending = false;
     if (abandoned) return { saved: false };
-    if (saved) {
-      const activeAgent = deps.props.agent;
-      if (activeAgent?.id === agentId) {
-        const runtime = activeAgent.pendingRuntime ?? activeAgent;
-        if (isKnownAgentProvider(runtime.provider)) deps.setSettingsProvider(runtime.provider);
-        deps.setSettingsModel(runtime.model);
-        deps.setSettingsReasoning(runtime.reasoningEffort);
-      }
-      return { saved: true };
+    const agent = deps.props.agent;
+    if (agent?.id !== agentId) return saved ? { saved } : { saved, refusal };
+    if (!saved) {
+      const current = {
+        provider: deps.settingsProvider(),
+        model: deps.settingsModel(),
+        reasoningEffort: deps.settingsReasoning(),
+      };
+      if (!runtimeSettingsEqual(current, settings)) return { saved, refusal };
     }
-
-    const activeAgent = deps.props.agent;
-    const currentSettings = {
-      provider: deps.settingsProvider(),
-      model: deps.settingsModel(),
-      reasoningEffort: deps.settingsReasoning(),
-    };
-    if (activeAgent?.id !== agentId || !runtimeSettingsEqual(currentSettings, settings))
-      return { saved: false, refusal };
-    const runtime = activeAgent.pendingRuntime ?? activeAgent;
-    if (isKnownAgentProvider(runtime.provider)) deps.setSettingsProvider(runtime.provider);
-    deps.setSettingsModel(runtime.model);
-    deps.setSettingsReasoning(runtime.reasoningEffort);
+    const { provider, model, reasoningEffort } = agent.pendingRuntime ?? agent;
+    if (isKnownAgentProvider(provider)) deps.setSettingsProvider(provider);
+    deps.setSettingsModel(model);
+    deps.setSettingsReasoning(reasoningEffort);
+    if (saved) return { saved };
     if (errorMessage) {
       deps.setComposerError(refusal ? currentText().errorMessage(refusal.error, errorMessage) : errorMessage, target);
     }

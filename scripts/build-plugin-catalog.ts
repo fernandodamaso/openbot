@@ -333,10 +333,10 @@ function parseServer(slug: string, value: unknown): PluginServer {
     if (!isString(value.command) || value.command.trim().length === 0 || !Array.isArray(value.args)) {
       throw new Error(`Plugin ${slug} server needs a command and args.`);
     }
-    if (!value.args.every(isString)) {
-      throw new Error(`Plugin ${slug} server args must all be strings: ${JSON.stringify(value.args)}.`);
-    }
-    const args = [...value.args];
+    const args = value.args.map((item, index) => {
+      if (isString(item)) return item;
+      throw new Error(`Plugin ${slug} server argument ${index + 1} must be a string.`);
+    });
     const env = parseServerEnv(slug, value.env, auth);
     return {
       name: value.name,

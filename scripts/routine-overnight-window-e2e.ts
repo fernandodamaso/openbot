@@ -136,35 +136,39 @@ const root = await mkdtemp(join(tmpdir(), "openbot-routine-overnight-"));
 const database = new OpenBotDatabase(root);
 let fatal: string | undefined;
 
-try {
+async function saveWindows() {
   await Effect.runPromise(database.initialize());
-  const store = new AgentRoutineStore(database);
-  const saved = cases.map((fixture) => {
-    const routine = store.create(
-      {
-        agentId: fixture.name,
-        name: fixture.name,
-        instruction: "Check the overnight window.",
-        active: true,
-        timezone: "UTC",
-        schedule: routineScheduleFromDraft(fixture.draft),
-      },
-      new Date(START.getTime() - MINUTE_MS),
-    );
-    return { fixture, routine };
-  });
+  const saved: { fixture: WindowCase; id: string }[] = [];
+  const writer = new AgentRoutineStore(database);
+  const baseline = START.getTime() - MINUTE_MS;
+  for (const fixture of cases) {
+    const { name, draft } = fixture;
+    const input = {
+      name,
+      instruction: "Check the overnight window.",
+      active: true,
+      timezone: "UTC",
+      schedule: routineScheduleFromDraft(draft),
+      agentId: name,
+    };
+    saved.push({ fixture, id: writer.create(input, new Date(baseline)).id });
+  }
+  return saved;
+}
 
+try {
+  const saved = await saveWindows();
   database.close();
   await Effect.runPromise(database.initialize());
   const reopened = new AgentRoutineStore(database);
-  for (const { fixture, routine } of saved) {
+  for (const { fixture, id } of saved) {
     const report: CaseReport = { name: fixture.name, passed: false };
     reports.push(report);
     try {
       assert.equal(routineDraftProblemCode(fixture.draft), null, "The draft can be saved.");
       report.runsPerDay = routineRunsPerDay(fixture.draft.window, fixture.draft.everyHours);
       assert.equal(report.runsPerDay, fixture.runsPerDay);
-      const loaded = reopened.get(fixture.name, routine.id);
+      const loaded = reopened.get(fixture.name, id);
       assert.ok(loaded, "The routine reads back after a reopen.");
       const schedule = loaded.trigger.schedule;
       assert.ok(schedule.kind === "custom", "An hourly window saves as a cron expression.");

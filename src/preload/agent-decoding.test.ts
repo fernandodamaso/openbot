@@ -1,14 +1,43 @@
 import type { AgentModelOption } from "@openbot/contracts/ipc";
 import { defaultFollowUpSettings } from "@openbot/contracts/team-protocol/follow-ups-v1";
+import { defaultAssistanceSettings } from "@openbot/contracts/team-protocol/proactive-assistance-v1";
 import { describe, expect, it } from "vitest";
 import {
   decodeAgentStatusFromMain,
+  decodeAssistanceFromMain,
   decodeFollowUpServerStatusFromMain,
   decodeFollowUpStatusFromMain,
   decodeFollowUpsFromMain,
   decodeHostProviderAccountsFromMain,
+  decodeMeetModelSettingsFromMain,
   decodeQuitShortcutHint,
 } from "./agent-decoding";
+
+describe("Meet speech models at the desktop boundary", () => {
+  const local = "whisper-turbo";
+  const server = `voice-server-${"a".repeat(64)}`;
+  const settings = { modelId: server, defaultModelId: local, available: [local, server], serverModelName: "Speech" };
+  it("passes only model choices to the renderer", () => {
+    expect(decodeMeetModelSettingsFromMain({ ...settings, extra: "private" })).toEqual(settings);
+    const offline = { ...settings, available: [local], serverModelName: null };
+    expect(decodeMeetModelSettingsFromMain(offline)).toEqual(offline);
+  });
+  it("rejects malformed, duplicate or unlabelled models", () => {
+    for (const invalid of [
+      { modelId: "unknown" },
+      { defaultModelId: "voice-server-x" },
+      { available: null },
+      { available: [server, local, local] },
+      { available: [local, "invalid"] },
+      { available: [local] },
+      { serverModelName: null },
+      { serverModelName: " " },
+      { serverModelName: "a\nb" },
+      { serverModelName: "a".repeat(129) },
+    ])
+      expect(() => decodeMeetModelSettingsFromMain({ ...settings, ...invalid })).toThrow();
+  });
+});
 
 describe("follow-ups at the desktop boundary", () => {
   const snapshot = {
@@ -184,5 +213,43 @@ describe("decodeHostProviderAccountsFromMain", () => {
     ]) {
       expect(() => decodeHostProviderAccountsFromMain(accounts(pools))).toThrow("Invalid provider accounts response.");
     }
+  });
+});
+
+describe("proactive assistance at the desktop boundary", () => {
+  it("rejects private state, excessive usage fields and malformed drafts", () => {
+    const snapshot = {
+      settings: defaultAssistanceSettings(),
+      choices: [],
+      routines: [],
+      offers: [],
+      revision: 0,
+      account: null,
+      issue: null,
+      stopped: [],
+      ratings: [],
+      quiet: [],
+      lastCheckedAt: null,
+      nextCheckAt: null,
+      pending: 0,
+      usage: {
+        reviews: 13,
+        investigations: 0,
+        costMicros: 0,
+        reservedMicros: 0,
+        unknown: 0,
+        tokens: 9000,
+        resetAt: "2027-01-05T00:00:00.000Z",
+      },
+    };
+    expect(decodeAssistanceFromMain(snapshot)).toEqual(snapshot);
+    for (const bad of [
+      { memberId: "private" },
+      { pending: 61 },
+      { settings: { ...snapshot.settings, dailyLimitCents: -2 } },
+      { usage: { ...snapshot.usage, reservations: ["private"] } },
+      { offers: [{ draft: "unverified" }] },
+    ])
+      expect(() => decodeAssistanceFromMain({ ...snapshot, ...bad })).toThrow();
   });
 });

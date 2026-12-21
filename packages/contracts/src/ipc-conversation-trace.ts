@@ -49,9 +49,9 @@ function isConversationTraceStep(value: unknown): value is ConversationTraceStep
     isDynamicRecord(value) &&
     isIdentifier(value.id) &&
     isOneOf(CONVERSATION_TRACE_STEP_KINDS, value.kind) &&
-    (value.text === undefined || isBoundedString(value.text, CONVERSATION_TRACE_TEXT_LIMIT)) &&
-    (value.command === undefined || isBoundedString(value.command, CONVERSATION_TRACE_TEXT_LIMIT)) &&
-    (value.error === undefined || isBoundedString(value.error, CONVERSATION_TRACE_TEXT_LIMIT)) &&
+    [value.text, value.command, value.error].every(
+      (field) => field === undefined || isBoundedString(field, CONVERSATION_TRACE_TEXT_LIMIT),
+    ) &&
     (value.recipientAgentIds === undefined ||
       (Array.isArray(value.recipientAgentIds) &&
         value.recipientAgentIds.length <= INPUT_LIMITS.messageRecipients &&

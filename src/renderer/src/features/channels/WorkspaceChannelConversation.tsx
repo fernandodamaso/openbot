@@ -47,6 +47,7 @@ export function WorkspaceChannelConversation(props: { account: () => CentralAuth
 function DesktopChannelConversation(props: { channelId: string; account: () => CentralAuthUser }) {
   const channels = useChannels();
   const platform = usePlatform();
+  const device = () => platform.appInfo()?.platform;
   const scope = useServerScope();
   const connectors = useConnectors();
   const { selectAgent, messageFocusRequest, globalSearchOpen } = useNavigation();
@@ -137,10 +138,14 @@ function DesktopChannelConversation(props: { channelId: string; account: () => C
     <Conversation
       channel={view.source}
       notice={<ChannelErrorNotice />}
-      platform={platform.appInfo()?.platform}
+      platform={device()}
       connectors={connectors.active}
       appSettingOpener={appSettingRowOpener(
-        () => ({ platform: platform.appInfo()?.platform, chatWindow: platform.secondaryWindow }),
+        () => ({
+          platform: device(),
+          chatWindow: platform.secondaryWindow,
+          proactivity: activeServerSupportsCapability("follow-ups-v1"),
+        }),
         openAppSettingRow,
       )}
       agentStatus={shownAgentStatus()}

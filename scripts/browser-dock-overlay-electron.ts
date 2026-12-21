@@ -3,18 +3,13 @@ import { mkdir, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { type BrowserDockPresentation, IPC_ENDPOINTS } from "@openbot/contracts/ipc";
 import { redactText } from "@openbot/logging";
-import { app, BrowserWindow, ipcMain, type WebContents, WebContentsView, webContents } from "electron";
+import { app, type BrowserWindow, ipcMain, type WebContents, WebContentsView, webContents } from "electron";
 import { z } from "zod";
 import { runCauseEffect } from "../src/backend/effect-boundary";
 import { BrowserDockOverlay } from "../src/main/browser-dock-overlay";
+import { argument, fixturePaths, hiddenFixtureWindow, launchFixture } from "./browser-electron-fixture";
 
-const argument = (name: string) => {
-  const value = process.argv.find((item) => item.startsWith(`--${name}=`))?.slice(name.length + 3);
-  if (!value) throw new Error(`Missing ${name}.`);
-  return value;
-};
-const fixtureRoot = argument("fixture-root");
-const reportPath = argument("report-path");
+const { fixtureRoot, reportPath } = fixturePaths();
 const runId = argument("run-id");
 
 const PAGE = { tabId: "fixture-tab", bounds: { x: 0, y: 40, width: 1000, height: 700 }, zoomFactor: 1 };
@@ -65,28 +60,16 @@ function presentation(notes: string[]): BrowserDockPresentation {
   };
 }
 
-void main().catch((error) => {
-  process.stderr.write(`${redactText(String(error))}\n`);
-  app.exit(1);
-});
+void launchFixture(fixtureRoot, main);
 
 async function main(): Promise<void> {
-  app.setPath("userData", join(fixtureRoot, "profile"));
-  app.setPath("sessionData", join(fixtureRoot, "session"));
-  if (process.platform === "darwin") app.setActivationPolicy("accessory");
   phase("entry-start");
   try {
     const preloadPath = join(fixtureRoot, "dock-preload.cjs");
     await writeFile(preloadPath, PRELOAD);
     await app.whenReady();
     phase("electron-ready");
-    window = new BrowserWindow({
-      show: false,
-      width: 1000,
-      height: 760,
-      focusable: false,
-      webPreferences: { sandbox: true, contextIsolation: true, nodeIntegration: false },
-    });
+    window = hiddenFixtureWindow(1000, 760);
     const dock = new BrowserDockOverlay({
       mainWindow: window,
       preloadPath,

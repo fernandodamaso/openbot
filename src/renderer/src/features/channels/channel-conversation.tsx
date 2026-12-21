@@ -175,18 +175,17 @@ export function createChannelConversation(env: ChannelConversationEnvironment) {
     return channels.agents().find((agent) => agent.id === speakerId);
   });
 
+  const selected = () => channels.state.selectedId === channelId;
+  const settingsOpen = () => channels.state.editing === "settings" && selected();
   let settingsNonce = 0;
   const settingsRequest = createMemo<AgentSettingsRequest | null>((previous) => {
-    if (channels.state.editing !== "settings" || channels.state.selectedId !== channelId) return previous ?? null;
+    if (!settingsOpen()) return previous ?? null;
     settingsNonce += 1;
     return { agentId: channelId, nonce: settingsNonce };
   });
-  createEffect(
-    () => channels.state.editing === "settings" && channels.state.selectedId === channelId,
-    (requested) => {
-      if (requested) channels.closeEditor();
-    },
-  );
+  createEffect(settingsOpen, (requested) => {
+    if (requested) channels.closeEditor();
+  });
 
   async function sendMessage(
     body: string,
@@ -254,7 +253,7 @@ export function createChannelConversation(env: ChannelConversationEnvironment) {
 
   const source: ConversationChannelSource = {
     id: channelId,
-    loading: () => channels.state.selectedId === channelId && channels.state.loading,
+    loading: () => selected() && channels.state.loading,
     name: () => page()?.channel.name ?? summary()?.name ?? "",
     readOnly,
     ownMessage: ownRow,

@@ -94,15 +94,7 @@ export function isCodexTurnNotRunning(error: unknown): boolean {
   );
 }
 
-function isCodexMissingThreadError(error: unknown): boolean {
-  return (
-    error instanceof AppServerError &&
-    (/thread not found:/i.test(error.message) ||
-      /\bno rollout found\b/i.test(error.message) ||
-      CODEX_MISSING_SOURCE_ROLLOUT.test(error.message) ||
-      isCodexUnconfiguredThreadProvider(error))
-  );
-}
+const MISSING_CODEX_HISTORY = [/thread not found:|\bno rollout found\b/i, CODEX_MISSING_SOURCE_ROLLOUT];
 
 function isCodexUnconfiguredThreadProvider(error: AppServerError): boolean {
   return (
@@ -343,7 +335,12 @@ export function isMissingProviderSessionError(error: unknown, provider: AgentPro
   if (error instanceof RequestError) return false;
   if (provider === "claude") return error instanceof MissingClaudeSessionError;
   if (error instanceof MissingPiSessionError) return true;
-  if (provider === "codex") return isCodexMissingThreadError(error);
+  if (provider === "codex") {
+    if (!(error instanceof AppServerError)) return false;
+    return (
+      MISSING_CODEX_HISTORY.some((pattern) => pattern.test(error.message)) || isCodexUnconfiguredThreadProvider(error)
+    );
+  }
   if (
     (provider !== "grok" &&
       provider !== "opencode" &&
@@ -519,6 +516,18 @@ function bridgedTool(item: ThreadItem) {
 }
 
 const TOOL_RESULT_PROGRESS = sourceText("status.agent.toolResultReviewing");
+
+const toolProgressMessages = [
+  [/(search|browser|fetch|navigate|open_url|web)/u, "status.agent.sourcesSearching", "status.agent.sourcesReviewing"],
+  [/(read|find|list|get|inspect|snapshot)/u, "status.agent.informationGathering", "status.agent.informationReviewing"],
+  [/(test|check|lint|build|verify)/u, "status.agent.workChecking", "status.agent.workReviewing"],
+  [
+    /(write|edit|patch|create|update|delete|move|filechange)/u,
+    "status.agent.changesMaking",
+    "status.agent.changesReviewing",
+  ],
+  [/(agent|delegate|message|send)/u, "status.agent.agentCoordinating", "status.agent.agentResponseReviewing"],
+] as const;
 
 export function openBotTool(item: ThreadItem): string | null {
   const bridged = bridgedToolName(item);
@@ -726,6 +735,7 @@ export function toolProgressText(item: ThreadItem, completed: boolean): string |
     return sourceText(completed ? "status.computerUse.progressDeciding" : "status.computerUse.progressActing");
   }
   const openBot = openBotTool(item);
+  if (openBot === "wait_for_command") return completed ? null : sourceText("status.agent.commandRunningUnnamed");
   if (openBot === "search_memories" || openBot === "list_memories") {
     return completed ? null : sourceText("status.agent.memoriesSearching");
   }
@@ -761,22 +771,8 @@ export function toolProgressText(item: ThreadItem, completed: boolean): string |
   if (isToolLoading(item, openBot)) {
     return completed ? TOOL_RESULT_PROGRESS : sourceText("status.agent.toolStepWorking");
   }
-  if (/(search|browser|fetch|navigate|open_url|web)/u.test(descriptor)) {
-    return completed ? sourceText("status.agent.sourcesReviewing") : sourceText("status.agent.sourcesSearching");
-  }
-  if (/(read|find|list|get|inspect|snapshot)/u.test(descriptor)) {
-    return completed
-      ? sourceText("status.agent.informationReviewing")
-      : sourceText("status.agent.informationGathering");
-  }
-  if (/(test|check|lint|build|verify)/u.test(descriptor)) {
-    return completed ? sourceText("status.agent.workReviewing") : sourceText("status.agent.workChecking");
-  }
-  if (/(write|edit|patch|create|update|delete|move|filechange)/u.test(descriptor)) {
-    return completed ? sourceText("status.agent.changesReviewing") : sourceText("status.agent.changesMaking");
-  }
-  if (/(agent|delegate|message|send)/u.test(descriptor)) {
-    return completed ? sourceText("status.agent.agentResponseReviewing") : sourceText("status.agent.agentCoordinating");
+  for (const [pattern, running, reviewing] of toolProgressMessages) {
+    if (pattern.test(descriptor)) return sourceText(completed ? reviewing : running);
   }
   if (!completed && isShellCommand(item)) {
     return sourceText("status.agent.commandRunningUnnamed");

@@ -87,7 +87,7 @@ export interface ComposerActionsDeps {
   uploadFailed: () => boolean;
   syncAttachmentImports: () => void;
   setPastePreviews: SetPastePreviews;
-  attachmentImports: Map<string, ConversationTarget>;
+  attachmentImports: Pick<Map<string, ConversationTarget>, "set" | "delete">;
   drafts: () => Record<string, ComposerDraft>;
   setDrafts: (update: (current: Record<string, ComposerDraft>) => Record<string, ComposerDraft>) => void;
   editingAgentId: () => string | null;
@@ -178,6 +178,22 @@ export async function importPastedFiles(
   return imported;
 }
 
+type ClipboardSource = Pick<PastedComposerCopy, "sourceIds" | "text">;
+
+function pastedReferences(attachments: readonly DraftAttachment[], source?: ClipboardSource): string {
+  if (!source) return attachments.map(({ id, name }) => serializeAttachmentReference(name, id)).join(" ");
+  const bySource = new Map<string, { attachmentId: string; name: string }>();
+  for (const [index, attachment] of attachments.entries()) {
+    const original = source.sourceIds[index];
+    if (original !== undefined) bySource.set(original, { attachmentId: attachment.id, name: attachment.name });
+  }
+  return rewriteAttachmentReferences(source.text, ({ attachmentId }) => bySource.get(attachmentId));
+}
+
+function attachmentSlots(draft: ComposerDraft): number {
+  return Math.max(INPUT_LIMITS.attachments - draft.attachments.length, 0);
+}
+
 export function createComposerActions(deps: ComposerActionsDeps) {
   function storeQueueEdit(edit: StoredQueueEdit): void {
     if (deps.persistQueueEdit) window.localStorage.setItem(QUEUE_EDIT_STORAGE_KEY, JSON.stringify(edit));
@@ -204,8 +220,16 @@ export function createComposerActions(deps: ComposerActionsDeps) {
     deps.stopComposerTyping();
   }
 
-  async function addAttachments(selected: DraftAttachment[], target = deps.currentTarget()) {
-    if (!target) return [];
+  async function addAttachments(
+    selected: DraftAttachment[],
+    target = deps.currentTarget(),
+  ): Promise<DraftAttachment[]> {
+    const accepted: DraftAttachment[] = [];
+    if (!target) return accepted;
+    const discard = (list: readonly DraftAttachment[]) => {
+      for (const item of list)
+        void conversationRuntime(deps.props).agent.discardDraftAttachment(item.id, target.serverId);
+    };
     const pendingSave = deps.editingPendingSave();
     if (
       pendingSave &&
@@ -214,19 +238,15 @@ export function createComposerActions(deps: ComposerActionsDeps) {
       pendingSave.deliveryId === deps.editingDeliveryId() &&
       pendingSave.editId === deps.editingEditId()
     ) {
-      for (const attachment of selected)
-        void conversationRuntime(deps.props).agent.discardDraftAttachment(attachment.id, target.serverId);
+      discard(selected);
       deps.setComposerError(t("composer.error.saveUnconfirmed"), target);
-      return [];
+      return accepted;
     }
     deps.clearConversationError(target);
     const key = composerDraftKey(target);
-    const draft = deps.drafts()[key] ?? EMPTY_DRAFT;
-    const available = Math.max(0, INPUT_LIMITS.attachments - draft.attachments.length);
-    const accepted = selected.slice(0, available);
-    for (const attachment of selected.slice(available)) {
-      void conversationRuntime(deps.props).agent.discardDraftAttachment(attachment.id, target.serverId);
-    }
+    const available = attachmentSlots(deps.drafts()[key] ?? EMPTY_DRAFT);
+    accepted.push(...selected.slice(0, available));
+    discard(selected.slice(available));
     const editId = deps.editingEditId();
     const deliveryId = deps.editingDeliveryId();
     if (
@@ -249,16 +269,13 @@ export function createComposerActions(deps: ComposerActionsDeps) {
         );
         if (deps.editingEditId() !== editId) throw new Error(t("composer.error.editEnded"));
       } catch (error) {
-        for (const item of accepted)
-          void conversationRuntime(deps.props).agent.discardDraftAttachment(item.id, target.serverId);
+        discard(accepted.splice(0));
         deps.setConversationError(target, errorMessage(error, t("composer.error.keepAttachments")));
-        return [];
+        return accepted;
       }
     }
     const currentDraft = deps.drafts()[key] ?? EMPTY_DRAFT;
-    const remaining = Math.max(0, INPUT_LIMITS.attachments - currentDraft.attachments.length);
-    for (const item of accepted.splice(remaining))
-      void conversationRuntime(deps.props).agent.discardDraftAttachment(item.id, target.serverId);
+    discard(accepted.splice(attachmentSlots(currentDraft)));
     deps.setDrafts((current) => ({
       ...current,
       [key]: {
@@ -266,70 +283,61 @@ export function createComposerActions(deps: ComposerActionsDeps) {
         attachments: [...currentDraft.attachments, ...accepted],
       },
     }));
-    if (selected.length > accepted.length)
-      deps.setComposerError(t("composer.error.attachmentLimit", { limit: INPUT_LIMITS.attachments }), target);
+    if (accepted.length < selected.length) {
+      const exceeded = t("composer.error.attachmentLimit", { limit: INPUT_LIMITS.attachments });
+      deps.setComposerError(exceeded, target);
+    }
     deps.setShowComposerActions(false);
     return accepted;
   }
 
   async function pasteFiles(
-    files: ReadonlyArray<File | Promise<File>>,
+    files: readonly (File | Promise<File>)[],
     selection: ComposerSelection,
-    copy?: Pick<PastedComposerCopy, "text" | "sourceIds">,
+    copy?: ClipboardSource,
     text?: string,
   ): Promise<ComposerPasteResult | undefined> {
     const target = deps.currentTarget();
-    if (!target || deps.submitting()) return;
-    const before = deps.currentDraft().text;
+    if (deps.submitting() || !target) return;
+    const at = { before: deps.currentDraft().text, selection };
     const key = composerDraftKey(target);
-    const insert = (text: string): ComposerPasteResult | undefined => {
-      const result = insertAtSelection((deps.drafts()[key] ?? EMPTY_DRAFT).text, text, { before, selection });
-      if (result.value.length > INPUT_LIMITS.messageText) return;
+    const draft = () => deps.drafts()[key] ?? EMPTY_DRAFT;
+    function write(value: string, truncate = false) {
+      const insert = truncate ? insertPastedText : insertAtSelection;
+      const result = insert(draft().text, value, at);
+      if (!result || result.value.length > INPUT_LIMITS.messageText) return;
       deps.setDrafts((drafts) => ({ ...drafts, [key]: { ...(drafts[key] ?? EMPTY_DRAFT), text: result.value } }));
       return result;
-    };
-    const fallback = (): ComposerPasteResult | undefined => {
-      if (copy?.text) return insert(expandAttachmentReferences(copy.text));
-      if (text === undefined) return;
-      const result = insertPastedText((deps.drafts()[key] ?? EMPTY_DRAFT).text, text, { before, selection });
-      if (result)
-        deps.setDrafts((drafts) => ({ ...drafts, [key]: { ...(drafts[key] ?? EMPTY_DRAFT), text: result.value } }));
-      return result;
-    };
-    const requestId = crypto.randomUUID();
-    const runtime = conversationRuntime(deps.props);
-    deps.attachmentImports.set(requestId, target);
-    deps.syncAttachmentImports();
-    deps.clearConversationError(target);
+    }
+    function fallback() {
+      if (copy?.text) return write(expandAttachmentReferences(copy.text));
+      if (text !== undefined) return write(text, true);
+    }
+    const { agent } = conversationRuntime(deps.props);
+    const request = crypto.randomUUID();
     const previews = pastePreviewTracker(key, deps.setPastePreviews);
+    deps.attachmentImports.set(request, target);
+    deps.syncAttachmentImports();
     try {
+      deps.clearConversationError(target);
       const imported = await importPastedFiles(
         files,
-        () => (deps.drafts()[key] ?? EMPTY_DRAFT).attachments.length,
-        (data) => runtime.agent.importAttachmentData(data, target.serverId),
+        () => draft().attachments.length,
+        (data) => agent.importAttachmentData(data, target.serverId),
         previews.onAccepted,
       );
-      const accepted = await addAttachments(imported, target);
-      if (!accepted.length) return fallback();
-      const replacements = new Map((copy?.sourceIds ?? []).map((id, index) => [id, accepted[index]]));
-      const inserted =
-        copy === undefined
-          ? accepted.map((attachment) => serializeAttachmentReference(attachment.name, attachment.id)).join(" ")
-          : rewriteAttachmentReferences(copy.text, (reference) => {
-              const attachment = replacements.get(reference.attachmentId);
-              return attachment ? { attachmentId: attachment.id, name: attachment.name } : null;
-            });
-      const result = insert(inserted);
+      const retained = await addAttachments(imported, target);
+      if (retained.length === 0) return fallback();
+      const result = write(pastedReferences(retained, copy));
       if (result) return result;
-      if (text === undefined) throw new Error(t("error.agent.messageTooLong"));
       deps.setConversationError(target, t("error.agent.messageTooLong"));
-      return;
-    } catch (error) {
-      deps.setConversationError(target, errorMessage(error, t("composer.error.keepAttachments")));
+      if (text === undefined) return fallback();
+    } catch (cause) {
+      deps.setConversationError(target, errorMessage(cause, t("composer.error.keepAttachments")));
       return fallback();
     } finally {
       previews.stop();
-      deps.attachmentImports.delete(requestId);
+      deps.attachmentImports.delete(request);
       deps.syncAttachmentImports();
     }
   }
@@ -389,7 +397,8 @@ export function createComposerActions(deps: ComposerActionsDeps) {
     if (!agentId || delivery.status !== "queued" || deps.submitting()) return;
     if (deps.editingPendingSave()) return;
     if (deps.editingDeliveryId() && !(await cancelQueuedMessageEdit())) return;
-    if (deps.props.agent?.id !== agentId || (deps.props.server?.id ?? "local") !== serverId) return;
+    const currentServer = deps.props.server?.id ?? LOCAL_SERVER_ID;
+    if (currentServer !== serverId || agentId !== deps.props.agent?.id) return;
     const backup = copyComposerDraft(deps.currentDraft());
     const supportsHold =
       deps.props.server?.kind !== "remote" ||

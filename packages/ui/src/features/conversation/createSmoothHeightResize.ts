@@ -32,6 +32,7 @@ interface SmoothHeightResizeOptions {
   content: () => HTMLElement | undefined;
   enabled?: () => boolean;
   skip?: () => boolean;
+  holdMeasuredHeight?: boolean;
 }
 
 export function createSmoothHeightResize(options: SmoothHeightResizeOptions): void {
@@ -56,15 +57,19 @@ export function createSmoothHeightResize(options: SmoothHeightResizeOptions): vo
       const content = options.content();
       if (!container || !content) return;
       let previousHeight: number | undefined;
-      return observeContentHeight(content, (nextHeight) => {
+      const releaseHeight = () => {
+        if (options.holdMeasuredHeight) container.style.removeProperty("height");
+      };
+      const stop = observeContentHeight(content, (nextHeight) => {
         const previous = previousHeight;
         previousHeight = nextHeight;
-        if (previous === undefined || previous === nextHeight || prefersReducedMotion()) return;
-        if (options.skip?.()) {
+        if (prefersReducedMotion() || options.skip?.()) {
+          releaseHeight();
           cancelAnimation();
           return;
         }
-
+        if (options.holdMeasuredHeight) container.style.height = `${nextHeight}px`;
+        if (previous === undefined || previous === nextHeight) return;
         const animatedHeight = Number.parseFloat(getComputedStyle(container).height);
         const startHeight = animation && Number.isFinite(animatedHeight) ? animatedHeight : previous;
         animation?.cancel();
@@ -76,6 +81,10 @@ export function createSmoothHeightResize(options: SmoothHeightResizeOptions): vo
         animation = current;
         void current.finished.then(() => finishAnimation(current)).catch(() => undefined);
       });
+      return () => {
+        stop();
+        releaseHeight();
+      };
     },
   );
 

@@ -187,14 +187,16 @@ export interface AgentPendingRuntime extends AgentModelChoice {
 }
 
 export function isAgentPendingRuntime(value: unknown): value is AgentPendingRuntime {
-  return isDynamicRecord(value) && isAgentModelChoice(value) && isReasoningEffort(value.reasoningEffort);
+  if (!isDynamicRecord(value) || !isAgentModelChoice(value)) return false;
+  return isReasoningEffort(value.reasoningEffort);
 }
 
 export function agentNextProviderAccountId(agent: {
   providerAccountId?: string | undefined;
   pendingRuntime?: AgentPendingRuntime | undefined;
 }): string | undefined {
-  return agent.pendingRuntime ? agent.pendingRuntime.providerAccountId : agent.providerAccountId;
+  const next = agent.pendingRuntime ?? agent;
+  return next.providerAccountId;
 }
 
 export function isAgentBackupModels(value: unknown): value is AgentBackupModels {

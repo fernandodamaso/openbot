@@ -7,17 +7,9 @@ import { MainLoopProfiler, summarizeCpuProfile } from "../src/main/main-loop-pro
 import { type MainLoopStallProfile, ResourceMonitor } from "../src/main/resource-monitor";
 import { StatementTimings } from "../src/main/resource-summary";
 import { TraceFile } from "../src/main/trace-file";
+import { configureProbeProfile } from "./electron-probe-profile";
 
-function argument(name: string): string {
-  const value = process.argv.find((item) => item.startsWith(`--${name}=`));
-  if (!value) throw new Error(`Missing --${name}=`);
-  return value.slice(name.length + 3);
-}
-
-process.stdout.on("error", () => undefined);
-process.stderr.on("error", () => undefined);
-const userDataPath = argument("user-data");
-app.setPath("userData", userDataPath);
+const { argument, userDataPath } = configureProbeProfile();
 const appRoot = dirname(fileURLToPath(import.meta.url));
 
 function blockMainLoopForTest(durationMs: number): number {

@@ -1,4 +1,4 @@
-import { Effect, Option, Schema } from "effect";
+import { type Duration, Effect, Option, Schema } from "effect";
 import type { HostState } from "./host-state-object";
 import type {
   HostTruthAnswer,
@@ -11,6 +11,7 @@ import type {
   HostTruthStartInput,
 } from "./host-truth-object";
 import { hostTruthSource } from "./host-truth-outbox";
+import { CheckingLiveCredential, LIVE_CREDENTIAL_READ_LIMIT, noteLiveCheck } from "./live-credential";
 import { locationTruthAnswerCache, type TruthAnswerCache } from "./truth-answer-cache";
 
 const HOST_TRUTH_ANSWER_MAX_AGE_MS = 60_000;
@@ -28,7 +29,17 @@ export interface HostTruthSourceBindings {
 }
 
 type Unavailable = { readonly state: "unavailable" };
-type ObjectReply<A> = A | { readonly state: "slow" | "failed" };
+type ObjectFailure =
+  | "overloaded"
+  | "remote"
+  | "connection_lost"
+  | "transient"
+  | "code_updated"
+  | "reset"
+  | "internal"
+  | "timeout"
+  | "other";
+type ObjectReply<A> = A | { readonly state: "slow" } | { readonly state: "failed"; readonly failure: ObjectFailure };
 type JoinedReply =
   | { readonly state: "joined"; readonly answer: HostTruthHostSessionsAnswer }
   | { readonly state: "slow" | "failed" | "unsupported" };
@@ -111,14 +122,35 @@ const decodeSession = Schema.decodeUnknownOption(Schema.fromJsonString(CachedSes
 
 const sharedCache = locationTruthAnswerCache();
 
-function objectCall<A>(call: () => Promise<A>): Effect.Effect<ObjectReply<A>> {
-  return Effect.tryPromise(call).pipe(
+function objectFailure(error: unknown): ObjectFailure {
+  const flags = typeof error === "object" && error !== null ? error : {};
+  if ("overloaded" in flags && flags.overloaded === true) return "overloaded";
+  const message = error instanceof Error ? error.message : String(error);
+  if (/network connection lost|connection reset|disconnected/i.test(message)) return "connection_lost";
+  if (/transient/i.test(message)) return "transient";
+  if (/code (was|has been) updated/i.test(message)) return "code_updated";
+  if (/reset|memory limit/i.test(message)) return "reset";
+  if (/internal error/i.test(message)) return "internal";
+  if (/timed? ?out/i.test(message)) return "timeout";
+  if ("remote" in flags && flags.remote === true) return "remote";
+  return "other";
+}
+
+function objectCall<A>(
+  call: () => Promise<A>,
+  limit: Duration.Input = OBJECT_CALL_LIMIT,
+): Effect.Effect<ObjectReply<A>> {
+  return Effect.tryPromise({ try: call, catch: (error) => error }).pipe(
     Effect.timeoutOrElse({
-      duration: OBJECT_CALL_LIMIT,
+      duration: limit,
       orElse: () => Effect.succeed<ObjectReply<A>>({ state: "slow" }),
     }),
-    Effect.catch(() => Effect.succeed<ObjectReply<A>>({ state: "failed" })),
+    Effect.catch((error) => Effect.succeed<ObjectReply<A>>({ state: "failed", failure: objectFailure(error) })),
   );
+}
+
+function readStep(read: string, reply: { readonly state: string }): string {
+  return "failure" in reply ? `${read}.${reply.state}.${reply.failure}` : `${read}.${reply.state}`;
 }
 
 function missingRpcMethod(error: unknown): boolean {
@@ -177,11 +209,15 @@ export function hostTruthSourceStore(
     hostId: string,
     now: number,
     call: () => Promise<A>,
+    firstLimit: Duration.Input = OBJECT_CALL_LIMIT,
   ) {
-    const first = yield* objectCall(call);
+    const first = yield* objectCall(call, firstLimit);
+    if (first.state !== "valid") yield* noteLiveCheck(readStep("read", first));
     if (!needsRepair(first.state)) return first;
     yield* options.repair(hostId, now);
-    return yield* objectCall(call);
+    const second = yield* objectCall(call);
+    if (second.state !== "valid") yield* noteLiveCheck(readStep("reread", second));
+    return second;
   });
 
   const settleHost = Effect.fn("HostTruthSource.settleHost")(function* (
@@ -199,14 +235,19 @@ export function hostTruthSourceStore(
       yield* keep(key, { state }, now);
       return { state };
     }
-    const cached = yield* cache.get(key, now, HOST_TRUTH_ANSWER_MAX_AGE_MS);
+    const live = yield* CheckingLiveCredential;
+    const cached = yield* cache.get(key, live ? Date.now() : now, HOST_TRUTH_ANSWER_MAX_AGE_MS);
     const found = cached === null ? null : Option.getOrNull(decodeHost(cached));
-    if (found?.state === "valid") return { ...found, recalled: true };
-    return found ?? UNAVAILABLE;
+    if (found?.state === "valid") {
+      yield* noteLiveCheck("recalled");
+      return { ...found, recalled: true };
+    }
+    return live ? UNAVAILABLE : (found ?? UNAVAILABLE);
   });
 
   const host = Effect.fn("HostTruthSource.host")(function* (hostId: string, now: number): Effect.fn.Return<SourceHost> {
-    const reply = yield* ask<HostTruthAnswer>(hostId, now, async () => await stub(hostId).readTruth());
+    const limit = (yield* CheckingLiveCredential) ? LIVE_CREDENTIAL_READ_LIMIT : OBJECT_CALL_LIMIT;
+    const reply = yield* ask<HostTruthAnswer>(hostId, now, async () => await stub(hostId).readTruth(), limit);
     return yield* settleHost(hostId, reply, now);
   });
 
@@ -274,7 +315,8 @@ export function hostTruthSourceStore(
       return null;
     }
     const joined = reply.state === "joined" ? reply.answer : null;
-    const missed: ObjectReply<never> = { state: reply.state === "slow" ? "slow" : "failed" };
+    const missed: ObjectReply<never> =
+      reply.state === "slow" ? { state: "slow" } : { state: "failed", failure: "other" };
     const hostAnswer = yield* settleHost(hostId, joined?.host ?? missed, now);
     const sessions = new Map<string, SourceSession>();
     if (trusted && !trusted(hostAnswer)) return { host: hostAnswer, sessions };

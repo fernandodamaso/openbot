@@ -5,12 +5,8 @@ import { join } from "node:path";
 import { Effect } from "effect";
 import { app } from "electron";
 import { ChatVisualPreviewer } from "../src/main/chat-visual-preview";
+import { argument } from "./electron-fixture";
 
-const argument = (name: string) => {
-  const value = process.argv.find((item) => item.startsWith(`--${name}=`))?.slice(name.length + 3);
-  if (!value) throw new Error(`Missing ${name}.`);
-  return value;
-};
 const outDir = argument("out-dir");
 const runId = argument("run-id");
 

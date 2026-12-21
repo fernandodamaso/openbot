@@ -1,910 +1,653 @@
 import { parseHealthRequest, type UiBlockHealthRequest } from "./health";
 import { INPUT_LIMITS } from "./input-limits";
-import { isBoundedString, isIdentifier } from "./ipc-bounded-values";
+import { integerInRange, isBoundedString, isIdentifier } from "./ipc-bounded-values";
 import type { AgentPromptQuestion, ConversationMessageSender } from "./ipc-conversation-messages";
 import { VAULT_CARD_BRANDS, VAULT_TEXT_LIMIT, type VaultCardBrand } from "./ipc-vault";
-import { type DynamicRecord, isBoolean, isDynamicRecord, isNumber, isOneOf, isString } from "./runtime-values";
+import { type DynamicRecord, isBoolean, isDynamicRecord, isOneOf, isString } from "./runtime-values";
 
 export const UI_BLOCK_VERSION = 1;
+export const UI_BLOCK_TYPES = ["confirm", "quick_replies", "choice", "form"] as const;
+export const UI_BLOCK_STATUSES = ["pending", "answered", "expired", "closed"] as const;
+export const UI_ACTION_STYLES = ["primary", "secondary", "ghost", "danger"] as const;
+export const UI_VAULT_REQUEST_KINDS = ["login", "card", "contact"] as const;
+export type UiBlockType = (typeof UI_BLOCK_TYPES)[number];
+export type UiBlockStatus = (typeof UI_BLOCK_STATUSES)[number];
+export type UiActionStyle = (typeof UI_ACTION_STYLES)[number];
+export type UiVaultRequestKind = (typeof UI_VAULT_REQUEST_KINDS)[number];
 
 export const UI_BLOCK_LIMITS = {
   specJson: 64_000,
   responseJson: 16_000,
-  id: 64,
-  title: 200,
-  label: 120,
-  meta: 60,
-  text: 2_000,
-  preview: 8_000,
-  fieldValue: 8_000,
-  outcome: 300,
   actions: 4,
+  confirmFields: 8,
   quickReplies: 8,
   choiceOptions: 20,
-  confirmFields: 8,
   formFields: 20,
-  selectOptions: 50,
   segmentedOptions: 6,
+  selectOptions: 50,
+  id: 64,
+  timestamp: 160,
   holdMinMs: 400,
   holdMaxMs: 3_000,
-  timestamp: 160,
+  title: 200,
+  text: 2_000,
+  outcome: 300,
+  label: 120,
+  meta: 60,
+  preview: 8_000,
+  fieldValue: 8_000,
 } as const;
 
 export const UI_BLOCK_ID_PATTERN = /^[A-Za-z0-9_.:-]{1,64}$/u;
-
-export const UI_BLOCK_SUBMIT_ACTION_ID = "submit";
-export const UI_BLOCK_TEXT_ACTION_ID = "_text";
-export const UI_CHOICE_VALUES_KEY = "selected";
-export const UI_CONFIRM_ACTION_QUESTION_ID = "action";
-export const UI_QUICK_REPLIES_QUESTION_ID = "reply";
 export const UI_CHOICE_QUESTION_ID = "choice";
-export const UI_CONFIRM_EDIT_ACTION_ID = "edit_preview";
+export const UI_CHOICE_VALUES_KEY = "selected";
+export const UI_QUICK_REPLIES_QUESTION_ID = "reply";
+export const UI_CONFIRM_ACTION_QUESTION_ID = "action";
 export const UI_CONFIRM_PREVIEW_ANSWER_ID = "_preview";
-
-const LEGACY_KEY_IDS: ReadonlySet<string> = new Set(["botId", "recipientBotId", "recipientBotIds", "senderBotId"]);
-
-export type UiActionStyle = "primary" | "secondary" | "ghost" | "danger";
-export const UI_ACTION_STYLES = ["primary", "secondary", "ghost", "danger"] as const satisfies readonly UiActionStyle[];
-
-export interface UiAction {
-  id: string;
-  label: string;
-  style?: UiActionStyle;
-  confirm?: boolean;
-}
-
-export interface UiConfirmValueField {
-  label: string;
-  value: string;
-}
-
-export interface UiConfirmSelectField {
-  label: string;
-  select: string;
-  options: string[];
-}
-
-export type UiConfirmField = UiConfirmValueField | UiConfirmSelectField;
-
-export interface UiConfirmBlock {
-  type: "confirm";
-  title: string;
-  danger?: boolean;
-  confirmHold?: number;
-  fields?: UiConfirmField[];
-  preview?: string;
-  actions: UiAction[];
-}
+export const UI_CONFIRM_EDIT_ACTION_ID = "edit_preview";
+export const UI_BLOCK_TEXT_ACTION_ID = "_text";
+export const UI_BLOCK_SUBMIT_ACTION_ID = "submit";
+export const UI_HEALTH_FIELD_ID = "health";
+export const UI_API_KEY_SCOPE_FIELD_ID = "scope";
+export const UI_LOCATION_FIELD_ID = "location";
 
 export interface UiOption {
   id: string;
   label: string;
 }
-
-export interface UiQuickRepliesBlock {
-  type: "quick_replies";
-  title?: string;
-  options: UiOption[];
-  allowText?: boolean;
-}
-
 export interface UiChoiceOption extends UiOption {
   meta?: string;
   selected?: boolean;
 }
+export interface UiAction extends UiOption {
+  style?: UiActionStyle;
+  confirm?: boolean;
+}
 
-export interface UiChoiceBlock {
-  type: "choice";
+export interface UiQuickRepliesBlock {
+  type: "quick_replies";
+  options: UiOption[];
+  title?: string;
+  allowText?: boolean;
+}
+
+interface Submission {
   title: string;
-  multiple?: boolean;
-  options: UiChoiceOption[];
   submit?: string;
 }
 
-export interface UiFormTextField {
-  id: string;
-  kind: "text" | "textarea";
-  label: string;
-  required?: boolean;
-  placeholder?: string;
-  value?: string;
-  secret?: boolean;
+export interface UiChoiceBlock extends Submission {
+  type: "choice";
+  options: UiChoiceOption[];
+  multiple?: boolean;
 }
 
-export interface UiFormOptionsField {
+interface FieldInput {
   id: string;
-  kind: "select" | "segmented";
-  label?: string;
-  options: string[];
-  required?: boolean;
   value?: string;
+  required?: boolean;
 }
-
-export interface UiFormDateField {
-  id: string;
+export interface UiFormDateField extends FieldInput {
   kind: "date";
   label: string;
-  required?: boolean;
-  value?: string;
 }
-
-export type UiFormField = UiFormTextField | UiFormOptionsField | UiFormDateField;
+export interface UiFormOptionsField extends FieldInput {
+  kind: "select" | "segmented";
+  options: string[];
+  label?: string;
+}
+export interface UiFormTextField extends FieldInput {
+  kind: "text" | "textarea";
+  label: string;
+  secret?: boolean;
+  placeholder?: string;
+}
+export type UiFormField = UiFormDateField | UiFormOptionsField | UiFormTextField;
 export type UiFormFieldKind = UiFormField["kind"];
-
-export interface UiFormBlock {
+export interface UiFormBlock extends Submission {
   type: "form";
-  title: string;
   fields: UiFormField[];
-  submit?: string;
 }
 
-export type UiBlockSpec = UiConfirmBlock | UiQuickRepliesBlock | UiChoiceBlock | UiFormBlock;
-export type UiBlockType = UiBlockSpec["type"];
+export interface UiConfirmSelectField {
+  select: string;
+  options: string[];
+  label: string;
+}
+export interface UiConfirmValueField {
+  value: string;
+  label: string;
+}
+export type UiConfirmField = UiConfirmSelectField | UiConfirmValueField;
+export interface UiConfirmBlock {
+  type: "confirm";
+  title: string;
+  actions: UiAction[];
+  fields?: UiConfirmField[];
+  preview?: string;
+  danger?: boolean;
+  confirmHold?: number;
+}
 
-export const UI_BLOCK_TYPES = ["confirm", "quick_replies", "choice", "form"] as const satisfies readonly UiBlockType[];
-
+export type UiBlockSpec = UiFormBlock | UiChoiceBlock | UiQuickRepliesBlock | UiConfirmBlock;
 export type UiBlockValue = string | string[];
-
 export interface UiBlockResponse {
   actionId: string;
-  values?: Record<string, UiBlockValue>;
   text?: string;
+  values?: Record<string, UiBlockValue>;
 }
-
-export type UiBlockStatus = "pending" | "answered" | "expired" | "closed";
-export const UI_BLOCK_STATUSES = [
-  "pending",
-  "answered",
-  "expired",
-  "closed",
-] as const satisfies readonly UiBlockStatus[];
-
 export interface UiBlockAutoAnswer {
-  actionId: string;
   at: string;
-  done?: boolean;
+  actionId: string;
   allowed?: boolean;
+  done?: boolean;
 }
-
 export interface UiBlockState {
   status: UiBlockStatus;
-  response?: UiBlockResponse;
-  respondedBy?: ConversationMessageSender;
-  respondedAt?: string;
-  outcome?: string;
   autoAnswer?: UiBlockAutoAnswer;
+  response?: UiBlockResponse;
+  outcome?: string;
+  respondedAt?: string;
+  respondedBy?: ConversationMessageSender;
 }
-
-export type UiVaultRequestKind = "login" | "card" | "contact";
-export const UI_VAULT_REQUEST_KINDS = ["login", "card", "contact"] as const satisfies readonly UiVaultRequestKind[];
 
 export const UI_VAULT_REQUEST_FIELDS = {
   login: ["website", "username", "password"],
   card: ["label", "nameOnCard", "number", "expiry", "securityCode"],
   contact: ["label", "fullName", "address", "address2", "city", "region", "postalCode", "country", "phone", "email"],
 } as const satisfies Record<UiVaultRequestKind, readonly string[]>;
-
 export type UiVaultRequestField<Kind extends UiVaultRequestKind = UiVaultRequestKind> =
   (typeof UI_VAULT_REQUEST_FIELDS)[Kind][number];
-
 export const UI_VAULT_SECRET_FIELDS: readonly UiVaultRequestField[] = ["password", "number", "securityCode"];
-
 export interface UiVaultSavedItem {
   id: string;
   name: string;
-  brand?: VaultCardBrand;
   last4?: string;
+  brand?: VaultCardBrand;
 }
-
 export interface UiBlockVaultRequest {
   kind: UiVaultRequestKind;
   saved?: UiVaultSavedItem;
 }
-
 export interface ConversationUiBlock {
   version: typeof UI_BLOCK_VERSION;
   blockId: string;
   spec: UiBlockSpec;
   state: UiBlockState;
   vault?: UiBlockVaultRequest;
-  apiKey?: true;
-  location?: true;
   health?: UiBlockHealthRequest;
+  location?: true;
+  apiKey?: true;
 }
 
-export const UI_API_KEY_SCOPE_FIELD_ID = "scope";
-
-export const UI_LOCATION_FIELD_ID = "location";
-
-export const UI_HEALTH_FIELD_ID = "health";
-
-export function isUiBlockType(value: unknown): value is UiBlockType {
-  return isOneOf(UI_BLOCK_TYPES, value);
-}
+const limits = UI_BLOCK_LIMITS;
+const blockTypes: ReadonlySet<unknown> = new Set(UI_BLOCK_TYPES);
+const protocolAliases = new Set(["botId", "senderBotId", "recipientBotId", "recipientBotIds"]);
 
 export function isUiBlockId(value: unknown): value is string {
-  return isString(value) && UI_BLOCK_ID_PATTERN.test(value) && !value.startsWith("_") && !LEGACY_KEY_IDS.has(value);
+  return isString(value) && !value.startsWith("_") && UI_BLOCK_ID_PATTERN.test(value) && !protocolAliases.has(value);
 }
-
-class InvalidUiBlock extends Error {}
-
-function fail(): never {
-  throw new InvalidUiBlock();
+export function isUiBlockType(value: unknown): value is UiBlockType {
+  return blockTypes.has(value);
 }
-
-function check(condition: boolean): asserts condition {
-  if (!condition) fail();
-}
-
-function attempt<T>(read: () => T): T | null {
-  try {
-    return read();
-  } catch (error) {
-    if (error instanceof InvalidUiBlock) return null;
-    throw error;
-  }
-}
-
-function jsonLength(value: unknown): number {
-  try {
-    return JSON.stringify(value)?.length ?? Number.POSITIVE_INFINITY;
-  } catch {
-    return Number.POSITIVE_INFINITY;
-  }
-}
-
-function readRecord(value: unknown): DynamicRecord {
-  check(isDynamicRecord(value));
-  return value;
-}
-
-function readString(value: unknown, max: number, nonBlank = true): string {
-  check(isBoundedString(value, max) && (!nonBlank || value.trim().length > 0));
-  return value;
-}
-
-function readOptionalString(value: unknown, max: number): string | undefined {
-  return value === undefined ? undefined : readString(value, max);
-}
-
-function readId(value: unknown): string {
-  check(isUiBlockId(value));
-  return value;
-}
-
-function readOptionalBoolean(value: unknown): boolean | undefined {
-  if (value === undefined) return undefined;
-  check(isBoolean(value));
-  return value;
-}
-
-function readNumber(value: unknown, min: number, max: number, integer = false): number {
-  check(isNumber(value) && Number.isFinite(value) && value >= min && value <= max);
-  check(!integer || Number.isInteger(value));
-  return value;
-}
-
-function readOptionalNumber(value: unknown, min: number, max: number, integer = false): number | undefined {
-  return value === undefined ? undefined : readNumber(value, min, max, integer);
-}
-
-function readArray(value: unknown, max: number, min = 0): readonly unknown[] {
-  check(Array.isArray(value) && value.length >= min && value.length <= max);
-  return value;
-}
-
-function readOneOf<T extends string>(values: readonly T[], value: unknown): T {
-  check(isOneOf(values, value));
-  return value;
-}
-
-function readOptionalOneOf<T extends string>(values: readonly T[], value: unknown): T | undefined {
-  return value === undefined ? undefined : readOneOf(values, value);
-}
-
-function checkUnique(values: readonly string[]): void {
-  check(new Set(values).size === values.length);
-}
-
-function readAction(value: unknown): UiAction {
-  const record = readRecord(value);
-  const action: UiAction = { id: readId(record.id), label: readString(record.label, UI_BLOCK_LIMITS.label) };
-  const style = readOptionalOneOf(UI_ACTION_STYLES, record.style);
-  if (style !== undefined) action.style = style;
-  const confirm = readOptionalBoolean(record.confirm);
-  if (confirm !== undefined) action.confirm = confirm;
-  return action;
-}
-
-function readActions(value: unknown, min: number): UiAction[] {
-  const actions = readArray(value, UI_BLOCK_LIMITS.actions, min).map(readAction);
-  checkUnique(actions.map((action) => action.id));
-  return actions;
-}
-
-function readOption(value: unknown): UiOption {
-  const record = readRecord(value);
-  return { id: readId(record.id), label: readString(record.label, UI_BLOCK_LIMITS.label) };
-}
-
-function checkUniqueOptions(options: readonly UiOption[]): void {
-  checkUnique(options.map((option) => option.id));
-  checkUnique(options.map((option) => option.label.trim().toLowerCase()));
-}
-
-function readStringOptions(value: unknown, max: number): string[] {
-  const options = readArray(value, max, 1).map((option) => readString(option, UI_BLOCK_LIMITS.label));
-  checkUnique(options.map((option) => option.trim().toLowerCase()));
-  return options;
-}
-
-function readConfirmField(value: unknown): UiConfirmField {
-  const record = readRecord(value);
-  const label = readString(record.label, UI_BLOCK_LIMITS.label);
-  if (record.select !== undefined) {
-    const select = readId(record.select);
-    check(select !== UI_CONFIRM_ACTION_QUESTION_ID);
-    return { label, select, options: readStringOptions(record.options, UI_BLOCK_LIMITS.selectOptions) };
-  }
-  return { label, value: readString(record.value, UI_BLOCK_LIMITS.text, false) };
-}
-
-function readConfirm(record: DynamicRecord): UiConfirmBlock {
-  const block: UiConfirmBlock = {
-    type: "confirm",
-    title: readString(record.title, UI_BLOCK_LIMITS.title),
-    actions: readActions(record.actions, 1),
-  };
-  const danger = readOptionalBoolean(record.danger);
-  if (danger !== undefined) block.danger = danger;
-  const hold = readOptionalNumber(record.confirmHold, UI_BLOCK_LIMITS.holdMinMs, UI_BLOCK_LIMITS.holdMaxMs, true);
-  if (hold !== undefined) block.confirmHold = hold;
-  if (record.fields !== undefined) {
-    const fields = readArray(record.fields, UI_BLOCK_LIMITS.confirmFields).map(readConfirmField);
-    checkUnique(fields.flatMap((field) => ("select" in field ? [field.select] : [])));
-    block.fields = fields;
-  }
-  const preview = readOptionalString(record.preview, UI_BLOCK_LIMITS.preview);
-  if (preview !== undefined) block.preview = preview;
-  checkUnique(block.actions.map((action) => action.label.trim().toLowerCase()));
-  return block;
-}
-
-function readQuickReplies(record: DynamicRecord): UiQuickRepliesBlock {
-  const options = readArray(record.options, UI_BLOCK_LIMITS.quickReplies, 1).map(readOption);
-  checkUniqueOptions(options);
-  const block: UiQuickRepliesBlock = { type: "quick_replies", options };
-  const title = readOptionalString(record.title, UI_BLOCK_LIMITS.title);
-  if (title !== undefined) block.title = title;
-  const allowText = readOptionalBoolean(record.allowText);
-  if (allowText !== undefined) block.allowText = allowText;
-  return block;
-}
-
-function readChoiceOption(value: unknown): UiChoiceOption {
-  const record = readRecord(value);
-  const option: UiChoiceOption = readOption(record);
-  const meta = readOptionalString(record.meta, UI_BLOCK_LIMITS.meta);
-  if (meta !== undefined) option.meta = meta;
-  const selected = readOptionalBoolean(record.selected);
-  if (selected !== undefined) option.selected = selected;
-  return option;
-}
-
-function readChoice(record: DynamicRecord): UiChoiceBlock {
-  const options = readArray(record.options, UI_BLOCK_LIMITS.choiceOptions, 1).map(readChoiceOption);
-  checkUniqueOptions(options);
-  const block: UiChoiceBlock = { type: "choice", title: readString(record.title, UI_BLOCK_LIMITS.title), options };
-  const multiple = readOptionalBoolean(record.multiple);
-  if (multiple !== undefined) block.multiple = multiple;
-  check(multiple === true || options.filter((option) => option.selected).length <= 1);
-  const submit = readOptionalString(record.submit, UI_BLOCK_LIMITS.label);
-  if (submit !== undefined) block.submit = submit;
-  return block;
-}
-
 export function isSecretFormField(field: UiFormField): boolean {
-  return field.kind === "text" && field.secret === true;
+  if (field.kind !== "text") return false;
+  return field.secret === true;
 }
 
-const DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/u;
-
-function isUiDate(value: unknown): value is string {
-  if (!isString(value) || !DATE_PATTERN.test(value)) return false;
-  const date = new Date(`${value}T00:00:00Z`);
-  return !Number.isNaN(date.getTime()) && date.toISOString().slice(0, 10) === value;
+function read<T>(parse: () => T): T | null {
+  try {
+    return parse();
+  } catch {
+    return null;
+  }
+}
+function accepts<T>(input: unknown, decode: (raw: unknown) => T | null): input is T {
+  return decode(input) !== null;
+}
+function requireValid(condition: boolean): asserts condition {
+  if (!condition) throw new TypeError();
+}
+function record(input: unknown, size?: number): DynamicRecord {
+  requireValid(isDynamicRecord(input));
+  if (size !== undefined) requireValid(JSON.stringify(input).length <= size);
+  return input;
+}
+function stringValue(raw: unknown, max: number, allowEmpty = false): string {
+  requireValid(isBoundedString(raw, max) && (allowEmpty || raw.trim().length > 0));
+  return raw;
+}
+function idValue(raw: unknown): string {
+  requireValid(isUiBlockId(raw));
+  return raw;
+}
+function copyFlag<K extends string>(raw: DynamicRecord, target: Partial<Record<K, boolean>>, key: K): void {
+  const value = raw[key];
+  if (value === undefined) return;
+  requireValid(isBoolean(value));
+  target[key] = value;
 }
 
-function readFormField(value: unknown): UiFormField {
-  const record = readRecord(value);
-  const id = readId(record.id);
-  const kind = readOneOf(["text", "textarea", "select", "segmented", "date"] as const, record.kind);
-  const required = readOptionalBoolean(record.required);
+function unpack<T>(input: unknown, limit: number, parse: (item: unknown) => T, minimum = 1): T[] {
+  requireValid(Array.isArray(input) && input.length >= minimum && input.length <= limit);
+  return Array.from(input, parse);
+}
+function folded(label: string): string {
+  return label.trim().toLowerCase();
+}
+function distinct(keys: string[]): void {
+  requireValid(new Set(keys).size === keys.length);
+}
+function labels(input: unknown, limit: number): string[] {
+  const names = unpack(input, limit, (item) => stringValue(item, limits.label));
+  distinct(names.map(folded));
+  return names;
+}
+function options<T extends UiOption>(
+  input: unknown,
+  limit: number,
+  extend: (opt: UiOption, raw: DynamicRecord) => T,
+): T[] {
+  const items = unpack(input, limit, (entry) => {
+    const raw = record(entry);
+    return extend({ id: idValue(raw.id), label: stringValue(raw.label, limits.label) }, raw);
+  });
+  distinct(items.map((item) => item.id));
+  distinct(items.map((item) => folded(item.label)));
+  return items;
+}
+function action(option: UiOption, input: DynamicRecord): UiAction {
+  const result: UiAction = option;
+  if (input.style !== undefined) {
+    requireValid(isOneOf(UI_ACTION_STYLES, input.style));
+    result.style = input.style;
+  }
+  copyFlag(input, result, "confirm");
+  return result;
+}
+function choice(option: UiOption, input: DynamicRecord): UiChoiceOption {
+  const result: UiChoiceOption = option;
+  if (input.meta !== undefined) result.meta = stringValue(input.meta, limits.meta);
+  copyFlag(input, result, "selected");
+  return result;
+}
+function reviewField(input: unknown): UiConfirmField {
+  const raw = record(input);
+  const label = stringValue(raw.label, limits.label);
+  if (raw.select === undefined) return { label, value: stringValue(raw.value, limits.text, true) };
+  return { label, select: idValue(raw.select), options: labels(raw.options, limits.selectOptions) };
+}
+function calendarDay(day: string): boolean {
+  if (!/^\d{4}-\d{2}-\d{2}$/u.test(day)) return false;
+  const time = Date.parse(day);
+  return Number.isFinite(time) && new Date(time).toISOString().startsWith(day);
+}
+function inputField(input: unknown): UiFormField {
+  const raw = record(input);
+  const id = idValue(raw.id);
+  const { kind, value } = raw;
   let field: UiFormField;
   if (kind === "select" || kind === "segmented") {
-    const options = readStringOptions(
-      record.options,
-      kind === "select" ? UI_BLOCK_LIMITS.selectOptions : UI_BLOCK_LIMITS.segmentedOptions,
-    );
-    const optionsField: UiFormOptionsField = { id, kind, options };
-    const label = readOptionalString(record.label, UI_BLOCK_LIMITS.label);
-    if (label !== undefined) optionsField.label = label;
-    if (record.value !== undefined) {
-      check(isOneOf(options, record.value));
-      optionsField.value = record.value;
+    const options = labels(raw.options, kind === "segmented" ? limits.segmentedOptions : limits.selectOptions);
+    field = { id, kind, options };
+    if (raw.label !== undefined) field.label = stringValue(raw.label, limits.label);
+    if (value !== undefined) {
+      requireValid(isString(value) && options.includes(value));
+      field.value = value;
     }
-    field = optionsField;
-  } else if (kind === "date") {
-    const dateField: UiFormDateField = { id, kind, label: readString(record.label, UI_BLOCK_LIMITS.label) };
-    if (record.value !== undefined) {
-      check(isUiDate(record.value));
-      dateField.value = record.value;
-    }
-    field = dateField;
   } else {
-    const textField: UiFormTextField = { id, kind, label: readString(record.label, UI_BLOCK_LIMITS.label) };
-    const placeholder = readOptionalString(record.placeholder, UI_BLOCK_LIMITS.label);
-    if (placeholder !== undefined) textField.placeholder = placeholder;
-    if (record.value !== undefined) textField.value = readString(record.value, UI_BLOCK_LIMITS.fieldValue, false);
-    const secret = readOptionalBoolean(record.secret);
-    if (secret === true) check(kind === "text" && textField.value === undefined);
-    if (secret !== undefined) textField.secret = secret;
-    field = textField;
+    const label = stringValue(raw.label, limits.label);
+    if (kind === "date") {
+      field = { id, kind, label };
+      if (value !== undefined) {
+        requireValid(isString(value) && calendarDay(value));
+        field.value = value;
+      }
+    } else {
+      requireValid(kind === "text" || kind === "textarea");
+      field = { id, kind, label };
+      if (raw.placeholder !== undefined) field.placeholder = stringValue(raw.placeholder, limits.label);
+      if (value !== undefined) field.value = stringValue(value, limits.fieldValue, true);
+      copyFlag(raw, field, "secret");
+      if (field.secret) requireValid(isSecretFormField(field) && value === undefined);
+    }
   }
-  if (required !== undefined) field.required = required;
+  copyFlag(raw, field, "required");
   return field;
 }
 
-function readForm(record: DynamicRecord): UiFormBlock {
-  const fields = readArray(record.fields, UI_BLOCK_LIMITS.formFields, 1).map(readFormField);
-  checkUnique(fields.map((field) => field.id));
-  const block: UiFormBlock = { type: "form", title: readString(record.title, UI_BLOCK_LIMITS.title), fields };
-  const submit = readOptionalString(record.submit, UI_BLOCK_LIMITS.label);
-  if (submit !== undefined) block.submit = submit;
-  return block;
-}
-
-function readSpec(value: unknown): UiBlockSpec {
-  check(jsonLength(value) <= UI_BLOCK_LIMITS.specJson);
-  const record = readRecord(value);
-  const type = readOneOf(UI_BLOCK_TYPES, record.type);
-  switch (type) {
-    case "confirm":
-      return readConfirm(record);
-    case "quick_replies":
-      return readQuickReplies(record);
-    case "choice":
-      return readChoice(record);
-    case "form":
-      return readForm(record);
+function parseSpec(input: unknown): UiBlockSpec {
+  const raw = record(input, limits.specJson);
+  const type = raw.type;
+  requireValid(isUiBlockType(type));
+  if (type === "quick_replies") {
+    const spec: UiQuickRepliesBlock = { type, options: options(raw.options, limits.quickReplies, (item) => item) };
+    if (raw.title !== undefined) spec.title = stringValue(raw.title, limits.title);
+    copyFlag(raw, spec, "allowText");
+    return spec;
   }
+  const title = stringValue(raw.title, limits.title);
+  if (type === "confirm") {
+    const spec: UiConfirmBlock = { type, title, actions: options(raw.actions, limits.actions, action) };
+    copyFlag(raw, spec, "danger");
+    if (raw.confirmHold !== undefined) {
+      requireValid(integerInRange(raw.confirmHold, limits.holdMinMs, limits.holdMaxMs));
+      spec.confirmHold = raw.confirmHold;
+    }
+    if (raw.fields !== undefined) {
+      spec.fields = unpack(raw.fields, limits.confirmFields, reviewField, 0);
+      distinct([UI_CONFIRM_ACTION_QUESTION_ID, ...menuFields(spec).map(({ select }) => select)]);
+    }
+    if (raw.preview !== undefined) spec.preview = stringValue(raw.preview, limits.preview);
+    return spec;
+  }
+  let spec: UiFormBlock | UiChoiceBlock;
+  if (type === "form") {
+    const fields = unpack(raw.fields, limits.formFields, inputField);
+    distinct(fields.map((field) => field.id));
+    spec = { type, title, fields };
+  } else {
+    spec = { type, title, options: options(raw.options, limits.choiceOptions, choice) };
+    copyFlag(raw, spec, "multiple");
+    if (!spec.multiple) requireValid(spec.options.filter((o) => o.selected).length <= 1);
+  }
+  if (raw.submit !== undefined) spec.submit = stringValue(raw.submit, limits.label);
+  return spec;
 }
-
 export function normalizeUiBlockSpec(value: unknown): UiBlockSpec | null {
-  return attempt(() => readSpec(value));
+  return read(() => parseSpec(value));
+}
+export function isUiBlockSpec(input: unknown): input is UiBlockSpec {
+  return accepts(input, normalizeUiBlockSpec);
 }
 
-export function isUiBlockSpec(value: unknown): value is UiBlockSpec {
-  return normalizeUiBlockSpec(value) !== null;
+function menuFields(spec: UiConfirmBlock): UiConfirmSelectField[] {
+  return spec.fields?.filter((field) => "select" in field) ?? [];
 }
-
-function actionsOf(spec: UiBlockSpec): readonly UiAction[] {
-  return spec.type === "confirm" ? spec.actions : [];
+function formValues(spec: UiFormBlock, submitted: DynamicRecord, stored: boolean): Record<string, string> {
+  const values: Record<string, string> = {};
+  const known = new Set(spec.fields.map((field) => field.id));
+  requireValid(Object.keys(submitted).every((key) => known.has(key)));
+  for (const field of spec.fields) {
+    if (stored && isSecretFormField(field)) continue;
+    const value = Object.hasOwn(submitted, field.id) ? submitted[field.id] : undefined;
+    if (field.required) requireValid(value !== undefined && value !== "");
+    if (value === undefined) continue;
+    const text = stringValue(value, limits.fieldValue, true);
+    if (text && field.kind === "date") requireValid(calendarDay(text));
+    if (text && "options" in field) requireValid(field.options.includes(text));
+    values[field.id] = text;
+  }
+  return values;
 }
-
-function readValues(value: unknown, max: number): Map<string, unknown> {
-  const entries = Object.entries(readRecord(value));
-  check(entries.length <= max);
-  return new Map(entries.map(([key, entry]) => [readId(key), entry] as const));
-}
-
-function readResponseValues(
-  spec: UiBlockSpec,
-  record: DynamicRecord,
-  actionId: string,
-  stored: boolean,
-): Record<string, UiBlockValue> | undefined {
+function parseResponse(spec: UiBlockSpec, input: unknown, stored: boolean): UiBlockResponse {
+  const raw = record(input, limits.responseJson);
+  const { actionId, text, values } = raw;
   if (actionId === UI_BLOCK_TEXT_ACTION_ID) {
-    check(record.values === undefined);
-    return undefined;
+    requireValid(values === undefined);
+    return { actionId, text: stringValue(text, limits.fieldValue) };
   }
-  switch (spec.type) {
-    case "confirm": {
-      if (record.values === undefined) return undefined;
-      const selects = new Map(
-        (spec.fields ?? []).flatMap((field) => ("select" in field ? [[field.select, field.options] as const] : [])),
-      );
-      const raw = readValues(record.values, selects.size);
-      const values: Record<string, UiBlockValue> = {};
-      for (const [key, entry] of raw) {
-        const options = selects.get(key);
-        check(options !== undefined && isOneOf(options, entry));
-        values[key] = entry;
-      }
-      return values;
-    }
-    case "choice": {
-      const raw = readValues(record.values, 1);
-      const selected = raw.get(UI_CHOICE_VALUES_KEY);
-      const ids = spec.options.map((option) => option.id);
-      const chosen = readArray(selected, spec.multiple ? ids.length : 1, 1).map((id) => {
-        check(isOneOf(ids, id));
-        return id;
-      });
-      checkUnique(chosen);
-      return { [UI_CHOICE_VALUES_KEY]: chosen };
-    }
-    case "form": {
-      const raw =
-        record.values === undefined ? new Map<string, unknown>() : readValues(record.values, spec.fields.length);
-      const values: Record<string, UiBlockValue> = {};
-      const fields = new Map(spec.fields.map((field) => [field.id, field] as const));
-      for (const key of raw.keys()) check(fields.has(key));
-      for (const field of spec.fields) {
-        const secret = isSecretFormField(field);
-        const entry = stored && secret ? undefined : raw.get(field.id);
-        if (entry === undefined || entry === "") {
-          check(field.required !== true || (stored && secret));
-          if (entry === "") values[field.id] = "";
-          continue;
-        }
-        if (field.kind === "select" || field.kind === "segmented") {
-          check(isOneOf(field.options, entry));
-          values[field.id] = entry;
-        } else if (field.kind === "date") {
-          check(isUiDate(entry));
-          values[field.id] = entry;
-        } else values[field.id] = readString(entry, UI_BLOCK_LIMITS.fieldValue, false);
-      }
-      return values;
-    }
-    default:
-      check(record.values === undefined);
-      return undefined;
+  requireValid(text === undefined && isUiBlockId(actionId));
+  if (spec.type === "quick_replies") {
+    requireValid(values === undefined && spec.options.some((o) => o.id === actionId));
+    return { actionId };
   }
-}
-
-function checkActionId(spec: UiBlockSpec, actionId: string): void {
-  if (actionId === UI_BLOCK_TEXT_ACTION_ID) return;
-  switch (spec.type) {
-    case "quick_replies":
-      check(spec.options.some((option) => option.id === actionId));
-      break;
-    case "choice":
-    case "form":
-      check(actionId === UI_BLOCK_SUBMIT_ACTION_ID);
-      break;
-    case "confirm":
-      check(spec.actions.some((action) => action.id === actionId));
+  if (spec.type === "confirm") {
+    requireValid(spec.actions.some((o) => o.id === actionId));
+    if (values === undefined) return { actionId };
+    const menus = menuFields(spec);
+    const picked: Record<string, string> = {};
+    for (const [key, value] of Object.entries(record(values))) {
+      const field = menus.find((item) => item.select === key);
+      requireValid(isString(value) && field?.options.includes(value) === true);
+      picked[key] = value;
+    }
+    return { actionId, values: picked };
   }
+  requireValid(actionId === UI_BLOCK_SUBMIT_ACTION_ID);
+  const submitted = values === undefined ? {} : record(values);
+  if (spec.type === "form") return { actionId, values: formValues(spec, submitted, stored) };
+  requireValid(Object.keys(submitted).length === 1);
+  const selected = unpack(submitted[UI_CHOICE_VALUES_KEY], spec.multiple ? spec.options.length : 1, idValue);
+  distinct(selected);
+  requireValid(selected.every((id) => spec.options.some((o) => o.id === id)));
+  return { actionId, values: { [UI_CHOICE_VALUES_KEY]: selected } };
 }
-
-function readResponse(spec: UiBlockSpec, value: unknown, stored = false): UiBlockResponse {
-  check(jsonLength(value) <= UI_BLOCK_LIMITS.responseJson);
-  const record = readRecord(value);
-  check(isString(record.actionId));
-  const actionId = record.actionId;
-  checkActionId(spec, actionId);
-  const response: UiBlockResponse = { actionId };
-  const values = readResponseValues(spec, record, actionId, stored);
-  if (values !== undefined) response.values = values;
-  if (actionId === UI_BLOCK_TEXT_ACTION_ID) response.text = readString(record.text, UI_BLOCK_LIMITS.fieldValue);
-  else check(record.text === undefined);
-  return response;
-}
-
 export function validateUiBlockResponse(spec: UiBlockSpec, value: unknown): UiBlockResponse | null {
-  return attempt(() => readResponse(spec, value));
+  return read(() => parseResponse(spec, value, false));
+}
+export function isUiBlockResponseFor(spec: UiBlockSpec, input: unknown): input is UiBlockResponse {
+  return accepts(input, (answer) => validateUiBlockResponse(spec, answer));
 }
 
-export function isUiBlockResponseFor(spec: UiBlockSpec, value: unknown): value is UiBlockResponse {
-  return validateUiBlockResponse(spec, value) !== null;
+function restricted(spec: UiConfirmBlock, button: UiAction): boolean {
+  return button.confirm === true || button.style === "danger" || (spec.danger === true && button.style === "primary");
 }
-
 export function uiBlockActionIsPrivileged(spec: UiBlockSpec, actionId: string): boolean {
-  const action = actionsOf(spec).find((candidate) => candidate.id === actionId);
-  if (!action) return false;
-  if (action.style === "danger" || action.confirm === true) return true;
-  return spec.type === "confirm" && spec.danger === true && action.style === "primary";
+  return spec.type === "confirm" && spec.actions.some((button) => button.id === actionId && restricted(spec, button));
 }
-
 export function uiBlockHasPrivilegedAction(spec: UiBlockSpec): boolean {
-  return actionsOf(spec).some((action) => uiBlockActionIsPrivileged(spec, action.id));
+  return spec.type === "confirm" && spec.actions.some((button) => restricted(spec, button));
 }
-
-function readSender(value: unknown): ConversationMessageSender {
-  const record = readRecord(value);
-  check(isIdentifier(record.id) && isBoundedString(record.name, INPUT_LIMITS.accountName));
-  return { id: record.id, name: record.name };
+function parseSaved(input: unknown): UiVaultSavedItem {
+  const { id, name, last4, brand } = record(input);
+  requireValid(isIdentifier(id) && isBoundedString(name, VAULT_TEXT_LIMIT));
+  const result: UiVaultSavedItem = { id, name };
+  if (brand !== undefined) {
+    requireValid(isOneOf(VAULT_CARD_BRANDS, brand));
+    result.brand = brand;
+  }
+  if (last4 !== undefined) {
+    requireValid(isString(last4) && /^\d{4}$/u.test(last4));
+    result.last4 = last4;
+  }
+  return result;
 }
-
-function readAutoAnswer(spec: UiBlockSpec, value: unknown): UiBlockAutoAnswer {
-  const record = readRecord(value);
-  const actionId = readId(record.actionId);
-  check(actionsOf(spec).some((action) => action.id === actionId));
-  const at = readString(record.at, UI_BLOCK_LIMITS.timestamp);
-  check(Number.isFinite(Date.parse(at)));
-  const autoAnswer: UiBlockAutoAnswer = { actionId, at };
-  const done = readOptionalBoolean(record.done);
-  if (done !== undefined) autoAnswer.done = done;
-  const allowed = readOptionalBoolean(record.allowed);
-  if (allowed !== undefined) autoAnswer.allowed = allowed;
-  return autoAnswer;
+function parseVault(input: unknown): UiBlockVaultRequest {
+  const { kind, saved } = record(input);
+  requireValid(isOneOf(UI_VAULT_REQUEST_KINDS, kind));
+  return saved === undefined ? { kind } : { kind, saved: parseSaved(saved) };
 }
-
-function readState(spec: UiBlockSpec, value: unknown): UiBlockState {
-  const record = readRecord(value);
-  const state: UiBlockState = { status: readOneOf(UI_BLOCK_STATUSES, record.status) };
-  if (record.response !== undefined) state.response = readResponse(spec, record.response, true);
-  check(state.status !== "answered" || state.response !== undefined);
-  if (record.respondedBy !== undefined) state.respondedBy = readSender(record.respondedBy);
-  const respondedAt = readOptionalString(record.respondedAt, UI_BLOCK_LIMITS.timestamp);
-  if (respondedAt !== undefined) state.respondedAt = respondedAt;
-  const outcome = readOptionalString(record.outcome, UI_BLOCK_LIMITS.outcome);
-  if (outcome !== undefined) state.outcome = outcome;
-  if (record.autoAnswer !== undefined) state.autoAnswer = readAutoAnswer(spec, record.autoAnswer);
+function timer(spec: UiBlockSpec, input: unknown): UiBlockAutoAnswer {
+  const raw = record(input);
+  const actionId = idValue(raw.actionId);
+  const at = stringValue(raw.at, limits.timestamp);
+  requireValid(
+    Number.isFinite(Date.parse(at)) && spec.type === "confirm" && spec.actions.some((item) => item.id === actionId),
+  );
+  const result: UiBlockAutoAnswer = { actionId, at };
+  copyFlag(raw, result, "done");
+  copyFlag(raw, result, "allowed");
+  return result;
+}
+function parseState(spec: UiBlockSpec, input: unknown): UiBlockState {
+  const { status, response, respondedBy, respondedAt, outcome, autoAnswer } = record(input);
+  requireValid(isOneOf(UI_BLOCK_STATUSES, status));
+  const state: UiBlockState = { status };
+  if (response !== undefined) state.response = parseResponse(spec, response, true);
+  else requireValid(status !== "answered");
+  if (respondedBy !== undefined) {
+    const { id, name } = record(respondedBy);
+    requireValid(isIdentifier(id) && isBoundedString(name, INPUT_LIMITS.accountName));
+    state.respondedBy = { id, name };
+  }
+  if (respondedAt !== undefined) state.respondedAt = stringValue(respondedAt, limits.timestamp);
+  if (outcome !== undefined) state.outcome = stringValue(outcome, limits.outcome);
+  if (autoAnswer !== undefined) state.autoAnswer = timer(spec, autoAnswer);
   return state;
 }
-
-function readVaultRequest(spec: UiBlockSpec, value: unknown): UiBlockVaultRequest {
-  const record = readRecord(value);
-  check(spec.type === "form");
-  const request: UiBlockVaultRequest = { kind: readOneOf(UI_VAULT_REQUEST_KINDS, record.kind) };
-  if (record.saved === undefined) return request;
-  const saved = readRecord(record.saved);
-  check(isIdentifier(saved.id));
-  const item: UiVaultSavedItem = { id: saved.id, name: readString(saved.name, VAULT_TEXT_LIMIT, false) };
-  if (saved.brand !== undefined) item.brand = readOneOf(VAULT_CARD_BRANDS, saved.brand);
-  if (saved.last4 !== undefined) {
-    check(isString(saved.last4) && /^\d{4}$/u.test(saved.last4));
-    item.last4 = saved.last4;
-  }
-  request.saved = item;
-  return request;
-}
-
-function readConversationUiBlock(value: unknown): ConversationUiBlock {
-  const record = readRecord(value);
-  check(record.version === UI_BLOCK_VERSION);
-  const spec = readSpec(record.spec);
-  const block: ConversationUiBlock = {
-    version: UI_BLOCK_VERSION,
-    blockId: readId(record.blockId),
-    spec,
-    state: readState(spec, record.state),
-  };
-  if (record.vault !== undefined) block.vault = readVaultRequest(spec, record.vault);
-  if (record.apiKey === true && spec.type === "form") block.apiKey = true;
-  if (record.location === true && spec.type === "form") block.location = true;
-  const health = spec.type === "form" ? parseHealthRequest(record.health) : null;
-  if (health) block.health = health;
-  return block;
-}
-
 export function normalizeConversationUiBlock(value: unknown): ConversationUiBlock | null {
-  return attempt(() => readConversationUiBlock(value));
+  return read(() => {
+    const raw = record(value);
+    const version = raw.version;
+    requireValid(version === UI_BLOCK_VERSION);
+    const blockId = idValue(raw.blockId);
+    const spec = parseSpec(raw.spec);
+    const result: ConversationUiBlock = { version, blockId, spec, state: parseState(spec, raw.state) };
+    if (raw.vault !== undefined) {
+      requireValid(spec.type === "form");
+      result.vault = parseVault(raw.vault);
+    }
+    if (spec.type === "form") {
+      if (raw.apiKey === true) result.apiKey = true;
+      if (raw.location === true) result.location = true;
+      const health = parseHealthRequest(raw.health);
+      if (health) result.health = health;
+    }
+    return result;
+  });
+}
+export function isConversationUiBlock(input: unknown): input is ConversationUiBlock {
+  return accepts(input, normalizeConversationUiBlock);
 }
 
-export function isConversationUiBlock(value: unknown): value is ConversationUiBlock {
-  return normalizeConversationUiBlock(value) !== null;
+function shorten(value: string, limit: number): string {
+  return value.length <= limit ? value : `${value.slice(0, limit - 1)}…`;
 }
-
-function clip(text: string, max: number): string {
-  return text.length <= max ? text : `${text.slice(0, Math.max(0, max - 1))}…`;
-}
-
-function question(
+function prompt(
   id: string,
-  header: string,
-  body: string,
-  options: readonly { label: string; description?: string }[] | null,
+  title: string,
+  question = title,
+  choices: readonly (string | UiChoiceOption)[] = [],
+  multi = false,
   isSecret = false,
 ): AgentPromptQuestion {
+  const items = choices.map((item) =>
+    isString(item) ? { label: item, description: "" } : { label: item.label, description: item.meta ?? "" },
+  );
+  const inline = items.length > 0 && items.length <= INPUT_LIMITS.promptOptions && !multi;
+  const lines = inline ? [] : items.map((item) => `- ${item.label}${item.description ? ` (${item.description})` : ""}`);
+  const body = lines.length ? `${question}\n\n${lines.join("\n")}` : question;
   return {
     id,
-    header: clip(header, INPUT_LIMITS.promptHeader),
-    question: clip(body, INPUT_LIMITS.promptQuestion),
+    header: shorten(title, INPUT_LIMITS.promptHeader),
+    question: shorten(body, INPUT_LIMITS.promptQuestion),
     isSecret,
-    options:
-      options === null
-        ? null
-        : options.map((option) => ({
-            label: clip(option.label, INPUT_LIMITS.promptOptionLabel),
-            description: clip(option.description ?? "", INPUT_LIMITS.promptOptionDescription),
-          })),
+    options: inline ? items : null,
   };
 }
-
-function fittingOptions(labels: readonly string[]): Array<{ label: string }> | null {
-  return labels.length <= INPUT_LIMITS.promptOptions ? labels.map((label) => ({ label })) : null;
-}
-
-function listText(labels: readonly string[]): string {
-  return labels.map((label) => `- ${label}`).join("\n");
-}
-
-function confirmFieldLine(field: UiConfirmField): string {
-  return "select" in field ? `${field.label}: ${field.options[0] ?? ""}` : `${field.label}: ${field.value}`;
-}
-
-export function uiBlockFallbackQuestions(spec: UiBlockSpec): AgentPromptQuestion[] {
+function primaryKey(spec: UiBlockSpec): string {
   switch (spec.type) {
-    case "confirm": {
-      const details = (spec.fields ?? []).map(confirmFieldLine);
-      const body = [spec.title, details.join("\n"), spec.preview ?? ""].filter(Boolean).join("\n\n");
-      const questions = [
-        question(
-          UI_CONFIRM_ACTION_QUESTION_ID,
-          spec.title,
-          body,
-          spec.actions.map((action) => ({ label: action.label })),
-        ),
-      ];
-      for (const field of spec.fields ?? []) {
-        if (!("select" in field)) continue;
-        const options = fittingOptions(field.options);
-        questions.push(
-          question(
-            field.select,
-            field.label,
-            options ? field.label : `${field.label}\n\n${listText(field.options)}`,
-            options,
-          ),
-        );
-      }
-      return questions;
-    }
+    case "form":
+      return spec.fields[0]?.id ?? "";
+    case "choice":
+      return UI_CHOICE_QUESTION_ID;
+    case "quick_replies":
+      return UI_QUICK_REPLIES_QUESTION_ID;
+    case "confirm":
+      return UI_CONFIRM_ACTION_QUESTION_ID;
+  }
+}
+export function uiBlockFallbackQuestions(spec: UiBlockSpec): AgentPromptQuestion[] {
+  const key = primaryKey(spec);
+  switch (spec.type) {
+    case "choice":
+      return [prompt(key, spec.title, spec.title, spec.options, spec.multiple)];
     case "quick_replies": {
-      const labels = spec.options.map((option) => option.label);
-      const options = fittingOptions(labels);
-      const title = spec.title ?? labels.join(" / ");
-      return [
-        question(UI_QUICK_REPLIES_QUESTION_ID, title, options ? title : `${title}\n\n${listText(labels)}`, options),
-      ];
-    }
-    case "choice": {
-      const labels = spec.options.map((option) =>
-        option.meta === undefined ? option.label : `${option.label} (${option.meta})`,
-      );
-      const options = spec.multiple ? null : fittingOptions(spec.options.map((option) => option.label));
-      if (options) {
-        return [
-          question(
-            UI_CHOICE_QUESTION_ID,
-            spec.title,
-            spec.title,
-            spec.options.map((option) => ({ label: option.label, description: option.meta ?? "" })),
-          ),
-        ];
-      }
-      return [question(UI_CHOICE_QUESTION_ID, spec.title, `${spec.title}\n\n${listText(labels)}`, null)];
+      const title = spec.title ?? spec.options.map((option) => option.label).join(" / ");
+      return [prompt(key, title, title, spec.options)];
     }
     case "form":
       return spec.fields.map((field) => {
-        const label = field.label ?? field.id;
-        if (field.kind === "select" || field.kind === "segmented") {
-          const options = fittingOptions(field.options);
-          return question(field.id, label, options ? label : `${label}\n\n${listText(field.options)}`, options);
-        }
-        if (field.kind === "date") return question(field.id, label, `${label} (YYYY-MM-DD)`, null);
-        return question(field.id, label, label, null, isSecretFormField(field));
+        const title = field.label ?? field.id;
+        const body = field.kind === "date" ? `${title} (YYYY-MM-DD)` : title;
+        return prompt(field.id, title, body, "options" in field ? field.options : [], false, isSecretFormField(field));
       });
+    case "confirm": {
+      const rows = spec.fields
+        ?.map((field) => `${field.label}: ${"value" in field ? field.value : field.options[0]}`)
+        .join("\n");
+      const body = [spec.title, rows, spec.preview].filter(Boolean).join("\n\n");
+      const selections = menuFields(spec).map((field) => prompt(field.select, field.label, field.label, field.options));
+      return [prompt(key, spec.title, body, spec.actions), ...selections];
+    }
   }
 }
 
-function matchLabel<T extends { id: string; label: string }>(items: readonly T[], answer: string): T | undefined {
-  const text = answer.trim();
-  const lower = text.toLowerCase();
+type Answers = Readonly<Record<string, readonly string[]>>;
+function given(answers: Answers, key: string): readonly string[] {
+  const values = answers[key];
+  return Array.isArray(values) ? values.filter((value) => value.trim().length > 0) : [];
+}
+function matchLabel(options: readonly string[], input: string): string | undefined {
+  const target = folded(input);
+  return options.find((label) => folded(label) === target);
+}
+function matchId(options: readonly UiOption[], input: string): string | undefined {
+  const target = folded(input);
   return (
-    items.find((item) => item.label === text) ??
-    items.find((item) => item.label.trim().toLowerCase() === lower) ??
-    items.find((item) => item.id === text)
+    options.find((item) => item.label === input.trim())?.id ??
+    options.find((item) => folded(item.label) === target)?.id ??
+    options.find((item) => item.id === input.trim())?.id
   );
 }
-
-function matchOption(options: readonly string[], answer: string): string | undefined {
-  const text = answer.trim().toLowerCase();
-  return options.find((option) => option.trim().toLowerCase() === text);
-}
-
-function choiceOptionsIn<T extends { id: string; label: string }>(options: readonly T[], answer: string): T[] | null {
-  if (!answer.trim()) return [];
-  const whole = matchLabel(options, answer);
-  if (whole) return [whole];
-  const found: T[] = [];
-  for (const line of answer.split("\n")) {
-    if (!line.trim()) continue;
-    const option = matchLabel(options, line);
-    if (option) {
-      found.push(option);
-      continue;
+function choiceIds(spec: UiChoiceBlock, answers: readonly string[]): string[] | null {
+  const ids = new Set<string>();
+  const separators = [/\n/u, /[,;]/u];
+  function collect(text: string, level: number): boolean {
+    if (!text.trim()) return true;
+    const id = matchId(spec.options, text);
+    if (id) {
+      ids.add(id);
+      return true;
     }
-    for (const token of line.split(/[,;]/u)) {
-      if (!token.trim()) continue;
-      const part = matchLabel(options, token);
-      if (!part) return null;
-      found.push(part);
+    const separator = separators[level];
+    return separator !== undefined && text.split(separator).every((part) => collect(part, level + 1));
+  }
+  if (!answers.every((answer) => collect(answer, 0))) return null;
+  return ids.size && (spec.multiple || ids.size === 1) ? Array.from(ids) : null;
+}
+function translate(spec: UiBlockSpec, answers: Answers): UiBlockResponse | null {
+  const main = given(answers, primaryKey(spec));
+  const actionId = UI_BLOCK_SUBMIT_ACTION_ID;
+  if (spec.type === "choice") {
+    const selected = choiceIds(spec, main);
+    return selected ? { actionId, values: { [UI_CHOICE_VALUES_KEY]: selected } } : null;
+  }
+  const values: Record<string, string> = {};
+  if (spec.type === "form") {
+    for (const field of spec.fields) {
+      const first = given(answers, field.id)[0];
+      if (!first) continue;
+      if ("options" in field) {
+        const label = matchLabel(field.options, first);
+        if (!label) return null;
+        values[field.id] = label;
+      } else values[field.id] = field.kind === "date" ? first.trim() : first;
+    }
+    return Object.keys(values).length ? { actionId, values } : null;
+  }
+  const first = main[0];
+  if (!first) return null;
+  const id = matchId(spec.type === "confirm" ? spec.actions : spec.options, first);
+  if (!id) return null;
+  if (spec.type === "confirm") {
+    for (const field of menuFields(spec)) {
+      const answer = given(answers, field.select)[0];
+      if (!answer) continue;
+      const label = matchLabel(field.options, answer);
+      if (!label) return null;
+      values[field.select] = label;
     }
   }
-  return found;
+  return Object.keys(values).length ? { actionId: id, values } : { actionId: id };
 }
 
-function answersText(questions: readonly AgentPromptQuestion[], answers: Readonly<Record<string, readonly string[]>>) {
-  return questions
-    .flatMap((item) => {
-      if (item.isSecret) return [];
-      const given = (answers[item.id] ?? []).filter((answer) => answer.trim());
-      return given.length ? [`${item.header}: ${given.join(", ")}`] : [];
-    })
-    .join("\n");
-}
-
-function structuredResponse(
-  spec: UiBlockSpec,
-  answers: Readonly<Record<string, readonly string[]>>,
-): UiBlockResponse | null {
-  const first = (id: string): string | undefined => answers[id]?.find((answer) => answer.trim());
-  switch (spec.type) {
-    case "confirm": {
-      const answer = first(UI_CONFIRM_ACTION_QUESTION_ID);
-      const action = answer === undefined ? undefined : matchLabel(spec.actions, answer);
-      if (!action) return null;
-      const values: Record<string, UiBlockValue> = {};
-      for (const field of spec.fields ?? []) {
-        if (!("select" in field)) continue;
-        const given = first(field.select);
-        if (given === undefined) continue;
-        const option = matchOption(field.options, given);
-        if (option === undefined) return null;
-        values[field.select] = option;
-      }
-      return Object.keys(values).length ? { actionId: action.id, values } : { actionId: action.id };
-    }
-    case "quick_replies": {
-      const answer = first(UI_QUICK_REPLIES_QUESTION_ID);
-      const option = answer === undefined ? undefined : matchLabel(spec.options, answer);
-      return option ? { actionId: option.id } : null;
-    }
-    case "choice": {
-      const ids: string[] = [];
-      for (const answer of answers[UI_CHOICE_QUESTION_ID] ?? []) {
-        const options = choiceOptionsIn(spec.options, answer);
-        if (!options) return null;
-        for (const option of options) if (!ids.includes(option.id)) ids.push(option.id);
-      }
-      return { actionId: UI_BLOCK_SUBMIT_ACTION_ID, values: { [UI_CHOICE_VALUES_KEY]: ids } };
-    }
-    case "form": {
-      const values: Record<string, UiBlockValue> = {};
-      for (const field of spec.fields) {
-        const given = first(field.id);
-        if (given === undefined) continue;
-        if (field.kind === "select" || field.kind === "segmented") {
-          const option = matchOption(field.options, given);
-          if (option === undefined) return null;
-          values[field.id] = option;
-        } else values[field.id] = field.kind === "date" ? given.trim() : given;
-      }
-      return { actionId: UI_BLOCK_SUBMIT_ACTION_ID, values };
-    }
-  }
-}
-
-export function uiBlockResponseFromAnswers(
-  spec: UiBlockSpec,
-  answers: Readonly<Record<string, readonly string[]>>,
-): UiBlockResponse | null {
+export function uiBlockResponseFromAnswers(spec: UiBlockSpec, answers: Answers): UiBlockResponse | null {
+  const response = translate(spec, answers);
+  if (response && validateUiBlockResponse(spec, response)) return response;
   const questions = uiBlockFallbackQuestions(spec);
-  const text = answersText(questions, answers);
-  if (!text && !questions.some((item) => item.isSecret && answers[item.id]?.some((answer) => answer.trim()))) {
-    return null;
+  const lines: string[] = [];
+  let answered = false;
+  for (const q of questions) {
+    const values = given(answers, q.id);
+    if (!values.length) continue;
+    answered = true;
+    if (q.isSecret) continue;
+    lines.push(questions.length === 1 ? (answers[q.id]?.join("\n").trim() ?? "") : `${q.header}: ${values.join(", ")}`);
   }
-  const structured = structuredResponse(spec, answers);
-  const valid = structured === null ? null : validateUiBlockResponse(spec, structured);
-  if (valid) return valid;
-  const only = questions.length === 1 ? questions[0] : undefined;
-  const single = only && !only.isSecret ? (answers[only.id] ?? []).join("\n").trim() : "";
-  return { actionId: UI_BLOCK_TEXT_ACTION_ID, text: clip(single || text, UI_BLOCK_LIMITS.fieldValue) };
+  if (!answered) return null;
+  return { actionId: UI_BLOCK_TEXT_ACTION_ID, text: shorten(lines.join("\n"), limits.fieldValue) };
 }
 
 export function uiConfirmPreviewEditable(spec: UiBlockSpec): boolean {
@@ -914,97 +657,100 @@ export function uiConfirmPreviewEditable(spec: UiBlockSpec): boolean {
     spec.actions.some((action) => action.id === UI_CONFIRM_EDIT_ACTION_ID)
   );
 }
-
 export function uiConfirmPreviewEdit<Answer extends readonly string[]>(
   spec: UiBlockSpec,
   answers: Readonly<Record<string, Answer>>,
 ): { answers: Record<string, Answer>; preview?: string } | null {
-  const { [UI_CONFIRM_PREVIEW_ANSWER_ID]: edit, ...rest } = answers;
-  if (edit === undefined) return { answers: rest };
-  const [text, ...more] = edit;
-  if (spec.type !== "confirm" || !uiConfirmPreviewEditable(spec) || more.length > 0) return null;
-  if (!isBoundedString(text, UI_BLOCK_LIMITS.preview) || !text.trim()) return null;
-  return text === spec.preview ? { answers: rest } : { answers: rest, preview: text };
+  const { [UI_CONFIRM_PREVIEW_ANSWER_ID]: supplied, ...remaining } = answers;
+  if (supplied === undefined) return { answers: remaining };
+  const preview = supplied[0];
+  if (
+    spec.type !== "confirm" ||
+    !uiConfirmPreviewEditable(spec) ||
+    supplied.length !== 1 ||
+    !isBoundedString(preview, limits.preview) ||
+    !preview.trim()
+  )
+    return null;
+  return preview === spec.preview ? { answers: remaining } : { answers: remaining, preview };
 }
-
 export function uiConfirmAnswersWithPreview(
   spec: UiBlockSpec,
   response: UiBlockResponse,
   preview: string | undefined,
 ): Record<string, string[]> {
-  const answers = uiBlockAnswersFromResponse(spec, response);
-  const changed = preview !== undefined && spec.type === "confirm" && preview !== spec.preview;
-  return changed ? { ...answers, [UI_CONFIRM_PREVIEW_ANSWER_ID]: [preview] } : answers;
+  const result = uiBlockAnswersFromResponse(spec, response);
+  if (spec.type !== "confirm" || preview === undefined || spec.preview === preview) return result;
+  result[UI_CONFIRM_PREVIEW_ANSWER_ID] = [preview];
+  return result;
+}
+function labelOf(options: UiOption[], id: string): string {
+  return options.find((item) => item.id === id)?.label ?? id;
+}
+function chosenLabels(spec: UiChoiceBlock, response: UiBlockResponse): string[] {
+  const chosen = response.values?.[UI_CHOICE_VALUES_KEY];
+  return Array.isArray(chosen) ? chosen.map((id) => labelOf(spec.options, id)) : [];
+}
+
+function submittedFields(spec: UiFormBlock, values: UiBlockResponse["values"]) {
+  if (!values) return [];
+  return spec.fields.flatMap((field) => {
+    const value = Object.hasOwn(values, field.id) && values[field.id];
+    return value ? [{ field, value }] : [];
+  });
 }
 
 export function uiBlockAnswersFromResponse(spec: UiBlockSpec, response: UiBlockResponse): Record<string, string[]> {
-  if (response.actionId === UI_BLOCK_TEXT_ACTION_ID) {
-    const firstQuestion = uiBlockFallbackQuestions(spec)[0];
-    return firstQuestion ? { [firstQuestion.id]: [response.text ?? ""] } : {};
-  }
-  const values = response.values ?? {};
+  const key = primaryKey(spec);
+  const { actionId, values } = response;
+  if (actionId === UI_BLOCK_TEXT_ACTION_ID) return { [key]: [response.text ?? ""] };
   switch (spec.type) {
-    case "confirm": {
-      const action = spec.actions.find((candidate) => candidate.id === response.actionId);
-      const answers: Record<string, string[]> = {
-        [UI_CONFIRM_ACTION_QUESTION_ID]: [action?.label ?? response.actionId],
-      };
-      for (const [key, value] of Object.entries(values)) answers[key] = [String(value)];
-      return answers;
-    }
-    case "quick_replies": {
-      const option = spec.options.find((candidate) => candidate.id === response.actionId);
-      return { [UI_QUICK_REPLIES_QUESTION_ID]: [option?.label ?? response.actionId] };
-    }
     case "choice": {
-      const selected = values[UI_CHOICE_VALUES_KEY];
-      const ids = Array.isArray(selected) ? selected : [];
-      const labels = ids.map((id) => spec.options.find((option) => option.id === id)?.label ?? id);
-      return { [UI_CHOICE_QUESTION_ID]: spec.multiple ? [labels.join("\n")] : labels };
+      const names = chosenLabels(spec, response);
+      return { [key]: spec.multiple ? [names.join("\n")] : names };
     }
-    case "form": {
-      const answers: Record<string, string[]> = {};
-      for (const field of spec.fields) {
-        const value = values[field.id];
-        if (value !== undefined && value !== "") answers[field.id] = [String(value)];
-      }
+    case "quick_replies":
+      return { [key]: [labelOf(spec.options, actionId)] };
+    case "confirm": {
+      const answers: Record<string, string[]> = { [key]: [labelOf(spec.actions, actionId)] };
+      for (const [id, value] of Object.entries(values ?? {})) answers[id] = [String(value)];
       return answers;
     }
+    case "form":
+      return Object.fromEntries(submittedFields(spec, values).map(({ field, value }) => [field.id, [String(value)]]));
   }
 }
-
 export function uiBlockOutcomeText(
   spec: UiBlockSpec,
   response: UiBlockResponse,
-  list: (items: readonly string[]) => string = (items) => items.join(", "),
+  formatList?: (items: readonly string[]) => string,
 ): string {
-  if (response.actionId === UI_BLOCK_TEXT_ACTION_ID) return clip(response.text ?? "", UI_BLOCK_LIMITS.outcome);
-  const values = response.values ?? {};
-  let text: string;
+  const { actionId, values } = response;
+  if (actionId === UI_BLOCK_TEXT_ACTION_ID) return shorten(response.text ?? "", limits.outcome);
+  function format(value: UiBlockValue): string {
+    if (isString(value)) return value;
+    return formatList ? formatList(value) : value.join(", ");
+  }
+  let result: string;
   switch (spec.type) {
     case "quick_replies":
-      text = spec.options.find((option) => option.id === response.actionId)?.label ?? response.actionId;
+      result = labelOf(spec.options, actionId);
       break;
-    case "choice": {
-      const selected = values[UI_CHOICE_VALUES_KEY];
-      const ids = Array.isArray(selected) ? selected : [];
-      text = list(ids.map((id) => spec.options.find((option) => option.id === id)?.label ?? id));
-      break;
-    }
-    case "form":
-      text = list(
-        spec.fields.flatMap((field) => {
-          const value = values[field.id];
-          if (isSecretFormField(field) || value === undefined || value === "") return [];
-          return [`${field.label ?? field.id}: ${String(value)}`];
-        }),
-      );
+    case "choice":
+      result = format(chosenLabels(spec, response));
       break;
     case "confirm": {
-      const label = spec.actions.find((action) => action.id === response.actionId)?.label ?? response.actionId;
-      const details = list(Object.values(values).map((value) => (Array.isArray(value) ? list(value) : value)));
-      text = details ? `${label} · ${details}` : label;
+      result = labelOf(spec.actions, actionId);
+      const details = format(Object.values(values ?? {}).map(format));
+      if (details) result += ` · ${details}`;
+      break;
+    }
+    case "form": {
+      const lines = submittedFields(spec, values)
+        .filter(({ field }) => !isSecretFormField(field))
+        .map(({ field, value }) => `${field.label ?? field.id}: ${String(value)}`);
+      result = format(lines);
     }
   }
-  return clip(text, UI_BLOCK_LIMITS.outcome);
+  return shorten(result, limits.outcome);
 }

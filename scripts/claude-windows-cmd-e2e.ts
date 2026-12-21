@@ -2,163 +2,133 @@ import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
-import { isDynamicRecord, isNumber, isString } from "@openbot/contracts/runtime-values";
+import { dirname, join, resolve } from "node:path";
+import { redactText } from "@openbot/logging";
+import { z } from "zod";
 import { ClaudeAgentClient } from "../src/backend/claude-client";
 import { runCauseEffect } from "../src/backend/effect-boundary";
-
-const OUT = resolve(import.meta.dirname, "../.openbot-build/claude-windows-cmd-e2e");
-
-interface VariantReport {
-  name: string;
-  passed: boolean;
-  argv?: string[];
-  parent?: string;
-  standInStopped?: boolean;
-  error?: string;
-}
-
-interface Variant {
-  name: string;
-  throughCmd: boolean;
-  install: (bin: string, standIn: string) => Promise<string>;
-}
-
-const VARIANTS: Variant[] = [
-  {
-    name: "npm",
-    throughCmd: false,
-    install: async (bin, standIn) => {
-      const program = join(bin, "node_modules", "@anthropic-ai", "claude-code");
-      await mkdir(program, { recursive: true });
-      await writeFile(join(program, "cli.js"), standIn);
-      const wrapper = join(bin, "claude.cmd");
-      await writeFile(
-        wrapper,
-        [
-          "@ECHO off",
-          "GOTO start",
-          ":find_dp0",
-          "SET dp0=%~dp0",
-          "EXIT /b",
-          ":start",
-          "SETLOCAL",
-          "CALL :find_dp0",
-          `SET _prog=${process.execPath}`,
-          'endLocal & goto #_undefined_# 2>NUL || title %COMSPEC% & "%_prog%"  "%dp0%\\node_modules\\@anthropic-ai\\claude-code\\cli.js" %*',
-          "",
-        ].join("\r\n"),
-      );
-      return wrapper;
-    },
-  },
-  {
-    name: "other-wrapper",
-    throughCmd: true,
-    install: async (bin, standIn) => {
-      await writeFile(join(bin, "stand-in.cjs"), standIn);
-      const wrapper = join(bin, "claude.cmd");
-      await writeFile(wrapper, `@"${process.execPath}" "%~dp0stand-in.cjs" %*\r\n`);
-      return wrapper;
-    },
-  },
-];
+import { waitForProvider, writeProviderReport } from "./provider-fakes/host";
 
 if (process.platform !== "win32") {
   process.stdout.write("Windows only.\n");
   process.exit(1);
 }
 
-function running(pid: number): boolean {
+const launchRecord = z.object({
+  argv: z.array(z.string()),
+  pid: z.number().int().positive(),
+  ppid: z.number().int().positive(),
+});
+type Wrapper = "npm" | "other-wrapper";
+type Result = {
+  passed: boolean;
+  name: Wrapper;
+  parent?: string;
+  argv?: string[];
+  error?: string;
+  standInStopped?: boolean;
+};
+
+async function install(root: string, name: Wrapper, trace: string) {
+  const bin = join(root, "Jane Doe", "npm");
+  const script = name === "npm" ? "node_modules\\@anthropic-ai\\claude-code\\cli.js" : "stand-in.cjs";
+  const program = join(bin, script);
+  await mkdir(dirname(program), { recursive: true });
+  const capture = `
+const { writeFileSync, renameSync } = require("node:fs");
+const result = ${JSON.stringify(trace)};
+const { pid, ppid, argv } = process;
+writeFileSync(result + ".pending", JSON.stringify({ argv: argv.slice(2), pid, ppid }));
+renameSync(result + ".pending", result);
+process.stdin.resume();
+setInterval(() => {}, 1000);
+`;
+  await writeFile(program, capture);
+  const wrapper = join(bin, "claude.cmd");
+  const batch =
+    name === "npm"
+      ? [
+          "@echo off",
+          "setlocal",
+          'set "dp0=%~dp0"',
+          `set "_prog=${process.execPath}"`,
+          `"%_prog%" "%dp0%\\${script}" %*`,
+        ]
+      : [`@"${process.execPath}" "%~dp0${script}" %*`];
+  await writeFile(wrapper, [...batch, ""].join("\r\n"));
+  return wrapper;
+}
+
+function image(pid: number): string | undefined {
+  const csv = execFileSync("tasklist", ["/fi", `PID eq ${pid}`, "/nh", "/fo", "csv"], { encoding: "utf8" });
+  return csv
+    .trim()
+    .match(/^"([^"]+)"/u)?.[1]
+    ?.toLowerCase();
+}
+
+function stopped(pid: number): boolean {
   try {
     process.kill(pid, 0);
-    return true;
-  } catch {
     return false;
+  } catch {
+    return true;
   }
 }
 
-async function waitFor<T>(what: string, read: () => Promise<T | null>, timeoutMs: number): Promise<T> {
-  const deadline = Date.now() + timeoutMs;
-  for (;;) {
-    const value = await read().catch(() => null);
-    if (value !== null) return value;
-    if (Date.now() > deadline) throw new Error(what);
-    await new Promise((done) => setTimeout(done, 50));
-  }
-}
-
-async function readStandIn(file: string): Promise<{ pid: number; ppid: number; argv: string[] }> {
-  const value = JSON.parse(await readFile(file, "utf8"));
-  assert.ok(isDynamicRecord(value) && isNumber(value.pid) && isNumber(value.ppid) && Array.isArray(value.argv));
-  return { pid: value.pid, ppid: value.ppid, argv: value.argv.filter(isString) };
-}
-
-function imageName(pid: number): string {
-  const row = execFileSync("tasklist", ["/fo", "csv", "/nh", "/fi", `PID eq ${pid}`], { encoding: "utf8" });
-  return /^"([^"]+)"/.exec(row.trim())?.[1]?.toLowerCase() ?? "";
-}
-
-async function runVariant(variant: Variant): Promise<VariantReport> {
-  const report: VariantReport = { name: variant.name, passed: false };
-  const root = await mkdtemp(join(tmpdir(), `openbot-claude-windows-cmd-e2e-${variant.name}-`));
-  let client: ClaudeAgentClient | null = null;
-  let standInPid: number | null = null;
+async function check(name: Wrapper) {
+  const result: Result = { name, passed: false };
+  const root = await mkdtemp(join(tmpdir(), "openbot-claude-wrapper-"));
+  const file = join(root, "started.json");
+  let child: number | undefined;
+  let active: ClaudeAgentClient | undefined;
   try {
-    const bin = join(root, "Jane Doe", "npm");
-    await mkdir(bin, { recursive: true });
-    const recorded = join(root, "stand-in.json");
-    const standIn = [
-      'const fs = require("node:fs");',
-      `const file = ${JSON.stringify(recorded)};`,
-      'fs.writeFileSync(file + ".tmp", JSON.stringify({ pid: process.pid, ppid: process.ppid, argv: process.argv.slice(2) }));',
-      'fs.renameSync(file + ".tmp", file);',
-      "process.stdin.resume();",
-      "setInterval(() => {}, 1000);",
-      "",
-    ].join("\n");
-    const executable = await variant.install(bin, standIn);
-    const workspace = join(root, "workspace");
-    await mkdir(workspace);
-
-    client = new ClaudeAgentClient({ executable, version: "2.1.310", source: "system" });
-    client.start();
-    await runCauseEffect(client.request("thread/start", { cwd: workspace, persistSession: false }, (value) => value));
-
-    const started = await waitFor("The Claude process did not start.", () => readStandIn(recorded), 10_000);
-    standInPid = started.pid;
-    report.argv = started.argv;
-    report.parent = imageName(started.ppid);
-    assert.equal(report.parent === "cmd.exe", variant.throughCmd, "Only another wrapper starts through cmd.exe.");
-    const format = started.argv.indexOf("--output-format");
-    assert.ok(format >= 0 && started.argv[format + 1] === "stream-json", "The arguments arrive unchanged.");
-    assert.ok(
-      started.argv.includes("--setting-sources=user,project,local"),
-      "An argument with commas arrives as one argument.",
+    const executable = await install(root, name, file);
+    const cwd = join(root, "workspace");
+    await mkdir(cwd);
+    const claude = new ClaudeAgentClient({ source: "system", version: "2.1.310", executable });
+    active = claude;
+    claude.start();
+    await runCauseEffect(claude.request("thread/start", { persistSession: false, cwd }, (response) => response));
+    const launch = await waitForProvider(
+      "the Claude launcher",
+      async () => {
+        const row = await readFile(file, "utf8").catch(() => null);
+        return row ? launchRecord.parse(JSON.parse(row)) : undefined;
+      },
+      10_000,
+      50,
     );
-
-    await runCauseEffect(client.stop());
-    client = null;
-    report.standInStopped = await waitFor(
-      "The Claude process is still running after stop.",
-      async () => (running(started.pid) ? null : true),
+    child = launch.pid;
+    const { argv, ppid } = launch;
+    result.argv = argv.map((value) => redactText(value));
+    const parent = image(ppid);
+    assert.ok(parent, "The parent must be running.");
+    result.parent = parent;
+    assert.equal(parent === "cmd.exe", name === "other-wrapper");
+    assert.ok(argv.some((arg, index) => arg === "--output-format" && argv[index + 1] === "stream-json"));
+    assert.ok(argv.includes("--setting-sources=user,project,local"));
+    await runCauseEffect(claude.stop());
+    active = undefined;
+    result.standInStopped = await waitForProvider(
+      "the Claude child to exit",
+      async () => stopped(launch.pid),
       15_000,
+      50,
     );
-    report.passed = true;
+    result.passed = true;
   } catch (error) {
-    report.error = error instanceof Error ? error.message : String(error);
+    result.error = redactText(error instanceof Error ? error.message : String(error));
   } finally {
-    if (client) await runCauseEffect(client.stop()).catch(() => undefined);
-    if (standInPid !== null && running(standInPid)) execFileSync("taskkill", ["/pid", String(standInPid), "/T", "/F"]);
-    await rm(root, { recursive: true, force: true }).catch(() => undefined);
+    if (active) await runCauseEffect(active.stop()).catch(() => undefined);
+    if (child && !stopped(child)) execFileSync("taskkill", ["/T", "/F", "/pid", String(child)]);
+    await rm(root, { force: true, recursive: true }).catch(() => undefined);
   }
-  return report;
+  return result;
 }
 
-const variants: VariantReport[] = [];
-for (const variant of VARIANTS) variants.push(await runVariant(variant));
-const report = { passed: variants.every((variant) => variant.passed), variants };
-await mkdir(OUT, { recursive: true });
-await writeFile(join(OUT, "report.json"), `${JSON.stringify(report, null, 2)}\n`);
-process.stdout.write(`${JSON.stringify(report, null, 2)}\n`);
-process.exit(report.passed ? 0 : 1);
+const variants = [await check("npm"), await check("other-wrapper")];
+const passed = variants.every((row) => row.passed);
+const out = resolve(import.meta.dirname, "../.openbot-build/claude-windows-cmd-e2e");
+process.stdout.write(await writeProviderReport(out, { variants, passed }));
+process.exit(passed ? 0 : 1);

@@ -10,14 +10,9 @@ import { GITHUB_TOOL_SERVER_NETWORK_FAILURE } from "../src/backend/mcp-probe";
 import { GitHubDeviceFlowError, requestGitHubDeviceCode } from "../src/main/github-device-flow";
 import { GitHubMcpProxy } from "../src/main/github-mcp-proxy";
 import { sessionFetch } from "../src/main/session-fetch";
+import { argument, fixturePaths } from "./electron-fixture";
 
-const argument = (name: string) => {
-  const value = process.argv.find((item) => item.startsWith(`--${name}=`))?.slice(name.length + 3);
-  if (!value) throw new Error(`Missing ${name}.`);
-  return value;
-};
-const fixtureRoot = argument("fixture-root");
-const reportPath = argument("report-path");
+const { fixtureRoot, reportPath } = fixturePaths();
 const runId = argument("run-id");
 const sourceSha = argument("source-sha");
 const TOOL_SECRET = "github-proxy-e2e";

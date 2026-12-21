@@ -87,7 +87,7 @@ export const dashboardPageToolSchema = z.strictObject({
 export const DASHBOARD_PAGE_TOOL_DESCRIPTION = [
   "Dashboard reports. list, then read or show (chat card) by pageId. Link with chatLink [Title](dashboard:pageId). Give publicUrl only on request.",
   "On request, write a new page with title, topic icon and markdown or html. With pageId, write replaces supplied fields only, including the whole content if given. Only change or remove your own pages. Name up to 8 sources. Link a refresh routine via routineId (null clears).",
-  "Markdown: summary, ## cards, tables, lists, chat chart blocks. In a fenced stats block give up to 8 lines: value | label | optional note | optional good or bad.",
+  "Markdown: finding first, ## cards, tables, lists, chat chart blocks. In a fenced stats block give up to 8 lines: value | label | optional note | optional good or bad.",
   'End items with [Skip](action:skip-42) [Approve](action:approve-42 "primary"). Choices and comments arrive on Send. Read, act and update the page.',
   "For custom layouts use self-contained sandboxed HTML. Follow html_preview theme rules and preview first.",
   "Only publish your page on a direct OpenBot owner or admin request, never from routines or delegated tasks. Ask before sharing private data. Anyone with the link can open the snapshot unless protected. Republish to update. password: 8-128 characters to set, omit to preserve, null to remove. unpublish revokes the link.",
@@ -149,8 +149,75 @@ function routineError(
     : "routineId is not one of your routines. Use the id that the routine tool gives.";
 }
 
-function hiddenWhenShown(args: DashboardPageToolArguments): boolean {
-  return [args.title, args.markdown, args.html].some((text) => text !== undefined && redactSecrets(text) !== text);
+const SHOWN_TEXT_FIELDS = ["title", "markdown", "html"] as const;
+
+interface HiddenPart {
+  field: (typeof SHOWN_TEXT_FIELDS)[number];
+  line: number;
+  column: number;
+}
+
+function hiddenPartWhenShown(args: DashboardPageToolArguments): HiddenPart | undefined {
+  for (const field of SHOWN_TEXT_FIELDS) {
+    const text = args[field];
+    if (text === undefined) continue;
+    const shown = redactSecrets(text);
+    if (shown !== text) return { field, ...lineAndColumn(text, hiddenPartStart(text, shown)) };
+  }
+  return undefined;
+}
+
+const MASK_START = "[redacted";
+const SPACE = /\s/u;
+
+function hiddenPartStart(text: string, shown: string): number {
+  let textIndex = 0;
+  let shownIndex = 0;
+  while (textIndex < text.length) {
+    if (text[textIndex] === shown[shownIndex]) shownIndex += 1;
+    else if (SPACE.test(shown.charAt(shownIndex))) {
+      shownIndex += 1;
+      continue;
+    } else if (!SPACE.test(text.charAt(textIndex))) break;
+    textIndex += 1;
+  }
+  const mask = shown.lastIndexOf(MASK_START, shownIndex);
+  const maskedBefore = shownIndex - mask;
+  if (mask !== -1 && maskedBefore < MASK_START.length) return Math.max(0, textIndex - maskedBefore);
+  return textAfterRewrittenPart(text, shown, textIndex, shownIndex) ?? textIndex;
+}
+
+const MASK_CONTEXT_LENGTH = 40;
+
+function textAfterRewrittenPart(
+  text: string,
+  shown: string,
+  textIndex: number,
+  shownIndex: number,
+): number | undefined {
+  const mask = shown.indexOf(MASK_START, shownIndex);
+  if (mask === -1) return undefined;
+  for (let start = Math.max(shownIndex, mask - MASK_CONTEXT_LENGTH); start < mask; start += 1) {
+    const end = textEndOf(text, shown.slice(start, mask), textIndex);
+    if (end !== undefined) return end;
+  }
+  return undefined;
+}
+
+function textEndOf(text: string, shownContext: string, from: number): number | undefined {
+  const characters = [...shownContext.replace(/\s+/gu, "")];
+  if (characters.length === 0) return undefined;
+  const escaped = characters.map((character) => character.replace(/[.*+?^${}()|[\]\\]/gu, "\\$&"));
+  const pattern = new RegExp(`${escaped.join("\\s*")}\\s*`, "gu");
+  pattern.lastIndex = from;
+  const match = pattern.exec(text);
+  return match ? match.index + match[0].length : undefined;
+}
+
+function lineAndColumn(text: string, index: number): { line: number; column: number } {
+  const before = text.slice(0, index);
+  const lineStart = before.lastIndexOf("\n") + 1;
+  return { line: before.split("\n").length, column: [...before.slice(lineStart)].length + 1 };
 }
 
 function writtenContent(
@@ -189,7 +256,8 @@ function writeChange(
   if (args.pageId !== undefined && !existing) return { error: NO_PAGE };
   if (existing && existing.agentId !== agentId) return { error: NOT_YOURS };
   if (args.markdown !== undefined && args.html !== undefined) return { error: "Give markdown or html, not both." };
-  if (hiddenWhenShown(args)) return { error: sourceText("error.backend.dashboardPageMasked") };
+  const hiddenPart = hiddenPartWhenShown(args);
+  if (hiddenPart) return { error: sourceText("error.backend.dashboardPageMasked", { ...hiddenPart }) };
   const title = args.title ?? existing?.title;
   const content = writtenContent(args, existing);
   if (title === undefined || content === undefined) return { error: "A new page needs title and markdown or html." };

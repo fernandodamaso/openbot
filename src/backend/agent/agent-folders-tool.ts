@@ -27,11 +27,16 @@ export interface AgentFolderGrants {
 
 const FOLDER_PATH_MAX = 4_096;
 
+function folderPathAsGiven(path: string): string {
+  const fromStart = isAbsolute(path.trimStart()) ? path.trimStart() : path;
+  return process.platform === "win32" ? fromStart.trimEnd() : fromStart;
+}
+
 export const agentFoldersArgument = z
   .array(
     z
       .string()
-      .trim()
+      .overwrite(folderPathAsGiven)
       .min(1)
       .max(FOLDER_PATH_MAX)
       .refine(isAbsolute, "Use the absolute path of the folder on the computer that runs OpenBot."),

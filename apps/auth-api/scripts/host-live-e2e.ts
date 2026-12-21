@@ -32,7 +32,23 @@ const RATE_LIMITERS = [
   "NEAR_RELAY_RATE_LIMITER",
   "NEAR_CREATE_RATE_LIMITER",
 ];
-const USERS = ["alice", "bob", "dave", "erin"] as const;
+const READ_CASES = [
+  { id: "slow-read", kinds: ["host", "account"], expected: 101 },
+  { id: "timeout", kinds: ["account"], expected: 503 },
+  { id: "timeout", kinds: ["host"], expected: 101 },
+  { id: "after-accept", kinds: ["host", "account"], expected: 503 },
+  { id: "wrong-credential", kinds: ["host"], expected: 401 },
+  { id: "expired-access", kinds: ["account"], expected: 401 },
+  { id: "expired-session", kinds: ["account"], expected: 401 },
+  { id: "expired-cache", kinds: ["account"], expected: 401 },
+  { id: "idle-session", kinds: ["account"], expected: 503 },
+] as const;
+const OUTAGE_HOST = "outage-rotation";
+const DELETED_HOST = "outage-deletion";
+const UNREAD_HOST = "outage-unread";
+const RENEWED_HOST = "outage-renewed";
+const PROBE_IDS = [OUTAGE_HOST, DELETED_HOST, UNREAD_HOST, RENEWED_HOST, ...new Set(READ_CASES.map(({ id }) => id))];
+const USERS = ["alice", "bob", "dave", "erin", ...PROBE_IDS] as const;
 const MEMBERS = [
   ["alice", "owner"],
   ["bob", "member"],
@@ -74,6 +90,7 @@ function check(name: string, passed: boolean, detail?: unknown) {
 }
 
 const sessionToken = (userId: string) => `presence-session-token-${userId}-0123456789`;
+const readToken = (id: string) => `presence-machine-token-${id}-0123456789`;
 
 function tokenHash(token: string): string {
   return createHash("sha256").update(token).digest("base64url");
@@ -90,7 +107,7 @@ function seedSql(): string {
       `INSERT INTO auth_sessions(id, user_id, token_hash, expires_at, created_at, last_used_at, revoked_at) VALUES (${quote(`auth-${userId}`)}, ${quote(userId)}, ${quote(tokenHash(sessionToken(userId)))}, ${FAR_FUTURE}, 1, ${Date.now()}, NULL);`,
     ]),
     `INSERT INTO remote_hosts(host_id, owner_user_id, name, machine_token_hash, device_public_key, auth_epoch, created_at, updated_at) VALUES (${quote(HOST_ID)}, 'alice', ${quote(HOST_ID)}, ${quote(tokenHash(MACHINE_TOKEN))}, 'host-presence-device-key', 1, 1, 1);`,
-    ...PUSH_HOSTS.map(
+    ...[...PUSH_HOSTS, ...PROBE_IDS.map((id) => [id, readToken(id)] as const)].map(
       ([hostId, token]) =>
         `INSERT INTO remote_hosts(host_id, owner_user_id, name, machine_token_hash, device_public_key, auth_epoch, created_at, updated_at) VALUES (${quote(hostId)}, 'alice', ${quote(hostId)}, ${quote(tokenHash(token))}, ${quote(`${hostId}-device-key`)}, 1, 1, 1);`,
     ),
@@ -160,7 +177,7 @@ async function apnsVars(): Promise<Record<string, string>> {
   };
 }
 
-async function startProbe(): Promise<Unstable_DevWorker> {
+async function prepareProbe(): Promise<() => Promise<Unstable_DevWorker>> {
   const work = join(OUT, "probe");
   await rm(work, { recursive: true, force: true });
   await mkdir(work, { recursive: true });
@@ -181,14 +198,23 @@ async function startProbe(): Promise<Unstable_DevWorker> {
         bindings: [
           { name: "HOST_STATE", class_name: "MeasuredHostState" },
           { name: "HOST_STATE_PUSH", class_name: "PushHostState" },
+          { name: "HOST_STATE_THROWS", class_name: "ThrowingHostState" },
           { name: "ACCOUNT_LIVE", class_name: "MeasuredAccountLive" },
           { name: "APNS_PROVIDER_TOKEN", class_name: "ApnsProviderToken" },
+          { name: "TRUTH_COUNTERS", class_name: "ProbeTruthCounterSink" },
         ],
       },
       migrations: [
         {
           tag: "host-live-v1",
-          new_sqlite_classes: ["MeasuredHostState", "PushHostState", "MeasuredAccountLive", "ApnsProviderToken"],
+          new_sqlite_classes: [
+            "MeasuredHostState",
+            "PushHostState",
+            "ThrowingHostState",
+            "MeasuredAccountLive",
+            "ApnsProviderToken",
+            "ProbeTruthCounterSink",
+          ],
         },
       ],
       r2_buckets: ["AVATARS", "SKILLS", "SITES"].map((binding) => ({
@@ -214,6 +240,7 @@ async function startProbe(): Promise<Unstable_DevWorker> {
         PROBE_STRICT_LIMIT_HOST_ID: STRICT_LIMIT_HOST_ID,
         SITE_REPORT_HASH_SECRET: "host-live-e2e-secret-not-for-production",
         AUTH_EXPOSE_DEVELOPMENT_CODE: "true",
+        TRUTH_COUNTER_SINK: "object",
       },
     }),
   );
@@ -223,13 +250,14 @@ async function startProbe(): Promise<Unstable_DevWorker> {
   const seed = join(work, "seed.sql");
   await writeFile(seed, seedSql());
   await wrangler(["d1", "execute", "openbot-auth", "--local", "--persist-to", state, "-c", config, "--file", seed]);
-  return unstable_dev(PROBE_WORKER, {
-    config,
-    persistTo: state,
-    local: true,
-    logLevel: "error",
-    experimental: { disableExperimentalWarning: true },
-  });
+  return () =>
+    unstable_dev(PROBE_WORKER, {
+      config,
+      persistTo: state,
+      local: true,
+      logLevel: "error",
+      experimental: { disableExperimentalWarning: true },
+    });
 }
 
 interface LiveClient {
@@ -274,18 +302,23 @@ function liveClient(url: string, headers: Record<string, string>): Promise<LiveC
   });
 }
 
-function upgradeStatus(url: string, headers: Record<string, string>): Promise<number> {
+async function upgradeStatus(url: string, headers: Record<string, string>): Promise<number> {
+  return (await upgradeReply(url, headers)).status;
+}
+
+function upgradeReply(url: string, headers: Record<string, string>): Promise<{ status: number; retryAfter?: string }> {
   return new Promise((resolveStatus) => {
     const socket = new WebSocket(url, { headers });
     socket.on("unexpected-response", (_request, response) => {
-      resolveStatus(response.statusCode ?? 0);
+      const retryAfter = response.headers["retry-after"];
+      resolveStatus({ status: response.statusCode ?? 0, ...(retryAfter === undefined ? {} : { retryAfter }) });
       socket.terminate();
     });
     socket.on("open", () => {
-      resolveStatus(101);
+      resolveStatus({ status: 101 });
       socket.close();
     });
-    socket.on("error", () => resolveStatus(0));
+    socket.on("error", () => resolveStatus({ status: 0 }));
   });
 }
 
@@ -305,6 +338,7 @@ function parsed(text: string): PresenceMessage {
   }
 }
 
+const startProbe = await prepareProbe();
 const worker = await startProbe();
 const origin = `http://${worker.address}:${worker.port}`;
 const accountUrl = (caps: boolean) => `ws://${worker.address}:${worker.port}/v1/live${caps ? "?caps=presence" : ""}`;
@@ -312,8 +346,8 @@ const hostUrl = `ws://${worker.address}:${worker.port}/v2/remote/hosts/${HOST_ID
 const hostHeaders = (token = MACHINE_TOKEN) => ({ Authorization: `Bearer ${token}` });
 const bearer = (userId: string) => ({ Authorization: `Bearer ${sessionToken(userId)}` });
 
-async function probe(request: ProbeRequest): Promise<ProbeResult> {
-  const response = await worker.fetch(`${origin}/__probe`, {
+async function probe(request: ProbeRequest, service = worker): Promise<ProbeResult> {
+  const response = await service.fetch(`http://${service.address}:${service.port}/__probe`, {
     method: "POST",
     headers: { "content-type": "application/json" },
     body: JSON.stringify(request),
@@ -418,6 +452,25 @@ async function livePushChecks() {
   check("an object with push off sends no hello and does not answer a push", quietReply === "pong", quietReply);
   check("push off does not reach APNs", (fakeApns.requests.get(DEVICES.sent) ?? 0) === 0, [...fakeApns.requests]);
 
+  const hostFetchThrows = await upgradeReply(pushHostUrl(PUSH_HOST_ID), {
+    ...hostHeaders(PUSH_TOKEN),
+    "x-probe-live": "fetch-throws",
+  });
+  check(
+    "a failed host socket upgrade gives HTTP 503 with a five-second retry delay",
+    hostFetchThrows.status === 503 && hostFetchThrows.retryAfter === "5",
+    hostFetchThrows,
+  );
+  const overloaded = await upgradeReply(pushHostUrl(PUSH_HOST_ID), {
+    ...hostHeaders(PUSH_TOKEN),
+    "x-probe-live": "overload",
+  });
+  check(
+    "the host upgrade keeps HTTP 500 and the D1 overload delay",
+    overloaded.status === 500 && Number(overloaded.retryAfter) >= 10 && Number(overloaded.retryAfter) <= 30,
+    overloaded,
+  );
+
   const pusher = await open(pushHostUrl(PUSH_HOST_ID), { ...hostHeaders(PUSH_TOKEN), ...pushOn });
   const hello = helloFeatures(await pusher.next());
   check(
@@ -501,6 +554,197 @@ async function livePushChecks() {
   check("credential close writes 0 rows", afterClose.rowsWritten === 0, afterClose);
 }
 
+async function checkCredentialOutage(service: Unstable_DevWorker) {
+  const id = OUTAGE_HOST;
+  const original = readToken(id);
+  const replacement = readToken("replacement");
+  const renewed = readToken("renewed");
+  const attempt = async (name: string, hostId: string, token: string, mode: "direct" | "outage", expected: number) => {
+    const rows = async () => (await probe({ op: "host", hostId }, service)).rowsWritten;
+    const before = await rows();
+    const reply = await upgradeReply(`ws://${service.address}:${service.port}/v2/remote/hosts/${hostId}/live`, {
+      Authorization: `Bearer ${token}`,
+      "x-probe-live": mode,
+    });
+    const { calls } = await probe({ op: "live-calls" }, service);
+    const after = await rows();
+    check(
+      name,
+      reply.status === expected &&
+        reply.retryAfter === (expected === 503 ? "5" : undefined) &&
+        calls?.join(",") === (expected === 101 ? "readTruth,fetch" : "readTruth") &&
+        before !== undefined &&
+        before === after,
+      { reply, calls, before, after },
+    );
+  };
+  await probe({ op: "sync", id }, service);
+  const before = await probe({ op: "user", userId: id }, service);
+  const first = await probe({ op: "read-session", id }, service);
+  const second = await probe({ op: "read-session", id }, service);
+  check(
+    "repeated account session reads return the same state and write no rows",
+    before.rowsWritten !== undefined &&
+      [first, second].every((reply) => reply.reads?.[0] === "valid" && reply.rowsWritten === before.rowsWritten),
+    { before, first, second },
+  );
+  await attempt("a fresh answer rejects a wrong host token", id, MACHINE_TOKEN, "direct", 401);
+  await attempt("an outage permits a matching recent host token", id, original, "outage", 101);
+  await probe({ op: "rotate", hostId: id, hash: tokenHash(replacement) }, service);
+  await probe({ op: "sync", id }, service);
+  await attempt("an outage asks a host with an unknown token to retry", id, MACHINE_TOKEN, "outage", 503);
+  await checkLiveFailureCount(
+    service,
+    "a recalled answer that the database does not confirm",
+    ".read.failed.connection_lost.recalled.database.unmatched.under1s",
+  );
+  await attempt("a recalled answer cannot extend the old host token", id, original, "direct", 401);
+  await attempt("a fresh answer accepts the new host token", id, replacement, "direct", 101);
+
+  const lastToken = readToken(DELETED_HOST);
+  await probe({ op: "sync", id: DELETED_HOST }, service);
+  await attempt("a different token cannot open the host before deletion", DELETED_HOST, MACHINE_TOKEN, "direct", 401);
+  await attempt("the last token works during an outage before deletion", DELETED_HOST, lastToken, "outage", 101);
+  await probe({ op: "delete", hostId: DELETED_HOST }, service);
+  await probe({ op: "sync", id: DELETED_HOST }, service);
+  await attempt("a fresh deletion rejects the last valid token", DELETED_HOST, lastToken, "direct", 401);
+  await attempt("an outage cannot confirm an old deletion", DELETED_HOST, lastToken, "outage", 503);
+  await checkLiveFailureCount(
+    service,
+    "a failed read that the database does not confirm",
+    ".read.failed.connection_lost.database.unmatched.under1s",
+  );
+  await probe({ op: "sync", id: RENEWED_HOST }, service);
+  await attempt(
+    "a fresh answer accepts a host token before renewal",
+    RENEWED_HOST,
+    readToken(RENEWED_HOST),
+    "direct",
+    101,
+  );
+  await probe({ op: "rotate", hostId: RENEWED_HOST, hash: tokenHash(renewed) }, service);
+  await probe({ op: "sync", id: RENEWED_HOST }, service);
+  await attempt(
+    "an outage accepts a renewed host token that the database confirms",
+    RENEWED_HOST,
+    renewed,
+    "outage",
+    101,
+  );
+  await attempt(
+    "an outage with no recalled answer asks an unknown token to retry",
+    UNREAD_HOST,
+    MACHINE_TOKEN,
+    "outage",
+    503,
+  );
+  await attempt(
+    "an outage with no recalled answer accepts a token the database confirms",
+    UNREAD_HOST,
+    readToken(UNREAD_HOST),
+    "outage",
+    101,
+  );
+}
+
+async function rowsWhilePending(
+  pending: Promise<unknown>,
+  rows: () => Promise<number | undefined>,
+): Promise<(number | undefined)[]> {
+  const samples: (number | undefined)[] = [];
+  const done = pending.then(
+    () => true,
+    () => true,
+  );
+  for (;;) {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const tick = new Promise<false>((resolve) => {
+      timer = setTimeout(() => resolve(false), 3_000);
+    });
+    const settled = await Promise.race([done, tick]);
+    clearTimeout(timer);
+    if (settled) return samples;
+    samples.push(await rows());
+  }
+}
+
+async function checkCredentialWait(service: Unstable_DevWorker) {
+  const base = `ws://${service.address}:${service.port}`;
+  for (const { id, kinds, expected } of READ_CASES) {
+    const { accessToken } = await probe({ op: "sync", id }, service);
+    for (const kind of kinds) {
+      const host = kind === "host";
+      const token = host
+        ? id === "wrong-credential"
+          ? MACHINE_TOKEN
+          : readToken(id)
+        : (accessToken ?? sessionToken(id));
+      const rows = async () =>
+        (await probe(host ? { op: "host", hostId: id } : { op: "user", userId: id }, service)).rowsWritten;
+      const before = await rows();
+      const start = Date.now();
+      const pending = upgradeReply(host ? `${base}/v2/remote/hosts/${id}/live` : `${base}/v1/live`, {
+        Authorization: `Bearer ${token}`,
+        "x-probe-live": id === "expired-cache" ? "expire-on-store" : "measure",
+      }).then((reply) => ({ reply, elapsedMs: Date.now() - start }));
+      const during = id === "timeout" ? await rowsWhilePending(pending, rows) : [];
+      const { reply, elapsedMs } = await pending;
+      const { calls } = await probe({ op: "live-calls" }, service);
+      const after = await rows();
+      const read = host ? "readTruth" : id === "expired-cache" ? "sessionTruthRead,store" : "sessionTruthRead";
+      const dispatched = expected === 101 || id === "after-accept";
+      check(
+        `${kind} ${id} returns ${expected} without a second read or upgrade`,
+        reply.status === expected &&
+          (expected !== 503 || reply.retryAfter === "5") &&
+          calls?.join(",") === (dispatched ? `${read},fetch` : read) &&
+          before !== undefined &&
+          before === after &&
+          during.every((count) => count === before) &&
+          (id !== "timeout" || (elapsedMs >= 9_900 && elapsedMs < 12_500)),
+        { reply, elapsedMs, calls, before, during, after },
+      );
+      if (host && id === "after-accept")
+        await checkLiveFailureCount(service, "a lost host upgrade", ".upgrade_failed.under1s");
+    }
+  }
+}
+
+async function checkHeldFailureSent(service: Unstable_DevWorker) {
+  await probe({ op: "held-failure" }, service);
+  const failures = await liveFailureCounted(service, ".probe_held.under1s", true).catch(
+    (error: Error) => error.message,
+  );
+  check("a held-back failure count is sent without a later failure", typeof failures !== "string", failures);
+}
+
+const LIVE_FAILURE_KIND = /^live\.host\.([A-Z]{3}|other)\.[a-z_.]+\.(under1s|1to5s|5to10s|over10s)$/;
+
+async function liveFailureCounted(
+  service: Unstable_DevWorker,
+  reason: string,
+  held = false,
+): Promise<Record<string, number>> {
+  let failures: Record<string, number> = {};
+  for (let attempt = 0; attempt < 60; attempt += 1) {
+    failures = (await probe({ op: "live-failures", held }, service)).failures ?? {};
+    if (Object.keys(failures).some((kind) => LIVE_FAILURE_KIND.test(kind) && kind.endsWith(reason))) return failures;
+    await new Promise((resolve) => setTimeout(resolve, 250));
+  }
+  throw new Error(`No live failure count ends with ${reason}: ${JSON.stringify(failures)}`);
+}
+
+async function checkLiveFailureCount(service: Unstable_DevWorker, name: string, reason: string) {
+  const failures = await liveFailureCounted(service, reason).catch((error: Error) => error.message);
+  const kinds = typeof failures === "string" ? [] : Object.keys(failures);
+  check(
+    `${name} is counted as ${reason}`,
+    kinds.length > 0 &&
+      kinds.every((kind) => LIVE_FAILURE_KIND.test(kind) && !PROBE_IDS.some((id) => kind.includes(id))),
+    failures,
+  );
+}
+
 try {
   check(
     "no binding answers 404",
@@ -531,6 +775,15 @@ try {
   check("host ping gets pong", hostPong === "pong", hostPong);
   const connected = await hostState();
   check("host connect writes 0 rows, KV writes counted", connected.rowsWritten === 0, connected);
+  const repeated = await probe({ op: "repeat-reads", hostId: HOST_ID });
+  const afterReads = await hostState();
+  check(
+    "repeated host and session reads give the same answer and write no rows",
+    repeated.reads?.length === 8 &&
+      repeated.reads.every((state) => state === "unsynced") &&
+      afterReads.rowsWritten === connected.rowsWritten,
+    { reads: repeated.reads, afterReads },
+  );
 
   host.socket.close(1000);
   await host.closed;
@@ -586,6 +839,17 @@ try {
     { afterReconnect, afterOffline },
   );
 
+  const cold = await probe({ op: "restart-host", hostId: HOST_ID });
+  check(
+    "a socket close after restart uses no SQL and a truth read skips presence and generation",
+    cold.restarted === true && cold.closed === 0 && cold.closeQueries === 0 && cold.truthQueries === 1,
+    cold,
+  );
+  check(
+    "a restarted host rejects an old generation and writes no rows",
+    cold.generationKept === true && cold.rowsWritten === 0,
+    cold,
+  );
   const back = await open(hostUrl, hostHeaders());
   const online = parsed(await alice.next());
   check(
@@ -601,8 +865,8 @@ try {
   const bobOnline = parsed(await bob.next());
   check("each member gets online", bobOnline.type === "presence" && bobOnline.online === true, bobOnline);
   const afterOnline = await hostState();
-  check("online writes 1 row", afterOnline.rowsWritten - afterOffline.rowsWritten === 1, {
-    afterOffline,
+  check("online after restart writes 1 row", afterOnline.rowsWritten === 1, {
+    cold,
     afterOnline,
   });
 
@@ -650,6 +914,17 @@ try {
   for (const client of opened) client.socket.terminate();
   await worker.stop();
   apns.close();
+}
+
+const delayed = await startProbe();
+try {
+  await checkCredentialOutage(delayed);
+  await checkCredentialWait(delayed);
+  await checkHeldFailureSent(delayed);
+} catch (error) {
+  check("credential checks completed", false, error instanceof Error ? error.message : String(error));
+} finally {
+  await delayed.stop();
 }
 
 await mkdir(OUT, { recursive: true });

@@ -445,17 +445,22 @@ export function createRendererForwarders({
 
   async function notifyAgentEvent(serverId: string, received: AgentEvent): Promise<void> {
     if (received.type === "follow-ups-changed") {
-      if (!received.alert || !Notification.isSupported() || !replyLevel(serverId)) return;
+      if (!received.alert || !replyLevel(serverId)) return;
       const rules = await savedNotificationRules(serverId);
       const level = replyLevel(serverId);
       const current = getMainWindow();
-      if (!level || !current || current.isDestroyed() || appFocused(current)) return;
+      if (!level || !current || current.isDestroyed()) return;
       if (
         rules
           ? !notificationRulesAllow(rules, { kind: "workflow", agentId: null, channelId: null }, "computer", Date.now())
           : level !== "all"
       )
         return;
+      if (current.isFocused()) {
+        sendToRenderer(current, IPC_ENDPOINTS.notifications.followUpsNotice, { serverId });
+        return;
+      }
+      if (!Notification.isSupported() || appFocused(current)) return;
       const translate = getTranslate();
       const notification = new Notification({
         title: translate("followUps.title"),
@@ -585,7 +590,7 @@ export function createRendererForwarders({
     });
     const ownThreadId = agents.find((agent) => agent.id === content.agentId)?.threadId ?? null;
     if (content.channelId) trackChatNotification(serverId, { channelId: content.channelId }, notification);
-    else if (!routineTaskId && (ownThreadId === null || ownThreadId === content.threadId))
+    else if (ownThreadId === content.threadId || (!routineTaskId && ownThreadId === null))
       trackChatNotification(serverId, { agentId: content.agentId }, notification);
     showRetainedNotification(notification);
   }

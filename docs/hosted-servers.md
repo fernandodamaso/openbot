@@ -366,10 +366,12 @@ self-hosted host that has a plan.
   enterprise customer's, from 1 to 100. The row names the account that owns the server and applies
   only while that account owns it, as a plan does. The key is the server ID, so the row stays when
   the owner deletes the host and registers it again; it stops when the account is deleted. No route
-  writes it; add, change or delete it by hand (`openbot-auth-test` for the test Worker):
+  writes it; add, change or delete it by hand in the D1 that holds the host tables: `openbot-hosts`
+  while `host_d1_state.truth = 'host'` in `openbot-hosts`, else `openbot-auth`
+  ([Host D1](architecture/host-d1.md)). The test Worker uses `openbot-auth-test`:
 
   ```sh
-  bunx wrangler d1 execute openbot-auth --cwd apps/auth-api --remote --command \
+  bunx wrangler d1 execute openbot-hosts --cwd apps/auth-api --remote --command \
     "INSERT INTO server_member_limits(server_id, owner_user_id, member_limit, created_at, updated_at)
      SELECT host_id, owner_user_id, 50, unixepoch() * 1000, unixepoch() * 1000
        FROM remote_hosts WHERE host_id = '<server id>'
@@ -1238,9 +1240,15 @@ Use the order list to check for work even if Discord did not receive a message.
    disk space. The order leaves the list when the Worker assigns the machine. Check
    `status` for the start. A restore also needs an explicit assignment.
 
+After the first claim, the account service waits for the server to register with an active
+owner membership. It checks the paid plan and emails the owner the server name and a link to
+`https://openbot.run/app`. The app can be closed. Repeated claims, restarts and restores do
+not send another notice. A mail failure does not stop the server. Check the delivery status
+in `custom_server_ready_emails` by server ID.
+
 Run `bun scripts/custom-server-checkout-e2e.ts <local account service URL>` to check the
 pricing page and the order link. Run `bun apps/auth-api/scripts/configured-server-checkout-e2e.ts`
-to check payment, cancellation, a repeated webhook and assignment with local Stripe responses.
+to check payment, cancellation, a repeated webhook, assignment and the notice with a local mail relay.
 The reports are in `.openbot-build/custom-server-checkout/`.
 
 ## Leaseweb VPS
@@ -1581,6 +1589,11 @@ always takes over. When `sync` has erased a Contabo machine after a deleted, arc
 it sets `0`, and the Worker prepares the machine again. A lost restore or a lost first start sets `NULL`:
 the machine can have data, so an operator looks at it first. Each purchase, adoption and repeated
 self-prepare sends a pool alert; a failed run logs the error and alerts at most once an hour.
+A machine that Contabo keeps in `pending_payment` or `verification_required` is counted as a machine in
+progress, so the Worker does not buy another one, but it can never start. The Worker names each such
+machine in an hourly alert ("wait for the account owner"). Pay the invoice or finish the verification at
+Contabo; the next run then prepares the machine. On 2026-12-21, 5 machines waited 2 days in
+`pending_payment` with no alert, and the pool had no ready VPS01.
 
 Measured on 2026-12-02 with `contabo:203809804` and this user data: Contabo's package upgrade took about
 2.5 minutes, the self-prepare 1.5 minutes, and the machine asked for a server 4 minutes after the
@@ -1674,9 +1687,11 @@ characters of the server ID. The Worker cannot do that: it has no Leaseweb key.
 
 The operator keeps the buffer. `status` shows, for each location and product, the free machines and
 how many are ready, and names each free machine that is not ready. The `hosted_pool_snapshot` event
-has the same number (`ready`). After `sync` reinstalls a machine, run `prepare` for it, so that the
-next customer can get it. A machine that `move` uses loses its token first: `move` stops when a new
-server got the machine in that moment.
+has the same number (`ready`). `sync` prepares each machine that it reinstalls at its end, so that the
+next customer can get it. Before `move` takes a machine from boat, it sets `move_started_at` on the boat
+row of the server, so `sync` does not offer the machine again. It clears the field when it writes the
+machine in the row, or when it stops before. A machine that `move` uses loses its token first: `move`
+stops when a new server got the machine in that moment.
 
 A machine of the pool is not the boat image:
 
@@ -1735,6 +1750,20 @@ writes `observed_state`:
 
 The Worker sends no message to the operator, and it connects to no machine. Run
 `leaseweb-pool.ts sync` each day: it does the operator column of the table. See [Reuse a pool machine](#reuse-a-pool-machine).
+Also run `leaseweb-pool.ts services --apply` every 15 minutes. It does only the stop and start rows of
+the table, so a renewed server starts again in minutes and not at the next `sync`. It reads no
+archive, move or reinstall work, and it changes no disk. Give it a lock of its own: a `sync` that
+archives a server can take an hour. `services` does not start a server during its move: the move
+starts it. When the owner renews during an archive, `services` can start OpenBot before the archive
+stops it. The archive then sees the renewal, deletes its upload, and starts OpenBot again, so the
+server stays on the machine and runs.
+
+`leaseweb-pool.ts` reads and writes the host tables in the database that holds them now
+([Host D1](architecture/host-d1.md)). Before each command it reads `host_d1_state` in `openbot-hosts`
+(`openbot-hosts-test` with `--env=test`). With `truth = 'host'` it uses `openbot-hosts`; else it uses
+`openbot-auth`. It reads `users` and `billing_subscriptions` from `openbot-auth` in separate
+queries. While the tables move (`closed = 1` in `host_d1_state`, or in `host_d1_capture` of
+`openbot-auth`), each command stops before it changes anything. Run it again after the move.
 
 Never write `desired_state = 'idle'` on such a row: the next client request changes it to `running`,
 and the cron query for a server with a routine does not look at the machine.
@@ -1954,7 +1983,10 @@ still uses the sandbox. The downtime is the export, the copy, the import and the
    `archived` and stops when the stop becomes `failing`. Do not start the sandbox again while the VPS
    runs: two hosts would have one ID.
 8. On the VPS: `move-from-boat.sh start`. It refuses when the import is not complete or when
-   `openbot.db` changed after the import, then enables and starts `openbot.service`. A machine with
+   `openbot.db` changed after the import. It writes the imported files to the disk (`sync`) first:
+   after a large import, the `sync` in the keyring step of `openbot.service` took more than the 90 s
+   start limit, systemd stopped the start, and the server was offline 5 more minutes (2026-12-21).
+   Then it enables and starts `openbot.service`. A machine with
    no display manager does not wait for the boat desktop: OpenBot uses two virtual displays at once.
    Confirm in the web client that the server is online and that an agent answers. Set the Leaseweb
    reference.
@@ -2182,6 +2214,12 @@ data can be larger than the smaller disk.
 (`MOVE_AFTER_NO_USE_MS`), or a move that it started before. It moves the server only when the pool has a
 ready VPS of the plan in the locations of its currency.
 
+An archive can take long enough for another run to move a server. Before the first SSH connection
+to the source VPS, `sync` and `moves` check the server in D1 again. They skip the move if the server
+no longer needs it or if its machine, plan, currency or move start time changed. They also skip a
+direct move while another run holds its lease. A change to a saved SSH host key on the current
+source VPS still stops the move.
+
 The archive has `/home/user` and `/srv/openbot-hosted`: the database, the agents and their files, the
 vault and the other encrypted stores, the sign-ins of the providers, the browser profiles, and the GNOME
 keyring with its password, which hold the key of the encrypted stores. It also has the files and folders
@@ -2263,11 +2301,12 @@ then stops as before, and the Worker releases the server after 3 hours.
 
 After `POOL_RESTORE_MAX_FAILURES` (2) failed restores, the Worker gives the server no more machines, so a
 damaged archive does not take all of the pool, and posts one `🛠️ Restore waits` alert. Examine the
-archive and the machines, then set the count back:
+archive and the machines, then set the count back in the D1 that holds the host tables
+(`openbot-hosts` while `host_d1_state.truth = 'host'`, else `openbot-auth`):
 
 ```bash
 bunx @dotenvx/dotenvx@2.38.2 run -f apps/auth-api/.env.production -fk <root>/.env.keys -- \
-  bunx wrangler d1 execute openbot-auth --remote --command \
+  bunx wrangler d1 execute openbot-hosts --remote --command \
   "UPDATE hosted_servers SET restore_failures = 0 WHERE server_id = '<server ID>'"
 ```
 
@@ -2462,6 +2501,11 @@ system and goes back to the pool for the next new server or the next move. The W
    server at once (step 7 of the plan flow).
 3. `sync` reinstalls the machine with `UBUNTU_26_04_64BIT`, which erases the disk, sets its reference
    to `pool`, and sets `operator_host = NULL` on the deleted row. The machine is free.
+   Before each erase (a reinstall, an archive or a move), `sync` reads the reference of the machine.
+   It erases only a machine with a pool reference, or with the owner reference of that server (the
+   last word is the first 8 characters of its server ID). For each other reference, also none, it
+   stops the work on that machine with an error and erases nothing, so a custom server or an
+   `internal-*` machine that is in `operator_hosts` by mistake keeps its disk.
    `sync` waits until SSH shows new host keys. The Leaseweb state does not show the end of a
    reinstall. When the machine has no SSH and Leaseweb shows `STOPPED` 2 minutes or more after the
    reinstall request, `sync` starts it one time. Leaseweb stops the machine during a reinstall and
@@ -2502,15 +2546,41 @@ restored or due archive is deleted.
    `canceled` or `incomplete_expired` subscription: at once, or 3 days after `plan_ended_at` when
    `cancellation_details.reason` is `payment_failed` (`POOL_UNPAID_ARCHIVE_AFTER_MS`).
 2. `sync` makes a new `age` X25519 key, starts a multipart upload in `openbot-pool-archive-eu` with the
-   operator key, and sends the machine only the `age` recipient and a presigned URL for each 100 MiB
-   part. The machine runs `move-from-boat.sh export - | age -r <recipient>`, cuts the result into parts,
-   and uploads each part with `curl`, 4 parts at a time (`PARALLEL_PARTS`). The machine keeps at most 5
-   parts (500 MiB) on its disk. From a US machine to B2 EU Central, about half of the connections go at
-   5–20 MB/s and the other half stay at about 100 KB/s, over IPv4 and IPv6 (measured 2026-12-12). So
-   `curl` stops a part that sends less than 500 KB/s for 30 s (`SLOW_PART_BYTES_PER_SECOND`,
-   `SLOW_PART_SECONDS`) and sends it again on a new connection, up to 12 times (`PART_RETRIES`). Before
-   this, one 3 GB archive needed more than 6 hours. The data does not go through the operator's
-   computer, and the machine gets no B2 key.
+   operator key, and sends the machine only the `age` recipient and a presigned URL for each part.
+   Parts are 16 MiB. For larger servers, `archiveParts` increases the part size to keep the number
+   of URLs at or below 10,000. The machine runs `move-from-boat.sh export - | age -r <recipient>`.
+   Then `pool-archive-upload.py` reads the encrypted stream in order and calculates its SHA-256.
+   Up to 28 workers upload the parts. Each worker keeps one encrypted part in memory for retries.
+   The buffers use at most 448 MiB and at most a quarter of the available memory at startup.
+   The machine gets no B2 key. The data goes directly from the machine to B2.
+
+   The workers reuse open HTTPS connections. Each attempt runs on a separate thread so that a TLS
+   error cannot affect later attempts on the same thread. For the first two attempts, a worker
+   closes a connection if it sends less than 500 KB/s for 4 seconds or waits 10 seconds for a reply.
+   Later attempts use 30 seconds for both limits. A temporary failure causes a retry of only that
+   part, up to 12 retries (`PART_RETRIES`). A permanent refusal or an ETag mismatch stops the upload.
+   The operator gets the part list only if the export, compression, encryption and all uploads succeed.
+
+   `sync --apply --zstd-archives` compresses the TAR stream for ended plans with Zstandard level 1 and
+   two threads before encryption. The object name then ends in `.tar.zst.age`. Plan moves and a sync
+   without the option keep plain `.tar.age` archives. After decryption and checksum verification, the
+   restore script reads the first four bytes. For a Zstandard frame it uses `tar --zstd` to read the
+   manifest and extract the files. It can still read every plain TAR archive.
+
+   `openbot-pool-wait` sends `"restoreZstd":true` when the machine has `zstd`. The bootstrap installs
+   `zstd`. The offer step also installs `zstd`, with the new restore script and the new wait service,
+   so a machine that is only upgraded or offered again also gets it. The Worker
+   gives a `.tar.zst.age` archive only to a machine that sends `restoreZstd`. Another machine releases
+   the restore with no failure count, loses its offer, and the operator gets a **Pool restore lost**
+   alert that says to prepare it again. A plain archive goes to every machine that sends
+   `restoreVersion` 1. To stop compression, remove the option from the sync. Keep the Zstandard
+   restore path until all `.tar.zst.age` archives have expired.
+
+   `leaseweb-pool.ts refresh-offers [<machine>...] --apply` updates the free, ready machines while
+   they wait: for each one it withdraws the offer, installs `zstd`, copies the current hosting scripts
+   and offers it again with a new token. It does not change OpenBot or the data. Without `--apply` it
+   only lists the machines. A machine that fails stays without an offer; run `prepare` for it.
+
    Before the upload, `sync` aborts each incomplete multipart upload in the bucket that started more than
    6 hours ago (`UPLOAD_URL_SECONDS`). Its part URLs expired, so it cannot complete. A stopped `sync`
    leaves such an upload.
@@ -2574,7 +2644,7 @@ bunx dotenvx run -f apps/auth-api/.env.production -fk <root>/.env.keys -- \
 | `buy <starter\|standard\|pro> [--count=<n>] [--keys=<file>]` | Contabo only. Buys 1 to 10 machines for the plan through the Contabo API (see [Contabo VPS](#contabo-vps)), each with a new reference `pool-<12 hex>`, and adds each to the pool. Run `prepare` for each when Contabo shows it `running`. |
 | `add <machine>...` | Adds bought machines. A machine is a Leaseweb VPS ID, or `contabo:<instance ID>`. It reads the location and the product from Leaseweb or Contabo, and sets the reference `pool` (`pool-<12 hex>` on Contabo) when the machine has none. It refuses a machine with another reference, and a Contabo machine of a region or product that the pool does not use. |
 | `remove <machine>...` | Takes a free machine out of the pool, for example before its contract ends. It refuses a machine that a server has. |
-| `sync` | Stops OpenBot where a plan ended, starts it where the owner renewed, and reinstalls each machine of a deleted server. It reinstalls only a machine of the pool. It also sets the reference of each machine on which a new server started, and `pool` on each free machine with the old `pool-free` or an owner reference. It changes no other reference. |
+| `sync` | Stops OpenBot where a plan ended, starts it where the owner renewed, and reinstalls each machine of a deleted server. It reinstalls only a machine of the pool. It also sets the reference of each machine on which a new server started, and `pool` on each free machine with the old `pool-free` or an owner reference. It changes no other reference. At its end, it runs `prepare` for each free Leaseweb machine that has no offer, so a machine that it frees is ready for a new server after the run. A machine that fails is in the log, and the run ends with an error. A machine that has the data of a server is not changed: the log tells you to run `prepare --reinstall`. While a move runs (`move_started_at` in the last 6 hours, also on the boat row of a `move` from boat until the row names the machine), `sync` prepares no more machines, offers none, and ends with an error, because the target of the move has no offer either. Do not run `move` while `sync` runs: while `sync` installs a free machine, the machine has no offer and no mark, so `move` can take it. The Worker prepares a free Contabo machine. |
 | `prepare <machine>... [--keys=<file>] [--reinstall]` | Installs the newest release, disabled, on free machines, runs the bootstrap with the operator keys of the core server and of `<file>`, restarts each machine, and offers it for a new server. A prepared machine with no server data and an older OpenBot gets the newest release (`move-from-boat.sh upgrade`); `move` does the same. A disabled OpenBot does not update itself. A machine that got its hosting scripts from 2026-12-03 or later installs each release that its updater stages while it waits. `prepare` skips a ready machine (an offer, and a report in the last 150 s), so it gets no new hosting scripts. To give them to an older machine, first clear its offer in D1 as `#withdrawOffer` does (`assign_token_hash`, `seen_at` and `prepare_requested_at` to `NULL`, only when no server has the machine), then run `prepare`. A free machine that has the data of a server (a start that failed) is skipped; `--reinstall` erases it first. |
 | `move <server ID> <machine \| auto> [--keys=<file>]` | Moves one server from boat to a free machine. See [Move a server from boat](#move-a-server-from-boat). It prepares the machine when necessary. The machine takes no new server from then on. `auto` selects the machine when the move starts, and takes the next one when a new customer gets it first. |
 
@@ -2621,7 +2691,8 @@ Each message is one line: an emoji and a bold word for the event, then the parts
 | A purchase takes a machine and leaves 0 or 1 free machines of that product in that location | `🔴 **Pool** <location> <product> · 0 free left` (`🟠` for 1) | Buy and `prepare` machines. |
 | A server starts on boat: no ready machine, the pool query failed, or its pool machine did not start it | `⛵ **Boat start** · <plan> server · <currency> · <server ID prefix> · <reason>` | `move` it when a machine is ready. `leaseweb-pool.ts boat` lists it. |
 | A pool start is lost (no sign-in in 4 minutes) | `🛠️ **Pool start lost** · <plan> server · <server ID prefix> · machine <host ID> · prepare it again` | `prepare --reinstall` the machine. |
-| `sync` puts the data of an ended plan in B2 and frees its machine | ``📦 **Archived** · <plan> server · `<email>` · <server ID prefix> · <size> in B2 · VPS <VPS ID> free · <cancelled or payment failed> · <time>`` | `prepare` the machine. |
+| `sync` puts the data of an ended plan in B2 and frees its machine | ``📦 **Archived** · <plan> server · `<email>` · <server ID prefix> · <size> in B2 · VPS <VPS ID> free · <cancelled or payment failed> · <time>`` | Nothing: the same `sync` prepares the machine at its end. When that fails, `prepare` the machine. |
+| `sync` cannot archive the data of an ended plan | `🛠️ **Archive failed** · <plan> server · <server ID prefix> · machine <host ID> · data erased after <date> with no archive · see the sync log` | Read the sync log and fix the cause before that date. The message has no error text, because the error can have output of the machine. |
 | A restore fails: the machine reports it, the machine has no `restoreVersion`, or no report comes in 3 hours | `🛠️ **Pool restore lost** · <plan> server · <server ID prefix> · machine <host ID> · <reason>` | Examine the machine; it can have customer data. `prepare --reinstall` it. |
 | An archived server waits for a restore machine: no ready machine, or `restore_failures` reached 2 | `🛠️ **Restore waits** · <plan> server · <currency> · <server ID prefix> · <reason>` | Add or `prepare` a machine, or examine the archive and set `restore_failures = 0`. |
 | A machine reports a finished restore | `♻️ **Restored** · <plan> server · <server ID prefix> · machine <host ID> · <time>` | None. |

@@ -1261,6 +1261,10 @@ export const messages = {
   "mobile.server.connectors.whatsapp.statusReactions": "Reakcje stanu",
   "mobile.server.connectors.whatsapp.statusReactionsDescription":
     "OpenBot reaguje 👀, gdy przychodzi wiadomość, i ✅, gdy odpowiedź jest gotowa. Wyłącz, aby nie wysyłać reakcji.",
+  "mobile.server.connectors.whatsapp.privateGroupFailures": "Wysyłaj powiadomienia o błędach w grupach prywatnie",
+  "mobile.server.connectors.whatsapp.privateGroupFailuresDescription":
+    "OpenBot wysyła powiadomienie, nazwę grupy i godzinę na czat „Wiadomość do siebie”. Grupa nie dostaje powiadomienia ani reakcji ❌.",
+  "mobile.server.connectors.whatsapp.failureLanguage": "Język powiadomienia",
   "mobile.server.connectors.whatsapp.orchestratorTitle": "WhatsApp Orchestrator",
   "mobile.server.connectors.whatsapp.orchestratorDescription":
     "Ten agent odbiera wiadomości do OpenBot ze wszystkich twoich połączonych numerów. Na krótkie odpowiada sam, inną pracę przekazuje odpowiedniemu agentowi i odpowiada w WhatsApp.",
@@ -1619,6 +1623,8 @@ export const messages = {
   "mobile.server.mcp.gone": "Tego serwera MCP nie ma już na tym serwerze.",
   "mobile.server.mcp.addTitle": "Dodaj serwer MCP",
   "mobile.server.mcp.addConfirm": "Dodaj",
+  "mobile.server.mcp.fromLink":
+    "Te wartości pochodzą z zewnętrznego linku. Sprawdź nazwę i adres przed dodaniem serwera.",
   "mobile.server.mcp.name": "Nazwa",
   "mobile.server.mcp.namePlaceholder": "Nazwa serwera MCP",
   "mobile.server.mcp.nameReserved": "OpenBot już używa nazwy {name}.",
@@ -2238,6 +2244,26 @@ export const messages = {
   "mobile.server.dashboard.autoUpdate": "Aktualizuje się automatycznie",
   "mobile.server.dashboard.autoUpdateFailed": "Ostatnia automatyczna aktualizacja się nie powiodła",
   "mobile.server.dashboard.source": "{agent} · „{request}”",
+  "mobile.server.dashboard.updatedNow": "Zaktualizowano przed chwilą",
+  "mobile.server.dashboard.updatedMinutes": {
+    one: "Zaktualizowano {count} minutę temu",
+    few: "Zaktualizowano {count} minuty temu",
+    many: "Zaktualizowano {count} minut temu",
+    other: "Zaktualizowano {count} minuty temu",
+  },
+  "mobile.server.dashboard.updatedHours": {
+    one: "Zaktualizowano {count} godzinę temu",
+    few: "Zaktualizowano {count} godziny temu",
+    many: "Zaktualizowano {count} godzin temu",
+    other: "Zaktualizowano {count} godziny temu",
+  },
+  "mobile.server.dashboard.updatedDays": {
+    one: "Zaktualizowano {count} dzień temu",
+    few: "Zaktualizowano {count} dni temu",
+    many: "Zaktualizowano {count} dni temu",
+    other: "Zaktualizowano {count} dnia temu",
+  },
+  "mobile.server.dashboard.updatedOn": "Zaktualizowano {date}",
   "mobile.server.dashboard.askUpdatePrompt": "Zaktualizuj kartę pulpitu „{title}” (ID {id}) aktualnymi danymi.",
   "mobile.server.dashboard.changeFailed": "Nie zapisano zmiany na pulpicie.",
   "mobile.server.dashboard.tryAgain": "Spróbuj ponownie.",

@@ -281,7 +281,8 @@ async function checkPreviewOutsideSnapshot() {
     createdAt: new Date(index * 1000).toISOString(),
     status: "completed",
   });
-  const reply = message(count + 1, "assistant", answer);
+  const marker = message(count + 1, "assistant", "[[no-update]]");
+  const reply = message(count + 2, "assistant", answer);
   database.persistConversationChanges({
     agentId,
     threadId,
@@ -292,6 +293,7 @@ async function checkPreviewOutsideSnapshot() {
         ...message(index + 1, "assistant", "Checking the report."),
         itemType: "commentary",
       })),
+      marker,
       reply,
     ],
     eventType: "conversation.updated",
@@ -304,11 +306,12 @@ async function checkPreviewOutsideSnapshot() {
     CONVERSATION_SNAPSHOT_MESSAGE_LIMIT,
   );
   assert.ok(recent.pageInfo.hasOlder && recent.messages.every((item) => item.text !== request));
+  assert.ok(recent.messages.some((item) => item.id === marker.id));
   await Effect.runPromise(
     agents.deleteConversationMessage({ agentId, messageId: reply.id }, { memberId: null, deleteAny: true }),
   );
   pass(
-    "A request outside the recent chat pages replaces the deleted reply",
+    "A request outside the recent chat pages replaces the deleted reply and skips a saved quiet marker",
     database.listAgents().find((agent) => agent.id === agentId)?.preview === request &&
       store.get(agentId)?.preview === request,
   );
@@ -393,12 +396,19 @@ async function checkDeletedPreviews() {
     schedule: { kind: "daily", time: "09:00" },
   });
   const run = await runCauseEffect(agents.testRoutine({ agentId, routineId: routine.id }));
-  assert.ok(run.deliveryId);
-  await idle(agentId);
+  const deliveryId = run.deliveryId;
+  assert.ok(deliveryId);
+  const status = await waitFor("the quiet routine to finish", () => {
+    const state = mailbox.getDelivery(deliveryId)?.delivery.status;
+    return state === "completed" || state === "failed" || state === "interrupted" ? state : null;
+  });
+  assert.equal(status, "completed");
+  assert.equal(preview()?.preview, repeat);
   await send("STEP:fail-preview after a quiet routine");
   const after = await runCauseEffect(agents.readConversation(agentId));
   const recent = after.messages.find((item) => item.text === "STEP:fail-preview after a quiet routine");
-  assert.ok(recent && after.messages.some((item) => item.text === "[[no-update]]"));
+  assert.ok(recent && recent.status === "failed");
+  assert.ok(after.messages.every((item) => item.text !== "[[no-update]]"));
   await remove(recent.id);
   pass("A quiet routine marker stays out of the preview", preview()?.preview === repeat);
 }

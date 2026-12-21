@@ -25,6 +25,7 @@ import { normalizedSearchText, snippetAround } from "../../components/global-sea
 import { plainTextDirectionOverride } from "../../content-direction";
 import type {
   ComposerAgent,
+  ComposerApp,
   ComposerBrowserTab,
   ComposerMcpServer,
   ComposerSkill,
@@ -33,6 +34,7 @@ import type {
 } from "../../data";
 import { useText } from "../../text";
 import { AgentAvatar } from "../agents/AgentAvatar";
+import { PluginIcon } from "../marketplace/PluginIcon";
 import { AnchoredTooltip } from "./AnchoredTooltip";
 import { AttachmentReferenceVisual } from "./AttachmentReference";
 import {
@@ -58,6 +60,7 @@ import {
 } from "./composer-dom";
 import { shouldRestoreComposerFocus } from "./composer-focus";
 import {
+  appMatchRank,
   measurePickerFrame,
   type PickerFrame,
   type PickerOption,
@@ -89,13 +92,18 @@ import {
   truncateComposerValue,
 } from "./composer-tokens";
 import { matchParts, trackEnteringPickerRows, trackPickerScrollFades } from "./mention-picker-motion";
-import { isSendShortcutKey, type SendShortcut } from "./send-shortcut";
+import { type SendShortcut, submitsOnEnter } from "./send-shortcut";
+
+type PendingPaste = Promise<ComposerPasteResult | undefined> | undefined;
+type PasteHandler<Payload> = (payload: Payload, selection: ComposerSelection) => PendingPaste;
 
 interface ComposerEditorProps {
   agentId: string | undefined;
   agents: ComposerAgent[];
   skills?: ComposerSkill[] | undefined;
   mcpServers?: ComposerMcpServer[] | undefined;
+  apps?: ComposerApp[] | undefined;
+  onConnectApp?: ((appId: string) => void) | undefined;
   attachments?: DraftAttachment[] | undefined;
   browserTabs?: ComposerBrowserTab[] | undefined;
   threads?: ComposerThread[] | undefined;
@@ -118,17 +126,8 @@ interface ComposerEditorProps {
   onSteer?: (() => void) | undefined;
   sendShortcut?: SendShortcut | undefined;
   onOpenAttachment?: ((attachment: DraftAttachment) => void) | undefined;
-  onPasteFiles?:
-    | ((
-        files: File[],
-        selection: ComposerSelection,
-        text?: string,
-      ) => undefined | Promise<ComposerPasteResult | undefined>)
-    | undefined;
-  onPasteAttachments?: (
-    clipboard: DataTransfer,
-    selection: ComposerSelection,
-  ) => Promise<ComposerPasteResult | undefined> | undefined;
+  onPasteFiles?: ((files: File[], selection: ComposerSelection, text?: string) => PendingPaste) | undefined;
+  onPasteAttachments?: PasteHandler<DataTransfer>;
   onCopyAttachments?: (
     clipboard: DataTransfer,
     text: string,
@@ -139,8 +138,8 @@ interface ComposerEditorProps {
   dictation?: { text: string; final: boolean };
 }
 
-export type { ComposerPasteResult, ComposerSelection } from "./composer-dom";
 export { insertAtSelection, insertPastedText } from "./composer-dom";
+export type { ComposerPasteResult, ComposerSelection };
 
 export interface QuoteRequest {
   id: number;
@@ -161,6 +160,7 @@ const EMPTY_THREADS: ComposerThread[] = [];
 const THREAD_SEARCH_MIN_QUERY = 3;
 const THREAD_SEARCH_DELAY_MS = 150;
 const THREAD_SEARCH_ROWS = 5;
+const APP_ROWS = 3;
 const PASTED_TEXT_FILE_NAME = "pasted-text.txt";
 const OFFICE_CLIPBOARD_HTML_MARKER = "urn:schemas-microsoft-com:office";
 
@@ -295,6 +295,16 @@ export function ComposerEditor(props: ComposerEditorProps) {
       (server) => server.enabled && (!query || server.name.toLocaleLowerCase().includes(query)),
     );
   });
+  const matchingApps = createMemo(() => {
+    const query = mention()?.query.trim().toLocaleLowerCase() ?? "";
+    if (!query || !props.onConnectApp) return [];
+    const ranked = (props.apps ?? []).flatMap((app) => {
+      const rank = appMatchRank(app, query);
+      return rank === null ? [] : [{ app, rank }];
+    });
+    ranked.sort((left, right) => left.rank - right.rank);
+    return ranked.slice(0, APP_ROWS).map(({ app }) => app);
+  });
   const browserTabs = () => props.browserTabs ?? EMPTY_TABS;
   const threads = () => props.threads ?? EMPTY_THREADS;
   const references = createMemo(
@@ -403,6 +413,11 @@ export function ComposerEditor(props: ComposerEditorProps) {
         id: "messages",
         title: "composer.picker.section.messages",
         options: matchingThreadMessages().map((row) => ({ type: "thread" as const, ...row })),
+      },
+      {
+        id: "apps",
+        title: "marketplace.tab.apps",
+        options: matchingApps().map((app) => ({ type: "app" as const, app })),
       },
     ];
     return sections.filter((section) => section.options.length > 0);
@@ -778,6 +793,12 @@ export function ComposerEditor(props: ComposerEditorProps) {
     const range = rangeFromTextOffsets(editor, context.start, context.end);
     if (!range) return;
     range.deleteContents();
+    if (option.type === "app") {
+      setMention(null);
+      emitValue();
+      props.onConnectApp?.(option.app.id);
+      return;
+    }
     const token =
       option.type === "agent"
         ? createMentionToken(option.agent, t)
@@ -991,7 +1012,6 @@ export function ComposerEditor(props: ComposerEditorProps) {
 
   function handleKeyDown(event: KeyboardEvent) {
     if (props.disabled) return;
-    const sendShortcut: SendShortcut = props.sendShortcut ?? "enter";
     if (isComposing || event.isComposing || event.keyCode === 229 || event.key === "Process") return;
     if (isHeldEnterAfterMention(event)) {
       event.preventDefault();
@@ -1043,25 +1063,14 @@ export function ComposerEditor(props: ComposerEditorProps) {
       return;
     }
 
-    if (event.key === "Enter" && event.shiftKey) {
-      event.preventDefault();
-      if (!editor) return;
+    if (event.key !== "Enter") return;
+    event.preventDefault();
+    if (submitsOnEnter(event, props.sendShortcut)) {
+      props.onSubmit();
+    } else if (editor) {
       insertLineBreak(editor);
       emitValue();
       updateMention();
-      return;
-    }
-    if (event.key === "Enter") {
-      if (sendShortcut !== "enter" && !isSendShortcutKey(event, sendShortcut)) {
-        event.preventDefault();
-        if (!editor) return;
-        insertLineBreak(editor);
-        emitValue();
-        updateMention();
-        return;
-      }
-      event.preventDefault();
-      props.onSubmit();
     }
   }
 
@@ -1089,12 +1098,12 @@ export function ComposerEditor(props: ComposerEditorProps) {
     const clipboard = event.clipboardData;
     if (!clipboard) return;
     const selection = serializedEditorSelection(editor);
-    const pasted = props.onPasteAttachments?.(clipboard, selection);
-    if (pasted) {
+    const paste = (pending: PendingPaste) => {
       event.stopPropagation();
-      finishPaste(pasted);
-      return;
-    }
+      if (pending && editor) void restorePasteCaret(pending, editor, props.agentId);
+    };
+    const fragment = props.onPasteAttachments?.(clipboard, selection);
+    if (fragment) return paste(fragment);
     const files =
       clipboard.files.length > 0
         ? Array.from(clipboard.files)
@@ -1103,10 +1112,7 @@ export function ComposerEditor(props: ComposerEditorProps) {
             return file ? [file] : [];
           });
     if (files.length > 0 && !isOfficeTextPaste(clipboard, files)) {
-      if (props.onPasteFiles) {
-        event.stopPropagation();
-        finishPaste(props.onPasteFiles(files, selection));
-      }
+      if (props.onPasteFiles) paste(props.onPasteFiles(files, selection));
       return;
     }
     if (files.length > 0) event.stopPropagation();
@@ -1116,9 +1122,8 @@ export function ComposerEditor(props: ComposerEditorProps) {
     const text = normalized.slice(0, INPUT_LIMITS.messageText);
     if (!text) return;
     if (normalized.length > INPUT_LIMITS.pastedText && props.onPasteFiles) {
-      event.stopPropagation();
       const file = new File([pastedText], PASTED_TEXT_FILE_NAME, { type: "text/plain" });
-      finishPaste(props.onPasteFiles([file], selection, text));
+      paste(props.onPasteFiles([file], selection, text));
       return;
     }
 
@@ -1127,41 +1132,45 @@ export function ComposerEditor(props: ComposerEditorProps) {
     updateMention();
   }
 
-  function finishPaste(pasted: undefined | Promise<ComposerPasteResult | undefined>) {
-    if (!pasted) return;
-    const agentId = props.agentId;
-    const surface = editor;
-    void pasted.then((result) => {
-      if (!result) return;
-      onSettled(() => {
-        if (!surface?.isConnected || editor !== surface || props.agentId !== agentId || props.value !== result.value)
-          return;
-        if (surface.ownerDocument.activeElement !== surface) return;
-        placeSerializedCaret(surface, result.caret);
-        scheduleCaretScroll();
-      });
+  async function restorePasteCaret(
+    pending: NonNullable<PendingPaste>,
+    destination: HTMLDivElement,
+    agent: string | undefined,
+  ) {
+    const inserted = await pending;
+    if (!inserted) return;
+    onSettled(() => {
+      if (destination !== editor || !destination.isConnected || destination.ownerDocument.activeElement !== destination)
+        return;
+      if (agent !== props.agentId || inserted.value !== props.value) return;
+      placeSerializedCaret(destination, inserted.caret);
+      scheduleCaretScroll();
     });
   }
 
-  function handleCopy(event: ClipboardEvent, cut = false) {
-    if (!editor || !event.clipboardData || !props.onCopyAttachments) return;
-    const selection = serializedEditorSelection(editor);
-    if (selection.start === selection.end) return;
-    const value = serializeEditor(editor);
-    const text = value.slice(selection.start, selection.end);
-    const ids = attachmentReferenceIds(text);
-    const all = selection.start === 0 && selection.end === value.length;
-    const attachments = (props.attachments ?? []).filter((attachment) => all || ids.has(attachment.id));
-    if (!attachments.length) return;
+  function copySelection(event: ClipboardEvent) {
+    const copy = props.onCopyAttachments;
+    const clipboard = event.clipboardData;
+    if (!copy || !clipboard || !editor || !props.attachments?.length) return;
+    const { start, end } = serializedEditorSelection(editor);
+    if (start === end) return;
+    const body = serializeEditor(editor);
+    const selected = body.slice(start, end);
+    const referenced = attachmentReferenceIds(selected);
+    const files =
+      start === 0 && end === body.length
+        ? props.attachments.slice()
+        : props.attachments.filter(({ id }) => referenced.has(id));
+    if (!files.length) return;
     event.preventDefault();
-    let remaining: string | undefined;
-    if (cut && !props.disabled) {
+    if (event.type === "cut" && !props.disabled) {
       insertPlainText(editor, "");
       emitValue();
       updateMention();
-      remaining = serializeEditor(editor);
+      copy(clipboard, selected, files, serializeEditor(editor));
+    } else {
+      copy(clipboard, selected, files, undefined);
     }
-    props.onCopyAttachments(event.clipboardData, text, attachments, remaining);
   }
 
   return (
@@ -1234,8 +1243,8 @@ export function ComposerEditor(props: ComposerEditorProps) {
           setCompositionRevision((revision) => revision + 1);
         }}
         onPaste={handlePaste}
-        onCopy={(event) => handleCopy(event)}
-        onCut={(event) => handleCopy(event, true)}
+        onCopy={copySelection}
+        onCut={copySelection}
         onBlur={() => {
           isComposing = false;
           window.setTimeout(() => {
@@ -1386,6 +1395,12 @@ export function ComposerEditor(props: ComposerEditorProps) {
                       ) : option.type === "thread" ? (
                         <span class="mention-picker-skill-icon" aria-hidden="true">
                           <Split />
+                        </span>
+                      ) : option.type === "app" ? (
+                        <span class="mention-picker-skill-icon mention-picker-app-icon" aria-hidden="true">
+                          <Show when={option.app.mark} fallback={<PluginIcon iconUrl={option.app.iconUrl} />}>
+                            {(mark) => mark()()}
+                          </Show>
                         </span>
                       ) : (
                         <AttachmentReferenceVisual name={option.attachment.name} />

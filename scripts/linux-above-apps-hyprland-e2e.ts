@@ -7,6 +7,7 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { createInterface } from "node:readline";
 import { Schema } from "effect";
+import { electronPath } from "./desktop-probe";
 import { withoutElectronRuntimeFlags } from "./electron-spawn-env";
 import { once, until } from "./linux-above-apps-e2e";
 
@@ -39,16 +40,6 @@ const Rectangle = Schema.Struct({ x: Schema.Number, y: Schema.Number, width: Sch
 const decodeWorkArea = Schema.decodeUnknownSync(
   Schema.fromJsonString(Schema.Struct({ bounds: Rectangle, workArea: Rectangle })),
 );
-
-function electronPath(): string {
-  return join(
-    ROOT,
-    "node_modules",
-    "electron",
-    "dist",
-    readFileSync(join(ROOT, "node_modules", "electron", "path.txt"), "utf8").trim(),
-  );
-}
 
 function buildHarness(): string {
   const bundle = join(OUT, "harness.cjs");

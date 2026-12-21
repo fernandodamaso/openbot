@@ -48,6 +48,8 @@ export function hiddenAgentView(
   return project(json, hiddenIds, protocol);
 }
 
+const nullableAgentReferences: ReadonlySet<string> = new Set(["typingAgentId", "leadAgentId"]);
+
 function project(
   value: TeamProtocolV1JsonValue,
   hiddenIds: ReadonlySet<string>,
@@ -84,10 +86,11 @@ function project(
       result[field] = null;
       continue;
     }
-    const visible =
-      (field === "typingAgentId" || field === "leadAgentId") && typeof child === "string" && hiddenIds.has(child)
-        ? null
-        : project(child, hiddenIds, protocol, field);
+    if (nullableAgentReferences.has(field) && typeof child === "string" && hiddenIds.has(child)) {
+      result[field] = null;
+      continue;
+    }
+    const visible = project(child, hiddenIds, protocol, field);
     if (visible === null && child !== null && ["snapshot", "page", "approval", "request"].includes(field)) return null;
     result[field] = visible;
   }

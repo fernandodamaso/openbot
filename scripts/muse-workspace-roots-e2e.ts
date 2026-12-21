@@ -1,104 +1,108 @@
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
-import { chmod, mkdir, mkdtemp, readFile, realpath, rm, symlink, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, realpath, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve, toNamespacedPath } from "node:path";
 import { EXPECTED_SCHEMA_FINGERPRINT } from "@muse-code/sdk";
 import { runCauseEffect } from "../src/backend/effect-boundary";
 import { MuseAgentClient } from "../src/backend/muse-client";
-import { type AppServerNotification, getString, isRecord } from "../src/backend/protocol";
-import { completeLines } from "./complete-lines";
+import { type AppServerNotification, getRecord, getString } from "../src/backend/protocol";
+import { providerExited, readJsonl, writeProviderReport } from "./provider-fakes/host";
 
-const phase = process.argv.slice(2)[0];
-assert.ok(
-  process.argv.length === 3 && (phase === "--phase=before" || phase === "--phase=after"),
-  "Use --phase=before or --phase=after.",
-);
-const out = resolve(import.meta.dirname, "../.openbot-build/muse-workspace-roots-e2e", phase.slice(8));
-const deadlineMs = 8_000;
+const args = process.argv.slice(2);
+const phase = args[0]?.match(/^--phase=(before|after)$/u)?.[1];
+assert.ok(args.length === 1 && phase, "Use --phase=before or --phase=after.");
+const out = resolve(import.meta.dirname, "../.openbot-build/muse-workspace-roots-e2e", phase);
+const deadlineMs = 8000;
 
-const fixture = `#!${process.execPath}
-const fs = require("node:fs");
-const readline = require("node:readline");
-const path = require("node:path");
-const log = (entry) => fs.appendFileSync(process.env.FIXTURE_LOG,
-  JSON.stringify({ pid: process.pid, ...entry }) + "\\n");
-const send = (entry) => process.stdout.write(JSON.stringify({ jsonrpc: "2.0", ...entry }) + "\\n");
-const timer = setTimeout(() => { log({ event: "deadline" }); process.exit(2); }, 45000);
-let initialized = false;
-let sessionId;
-let completedItem;
-log({ event: "spawn", argv: process.argv.slice(2) });
-const lines = readline.createInterface({ input: process.stdin });
-lines.on("close", () => {
-  clearTimeout(timer);
-  log({ event: "eof" });
-});
-lines.on("line", (line) => {
-  const message = JSON.parse(line);
-  const p = message.params || {};
-  log({ event: "request", method: message.method, params: p });
-  const result = (value) => send({ id: message.id, result: value });
-  const reject = (text) => {
-    log({ event: "rejected", method: message.method, reason: text });
-    send({ id: message.id, error: { code: -32602, message: text, data: { kind: "invalidParams" } } });
-  };
-  if (message.method === "initialize") {
-    result({ experimentalApi: false, grantedCapabilities: ["sessionMcp"],
-      museHome: process.env.HOME, platformFamily: "unix", platformOs: process.platform,
-      schema: { version: 1, fingerprint: process.env.FIXTURE_FINGERPRINT },
-      serverInfo: { name: "workspace-roots-fixture", version: "1" },
-      sessionDurability: "durable", userAgent: "local-e2e" });
-    return;
+const fixture =
+  `#!${process.execPath}\n` +
+  String.raw`
+const { createInterface } = require("node:readline");
+const { join, toNamespacedPath } = require("node:path");
+const { appendFileSync, readFileSync, realpathSync, writeFileSync } = require("node:fs");
+const { HOME, FIXTURE_LOG, FIXTURE_FINGERPRINT } = process.env;
+function trace(event, fields = {}) {
+  appendFileSync(FIXTURE_LOG, JSON.stringify({ event, ...fields, pid: process.pid }) + "\n");
+}
+function emit(value) {
+  process.stdout.write(JSON.stringify({ jsonrpc: "2.0", ...value }) + "\n");
+}
+const connection = { ready: false };
+function requireRoots(roots) {
+  if (!Array.isArray(roots) || roots.some(root => typeof root !== "string")) throw Error("workspaceRoots must be strings");
+  const seen = new Set();
+  for (const root of roots) {
+    if (seen.has(root)) throw Error("duplicate workspaceRoots");
+    seen.add(root);
+    let canonical;
+    try { canonical = toNamespacedPath(realpathSync.native(root)); } catch {}
+    if (canonical !== root) throw Error("expected a canonical path");
   }
-  if (message.method === "initialized") { initialized = true; return; }
-  if (!initialized) return reject("initialized handshake required");
-  if (message.method === "session/start" || message.method === "session/resume") {
-    const file = path.join(process.env.HOME, p.sessionId + ".json");
-    if (message.method === "session/start") {
-      fs.writeFileSync(file, JSON.stringify({ sessionId: p.sessionId, workspaceRoot: p.workspaceRoot }));
-    } else if (!fs.existsSync(file) || JSON.parse(fs.readFileSync(file)).sessionId !== p.sessionId) {
-      return reject("saved session required");
+}
+function acceptSession({ sessionId, workspaceRoot }, create) {
+  const target = join(HOME, sessionId + ".json");
+  if (create) writeFileSync(target, JSON.stringify({ workspaceRoot, sessionId }));
+  else {
+    let saved;
+    try { saved = JSON.parse(readFileSync(target, "utf8")); } catch {}
+    if (!saved || saved.sessionId !== sessionId) throw Error("saved session required");
+  }
+  connection.sessionId = sessionId;
+  return { session: { sessionId } };
+}
+
+function handle(method, params, reply) {
+  switch (method) {
+    case "initialize":
+      return reply({
+        sessionDurability: "durable", userAgent: "local-e2e", experimentalApi: false,
+        serverInfo: { version: "1", name: "workspace-roots-fixture" },
+        schema: { fingerprint: FIXTURE_FINGERPRINT, version: 1 },
+        platformFamily: "unix", platformOs: process.platform, museHome: HOME, grantedCapabilities: ["sessionMcp"],
+      });
+    case "initialized":
+      connection.ready = true;
+      return;
+  }
+  if (!connection.ready) throw Error("initialized handshake required");
+  if (method === "session/start" || method === "session/resume") return reply(acceptSession(params, method === "session/start"));
+  const { sessionId, commandId: turnId } = params;
+  if (!sessionId || connection.sessionId !== sessionId) throw Error("session mismatch");
+  switch (method) {
+    case "task/list": return reply({ tasks: [] });
+    case "session/read":
+      if (!connection.item || params.excludeItems !== false) throw Error("completed turn history required");
+      return reply({
+        history: { items: [connection.item], snapshot: null, mode: "inline" }, session: { sessionId },
+        viewCursor: "1", pendingRequests: [],
+      });
+    case "turn/start": {
+      requireRoots(params.workspaceRoots);
+      const item = { kind: "agentMessage", status: "completed", turnId, itemId: turnId + "-reply", text: "OK", revision: 1 };
+      connection.item = item;
+      trace("accepted", { turnId, method });
+      reply({ status: "accepted", turnId, commandId: turnId });
+      emit({ params: { item, sessionId }, method: "item/completed" });
+      emit({ params: { turnId, sessionId, terminal: "completed" }, method: "turn/completed" });
+      return;
     }
-    sessionId = p.sessionId;
-    result({ session: { sessionId } });
-    return;
+    default: throw Error("unexpected method: " + method);
   }
-  if (message.method === "task/list") {
-    if (!sessionId || p.sessionId !== sessionId) return reject("session mismatch");
-    result({ tasks: [] });
-    return;
+}
+trace("spawn", { argv: process.argv.slice(2) });
+const timeout = setTimeout(() => { trace("deadline"); process.exit(2); }, 45000);
+const reader = createInterface({ input: process.stdin });
+reader.once("close", () => { trace("eof"); clearTimeout(timeout); });
+reader.on("line", line => {
+  const { method, id, params = {} } = JSON.parse(line);
+  trace("request", { params, method });
+  try {
+    handle(method, params, result => emit({ result, id }));
+  } catch (failure) {
+    trace("rejected", { reason: failure.message, method });
+    emit({ error: { message: failure.message, code: -32602, data: { kind: "invalidParams" } }, id });
   }
-  if (message.method === "session/read") {
-    if (p.sessionId !== sessionId) return reject("session mismatch");
-    if (p.excludeItems !== false || !completedItem) return reject("completed turn history required");
-    result({ session: { sessionId }, history: {
-      mode: "inline", items: [completedItem], snapshot: null
-    }, pendingRequests: [], viewCursor: "1" });
-    return;
-  }
-  if (message.method !== "turn/start") return reject("unexpected method: " + message.method);
-  if (p.sessionId !== sessionId) return reject("session mismatch");
-  if (!Array.isArray(p.workspaceRoots) || !p.workspaceRoots.every((root) => typeof root === "string")) {
-    return reject("workspaceRoots must be strings");
-  }
-  if (new Set(p.workspaceRoots).size !== p.workspaceRoots.length) {
-    return reject("duplicate workspaceRoots");
-  }
-  const canonical = (root) => {
-    try { return path.toNamespacedPath(fs.realpathSync.native(root)); } catch { return null; }
-  };
-  if (!p.workspaceRoots.every((root) => canonical(root) === root)) {
-    return reject("expected a canonical path");
-  }
-  const turnId = p.commandId;
-  completedItem = {
-    itemId: turnId + "-reply", turnId, kind: "agentMessage", revision: 1, status: "completed", text: "OK"
-  };
-  log({ event: "accepted", method: message.method, turnId });
-  result({ commandId: turnId, status: "accepted", turnId });
-  send({ method: "item/completed", params: { sessionId, item: completedItem } });
-  send({ method: "turn/completed", params: { sessionId, turnId, terminal: "completed" } });
 });
 `;
 
@@ -124,45 +128,18 @@ interface CaseResult {
   cleanup: { clientStopped: boolean; children: { pid: number; stopped: boolean; eof: boolean }[] };
 }
 
-function message(error: unknown): string {
+function message(error: unknown) {
   return error instanceof Error ? error.message : String(error);
 }
 
-function decodeThreadId(value: unknown): string {
-  assert.ok(isRecord(value), "The client returns a thread response.");
-  const id = getString(value.thread, "id");
-  assert.ok(id, "The client returns a thread ID.");
-  return id;
-}
-
-async function bounded<T>(promise: Promise<T>, label: string, ms = deadlineMs): Promise<T> {
-  let timer: ReturnType<typeof setTimeout> | undefined;
+async function bounded<T>(task: Promise<T>, name: string, timeout = deadlineMs): Promise<T> {
+  const limit = Promise.withResolvers<never>();
+  const alarm = setTimeout(() => limit.reject(new Error(`No response to ${name}.`)), timeout);
   try {
-    return await Promise.race([
-      promise,
-      new Promise<never>((_, reject) => {
-        timer = setTimeout(() => reject(new Error(`${label}: deadline exceeded`)), ms);
-      }),
-    ]);
+    return await Promise.race([task, limit.promise]);
   } finally {
-    clearTimeout(timer);
+    clearTimeout(alarm);
   }
-}
-
-function running(pid: number): boolean {
-  try {
-    process.kill(pid, 0);
-    return true;
-  } catch (error) {
-    if (isRecord(error) && error.code === "ESRCH") return false;
-    throw error;
-  }
-}
-
-async function entries(file: string): Promise<Entry[]> {
-  return completeLines(await readFile(file, "utf8"))
-    .filter(Boolean)
-    .map((line: string) => JSON.parse(line));
 }
 
 interface Report {
@@ -177,206 +154,172 @@ interface Report {
 }
 
 const report: Report = {
-  phase: phase.slice(8),
-  passed: false,
   sourceSha256: {},
   sdkVersion: "",
   cases: [],
-  failures: [],
   failureCount: 0,
+  failures: [],
+  phase,
+  passed: false,
   tempRemoved: false,
 };
-let root: string | undefined;
 
-try {
-  for (const file of ["../src/backend/muse-client.ts", "muse-workspace-roots-e2e.ts"]) {
-    report.sourceSha256[file] = createHash("sha256")
-      .update(await readFile(resolve(import.meta.dirname, file)))
-      .digest("hex");
+async function sendTurn(client: MuseAgentClient, threadId: string, row: CaseResult) {
+  const done = Promise.withResolvers<void>();
+  function track(event: AppServerNotification) {
+    if (threadId !== getString(event.params, "threadId")) return;
+    row.notifications.push(event);
+    if (event.method === "turn/completed") done.resolve();
   }
-  const sdk = JSON.parse(
-    await readFile(resolve(import.meta.dirname, "../node_modules/@muse-code/sdk/package.json"), "utf8"),
-  );
-  report.sdkVersion = sdk.version;
-  root = await mkdtemp(join(tmpdir(), "openbot-muse-roots-e2e-"));
-  const executable = join(root, "fixture.cjs");
-  await writeFile(executable, fixture);
-  await chmod(executable, 0o700);
-  const cwd = join(root, "workspace");
-  const shared = join(root, "shared");
-  const home = join(root, "home");
-  for (const directory of [cwd, shared, home]) await mkdir(directory);
-  const linkedCwd = join(root, "linked-workspace");
-  const linkedShared = join(root, "linked-shared");
-  await symlink(cwd, linkedCwd, "junction");
-  await symlink(shared, linkedShared, "junction");
-  const realCwd = toNamespacedPath(await realpath(cwd));
-  const realShared = toNamespacedPath(await realpath(shared));
+  client.on("notification", track);
+  client.once("exit", done.reject);
+  void done.promise.catch(() => undefined);
+  try {
+    const input = [{ text: "Reply OK.", type: "text" }];
+    const request = client.request("turn/start", { input, threadId }, (response) => response);
+    row.clientResult = await bounded(runCauseEffect(request), "turn/start").catch((error) => {
+      row.clientError = message(error);
+    });
+    await bounded(done.promise, "turn/completed");
+  } finally {
+    client.off("exit", done.reject);
+    client.off("notification", track);
+  }
+}
 
-  for (const scenario of [
-    { name: "control", cwd, roots: [], expected: [realCwd] },
-    { name: "duplicate-input", cwd, roots: [cwd, shared, shared], expected: [realCwd, realShared] },
-    { name: "linked-roots", cwd: linkedCwd, roots: [linkedShared, shared], expected: [realCwd, realShared] },
-  ]) {
-    let threadId: string | null = null;
-    for (const operation of ["thread/start", "thread/resume"]) {
-      const log = join(root, `${scenario.name}-${operation.replace("/", "-")}.jsonl`);
-      const client = new MuseAgentClient(
-        { executable, version: "fixture" },
-        {
-          apiKey: () => null,
-          requestTimeoutMs: deadlineMs,
-          env: { HOME: home, TMPDIR: root, FIXTURE_LOG: log, FIXTURE_FINGERPRINT: EXPECTED_SCHEMA_FINGERPRINT },
-        },
-      );
-      const result: CaseResult = {
-        name: scenario.name,
-        operation,
-        inputRoots: scenario.roots,
-        expectedRoots: scenario.expected,
-        notifications: [],
-        requests: [],
-        failures: [],
-        cleanup: { clientStopped: false, children: [] },
-      };
-      report.cases.push(result);
+function inspect(row: CaseResult) {
+  const events = (name: string) => row.requests.filter(({ event }) => event === name);
+  for (const { pid } of events("spawn")) {
+    const stopped = providerExited(pid);
+    row.cleanup.children.push({ pid, stopped, eof: events("eof").some((entry) => entry.pid === pid) });
+    if (!stopped) {
+      process.kill(pid, "SIGKILL");
+      row.failures.push("The SDK left the test process running. The check stopped it.");
+    }
+  }
+  const requests = events("request");
+  const turns = requests.filter(({ method }) => method === "turn/start");
+  row.observedRoots = turns[0]?.params?.workspaceRoots;
+  assert.equal(turns.length, 1);
+  assert.equal(row.cleanup.clientStopped, true);
+  assert.equal(row.cleanup.children.length, 1);
+  assert.ok(row.cleanup.children[0]?.eof && row.cleanup.children[0].stopped);
+  const names = requests.map((entry) => entry.method).filter((name) => name !== "task/list");
+  const ordered = ["initialize", "initialized", row.operation.replace("thread/", "session/"), "turn/start"];
+  if (events("accepted").length) ordered.push("session/read");
+  assert.deepEqual(names, ordered);
+  assert.equal(events("deadline").length, 0);
+  assert.equal(events("rejected").length, row.clientError ? 1 : 0);
+  assert.ok(!row.clientError, row.clientError);
+  assert.deepEqual(row.observedRoots, row.expectedRoots);
+  assert.equal(events("accepted").length, 1);
+  const finished = row.notifications.filter(({ method }) => method === "turn/completed");
+  assert.equal(finished.length, 1);
+  assert.equal(getString(getRecord(finished[0]?.params, "turn"), "status"), "completed");
+  const replies = row.notifications.filter(({ method }) => method === "item/completed");
+  assert.ok(replies.some(({ params }) => getString(getRecord(params, "item"), "text") === "OK"));
+}
+
+type Sample = { name: string; cwd: string; roots: string[]; expected: string[] };
+
+async function exercise(root: string, sample: Sample) {
+  let saved: string | undefined;
+  for (const operation of ["thread/start", "thread/resume"]) {
+    const log = join(root, `${sample.name}-${operation.replace("/", "-")}.jsonl`);
+    const env = {
+      HOME: join(root, "home"),
+      TMPDIR: root,
+      FIXTURE_FINGERPRINT: EXPECTED_SCHEMA_FINGERPRINT,
+      FIXTURE_LOG: log,
+    };
+    const cli = { version: "fixture", executable: join(root, "fixture.cjs") };
+    const client = new MuseAgentClient(cli, { env, requestTimeoutMs: deadlineMs, apiKey: () => null });
+    const row: CaseResult = {
+      operation,
+      name: sample.name,
+      inputRoots: sample.roots,
+      expectedRoots: sample.expected,
+      cleanup: { children: [], clientStopped: false },
+      requests: [],
+      notifications: [],
+      failures: [],
+    };
+    report.cases.push(row);
+    try {
       client.start();
+      if (operation === "thread/resume") assert.ok(saved, "Resume needs the id from the first process.");
+      const params = { runtimeWorkspaceRoots: sample.roots, cwd: sample.cwd, ...(saved && { threadId: saved }) };
+      const opening = client.request(operation, params, (reply) => getString(getRecord(reply, "thread"), "id"));
+      const id = await bounded(runCauseEffect(opening), operation);
+      assert.ok(id);
+      saved = id;
+      await sendTurn(client, id, row);
+    } catch (error) {
+      row.failures.push(message(error));
+    } finally {
       try {
-        assert.ok(operation !== "thread/resume" || threadId, "A saved thread is required for resume.");
-        threadId = await bounded(
-          runCauseEffect(
-            client.request(
-              operation,
-              { cwd: scenario.cwd, runtimeWorkspaceRoots: scenario.roots, ...(threadId ? { threadId } : {}) },
-              decodeThreadId,
-            ),
-          ),
-          operation,
-        );
-        await turn(client, threadId, result);
+        await bounded(runCauseEffect(client.stop()), "stop", 15_000);
+        row.cleanup.clientStopped = !client.running;
       } catch (error) {
-        result.failures.push(message(error));
-      } finally {
-        try {
-          await bounded(runCauseEffect(client.stop()), "client stop", 15_000);
-          result.cleanup.clientStopped = !client.running;
-        } catch (error) {
-          result.failures.push(message(error));
-        }
-        try {
-          result.requests = await entries(log);
-          for (const entry of result.requests.filter((entry) => entry.event === "spawn")) {
-            const stopped = !running(entry.pid);
-            result.cleanup.children.push({
-              pid: entry.pid,
-              stopped,
-              eof: result.requests.some((row) => row.pid === entry.pid && row.event === "eof"),
-            });
-            if (!stopped) {
-              process.kill(entry.pid, "SIGKILL");
-              result.failures.push("SDK stop left the owned fixture running; sent SIGKILL.");
-            }
-          }
-          const turns = result.requests.filter((entry) => entry.event === "request" && entry.method === "turn/start");
-          result.observedRoots = turns[0]?.params?.workspaceRoots;
-          assert.equal(turns.length, 1, "Exactly one turn reaches the fixture.");
-          assert.equal(result.cleanup.children.length, 1, "Exactly one fixture process starts.");
-          assert.ok(
-            result.cleanup.children.every((child) => child.stopped && child.eof),
-            "The SDK stops its child through EOF.",
-          );
-          assert.deepEqual(
-            result.requests
-              .filter((entry) => entry.event === "request" && entry.method !== "task/list")
-              .map((entry) => entry.method),
-            [
-              "initialize",
-              "initialized",
-              operation === "thread/start" ? "session/start" : "session/resume",
-              "turn/start",
-              ...(result.requests.some((entry) => entry.event === "accepted") ? ["session/read"] : []),
-            ],
-          );
-          assert.equal(
-            result.requests.some((entry) => entry.event === "deadline"),
-            false,
-          );
-          assert.equal(
-            result.requests.filter((entry) => entry.event === "rejected").length,
-            result.clientError ? 1 : 0,
-          );
-          assert.ok(!result.clientError, `Turn must be accepted. Client error: ${result.clientError}`);
-          assert.deepEqual(result.observedRoots, scenario.expected, "Preserve cwd and each extra root once.");
-          assert.equal(result.requests.filter((entry) => entry.event === "accepted").length, 1);
-          assert.equal(result.notifications.filter((event) => event.method === "turn/completed").length, 1);
-          const completed = result.notifications.find((event) => event.method === "turn/completed");
-          assert.equal(isRecord(completed?.params) ? getString(completed.params.turn, "status") : null, "completed");
-          assert.ok(
-            result.notifications.some(
-              (event) =>
-                event.method === "item/completed" &&
-                isRecord(event.params) &&
-                getString(event.params.item, "text") === "OK",
-            ),
-          );
-        } catch (error) {
-          result.failures.push(message(error));
-        }
+        row.failures.push(message(error));
+      }
+      try {
+        row.requests = await readJsonl<Entry>(log);
+        inspect(row);
+      } catch (error) {
+        row.failures.push(message(error));
       }
     }
   }
-} catch (error) {
-  report.failures.push(message(error));
-} finally {
-  if (root) {
-    try {
-      await rm(root, { recursive: true, force: true });
-      report.tempRemoved = true;
-    } catch (error) {
-      report.failures.push(message(error));
-    }
-  }
-  report.failureCount =
-    report.failures.length + report.cases.reduce((count, result) => count + result.failures.length, 0);
-  report.passed = report.failureCount === 0 && report.cases.length === 6 && report.tempRemoved;
-  await mkdir(out, { recursive: true });
-  await writeFile(join(out, "report.json"), `${JSON.stringify(report, null, 2)}\n`);
-  process.stdout.write(
-    `${JSON.stringify({ passed: report.passed, failureCount: report.failureCount, report: join(out, "report.json") })}\n`,
-  );
-  process.exitCode = report.passed ? 0 : 1;
 }
 
-async function turn(client: MuseAgentClient, threadId: string, result: CaseResult): Promise<void> {
-  let finish: (() => void) | undefined;
-  let fail: ((error: Error) => void) | undefined;
-  const completed = new Promise<void>((resolve, reject) => {
-    finish = resolve;
-    fail = reject;
-  });
-  void completed.catch(() => undefined);
-  const notification = (event: AppServerNotification) => {
-    if (getString(event.params, "threadId") !== threadId) return;
-    result.notifications.push(event);
-    if (event.method === "turn/completed") finish?.();
-  };
-  const exit = (error: Error) => fail?.(error);
-  client.on("notification", notification);
-  client.on("exit", exit);
+async function makeDirectory(root: string, name: string) {
+  const path = join(root, name);
+  const link = join(root, `linked-${name}`);
+  await mkdir(path);
+  await symlink(path, link, "junction");
+  const canonical = toNamespacedPath(await realpath(path));
+  return { path, link, canonical };
+}
+
+async function run() {
+  const read = (file: string) => readFile(resolve(import.meta.dirname, file));
+  const manifest = await read("../node_modules/@muse-code/sdk/package.json");
+  report.sdkVersion = JSON.parse(manifest.toString()).version;
+  for (const source of ["../src/backend/muse-client.ts", "muse-workspace-roots-e2e.ts"]) {
+    const hash = createHash("sha256");
+    hash.update(await read(source));
+    report.sourceSha256[source] = hash.digest("hex");
+  }
+  const root = await mkdtemp(join(tmpdir(), "openbot-muse-roots-e2e-"));
   try {
-    try {
-      result.clientResult = await bounded(
-        runCauseEffect(
-          client.request("turn/start", { threadId, input: [{ type: "text", text: "Reply OK." }] }, (v) => v),
-        ),
-        "turn/start",
-      );
-    } catch (error) {
-      result.clientError = message(error);
-    }
-    await bounded(completed, "turn/completed");
+    await writeFile(join(root, "fixture.cjs"), fixture, { mode: 0o700 });
+    await mkdir(join(root, "home"));
+    const base = await makeDirectory(root, "workspace");
+    const shared = await makeDirectory(root, "shared");
+    const expected = [base.canonical, shared.canonical];
+    await exercise(root, { name: "control", roots: [], cwd: base.path, expected: [base.canonical] });
+    await exercise(root, {
+      name: "duplicate-input",
+      roots: [base.path, shared.path, shared.path],
+      cwd: base.path,
+      expected,
+    });
+    await exercise(root, { name: "linked-roots", roots: [shared.link, shared.path], cwd: base.link, expected });
   } finally {
-    client.off("notification", notification);
-    client.off("exit", exit);
+    await rm(root, { force: true, recursive: true });
+    report.tempRemoved = true;
   }
 }
+
+try {
+  await run();
+} catch (error) {
+  report.failures.push(message(error));
+}
+report.failureCount = report.failures.length + report.cases.flatMap((row) => row.failures).length;
+report.passed = report.tempRemoved && report.cases.length === 6 && !report.failureCount;
+await writeProviderReport(out, report);
+const summary = { passed: report.passed, failureCount: report.failureCount, report: join(out, "report.json") };
+process.stdout.write(`${JSON.stringify(summary)}\n`);
+process.exitCode = Number(!report.passed);

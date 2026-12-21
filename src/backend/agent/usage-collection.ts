@@ -24,6 +24,7 @@ export function collectProviderUsage(
   if (method === "turn/started") {
     const turnId = getString(getRecord(params, "turn"), "id");
     if (turnId) usage.startTurn(agent.id, session.id, turnId, session.provider, agent.model);
+    if (session.provider === "antigravity") usage.antigravitySubagentUsageSince();
     return;
   }
   if (method === "model/rerouted") {
@@ -100,11 +101,11 @@ export function collectProviderUsage(
       baseline: false,
       tokens: {
         uncachedInput: count(value.inputTokens),
-        cachedInput: count(value.cachedReadTokens ?? 0),
-        cacheCreation: count(value.cachedWriteTokens ?? 0),
+        ...acpCacheUsage(value),
         output: count(value.outputTokens),
       },
     });
+    recordAntigravitySubagents(usage, agent.id, session.id, turnId, params);
     return;
   }
   if (session.provider === "opencode") {
@@ -121,8 +122,7 @@ export function collectProviderUsage(
       baseline: false,
       tokens: {
         uncachedInput: count(value.inputTokens),
-        cachedInput: count(value.cachedReadTokens ?? 0),
-        cacheCreation: count(value.cachedWriteTokens ?? 0),
+        ...acpCacheUsage(value),
         output: output === null ? null : output + (count(value.thoughtTokens ?? 0) ?? 0),
       },
     });
@@ -175,6 +175,40 @@ export function collectProviderUsage(
   });
 }
 
+function recordAntigravitySubagents(
+  usage: AgentUsage,
+  agentId: string,
+  sessionId: string,
+  turnId: string,
+  params: unknown,
+): void {
+  const entries = isDynamicRecord(params) && Array.isArray(params.subagentUsage) ? params.subagentUsage : [];
+  if (entries.length === 0) return;
+  const since = Date.parse(usage.antigravitySubagentUsageSince());
+  for (const entry of entries) {
+    const conversationId = getString(entry, "conversationId");
+    const model = getString(entry, "model");
+    const tokens = getRecord(entry, "tokens");
+    if (!conversationId || !isAgentModel(model) || !tokens) continue;
+    usage.record({
+      agentId,
+      sessionId,
+      turnId,
+      provider: "antigravity",
+      model,
+      counterId: `antigravity:subagent:${conversationId}:${model}`,
+      baseline: !(isDynamicRecord(entry) && typeof entry.modifiedAt === "number" && entry.modifiedAt >= since),
+      skipEmpty: true,
+      tokens: {
+        uncachedInput: count(tokens.uncachedInput),
+        cachedInput: count(tokens.cachedInput),
+        cacheCreation: count(tokens.cacheCreation),
+        output: count(tokens.output),
+      },
+    });
+  }
+}
+
 export function workflowUsageObserver(
   usage: AgentUsage,
   provider: ProviderSession["provider"],
@@ -191,13 +225,23 @@ export function workflowUsageObserver(
 }
 
 export function sideSessionUsageObserver(
-  kind: "memory-review" | "follow-up" | "finish-check" | "web-search" | "voice-summary" | "thread-title",
+  kind:
+    | "memory-review"
+    | "assistance-review"
+    | "assistance-investigation"
+    | "follow-up"
+    | "finish-check"
+    | "web-search"
+    | "voice-summary"
+    | "thread-title"
+    | "meet-reply",
   usage: AgentUsage,
   agentId: string,
   provider: ProviderSession["provider"],
   model: AgentSummary["model"],
+  sessionId = `${kind}:${randomUUID()}`,
 ): (notification: { method: string; params?: unknown }) => void {
-  const session = { id: `${kind}:${randomUUID()}`, provider, createdAt: new Date().toISOString() };
+  const session = { id: sessionId, provider, createdAt: new Date().toISOString() };
   return ({ method, params }) => {
     try {
       collectProviderUsage(usage, { id: agentId, model }, session, method, params);
@@ -207,10 +251,16 @@ export function sideSessionUsageObserver(
   };
 }
 
+function acpCacheUsage({ cachedReadTokens, cachedWriteTokens }: DynamicRecord) {
+  return {
+    cachedInput: count(cachedReadTokens ?? 0),
+    cacheCreation: count(cachedWriteTokens ?? 0),
+  };
+}
+
 function acpTokens(value: DynamicRecord): UsageTokens {
   const input = count(value.inputTokens);
-  const cached = count(value.cachedReadTokens ?? 0);
-  const creation = count(value.cachedWriteTokens ?? 0);
+  const { cachedInput: cached, cacheCreation: creation } = acpCacheUsage(value);
   return {
     uncachedInput:
       input !== null && cached !== null && creation !== null && input >= cached + creation

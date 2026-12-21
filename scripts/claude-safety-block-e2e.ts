@@ -21,6 +21,7 @@ import {
 } from "../src/backend/protocol";
 import { providerSync } from "../src/backend/provider-client-effects";
 import type { ReadProviderHistory } from "../src/backend/provider-history";
+import { writeProviderReport } from "./provider-fakes/host";
 
 const OUT = resolve(import.meta.dirname, "../.openbot-build/claude-safety-block-e2e");
 const BLOCKED = "BLOCKED-REQUEST";
@@ -379,9 +380,8 @@ try {
   await runCauseEffect(agents.stop()).catch(() => {});
   database.close();
   api.close();
-  mkdirSync(OUT, { recursive: true });
-  writeFileSync(join(OUT, "report.json"), `${JSON.stringify(report, null, 2)}\n`);
+  const output = await writeProviderReport(OUT, report);
   await rm(root, { recursive: true, force: true });
-  process.stdout.write(`${JSON.stringify(report, null, 2)}\n`);
+  process.stdout.write(output);
   if (!report.passed) process.exitCode = 1;
 }

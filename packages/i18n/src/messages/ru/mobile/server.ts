@@ -1251,6 +1251,10 @@ export const messages = {
   "mobile.server.connectors.whatsapp.statusReactions": "Реакции статуса",
   "mobile.server.connectors.whatsapp.statusReactionsDescription":
     "OpenBot ставит 👀, когда приходит сообщение, и ✅, когда ответ готов. Выключите, чтобы не отправлять реакции.",
+  "mobile.server.connectors.whatsapp.privateGroupFailures": "Отправлять уведомления об ошибках в группах лично",
+  "mobile.server.connectors.whatsapp.privateGroupFailuresDescription":
+    "OpenBot отправляет уведомление, название группы и время в чат «Сообщение себе». Группа не получает ни уведомления, ни реакции ❌.",
+  "mobile.server.connectors.whatsapp.failureLanguage": "Язык уведомления",
   "mobile.server.connectors.whatsapp.orchestratorTitle": "Оркестратор WhatsApp",
   "mobile.server.connectors.whatsapp.orchestratorDescription":
     "Этот агент получает сообщения для OpenBot со всех ваших привязанных номеров. Короткие он обрабатывает сам, остальную работу передаёт нужному агенту и отвечает в WhatsApp.",
@@ -1610,6 +1614,8 @@ export const messages = {
   "mobile.server.mcp.gone": "Этого сервера MCP больше нет на этом сервере.",
   "mobile.server.mcp.addTitle": "Добавить сервер MCP",
   "mobile.server.mcp.addConfirm": "Добавить",
+  "mobile.server.mcp.fromLink":
+    "Эти значения взяты из внешней ссылки. Проверьте имя и адрес перед добавлением сервера.",
   "mobile.server.mcp.name": "Название",
   "mobile.server.mcp.namePlaceholder": "Название сервера MCP",
   "mobile.server.mcp.nameReserved": "OpenBot уже использует название {name}.",
@@ -2228,6 +2234,26 @@ export const messages = {
   "mobile.server.dashboard.autoUpdate": "Обновляется автоматически",
   "mobile.server.dashboard.autoUpdateFailed": "Последнее автоматическое обновление не удалось",
   "mobile.server.dashboard.source": "{agent} · «{request}»",
+  "mobile.server.dashboard.updatedNow": "Обновлено только что",
+  "mobile.server.dashboard.updatedMinutes": {
+    one: "Обновлено {count} минуту назад",
+    few: "Обновлено {count} минуты назад",
+    many: "Обновлено {count} минут назад",
+    other: "Обновлено {count} минуты назад",
+  },
+  "mobile.server.dashboard.updatedHours": {
+    one: "Обновлено {count} час назад",
+    few: "Обновлено {count} часа назад",
+    many: "Обновлено {count} часов назад",
+    other: "Обновлено {count} часа назад",
+  },
+  "mobile.server.dashboard.updatedDays": {
+    one: "Обновлено {count} день назад",
+    few: "Обновлено {count} дня назад",
+    many: "Обновлено {count} дней назад",
+    other: "Обновлено {count} дня назад",
+  },
+  "mobile.server.dashboard.updatedOn": "Обновлено {date}",
   "mobile.server.dashboard.askUpdatePrompt": "Обнови карточку панели «{title}» (ID {id}) актуальными данными.",
   "mobile.server.dashboard.changeFailed": "Изменение панели не сохранено.",
   "mobile.server.dashboard.tryAgain": "Попробуйте ещё раз.",

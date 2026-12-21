@@ -86,8 +86,7 @@ export function ConversationHeader() {
     };
   };
   const working = () => agentActivity() === "Working";
-  const providerName = (provider: AgentProviderRef) =>
-    isKnownAgentProvider(provider) ? providerDisplayName(provider) : String(provider);
+
   const accountId = (runtime: BadgeRuntime) => runtime.providerAccountId ?? DEFAULT_PROVIDER_ACCOUNT_ID;
   const accountName = (runtime: BadgeRuntime) =>
     providerAccountName(
@@ -95,16 +94,17 @@ export function ConversationHeader() {
       props.agentStatus?.providers?.find((status) => status.id === runtime.provider)?.accounts ?? [],
       accountId(runtime),
     );
-  const runtimeLabel = (runtime: BadgeRuntime, other: BadgeRuntime) => {
-    const parts = [
-      findModelOption(props.modelOptions, props.agentStatus?.providers, runtime.provider, runtime.model)?.name ??
-        runtime.model,
-    ];
-    if (runtime.provider !== other.provider) parts.unshift(providerName(runtime.provider));
-    else if (accountId(runtime) !== accountId(other)) parts.unshift(accountName(runtime));
-    if (runtime.reasoningEffort !== other.reasoningEffort) parts.push(reasoningLabel(runtime.reasoningEffort, t));
-    return parts.join(" · ");
-  };
+  function runtimeLabel(runtime: BadgeRuntime, other: BadgeRuntime): string {
+    const { provider, model, reasoningEffort } = runtime;
+    const label = findModelOption(props.modelOptions, props.agentStatus?.providers, provider, model)?.name ?? model;
+    const fields: string[] = [];
+    if (provider !== other.provider) {
+      fields.push(isKnownAgentProvider(provider) ? providerDisplayName(provider) : String(provider));
+    } else if (accountId(runtime) !== accountId(other)) fields.push(accountName(runtime));
+    fields.push(label);
+    if (reasoningEffort !== other.reasoningEffort) fields.push(reasoningLabel(reasoningEffort, t));
+    return fields.join(" · ");
+  }
   const pendingModel = () => {
     const agent = props.agent;
     if (!agent || !(working() || runningThreads() > 0)) return undefined;

@@ -1173,6 +1173,10 @@ export const messages = {
   "mobile.server.connectors.whatsapp.statusReactions": "Status-Reaktionen",
   "mobile.server.connectors.whatsapp.statusReactionsDescription":
     "OpenBot reagiert mit 👀, wenn eine Nachricht ankommt, und mit ✅, wenn die Antwort fertig ist. Schalte sie aus, um keine Reaktionen zu senden.",
+  "mobile.server.connectors.whatsapp.privateGroupFailures": "Fehlermeldungen aus Gruppen privat senden",
+  "mobile.server.connectors.whatsapp.privateGroupFailuresDescription":
+    "OpenBot sendet die Meldung mit Gruppenname und Uhrzeit an „Nachricht an dich selbst“. Die Gruppe erhält weder die Meldung noch eine ❌-Reaktion.",
+  "mobile.server.connectors.whatsapp.failureLanguage": "Sprache der Meldung",
   "mobile.server.connectors.whatsapp.orchestratorTitle": "WhatsApp-Orchestrator",
   "mobile.server.connectors.whatsapp.orchestratorDescription":
     "Dieser Agent empfängt die Nachrichten für OpenBot von all deinen verknüpften Nummern. Kurze beantwortet er selbst, andere Aufgaben gibt er an den passenden Agenten weiter und antwortet in WhatsApp.",
@@ -1531,6 +1535,8 @@ export const messages = {
   "mobile.server.mcp.gone": "Dieser MCP-Server ist nicht mehr auf diesem Server.",
   "mobile.server.mcp.addTitle": "MCP-Server hinzufügen",
   "mobile.server.mcp.addConfirm": "Hinzufügen",
+  "mobile.server.mcp.fromLink":
+    "Diese Werte stammen aus einem externen Link. Prüfe Name und Adresse, bevor du den Server hinzufügst.",
   "mobile.server.mcp.name": "Name",
   "mobile.server.mcp.namePlaceholder": "Name des MCP-Servers",
   "mobile.server.mcp.nameReserved": "OpenBot verwendet den Namen {name} bereits.",
@@ -2067,6 +2073,20 @@ export const messages = {
   "mobile.server.dashboard.autoUpdate": "Aktualisiert sich automatisch",
   "mobile.server.dashboard.autoUpdateFailed": "Die letzte automatische Aktualisierung ist fehlgeschlagen",
   "mobile.server.dashboard.source": "{agent} · „{request}“",
+  "mobile.server.dashboard.updatedNow": "Gerade aktualisiert",
+  "mobile.server.dashboard.updatedMinutes": {
+    one: "Vor {count} Minute aktualisiert",
+    other: "Vor {count} Minuten aktualisiert",
+  },
+  "mobile.server.dashboard.updatedHours": {
+    one: "Vor {count} Stunde aktualisiert",
+    other: "Vor {count} Stunden aktualisiert",
+  },
+  "mobile.server.dashboard.updatedDays": {
+    one: "Vor {count} Tag aktualisiert",
+    other: "Vor {count} Tagen aktualisiert",
+  },
+  "mobile.server.dashboard.updatedOn": "Aktualisiert am {date}",
   "mobile.server.dashboard.askUpdatePrompt":
     "Aktualisiere die Dashboard-Karte „{title}“ (ID {id}) mit aktuellen Daten.",
   "mobile.server.dashboard.changeFailed": "Die Änderung am Dashboard wurde nicht gespeichert.",

@@ -126,14 +126,15 @@ adding a module or moving ownership between workspaces.
   cache (`apps/mobile/src/features/chat/model/chat-media-folder.ts`), so it does not download them
   again after a start. Sign-out, session expiry and server removal delete them. Decided by the
   developer on 2026-12-04.
-  The iPhone Notification Service Extension also keeps up to 20 recent sealed main-chat reply
-  previews in `push-notification-inbox/` in the App Group
-  (`apps/mobile/plugins/notification-service/NotificationService.swift`,
-  `apps/mobile/src/features/push-notifications/push-notification-inbox.ts`) so a tapped reply shows
-  before the server connection finishes. Opening the app deletes them all and shows none that is
-  older than 24 hours. The extension deletes the previews older than 24 hours when it stores a new
-  one, so a preview stays longer only while no reply arrives and the app stays closed. Sign-out,
-  session expiry and server removal delete them.
+  On iPhone, the Notification Service Extension can store up to 20 sealed previews of replies
+  from the main chat in the App Group folder `push-notification-inbox/`. This lets the app show
+  a reply when the user taps its notification, before the server connection is ready.
+  See `apps/mobile/plugins/notification-service/NotificationService.swift` and
+  `apps/mobile/src/features/push-notifications/push-notification-inbox.ts`.
+  When the app opens, it deletes all preview files and displays only previews up to 24 hours old.
+  Each time the extension saves a preview, it deletes files older than 24 hours. An older file
+  can remain only if the app stays closed and no new reply arrives. Sign-out and session expiry
+  delete the previews. Removal of a server deletes its previews.
   The iPhone share extension keeps the names of the servers, agents and channels, the agent pictures
   and the servers' public keys in the App Group (`apps/mobile/src/features/share/model/share-extension.ts`),
   so it can send a share without the app. Sign-out and session expiry delete them, and server
@@ -423,6 +424,13 @@ email `STORE_REVIEW_EMAIL` and the fixed code `STORE_REVIEW_CODE`: Worker secret
 `apps/auth-api/.env.production`. Do not take, reinstall, erase or move this VPS, and do not sign it
 in to another account. When you change the review email or code, also change the test instructions
 in each store. Tests use the `pool-test-<NN>` machines.
+
+Do not remove the Zstandard restore path of a pool machine (`restoreZstd` in `openbot-pool-wait` and
+the Worker, `tar --zstd` in `move-from-boat.sh`, and the `zstd` install in the bootstrap and the
+offer step) while a `.tar.zst.age` archive is still in the pool archive bucket. Without it, the
+server of that archive cannot be restored
+([Archive of an ended pool server](docs/hosted-servers.md#archive-of-an-ended-pool-server)).
+Decided by the developer on 2026-12-19.
 
 ### Local processes
 

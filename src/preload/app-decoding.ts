@@ -183,6 +183,7 @@ import {
   isMarketplaceSkillSlug,
   type MarketplaceListingLink,
 } from "@openbot/contracts/marketplace-links";
+import { isMcpInstallRequest, type McpInstallRequest } from "@openbot/contracts/mcp-install-links";
 import { decodeOwnerTransfer, type OwnerTransfer } from "@openbot/contracts/owner-transfer";
 import { isPluginSlug } from "@openbot/contracts/plugin-links";
 import { parseReferralState, type ReferralState } from "@openbot/contracts/referral";
@@ -204,6 +205,7 @@ export function decodeAppInfo(value: unknown): AppInfo {
     analyticsInstallId,
     telemetryOff,
     softwareRendering,
+    meetEnabled,
     hourCycle,
     aboveAppsSupport,
     dynamicIslandUnavailable,
@@ -215,6 +217,7 @@ export function decodeAppInfo(value: unknown): AppInfo {
   if (analyticsInstallId !== undefined && !isString(analyticsInstallId))
     throw new Error("Invalid analytics install ID.");
   if (telemetryOff !== undefined && telemetryOff !== true) throw new Error("Invalid telemetry switch.");
+  if (meetEnabled !== undefined && !isBoolean(meetEnabled)) throw new Error("Invalid Meet availability.");
   if (softwareRendering !== undefined && !isBoolean(softwareRendering))
     throw new Error("Invalid software rendering flag.");
   if (hourCycle !== undefined && !isOneOf(["h12", "h23"] as const, hourCycle)) throw new Error("Invalid hour cycle.");
@@ -233,6 +236,7 @@ export function decodeAppInfo(value: unknown): AppInfo {
     ...(analyticsCaptureUrl === undefined ? {} : { analyticsCaptureUrl }),
     ...(analyticsInstallId === undefined ? {} : { analyticsInstallId }),
     ...(telemetryOff === undefined ? {} : { telemetryOff }),
+    ...(meetEnabled === undefined ? {} : { meetEnabled }),
     ...(softwareRendering === undefined ? {} : { softwareRendering }),
     ...(hourCycle === undefined ? {} : { hourCycle }),
     ...(aboveAppsSupport === undefined ? {} : { aboveAppsSupport }),
@@ -608,9 +612,8 @@ export function decodeExternalLinkFallback(value: unknown): ExternalLinkFallback
 }
 
 export function decodeRemoteSessionReusePreference(value: unknown): RemoteSessionReusePreference {
-  return {
-    keepBetweenRuns: requiredBoolean(decodeRecord(value, "remote session preference"), "keepBetweenRuns"),
-  };
+  const preference = decodeRecord(value, "remote session preference");
+  return { keepBetweenRuns: requiredBoolean(preference, "keepBetweenRuns") };
 }
 
 export function decodeRemoteNetworkRouteState(value: unknown): RemoteNetworkRouteState {
@@ -821,6 +824,13 @@ export function decodePendingMarketplaceListing(value: unknown): MarketplaceList
   return null;
 }
 
+export function decodePendingMcpInstall(value: unknown): McpInstallRequest | null {
+  if (!isMcpInstallRequest(value)) return null;
+  return value.status === "ready"
+    ? { status: "ready", server: { name: value.server.name, url: value.server.url } }
+    : { status: "refused", reason: value.reason, name: value.name };
+}
+
 export function decodeAgentImportSkill(value: unknown): string {
   if (!isString(value) || !value) throw new Error("Invalid export skill response.");
   return value;
@@ -934,6 +944,8 @@ export function decodeCreditMediaCatalog(value: unknown): CreditMediaCatalog {
   if (!catalog) throw new Error("Invalid credit media catalog response.");
   return catalog;
 }
+
+export const decodeLicenseReminderClaim = guardedDecoder(isBoolean, "license reminder claim");
 
 export function decodeLicenseState(value: unknown): LicenseState {
   const state = parseLicenseState(value);

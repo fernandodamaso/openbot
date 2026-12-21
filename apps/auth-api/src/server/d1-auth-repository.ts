@@ -1,5 +1,5 @@
+import { type AvatarColor, isAvatarColor } from "@openbot/contracts/avatar-color";
 import { type FollowUpPreferences, isFollowUpPreferences } from "@openbot/contracts/follow-up-preferences";
-import { type AvatarColor, isAvatarColor } from "@openbot/contracts/ipc";
 import type { AccountSession, MobileConnectHostBinding } from "@openbot/contracts/mobile-connect";
 import { Context, Duration, Effect, Fiber, Layer, Option, Result, Schema } from "effect";
 import {
@@ -16,7 +16,8 @@ import {
   revokedAccountRemoteSessions,
 } from "./auth-event-push";
 import { sha256 } from "./crypto";
-import { d1Wrote, primaryD1, replicaD1 } from "./observed-d1";
+import { CheckingLiveCredential } from "./live-credential";
+import { clientReplicaD1, d1Wrote, primaryD1, replicaD1 } from "./observed-d1";
 import { RequestSessionOwners } from "./request-session-owners";
 import type { CachedSession, SessionCache, SessionCacheKey, SessionCacheSubject } from "./session-cache";
 import {
@@ -52,6 +53,7 @@ export interface UserRow {
 
 interface SessionUserRow extends UserRow {
   session_id: string;
+  token_hash: string;
   expires_at: number;
   last_used_at: number;
   mobile: number;
@@ -62,7 +64,7 @@ type SessionLocator = { tokenHash: string } | { sessionId: string };
 function sessionUserSql(locator: SessionLocator): string {
   const match = "tokenHash" in locator ? "auth_sessions.token_hash = ?" : "auth_sessions.id = ?";
   return `SELECT users.id, users.email, users.name, users.avatar_url, users.analytics_enabled, users.chat_color, users.follow_up_preferences,
-       auth_sessions.id AS session_id, auth_sessions.expires_at, auth_sessions.last_used_at,
+       auth_sessions.id AS session_id, auth_sessions.token_hash, auth_sessions.expires_at, auth_sessions.last_used_at,
        EXISTS (
          SELECT 1 FROM mobile_auth_sessions WHERE mobile_auth_sessions.session_id = auth_sessions.id
        ) AS mobile
@@ -83,7 +85,13 @@ function subjectIds(subjects: readonly SessionCacheSubject[], prefix: "user:" | 
 }
 
 function cachedSession(row: SessionUserRow): CachedSession {
-  return { sessionId: row.session_id, user: mapUser(row), expiresAt: row.expires_at, mobile: row.mobile === 1 };
+  return {
+    sessionId: row.session_id,
+    tokenHash: row.token_hash,
+    user: mapUser(row),
+    expiresAt: row.expires_at,
+    mobile: row.mobile === 1,
+  };
 }
 
 type PickedSession<R> = { readonly truth: SessionTruthValid } | { readonly truth: null; readonly row: R };
@@ -444,6 +452,7 @@ export class D1AuthRepository implements AuthRepository {
         truth.verifyRead({ sessionId, now, session: valid });
         const session: CachedSession = {
           sessionId,
+          ...(valid.tokenHash === undefined ? {} : { tokenHash: valid.tokenHash }),
           user: mapUser(valid.user),
           expiresAt: valid.expiresAt,
           mobile: valid.mobile,
@@ -509,14 +518,19 @@ export class D1AuthRepository implements AuthRepository {
         shared: cache !== null && mark !== null,
       }),
     );
-    if (Result.isFailure(answered)) return yield* this.#recentAnswer(locator, cache, now);
+    const live = yield* CheckingLiveCredential;
+    const checkedAt = live ? Date.now() : now;
+    if (Result.isFailure(answered)) return yield* this.#recentAnswer(locator, cache, checkedAt);
     const valid = answered.success;
-    if (!valid) return null;
-    if ("tokenHash" in locator) (yield* RequestSessionOwners)?.set(locator.tokenHash, userId);
+    if (!valid || (live && valid.expiresAt <= checkedAt)) return null;
+    if (live && valid.usedAt <= checkedAt - SESSION_IDLE_TIMEOUT_MS) return yield* sessionAnswerUnavailable();
+    const tokenHash = valid.tokenHash ?? ("tokenHash" in locator ? locator.tokenHash : undefined);
+    if (tokenHash) (yield* RequestSessionOwners)?.set(tokenHash, userId);
     if (this.#activity) this.#activity({ kind: "auth", userId, sessionId, lastUsedAt: valid.usedAt, now });
     else truth.touched({ userId, sessionId, lastUsedAt: valid.usedAt, now });
     const session: CachedSession = {
       sessionId,
+      ...(tokenHash === undefined ? {} : { tokenHash }),
       user: mapUser(valid.user),
       expiresAt: valid.expiresAt,
       mobile: valid.mobile,
@@ -677,6 +691,7 @@ export class D1AuthRepository implements AuthRepository {
     ): Effect.fn.Return<AuthUser | null, AuthStoreError, AuthDatabase> {
       const tokenHash = yield* storeHash(sessionToken);
       const session = yield* this.#readSession({ tokenHash }, now, reads);
+      if (session && (yield* CheckingLiveCredential) && session.expiresAt <= Date.now()) return null;
       return session?.user ?? null;
     },
     (operation) => operation.pipe(Effect.provide(this.#layer)),
@@ -719,6 +734,47 @@ export class D1AuthRepository implements AuthRepository {
     ): Effect.fn.Return<AuthUser | null, AuthStoreError, AuthDatabase> {
       const session = yield* this.#readSession({ sessionId }, now, reads, userId);
       return session && session.user.id === userId ? session.user : null;
+    },
+    (operation) => operation.pipe(Effect.provide(this.#layer)),
+  ).bind(this);
+
+  readonly #sessionTokenHash = Effect.fn("D1AuthRepository.sessionTokenHash")(function* (
+    this: D1AuthRepository,
+    sessionId: string,
+    userId: string,
+    now: number,
+    reads: SessionReads,
+  ): Effect.fn.Return<string | null, AuthStoreError, AuthDatabase> {
+    const database = yield* AuthDatabase;
+    const read = (target: D1Database | D1DatabaseSession) =>
+      storeCall(() =>
+        target
+          .prepare(
+            "SELECT token_hash FROM auth_sessions WHERE id = ? AND user_id = ? AND revoked_at IS NULL AND expires_at > ? LIMIT 1",
+          )
+          .bind(sessionId, userId, now)
+          .first<{ token_hash: string }>(),
+      );
+    if (reads !== "strict") {
+      const copied = yield* read(replicaD1(database));
+      if (copied?.token_hash) return copied.token_hash;
+    }
+    const row = yield* read(primaryD1(database));
+    return row?.token_hash ?? null;
+  });
+
+  readonly sessionForId = Effect.fn("D1AuthRepository.sessionForId")(
+    function* (
+      this: D1AuthRepository,
+      sessionId: string,
+      userId: string,
+      now: number,
+      reads: SessionReads = "primary",
+    ): Effect.fn.Return<{ user: AuthUser; authSessionHash: string } | null, AuthStoreError, AuthDatabase> {
+      const session = yield* this.#readSession({ sessionId }, now, reads, userId);
+      if (!session || session.user.id !== userId) return null;
+      const authSessionHash = session.tokenHash ?? (yield* this.#sessionTokenHash(sessionId, userId, now, reads));
+      return authSessionHash ? { user: session.user, authSessionHash } : null;
     },
     (operation) => operation.pipe(Effect.provide(this.#layer)),
   ).bind(this);
@@ -892,14 +948,22 @@ export class D1AuthRepository implements AuthRepository {
     function* (
       this: D1AuthRepository,
       userId: string,
+      reads: "primary" | "replica" = "primary",
     ): Effect.fn.Return<AnalyticsSetting | null, AuthStoreError, AuthDatabase> {
       const database = yield* AuthDatabase;
-      const row = yield* storeCall(() =>
-        database
-          .prepare("SELECT analytics_enabled, analytics_region_default FROM users WHERE id = ? AND deleted_at IS NULL")
-          .bind(userId)
-          .first<{ analytics_enabled: number | null; analytics_region_default: number | null }>(),
-      );
+      const select = (target: Pick<D1Database, "prepare">) =>
+        storeCall(() =>
+          target
+            .prepare(
+              "SELECT analytics_enabled, analytics_region_default FROM users WHERE id = ? AND deleted_at IS NULL",
+            )
+            .bind(userId)
+            .first<{ analytics_enabled: number | null; analytics_region_default: number | null }>(),
+        );
+      const row =
+        reads === "replica"
+          ? ((yield* select(clientReplicaD1(database) ?? replicaD1(database))) ?? (yield* select(database)))
+          : yield* select(database);
       if (!row) return null;
       return {
         enabled: row.analytics_enabled === null ? null : row.analytics_enabled === 1,

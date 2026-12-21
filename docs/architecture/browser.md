@@ -126,11 +126,20 @@ the extension list for a host without it.
 The main chat and each side thread of an agent can use the tabs that the main chat, a side thread
 of that agent, or no chat opened. `list_tabs` and `status` give each tab its `chat` (`this chat`,
 `main chat`, a side thread with its title and `taskId`, `another conversation`, or `none`). They
-set `otherChatWorking` when another chat has a browser call on the tab or used it in the last 2
-minutes. It is a hint to the agent, not a lock. A channel or messaging thread uses only its own
-tabs, and its tabs stay out of the other chats. Any chat also uses the tabs that a person tags
-with @ in it (`sharedThreadIds`).
+set `otherChatWorking` while a turn in another chat uses the tab, including the time between
+calls. This hint also covers the last 2 minutes of recent use. It does not lock the tab.
+A channel or messaging thread uses only its own tabs. Other chats cannot see those tabs.
+Any chat also uses the tabs that a person tags with @ in it (`sharedThreadIds`).
 `request_takeover`, `submit_secret` and `list_logins` use the same check (`toolCanUseTab`).
+
+When a person takes control of a tab, calls to that tab wait for release. The same applies to
+`open`, `list_tabs` and `status` for the owner, a chat that shares the tab, a turn that used the tab,
+or a tab without a thread. Other chats can still open and list their own tabs. The host omits the
+held tab and its download notes from their results.
+
+An element reference includes its revision, frame target and node ID. If the agent sends only
+the first number, the tool explains how to copy the full reference. It sends no input to the page.
+
 Targeted typing checks that the target still holds focus before the End key, the text, and the
 Enter key. A page focus or input handler that moves focus stops it with an error that says if the
 text is already in the field. The check also reads each frame element that holds the target,
@@ -530,51 +539,59 @@ tokens to 2 calls and 63k in all 3 runs. The failures that stay are agent mistak
 target, which the tools refuse on purpose, `document` read in the sandbox, and the Playwright
 `>> nth=N` selector, which has no CSS form.
 
-### Fill inspected ordinary fields
+### Enter text in several fields after inspection
 
-`openbot_browser.fill_fields` is a deferred tool in the original browser catalog. It replaces
-1 to 16 main-frame native text inputs or textareas from one fresh snapshot revision. The combined
-literal text has a 16 KiB UTF-8 limit. The total operation deadline, including its final capture,
-is at most 30 seconds. It performs no submit, Enter, click, navigation, target search, or caller
-script. Existing individual controls keep their behavior. Its control event uses the released
-`type` action.
+`openbot_browser.fill_fields` replaces text in several fields in one tab. It is a deferred tool
+in the original browser catalog. It sends the existing `type` control event. The individual
+controls still work as before.
 
-The engine retains the exact native handles for every field in one CDP lease. Preflight resolves
-and checks the full set before any input. It refuses duplicate or unavailable refs, hidden,
-disabled or readonly fields, contenteditable, frames, password inputs, one-time-code autocomplete,
-and payment-card autocomplete. It accepts native input types `text`, `search`, `tel`, `url`, and
-`email`, plus textarea. HTML metadata is not a complete detector for secrets or form side effects.
-Agents must first inspect the ordinary form. Authentication, payments, and uncertain user
-decisions use the existing secure input or takeover flow.
+Inspect the form first. Use one current snapshot revision for all references. Supply 1 to 16
+fields and at most 16 KiB of literal text in UTF-8 across all fields. The deadline covers the
+entire call, including the final snapshot, and cannot exceed 30 seconds.
 
-Each fill rechecks the same native handle, snapshot fingerprint, original field value, editable
-metadata, main-frame document and origin. It does not find a replacement for a changed target.
-The native navigation generation and document node identity detect same-URL reloads. Focus handlers
-receive a second check before trusted input. The host rechecks tab ownership, secret protection,
-and takeover before each field and before it releases a final capture. CDP emulates page focus;
-the operation requests no native window or application focus.
+The tool accepts native `textarea` elements and `input` elements of type `text`, `search`, `tel`,
+`url` or `email` in the main frame. It rejects the request before typing if any reference is
+missing or repeated. It also rejects hidden, disabled, read-only and `contenteditable` elements,
+nested frames, password fields and autocomplete hints for passwords, one-time codes or cards.
+HTML attributes cannot identify all secrets or predict the effects of typing. Use secure input
+or browser takeover for authentication, payments and decisions that need a person.
 
-One tab queue slot owns all fields, one final page settle, and one bounded final semantic snapshot. Successful input is
-confirmed by its native field value. The result contains zero-based `confirmed` indices,
-`failedIndex`, and `uncertainIndex`, without field text or page exceptions in the progress record.
-`partial` means earlier fields can remain changed. An input sent without confirmed completion is
-uncertain. `inputCompleted: true` with `status: snapshot_failed` means input completed but capture
-failed. Callers must read the page before they decide how to continue. No automatic retry, undo,
-or atomic transaction is promised.
+The engine uses one CDP lease and one place in the tab queue for the complete operation.
 
-Cancellation prevents undispatched fields. Dispatched input and its confirmation drain before the
-queue slot ends. A response deadline can return sooner, but later tab operations still wait for
-that owned work. An external debugger that the host cannot cancel must drain its command. The
-engine releases retained handles and its lease at completion. Known failures use fixed reason
-codes; page exceptions do not enter the new progress result or diagnostic action.
+1. Resolve all references, retain the native handles and check every target before the first edit.
+2. Before each edit, check the tab owner, secret protection and takeover state. Check the original
+   handle, snapshot fingerprint, field value, edit permissions, main document and origin again.
+   A change in the navigation generation or document node detects a reload at the same URL.
+   Stop if the target changed. Never search for a substitute.
+3. Use CDP to emulate focus on the page. After the focus handlers run, check the target again
+   before sending trusted input. Read the native value to confirm each edit. The tool does not
+   request OS focus, click, press Enter, submit, navigate or run caller scripts.
+4. Let the page settle once. Take one bounded semantic snapshot. Check the host policy again
+   before returning it. Release the handles and the lease when the work ends.
 
-`bun scripts/browser-fill-fields-e2e.ts` compiles only its native fixture and uses an owned hidden
-Electron process with a temporary profile and synthetic loopback forms. It must not make a window
-visible or request native focus to obtain a passing result. It is a local check, not a CI step; on
-Linux, run it under `xvfb-run -a`. The report is `.openbot-build/browser-fill-fields-e2e/report.json`.
-It includes actual runtime versions, completed cases, three warm-up pairs and twenty measured pairs,
-serialized result bytes, and observed snapshot counts. Measurements include tool execution and loopback fixture
-confirmation. They do not measure provider tokens, model speed, or billable cost.
+The progress record uses zero-based field positions. `confirmed` lists the edits that the engine
+verified. `failedIndex` identifies a failure. `uncertainIndex` identifies input that the engine
+sent but could not verify. A `partial` result can leave earlier edits in place. If `inputCompleted`
+is `true` and `status` is `snapshot_failed`, all edits finished but the snapshot failed. Inspect
+the page before you continue. The tool does not roll back edits or retry them automatically.
+Progress contains no field text. Known errors have fixed reason codes. Neither progress nor
+the diagnostic action contains page exceptions.
+
+Cancellation stops further edits. The deadline can end the response before the work ends.
+The queue still waits for input already sent and its confirmation, including any external
+debugger command that the host cannot cancel.
+
+Run `bun scripts/browser-fill-fields-e2e.ts` locally. It compiles only the native fixture and
+starts a hidden Electron process with a temporary profile and test forms on the loopback interface.
+The test must pass without showing a window or requesting OS focus. CI does not run it.
+On Linux, put `xvfb-run -a` before the command.
+
+Open `.openbot-build/browser-fill-fields-e2e/report.json` to see which cases finished and
+which runtime versions the test used. Each pair compares one `fill_fields` call with eight
+separate `type` calls. The test runs three pairs to warm up, then measures twenty pairs.
+For each method, the report gives the size of the serialized results in bytes and the number
+of snapshots the test observed. The times include tool execution and confirmation by the local
+form. The test makes no provider calls and measures no token use, model speed or cost.
 
 ### Run many steps in one call
 

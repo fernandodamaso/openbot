@@ -357,22 +357,17 @@ export function codexAppNeedsAutoReview(item: unknown): boolean {
   });
 }
 
-const CODEX_MCP_TOOL_CALL_APPROVAL_KIND = "mcp_tool_call";
-
 export const MCP_TOOL_CONSENT_ALLOW_ONCE: Record<string, string[]> = {
   [MCP_ELICITATION_DECISION_QUESTION_ID]: [MCP_ELICITATION_ALLOW_ONCE],
 };
 
 export function mcpToolCallConsent(params: unknown): boolean {
-  const mode = getString(params, "mode") ?? "form";
-  const meta = getRecord(params, "_meta");
-  const properties = getRecord(getRecord(params, "requestedSchema"), "properties");
-  return (
-    (mode === "form" || mode === "openai/form") &&
-    properties !== null &&
-    Object.keys(properties).length === 0 &&
-    getString(meta, "codex_approval_kind") === CODEX_MCP_TOOL_CALL_APPROVAL_KIND
-  );
+  const mode = getString(params, "mode");
+  if (mode !== null && mode !== "form" && mode !== "openai/form") return false;
+  if (getString(getRecord(params, "_meta"), "codex_approval_kind") !== "mcp_tool_call") return false;
+  const schema = getRecord(params, "requestedSchema");
+  const fields = getRecord(schema, "properties");
+  return fields !== null && Object.keys(fields).length === 0;
 }
 
 export function mcpElicitationResult(
@@ -467,6 +462,11 @@ export function questionPromptText(questions: AgentPromptQuestion[], resolution:
     .join("\n\n");
 }
 
+function answerValues(answers: Record<string, string[]>, id: string): string[] {
+  const entry = Object.hasOwn(answers, id) ? answers[id] : undefined;
+  return entry ?? [];
+}
+
 export function promptResolution(
   questions: AgentPromptQuestion[],
   answers: Record<string, string[]>,
@@ -476,7 +476,7 @@ export function promptResolution(
     status: "answered",
     responses: Object.fromEntries(
       questions.map((question) => {
-        const values = answers[question.id] ?? [];
+        const values = answerValues(answers, question.id);
         if (values.length === 0) return [question.id, { status: "skipped" }];
         return [question.id, question.isSecret ? { status: "answered" } : { status: "answered", answers: [...values] }];
       }),
@@ -489,7 +489,7 @@ export function dynamicPromptResult(
   answers: Record<string, string[]>,
 ): DynamicToolResult {
   const responses = questions.map((question) => {
-    const values = answers[question.id] ?? [];
+    const values = answerValues(answers, question.id);
     const asked = { id: question.id, question: question.question };
     return values.length > 0 ? { ...asked, status: "answered", answer: values } : { ...asked, status: "skipped" };
   });
@@ -536,7 +536,7 @@ export function detachedPromptResult(
 export function lateAnswerText(questions: AgentPromptQuestion[], answers: Record<string, string[]>): string {
   return questions
     .flatMap((question) => {
-      const values = answers[question.id] ?? [];
+      const values = answerValues(answers, question.id);
       if (values.length === 0) return [];
       return [`${quoted(question.question)}\n\n${values.join(", ")}`];
     })
@@ -609,34 +609,44 @@ export function userMessagePromptResult(
   return { success: true, contentItems: [{ type: "inputText", text: JSON.stringify(value) }] };
 }
 
-export type UiBlockPromptOutcome =
-  | { status: "answered"; blockId: string; response: UiBlockResponse; preview?: string | undefined }
-  | { status: "skipped" | "expired"; blockId: string };
+export type UiBlockPromptOutcome = { blockId: string } & (
+  | { status: "answered"; response: UiBlockResponse; preview?: string | undefined }
+  | { status: "skipped" | "expired" }
+);
+
+function blockResultValue(outcome: UiBlockPromptOutcome) {
+  switch (outcome.status) {
+    case "skipped":
+      return { status: outcome.status, blockId: outcome.blockId };
+    case "expired":
+      return {
+        status: outcome.status,
+        blockId: outcome.blockId,
+        next: "The block closed before the user answered. Ask again only if you still need the answer.",
+      };
+    case "answered":
+      return {
+        status: outcome.status,
+        blockId: outcome.blockId,
+        ...outcome.response,
+        ...(outcome.preview
+          ? {
+              preview: outcome.preview,
+              next: "The user edited the preview. For the chosen action, use this text exactly, not your draft.",
+            }
+          : outcome.response.actionId === UI_CONFIRM_EDIT_ACTION_ID
+            ? { next: "The user wants changes to the preview. Ask what to change." }
+            : {}),
+      };
+  }
+}
 
 export function uiBlockPromptResult(outcome: UiBlockPromptOutcome): DynamicToolResult {
-  const value =
-    outcome.status === "answered"
-      ? {
-          status: outcome.status,
-          blockId: outcome.blockId,
-          ...outcome.response,
-          ...(outcome.preview
-            ? {
-                preview: outcome.preview,
-                next: "The user edited the preview. For the chosen action, use this text exactly, not your draft.",
-              }
-            : outcome.response.actionId === UI_CONFIRM_EDIT_ACTION_ID
-              ? { next: "The user wants changes to the preview. Ask what to change." }
-              : {}),
-        }
-      : outcome.status === "expired"
-        ? {
-            status: outcome.status,
-            blockId: outcome.blockId,
-            next: "The block closed before the user answered. Ask again only if you still need the answer.",
-          }
-        : { status: outcome.status, blockId: outcome.blockId };
-  return { success: outcome.status !== "expired", contentItems: [{ type: "inputText", text: JSON.stringify(value) }] };
+  const text = JSON.stringify(blockResultValue(outcome));
+  return {
+    success: outcome.status !== "expired",
+    contentItems: [{ type: "inputText", text }],
+  };
 }
 
 export const API_KEY_FIELD_ID = "key";
@@ -992,7 +1002,11 @@ export function vaultPromptResult(
 ): DynamicToolResult {
   const value = saved
     ? { status: "saved", blockId, id: saved.id, kind: saved.kind, name: saved.name }
-    : { status: "skipped", blockId };
+    : {
+        status: "skipped",
+        blockId,
+        next: "The user closed the form. Tell them in one sentence that nothing was saved. Do not call request_vault_item for this item again unless the user asks.",
+      };
   return { success: true, contentItems: [{ type: "inputText", text: JSON.stringify(value) }] };
 }
 
@@ -1008,15 +1022,42 @@ const TAKEOVER_USER_CANCELLED_NEXT =
 const TAKEOVER_PAGE_RELOADED =
   "The page did not answer because a script on it kept running, so OpenBot reloaded it before the user took over. Values that were on the page before the reload are gone.";
 
+export interface ClearedSecretCode {
+  submission: string | null;
+  password: "kept" | "removed" | null;
+  saved: boolean;
+}
+
+function clearedCodeNext({ saved }: ClearedSecretCode): string {
+  const retry = saved
+    ? "call submit_secret once more with the same loginId so that OpenBot fills a new code"
+    : "call submit_secret once more so that the user enters a new code";
+  return `Take a fresh snapshot. If the page shows that the code was wrong or expired, ${retry}; this does not repeat the same submission. Otherwise continue the task. Never ask the user to type the code in the chat.`;
+}
+
+function clearedCodeNote({ submission, password, saved }: ClearedSecretCode): string {
+  const entered = saved ? "filled the saved code" : "entered the code";
+  const sent = submission === "click" ? " and clicked the button" : submission === "enter" ? " and pressed Enter" : "";
+  const passwordNote =
+    password === "kept"
+      ? " The password that OpenBot entered stays in its field."
+      : password === "removed"
+        ? " OpenBot also removed the password from its field."
+        : "";
+  return `OpenBot ${entered}${sent}, but no new page loaded within 5 seconds, so OpenBot removed the code from its field. An empty code field does not mean that nothing was entered. OpenBot cannot tell whether the site accepted the code.${passwordNote}`;
+}
+
 function browserTakeoverNotes(
   vault: string | undefined,
   vaultSkipped: string | undefined,
   signInMissing: boolean,
   secureInputFailed: string | undefined,
   pageReloaded: boolean,
+  clearedCode: ClearedSecretCode | undefined,
 ) {
   return {
     ...(pageReloaded ? { page: TAKEOVER_PAGE_RELOADED } : {}),
+    ...(clearedCode ? { code: clearedCodeNote(clearedCode) } : {}),
     ...(vault ? { vault } : {}),
     ...(vaultSkipped ? { vaultSkipped } : {}),
     ...(signInMissing ? { signIn: "not-received" } : {}),
@@ -1035,16 +1076,25 @@ export function browserTakeoverLateNotes(
   secureInputFailed: string | undefined,
   pageReloaded: boolean,
   signInUnchecked = false,
+  clearedCode?: ClearedSecretCode,
 ): string {
-  const notes = browserTakeoverNotes(vault, vaultSkipped, signInMissing, secureInputFailed, pageReloaded);
-  const next = signInMissing || signInUnchecked ? completedTakeoverNext(signInMissing, signInUnchecked) : undefined;
+  const notes = browserTakeoverNotes(vault, vaultSkipped, signInMissing, secureInputFailed, pageReloaded, clearedCode);
+  const next =
+    signInMissing || signInUnchecked || clearedCode
+      ? completedTakeoverNext(signInMissing, signInUnchecked, clearedCode)
+      : undefined;
   if (Object.keys(notes).length === 0 && next === undefined) return "";
   return JSON.stringify(next === undefined ? notes : { ...notes, next });
 }
 
-function completedTakeoverNext(signInMissing: boolean, signInUnchecked: boolean) {
+function completedTakeoverNext(
+  signInMissing: boolean,
+  signInUnchecked: boolean,
+  clearedCode: ClearedSecretCode | undefined,
+) {
   if (signInMissing) return TAKEOVER_SIGN_IN_MISSING_NEXT;
-  return signInUnchecked ? TAKEOVER_SIGN_IN_UNCHECKED_NEXT : "Take a fresh snapshot and continue the task.";
+  if (signInUnchecked) return TAKEOVER_SIGN_IN_UNCHECKED_NEXT;
+  return clearedCode ? clearedCodeNext(clearedCode) : "Take a fresh snapshot and continue the task.";
 }
 
 export function browserTakeoverResult(
@@ -1056,6 +1106,7 @@ export function browserTakeoverResult(
   secureInputFailed?: string,
   pageReloaded = false,
   signInUnchecked = false,
+  clearedCode?: ClearedSecretCode,
 ): DynamicToolResult {
   return {
     success: true,
@@ -1064,9 +1115,9 @@ export function browserTakeoverResult(
         type: "inputText",
         text: JSON.stringify({
           status: decision === "complete" ? "completed" : "cancelled",
-          ...browserTakeoverNotes(vault, vaultSkipped, signInMissing, secureInputFailed, pageReloaded),
+          ...browserTakeoverNotes(vault, vaultSkipped, signInMissing, secureInputFailed, pageReloaded, clearedCode),
           ...(decision === "complete"
-            ? { next: completedTakeoverNext(signInMissing, signInUnchecked) }
+            ? { next: completedTakeoverNext(signInMissing, signInUnchecked, clearedCode) }
             : userCancelled
               ? { next: TAKEOVER_USER_CANCELLED_NEXT }
               : {}),

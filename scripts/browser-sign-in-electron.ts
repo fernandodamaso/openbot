@@ -1,29 +1,32 @@
 import assert from "node:assert/strict";
-import { mkdir, writeFile } from "node:fs/promises";
 import { createServer } from "node:http";
-import { dirname, join } from "node:path";
+import { join } from "node:path";
 import type { BrowserSignInCookie } from "@openbot/contracts/team-protocol/browser-sign-in-v1";
 import { redactText } from "@openbot/logging";
-import { app, BrowserWindow, session, type WebContents, webContents } from "electron";
+import { app, type BrowserWindow, session, type WebContents, webContents } from "electron";
 import { BrowserHost } from "../src/backend/browser-host";
 import { runCauseEffect } from "../src/backend/effect-boundary";
 import { LocalSignInWindows } from "../src/main/local-sign-in-window";
+import {
+  argument,
+  destroyFixture,
+  fixturePaths,
+  fixtureProgress,
+  hiddenFixtureWindow,
+  launchFixture,
+  listenOnLoopback,
+  writeFixtureReport,
+} from "./browser-electron-fixture";
 
 function assertSandboxed(contents: WebContents, name: string): void {
   const metric = app.getAppMetrics().find((entry) => entry.pid === contents.getOSProcessId());
   assert.equal(metric?.sandboxed, true, `${name} is not in a sandbox.`);
 }
 
-const argument = (name: string) => {
-  const value = process.argv.find((item) => item.startsWith(`--${name}=`))?.slice(name.length + 3);
-  if (!value) throw new Error(`Missing ${name}.`);
-  return value;
-};
-const fixtureRoot = argument("fixture-root");
-const reportPath = argument("report-path");
+const { fixtureRoot, reportPath } = fixturePaths();
 const runId = argument("run-id");
 
-const cases: string[] = [];
+const { cases, phase, recordCases, currentPhase } = fixtureProgress(runId);
 const SESSION_VALUE = "fixture-session";
 const TOKEN_VALUE = "fixture-token";
 
@@ -78,36 +81,18 @@ const server = createServer((request, response) => {
 let browser: BrowserHost | undefined;
 let window: BrowserWindow | undefined;
 const signIns = new LocalSignInWindows();
-let currentPhase = "entry";
 
-void main().catch((error) => {
-  process.stderr.write(`${redactText(String(error))}\n`);
-  app.exit(1);
-});
+void launchFixture(fixtureRoot, main);
 
 async function main(): Promise<void> {
-  app.setPath("userData", join(fixtureRoot, "profile"));
-  app.setPath("sessionData", join(fixtureRoot, "session"));
-  if (process.platform === "darwin") app.setActivationPolicy("accessory");
   phase("entry-start");
   try {
-    await new Promise<void>((resolve, reject) => {
-      server.once("error", reject);
-      server.listen(0, "127.0.0.1", resolve);
-    });
-    const address = server.address();
-    assert(address && typeof address === "object", "Fixture server address missing.");
-    const origin = `http://127.0.0.1:${address.port}`;
-    const otherOrigin = `http://localhost:${address.port}`;
+    const fixturePort = await listenOnLoopback(server);
+    const origin = `http://127.0.0.1:${fixturePort}`;
+    const otherOrigin = `http://localhost:${fixturePort}`;
     await app.whenReady();
     phase("electron-ready");
-    window = new BrowserWindow({
-      show: false,
-      width: 1024,
-      height: 768,
-      focusable: false,
-      webPreferences: { sandbox: true, contextIsolation: true, nodeIntegration: false },
-    });
+    window = hiddenFixtureWindow();
     browser = new BrowserHost(window, join(fixtureRoot, "downloads"), join(fixtureRoot, "tabs.json"), {
       browserProfile: (agentId) => (agentId === "own-session-agent" ? { kind: "agent" } : { kind: "shared" }),
     });
@@ -310,20 +295,21 @@ async function main(): Promise<void> {
       scope:
         "Owned hidden native process, temporary profile, and loopback pages on two host names. The sign-in window on this computer and BrowserHost.importSignIn. No Team API transport, no remote host, no real site.",
     };
-    await mkdir(dirname(reportPath), { recursive: true });
-    await writeFile(reportPath, `${JSON.stringify(report, null, 2)}\n`);
+    await writeFixtureReport(reportPath, report);
   } catch (error) {
-    await mkdir(dirname(reportPath), { recursive: true });
-    await writeFile(
-      reportPath,
-      `${JSON.stringify({ status: "failed", runId, sourceSha: argument("source-sha"), phase: currentPhase, cases, reason: redactText(String(error)) }, null, 2)}\n`,
-    );
+    await writeFixtureReport(reportPath, {
+      status: "failed",
+      runId,
+      sourceSha: argument("source-sha"),
+      phase: currentPhase(),
+      cases,
+      reason: redactText(String(error)),
+    });
     process.exitCode = 1;
   } finally {
     phase("native-cleanup");
     await runCauseEffect(signIns.discard());
-    if (browser) await runCauseEffect(browser.destroy());
-    if (window && !window.isDestroyed()) window.destroy();
+    await destroyFixture(browser, window);
     server.closeAllConnections();
     await new Promise<void>((resolve) => server.close(() => resolve()));
     app.exit(Number(process.exitCode ?? 0));
@@ -361,16 +347,4 @@ function titled(contents: WebContents, title: string): Promise<void> {
 
 function closed(window: BrowserWindow): Promise<void> {
   return new Promise((resolve) => window.once("closed", () => resolve()));
-}
-
-function phase(name: string): void {
-  currentPhase = name;
-  process.stdout.write(`${JSON.stringify({ runId, phase: name, status: "running" })}\n`);
-}
-
-function recordCases(...names: string[]): void {
-  for (const name of names) {
-    cases.push(name);
-    process.stdout.write(`${JSON.stringify({ runId, case: name, status: "passed" })}\n`);
-  }
 }

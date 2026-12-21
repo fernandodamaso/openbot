@@ -8,6 +8,7 @@ import {
   isMcpServerConfig,
   isReasoningEffort,
   isRoutineCheckScriptName,
+  isRoutineEndTime,
   isRoutineSchedule,
   ROUTINE_LIMIT_POLICIES,
   ROUTINE_MISSED_POLICIES,
@@ -29,6 +30,7 @@ const TRANSFER_MEMBERS = 1000;
 export const TRANSFER_SHARED_SKILLS = 1000;
 export const SHARED_SKILL_BYTES = 10 * 1024 * 1024;
 export const TRANSFER_CHANNELS = 1000;
+export const TRANSFER_ARCHIVED_MEMORIES = 50_000;
 const INSTANCE_TRANSFER_CHANNEL_FILES = 50_000;
 
 const text = (limit: number) => Schema.String.check(Schema.isMaxLength(limit));
@@ -48,6 +50,7 @@ const Routine = Schema.Struct({
   missedPolicy: Schema.optionalKey(Schema.Literals(ROUTINE_MISSED_POLICIES)),
   runIn: Schema.optionalKey(Schema.Literals(ROUTINE_RUN_PLACES)),
   checkScript: Schema.optionalKey(guarded(isRoutineCheckScriptName)),
+  endsAt: Schema.optionalKey(guarded(isRoutineEndTime)),
   runs: Schema.optionalKey(Schema.Array(Schema.Unknown).check(Schema.isMaxLength(INPUT_LIMITS.routineRunsPage))),
 });
 
@@ -79,6 +82,9 @@ const Agent = Schema.Struct({
   routines: Schema.Array(Routine).check(Schema.isMaxLength(INPUT_LIMITS.agentRoutines)),
   oneTimeRoutines: Schema.optionalKey(Schema.Array(Routine).check(Schema.isMaxLength(INPUT_LIMITS.agentRoutines))),
   memories: Schema.Array(Memory).check(Schema.isMaxLength(512)),
+  archivedMemories: Schema.optionalKey(
+    Schema.Array(name(INPUT_LIMITS.agentMemoryText)).check(Schema.isMaxLength(TRANSFER_ARCHIVED_MEMORIES)),
+  ),
   preferences: Schema.optionalKey(Schema.Unknown),
   history: Schema.optionalKey(text(512)),
   webhookRoutines: Schema.optionalKey(
@@ -150,6 +156,7 @@ const Channel = Schema.Struct({
   lead: Schema.NullOr(Key),
   isolated: Schema.optionalKey(Schema.Boolean),
   browser: Schema.optionalKey(Schema.Unknown),
+  parallelLimit: Schema.optionalKey(Schema.Unknown),
   icon: Schema.optionalKey(Schema.Unknown),
   image: Schema.NullOr(text(512)),
   archived: Schema.Boolean,

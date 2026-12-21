@@ -6,7 +6,7 @@ import { join, resolve } from "node:path";
 import { AGENT_PROVIDERS } from "@openbot/contracts/ipc";
 import { Effect } from "effect";
 import type { AgentBrowserHost } from "../src/backend/agent/turn-lifecycle";
-import { installFakeAgent, readJsonl } from "./provider-fakes/host";
+import { installFakeAgent, readJsonl, writeProviderReport } from "./provider-fakes/host";
 
 const OUT = resolve(import.meta.dirname, "../.openbot-build/antigravity-refused-model-e2e");
 const root = await mkdtemp(join(tmpdir(), "openbot-antigravity-refused-model-"));
@@ -246,9 +246,8 @@ try {
 } finally {
   await runCauseEffect(agents.stop()).catch(() => {});
   database.close();
-  mkdirSync(OUT, { recursive: true });
-  writeFileSync(join(OUT, "report.json"), `${JSON.stringify(report, null, 2)}\n`);
+  const output = await writeProviderReport(OUT, report);
   await rm(root, { recursive: true, force: true });
-  process.stdout.write(`${JSON.stringify(report, null, 2)}\n`);
+  process.stdout.write(output);
   process.exit(report.passed ? 0 : 1);
 }

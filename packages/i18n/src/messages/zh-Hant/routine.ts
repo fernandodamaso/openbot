@@ -120,6 +120,12 @@ export const messages = {
   "routine.history.ranLate": "晚於計劃，{time} 才執行",
   "routine.history.range": "{from} – {until}",
   "routine.history.activityFailed": "無法載入 Webhook 請求。",
+  "routine.card.running": { other: "正在執行 {count} 個自動化任務" },
+  "routine.card.ran": { other: "已執行 {count} 個自動化任務" },
+  "routine.card.settings": "自動化任務設定",
+  "routine.card.stopped": { other: "已停止 {count} 個" },
+  "routine.card.progressLabel": "已結束的自動化任務",
+  "routine.card.actions": "{name} 的其他操作",
   "routine.runStatus.queued": "排隊等待",
   "routine.runStatus.running": "正在執行",
   "routine.runStatus.needsAttention": "需要處理",
@@ -363,6 +369,7 @@ export const messages = {
   "routine.settings.missedPolicy.runOnce": "OpenBot 開啟時執行一次",
 
   "routine.settings.runInThread": "在單獨的討論串中執行",
+  "routine.settings.keepReportsInThread": "將報告保留在自動化任務的討論串中",
   "routine.settings.runInSaveFailed": "自動化任務已儲存，但單獨討論串設定未儲存，請重試。",
   "routine.settings.checkScript.label": "檢查指令碼",
   "routine.settings.checkScript.help":
@@ -387,5 +394,15 @@ export const messages = {
   "routine.webhook.domainHint":
     "此域名上的代理必須將每個請求原樣傳送到 hooks.openbot.run。此伺服器的所有 Webhook 端點都會使用它。留空則使用預設域名。",
   "routine.webhook.domainChecking": "正在檢查域名…",
+  "routine.end.cutoffNotice": "自動化任務「{name}」已到結束時間，已經停止。不會再進行檢查。",
+  "routine.settings.endTime.label": "結束時間",
+  "routine.settings.endTime.help":
+    "到此時間，OpenBot 會停止該自動化任務，並在聊天中發布一條更新。任務完成後，智慧體可以提前結束它。",
+  "routine.settings.endTime.add": "新增結束時間",
+  "routine.settings.endTime.remove": "移除結束時間",
+  "routine.settings.endsAt": "結束於 {time}",
+  "routine.settings.endedDone": "已完成 · {time}",
+  "routine.settings.endedCutoff": "已在結束時間停止 · {time}",
+  "routine.settings.endTime.resumeHint": "要恢復此自動化任務，請設定更晚的結束時間或將其移除。",
   "routine.webhook.domainFailed": "無法儲存域名。",
 } as const satisfies PartialTranslation<typeof source>;

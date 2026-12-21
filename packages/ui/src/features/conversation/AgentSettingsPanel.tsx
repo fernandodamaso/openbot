@@ -1562,6 +1562,7 @@ export default function AgentSettingsPanel(props: AgentSettingsPanelProps) {
               </SettingsField>
               <SettingsLinkGroup inset class="agent-settings-runtime-rows" title={t("agentSettings.groups.brain")}>
                 <ProviderModelPicker
+                  portalClass="agent-settings-model-popover"
                   variant="field"
                   icon={
                     <span class="settings-link-icon">

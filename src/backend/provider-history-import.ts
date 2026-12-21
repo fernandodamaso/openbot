@@ -238,6 +238,25 @@ function importResumeKey(
   return waiting ? undefined : `${input.sessionId}:${current.createdAt}`;
 }
 
+function continuationBaseTime(
+  input: ProviderHistoryImportInput,
+  turnId: string,
+  page: readonly { itemIndex: number; item: ThreadItem }[],
+): number | undefined {
+  const storedTime = input.database.connection.prepare(
+    "SELECT created_at FROM projection_thread_messages WHERE thread_id = ? AND message_id = ? AND turn_id = ?",
+  );
+  for (const { itemIndex, item } of page.toReversed()) {
+    if (item.type !== "agentMessage" && item.type !== "userMessage" && !generatedMediaKind(item)) continue;
+    const id = item.type === "userMessage" ? item.clientId : item.id;
+    if (typeof id !== "string") continue;
+    const row = databaseRow(storedTime.get(input.publicThreadId, id, turnId));
+    if (!row) continue;
+    const time = Date.parse(requiredStringColumn(row, "created_at"));
+    if (Number.isFinite(time)) return time - itemIndex;
+  }
+}
+
 function importCompletedTurn(
   input: ProviderHistoryImportInput,
   fragment: ProviderHistoryFragment,
@@ -288,6 +307,10 @@ function importCompletedTurn(
         page.map(({ item }) => item),
         input.findDelivery,
       );
+      if (fragment.rootTurnId && page.length) {
+        const stored = yield* providerSync(() => continuationBaseTime(input, liveTurnId, page));
+        if (stored !== undefined) baseTime = Math.max(baseTime, stored);
+      }
       const partial: ProviderHistoryPartial = {
         turnId: fragment.turnId,
         ...(fragment.status === undefined ? {} : { status: fragment.status }),
@@ -307,14 +330,11 @@ function importCompletedTurn(
       const pageMessages = (keep === null ? partial.messages : partial.messages.flatMap(keep)).map((message) =>
         maskedReply(toLiveTurn(message), input.redactModelText),
       );
-      const reconciled =
-        input.provider === "claude"
-          ? mergeProviderHistoryMessages(
-              readStoredTurnMessages(input.database, input.publicThreadId, liveTurnId, pageMessages),
-              pageMessages,
-              input.provider,
-            )
-          : [...pageMessages];
+      let reconciled = pageMessages;
+      if (input.provider === "claude") {
+        const previous = readStoredTurnMessages(input.database, input.publicThreadId, liveTurnId, pageMessages);
+        reconciled = mergeProviderHistoryMessages(previous, pageMessages, input.provider);
+      }
       yield* providerSync(() =>
         input.database.importProviderHistoryMessages({
           sessionId: input.sessionId,
@@ -347,39 +367,62 @@ function maskedReply(message: ConversationMessage, redact: (text: string) => str
 
 type RoutineTurnAnswers = "none" | "answered" | "image" | "quiet" | "replied";
 
+const TURN_PAGE_SIZE = 50;
+
+function answerFlags() {
+  let marker = false;
+  let report = false;
+  let filler = false;
+  let similar = false;
+  let similarFiller = false;
+  return {
+    add(item: ThreadItem) {
+      if (item.type !== "agentMessage" || item.phase === "commentary" || !item.text || typeof item.text !== "string")
+        return;
+      if (isNoUpdateAnswer(item.text)) marker = true;
+      else if (isRoutineNoUpdateLookalike(item.text)) {
+        if (isFillerAnswer(item.text)) similarFiller = true;
+        else similar = true;
+      } else if (isFillerAnswer(item.text)) filler = true;
+      else report = true;
+    },
+    summary(routinesOnly: boolean) {
+      return {
+        signaled: marker || similar || similarFiller,
+        reported: report || (!routinesOnly && similar),
+        filler: filler || (!routinesOnly && similarFiller),
+      };
+    },
+  };
+}
+
 function routineTurnAnswers(
   input: ProviderHistoryImportInput,
   turnId: string,
 ): Effect.Effect<RoutineTurnAnswers, ProviderClientOperationError> {
   const followsUpOwnAnswer = (delivery: DeliveryContext["delivery"]) => input.followsUpOwnAnswer?.(delivery) === true;
   return Effect.gen(function* () {
-    let routine: boolean | undefined;
+    const answers = answerFlags();
+    let foundDelivery = false;
     let requestsOnly = true;
-    let markers = 0;
-    let lookalikes = 0;
-    let lookalikeFillers = 0;
     let routineOnly = true;
-    let reported = false;
-    let filler = false;
     let replied = true;
     let noUpdateCalled = false;
     let failureReported = false;
     let imageGenerated = false;
     let needsNoUpdate = false;
-    let afterIndex = -1;
-    while (true) {
-      const page = yield* providerSync(() =>
-        input.database.stagedProviderHistoryItems({ sessionId: input.sessionId, turnId, afterIndex, limit: 50 }),
-      );
-      for (const { item } of page) {
-        if (routine !== false && item.type === "userMessage" && typeof item.clientId === "string") {
+    const query = { sessionId: input.sessionId, turnId, afterIndex: -1, limit: TURN_PAGE_SIZE };
+    for (;;) {
+      const rows = yield* providerSync(() => input.database.stagedProviderHistoryItems(query));
+      for (const { item } of rows) {
+        if (item.type === "userMessage" && typeof item.clientId === "string") {
           const delivery = input.findDelivery(item.clientId)?.delivery;
           const continuesQuietRun =
             delivery !== undefined &&
             input.quietTeammateThread === true &&
             input.continuesQuietRun?.(delivery) === true;
           if (continuesQuietRun) needsNoUpdate = true;
-          routine =
+          const eligible =
             delivery !== undefined &&
             ((input.quietTeammateThread === true &&
               quietTeammateTurnDelivery(
@@ -389,30 +432,23 @@ function routineTurnAnswers(
               )) ||
               (delivery.sender.kind === "routine" && input.quietRoutineDelivery(delivery.id)) ||
               continuesQuietRun);
-          requestsOnly &&= delivery !== undefined && teammateRequest(delivery);
+          if (!eligible) return "none";
+          foundDelivery = true;
+          requestsOnly &&= teammateRequest(delivery);
           routineOnly &&= delivery?.sender.kind === "routine";
           replied &&= delivery !== undefined && input.requestReplied?.(delivery.id) === true;
           if (delivery?.status === "completed" && delivery.error !== null) failureReported = true;
         }
-        if (item.type === "agentMessage" && typeof item.text === "string" && item.text && item.phase !== "commentary") {
-          if (isNoUpdateAnswer(item.text)) markers += 1;
-          else if (isRoutineNoUpdateLookalike(item.text)) {
-            lookalikes += 1;
-            if (isFillerAnswer(item.text)) lookalikeFillers += 1;
-          } else if (isFillerAnswer(item.text)) filler = true;
-          else reported = true;
-        }
+        answers.add(item);
         if (generatedMediaKind(item)) imageGenerated = true;
         if (isNoUpdateToolCall(item)) noUpdateCalled = true;
       }
-      const last = page.at(-1);
-      if (routine === false) return "none";
-      if (page.length < 50 || !last || last.itemIndex <= afterIndex) break;
-      afterIndex = last.itemIndex;
+      const cursor = rows.at(-1)?.itemIndex;
+      if (rows.length < query.limit || cursor === undefined || cursor <= query.afterIndex) break;
+      query.afterIndex = cursor;
     }
-    if (!routine || (needsNoUpdate && !noUpdateCalled)) return "none";
-    if (!routineOnly && lookalikeFillers > 0) filler = true;
-    if (!routineOnly && lookalikes > lookalikeFillers) reported = true;
+    if (!foundDelivery || (needsNoUpdate && !noUpdateCalled)) return "none";
+    const { reported, filler, signaled } = answers.summary(routineOnly);
     if (failureReported) return "answered";
     if (noUpdateCalled) return imageGenerated ? "image" : requestsOnly && replied && filler ? "replied" : "quiet";
     if (requestsOnly)
@@ -421,7 +457,7 @@ function routineTurnAnswers(
         : filler
           ? "replied"
           : "quiet";
-    return markers + lookalikes > 0 && !reported && !filler && !imageGenerated ? "quiet" : "answered";
+    return signaled && !reported && !filler && !imageGenerated ? "quiet" : "answered";
   });
 }
 

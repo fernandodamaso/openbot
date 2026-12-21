@@ -1298,6 +1298,10 @@ export const messages = {
   "mobile.server.connectors.whatsapp.statusReactions": "תגובות סטטוס",
   "mobile.server.connectors.whatsapp.statusReactionsDescription":
     "OpenBot מגיב עם 👀 כשהודעה מגיעה ועם ✅ כשהתשובה מוכנה. יש לכבות כדי לא לשלוח תגובות.",
+  "mobile.server.connectors.whatsapp.privateGroupFailures": "שליחת הודעות כשל מקבוצות באופן פרטי",
+  "mobile.server.connectors.whatsapp.privateGroupFailuresDescription":
+    "OpenBot שולח את ההודעה, שם הקבוצה והשעה אל ״הודעה לעצמך״. הקבוצה לא מקבלת את ההודעה או את התגובה ❌.",
+  "mobile.server.connectors.whatsapp.failureLanguage": "שפת ההודעה",
   "mobile.server.connectors.whatsapp.orchestratorTitle": "WhatsApp Orchestrator",
   "mobile.server.connectors.whatsapp.orchestratorDescription":
     "הסוכן הזה מקבל את ההודעות ל-OpenBot מכל המספרים המקושרים שלך. הוא עונה בעצמו על הודעות קצרות, מעביר עבודה אחרת לסוכן המתאים, ועונה ב-WhatsApp.",
@@ -1806,6 +1810,7 @@ export const messages = {
   "mobile.server.mcp.gone": "שרת ה-MCP הזה כבר לא נמצא בשרת הזה.",
   "mobile.server.mcp.addTitle": "הוספת שרת MCP",
   "mobile.server.mcp.addConfirm": "הוספה",
+  "mobile.server.mcp.fromLink": "הערכים האלה הגיעו מקישור חיצוני. בדוק את השם והכתובת לפני שתוסיף את השרת.",
   "mobile.server.mcp.name": "שם",
   "mobile.server.mcp.namePlaceholder": "שם שרת ה-MCP",
   "mobile.server.mcp.nameReserved": "OpenBot כבר משתמש בשם {name}.",
@@ -2336,6 +2341,23 @@ export const messages = {
   "mobile.server.dashboard.autoUpdate": "מתעדכן אוטומטית",
   "mobile.server.dashboard.autoUpdateFailed": "העדכון האוטומטי האחרון נכשל",
   "mobile.server.dashboard.source": "{agent} · „{request}”",
+  "mobile.server.dashboard.updatedNow": "עודכן עכשיו",
+  "mobile.server.dashboard.updatedMinutes": {
+    one: "עודכן לפני דקה",
+    two: "עודכן לפני שתי דקות",
+    other: "עודכן לפני {count} דקות",
+  },
+  "mobile.server.dashboard.updatedHours": {
+    one: "עודכן לפני שעה",
+    two: "עודכן לפני שעתיים",
+    other: "עודכן לפני {count} שעות",
+  },
+  "mobile.server.dashboard.updatedDays": {
+    one: "עודכן לפני יום",
+    two: "עודכן לפני יומיים",
+    other: "עודכן לפני {count} ימים",
+  },
+  "mobile.server.dashboard.updatedOn": "עודכן ב-{date}",
   "mobile.server.dashboard.askUpdatePrompt": "עדכן את כרטיס לוח המחוונים „{title}” (מזהה {id}) בנתונים עדכניים.",
   "mobile.server.dashboard.changeFailed": "השינוי בלוח המחוונים לא נשמר.",
   "mobile.server.dashboard.tryAgain": "נסו שוב.",

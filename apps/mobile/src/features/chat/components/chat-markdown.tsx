@@ -4,7 +4,7 @@ import {
   fileReferenceName,
   fileReferenceTone,
 } from "@openbot/brand/file-reference";
-import type { ChatChartSpec } from "@openbot/contracts/chat-chart";
+import { type ChatChartSpec, chatChartHeading, chatChartSource } from "@openbot/contracts/chat-chart";
 import { chatMathStart } from "@openbot/contracts/chat-math";
 import { chatPreviewKind } from "@openbot/contracts/chat-preview";
 import { chatTagReferences } from "@openbot/contracts/chat-tag-references";
@@ -49,6 +49,7 @@ import { useFontScale } from "@/shared/lib/font-scale";
 import { graphemes } from "@/shared/lib/graphemes";
 import { haptics } from "@/shared/lib/haptics";
 import { useMotionPreference } from "@/shared/lib/motion";
+import { hasComplexScript, hasTallScript, withoutLineHeight } from "@/shared/lib/tall-script";
 import { currentText, useText } from "@/shared/lib/text";
 import {
   CODE_LAYOUT_STYLE,
@@ -62,7 +63,12 @@ import {
 } from "@/shared/lib/text-direction";
 import { Blocks, Check, Copy, FileText, Globe, Maximize2, Sparkles } from "@/shared/ui/icons";
 import type { BubbleTone } from "../model/bubble-tone";
-import { chatChartSource, chatChartTable, chatChartTableTokens, closedChatChart } from "../model/chat-chart-table";
+import {
+  chatChartReferenceToken,
+  chatChartTable,
+  chatChartTableTokens,
+  closedChatChart,
+} from "../model/chat-chart-table";
 import {
   parseFinishedChatMarkdown,
   parseInlineChatMarkdown,
@@ -138,21 +144,16 @@ interface TextPresentation {
   align: "start" | "end";
   literalWordStars: boolean;
   tallScript: boolean;
-}
-
-const TALL_SCRIPT = /[\p{Script=Khmer}\p{Script=Myanmar}]/u;
-
-function hasTallScript(source: string): boolean {
-  return Platform.OS === "ios" && TALL_SCRIPT.test(source);
+  linkLabel: boolean;
+  codeAsText: boolean;
 }
 
 function withTallScript(presentation: TextPresentation, source: string): TextPresentation {
   const tallScript = hasTallScript(source);
-  return tallScript === presentation.tallScript ? presentation : { ...presentation, tallScript };
-}
-
-function withoutLineHeight({ lineHeight: _lineHeight, ...style }: TextStyle): TextStyle {
-  return style;
+  const codeAsText = tallScript || hasComplexScript(source);
+  return tallScript === presentation.tallScript && codeAsText === presentation.codeAsText
+    ? presentation
+    : { ...presentation, tallScript, codeAsText };
 }
 
 function blockTextStyle(type: ChatTextType, presentation: TextPresentation): TextStyle {
@@ -279,13 +280,17 @@ function LinkFileReference({
   inRow = false,
 }: {
   href: string;
-  token: Tokens.Link;
+  token: Tokens.Link | Tokens.Image;
   presentation: TextPresentation;
   inRow?: boolean;
 }) {
-  const open = useOpenMessageFile()?.link(href) ?? null;
+  const actions = useOpenMessageFile();
+  const image = tokenIs(token, "image");
+  const open = (image ? actions?.image(href) : actions?.link(href)) ?? null;
   if (!open) {
-    const text = inline(token.tokens, { ...presentation, agents: [] });
+    const text = image
+      ? decodeHtmlEntities(token.text) || presentation.t("mobile.chat.markdown.image")
+      : inline(token.tokens, { ...presentation, agents: [], linkLabel: true });
     return inRow ? (
       <Text
         selectable={presentation.selectable}
@@ -297,16 +302,9 @@ function LinkFileReference({
       text
     );
   }
-  const label = decodeHtmlEntities(markdownInlinePlainText(token.text)) || token.href;
-  return (
-    <FileReference
-      name={fileReferenceName(messageLinkFilePath(href))}
-      label={label}
-      open={open}
-      presentation={presentation}
-      inRow={inRow}
-    />
-  );
+  const name = fileReferenceName(messageLinkFilePath(href));
+  const label = decodeHtmlEntities(markdownInlinePlainText(token.text)) || (image ? name : token.href);
+  return <FileReference name={name} label={label} open={open} presentation={presentation} inRow={inRow} />;
 }
 
 function FileReference({
@@ -427,7 +425,7 @@ function CodeHighlight({ text, presentation }: { text: string; presentation: Tex
 function CodeSpan({ text, presentation, row }: { text: string; presentation: TextPresentation; row?: TextDirection }) {
   const inRow = row !== undefined;
   if (isMessageFileReference(text)) return <CodeFileReference text={text} presentation={presentation} inRow={inRow} />;
-  if (presentation.tallScript && !inRow) return <CodeHighlight text={text} presentation={presentation} />;
+  if (presentation.codeAsText && !inRow) return <CodeHighlight text={text} presentation={presentation} />;
   const pieces = codePieces(text);
   const chipStyle = inlineChipStyle(presentation, codeChipHeight(presentation), inRow);
   const chips = sourceEntries(pieces, (piece) => piece).map(({ value: piece, offset }, index) => (
@@ -675,9 +673,9 @@ function inline(tokens: Token[], presentation: TextPresentation): ReactNode {
       const url = webLink(token.href);
       const label = tokenIs(token, "image")
         ? decodeHtmlEntities(token.text) || presentation.t("mobile.chat.markdown.image")
-        : inline(token.tokens, { ...presentation, agents: [] });
+        : inline(token.tokens, { ...presentation, agents: [], linkLabel: true });
       if (!url) {
-        if (isFileLink(token))
+        if (isFileLink(token) && !(presentation.linkLabel && tokenIs(token, "image")))
           return <LinkFileReference key={offset} href={token.href} token={token} presentation={presentation} />;
         return <Fragment key={offset}>{label}</Fragment>;
       }
@@ -705,8 +703,8 @@ function inline(tokens: Token[], presentation: TextPresentation): ReactNode {
   });
 }
 
-function isFileLink(token: Token): token is Tokens.Link {
-  return tokenIs(token, "link") && isMessageFileLink(token.href);
+function isFileLink(token: Token): token is Tokens.Link | Tokens.Image {
+  return (tokenIs(token, "link") || tokenIs(token, "image")) && isMessageFileLink(token.href);
 }
 
 function ListParagraph({ tokens, presentation }: { tokens: Token[]; presentation: TextPresentation }) {
@@ -981,8 +979,11 @@ function ChatChartTable({
   presentation: TextPresentation;
   inList: boolean;
 }) {
-  const { format } = useText();
-  const tokens = useMemo(() => chatChartTableTokens(spec, token.raw, format.number), [spec, token.raw, format]);
+  const { t, format } = useText();
+  const tokens = useMemo(
+    () => chatChartTableTokens(spec, token.raw, format.number, t("mobile.chat.chart.forecast")),
+    [spec, token.raw, format, t],
+  );
   return <MarkdownBlocks tokens={tokens} presentation={presentation} inList={inList} />;
 }
 
@@ -998,10 +999,14 @@ function ChatChart({
   const { t, format } = useText();
   const headerText = String(useCSSVariable("--openbot-data-table-header-text") ?? "");
   const card = useTableCardColor(presentation);
-  const table = useMemo(() => chatChartTable(spec, token.raw, format.number), [spec, token.raw, format]);
+  const table = useMemo(
+    () => chatChartTable(spec, token.raw, format.number, t("mobile.chat.chart.forecast")),
+    [spec, token.raw, format, t],
+  );
   const source = useMemo(() => chatChartSource(token.text, token.lang), [token.text, token.lang]);
   const { tone } = presentation;
-  const title = spec.title || t("mobile.chat.chart.title");
+  const title = chatChartHeading(spec, t("mobile.chat.chart.title"));
+  const reference = chatChartReferenceToken(spec, format.number);
   const settled = usePreviewReady();
   const shown = useHistoryShown();
   const chartArea = useAnimatedRef();
@@ -1034,7 +1039,7 @@ function ChatChart({
               kind: "chart",
               source: token.text,
               language: token.lang,
-              ...(spec.title ? { title: spec.title } : {}),
+              title,
             });
             router.push({ pathname: "/code-preview/[previewId]", params: { previewId } });
           }}
@@ -1050,7 +1055,12 @@ function ChatChart({
             title={title}
             height={CHAT_CHART_HEIGHT}
             scroll={false}
-            unavailable={<MarkdownTable token={table} presentation={presentation} copyActions={false} />}
+            unavailable={
+              <>
+                {reference && paragraph(reference, presentation, false)}
+                <MarkdownTable token={table} presentation={presentation} copyActions={false} />
+              </>
+            }
           />
         ) : (
           <View style={{ height: CHAT_CHART_HEIGHT }} />
@@ -1489,6 +1499,8 @@ export const ChatMarkdown = memo(function ChatMarkdown({
       align,
       literalWordStars,
       tallScript: false,
+      linkLabel: false,
+      codeAsText: false,
     }),
     [
       linkFavicons,

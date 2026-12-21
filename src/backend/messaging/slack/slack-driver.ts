@@ -37,11 +37,34 @@ const TEMPORARY_SLACK_ERRORS = new Set([
   "request_timeout",
 ]);
 
-function isTemporaryLookupFailure(failure: MessagingAdapterError): boolean {
-  const error = failure.cause;
-  if (error instanceof MessagingConnectionError) return false;
-  return !(error instanceof SlackApiError) || error.code.startsWith("http_") || TEMPORARY_SLACK_ERRORS.has(error.code);
+function retryNameLookup({ cause }: MessagingAdapterError): boolean {
+  if (cause instanceof SlackApiError) return TEMPORARY_SLACK_ERRORS.has(cause.code) || cause.code.startsWith("http_");
+  return !(cause instanceof MessagingConnectionError);
 }
+
+const cachedName = Effect.fnUntraced(function* (
+  cache: Map<string, Deferred.Deferred<string>>,
+  id: string,
+  lookup: () => Effect.Effect<string, MessagingAdapterError>,
+) {
+  const pending = cache.get(id);
+  if (pending) return yield* Deferred.await(pending);
+  const value = Deferred.makeUnsafe<string>();
+  cache.set(id, value);
+  const fetchName = lookup().pipe(
+    Effect.match({
+      onSuccess: (name) => name,
+      onFailure: (failure) => {
+        if (retryNameLookup(failure)) cache.delete(id);
+        return id;
+      },
+    }),
+    Effect.flatMap((name) => Deferred.succeed(value, name)),
+    Effect.uninterruptible,
+  );
+  yield* Effect.forkDetach(fetchName);
+  return yield* Deferred.await(value);
+});
 
 const UPLOAD_BYTES = 100 * 1024 * 1024;
 const SLACK_USER_ID = /^[UW][A-Z0-9]+$/;
@@ -397,57 +420,35 @@ class SlackAdapter implements MessagingAdapter {
     return this.#api.download(file.url, destination, maxBytes);
   }
 
-  readonly authorName = Effect.fnUntraced(function* (this: SlackAdapter, userId: string) {
-    const cached = this.#names.get(userId);
-    if (cached) return yield* Deferred.await(cached);
-    const name = Deferred.makeUnsafe<string>();
-    this.#names.set(userId, name);
-    yield* Effect.forkDetach(
+  authorName(userId: string): Effect.Effect<string> {
+    return cachedName(this.#names, userId, () =>
       this.#api.call("users.info", { user: userId }).pipe(
-        Effect.map((response) => {
-          const user = isDynamicRecord(response.user) ? response.user : {};
+        Effect.map(({ user }) => {
+          if (!isDynamicRecord(user)) return userId;
           const profile = isDynamicRecord(user.profile) ? user.profile : {};
-          for (const candidate of [profile.display_name, profile.real_name, user.real_name, user.name])
-            if (isString(candidate) && candidate.trim()) return candidate.trim();
-          return userId;
+          const options = [profile.display_name, profile.real_name, user.real_name, user.name];
+          return (
+            options
+              .filter(isString)
+              .map((text) => text.trim())
+              .find(Boolean) ?? userId
+          );
         }),
-        Effect.catch((failure) =>
-          Effect.sync(() => {
-            if (isTemporaryLookupFailure(failure)) this.#names.delete(userId);
-            return userId;
-          }),
-        ),
-        Effect.flatMap((result) => Deferred.succeed(name, result)),
-        Effect.uninterruptible,
       ),
     );
-    return yield* Deferred.await(name);
-  });
+  }
 
-  readonly placeName = Effect.fnUntraced(function* (this: SlackAdapter, platformChannelId: string) {
-    const cached = this.#places.get(platformChannelId);
-    if (cached) return yield* Deferred.await(cached);
-    const name = Deferred.makeUnsafe<string>();
-    this.#places.set(platformChannelId, name);
-    yield* Effect.forkDetach(
-      this.#api.call("conversations.info", { channel: platformChannelId }).pipe(
-        Effect.map((response) =>
-          isDynamicRecord(response.channel) && isString(response.channel.name)
-            ? `#${response.channel.name}`
-            : platformChannelId,
+  placeName(platformChannelId: string): Effect.Effect<string> {
+    return cachedName(this.#places, platformChannelId, () =>
+      this.#api
+        .call("conversations.info", { channel: platformChannelId })
+        .pipe(
+          Effect.map(({ channel }) =>
+            isDynamicRecord(channel) && isString(channel.name) ? `#${channel.name}` : platformChannelId,
+          ),
         ),
-        Effect.catch((failure) =>
-          Effect.sync(() => {
-            if (isTemporaryLookupFailure(failure)) this.#places.delete(platformChannelId);
-            return platformChannelId;
-          }),
-        ),
-        Effect.flatMap((result) => Deferred.succeed(name, result)),
-        Effect.uninterruptible,
-      ),
     );
-    return yield* Deferred.await(name);
-  });
+  }
 
   readonly places = Effect.fnUntraced(function* (
     this: SlackAdapter,

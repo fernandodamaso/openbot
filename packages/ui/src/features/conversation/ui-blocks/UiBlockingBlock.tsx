@@ -1,63 +1,34 @@
-import type { UiBlockResponse, UiBlockSpec } from "@openbot/contracts/ui-blocks";
-import type { JSX } from "@solidjs/web";
-import { Match, Switch } from "solid-js";
+import type { UiBlockSpec } from "@openbot/contracts/ui-blocks";
+import { Match, omit, Switch } from "solid-js";
 import { UiChoiceBlock } from "./UiChoiceBlock";
-import { UiConfirmBlock } from "./UiConfirmBlock";
+import { UiConfirmBlock, type UiConfirmBlockProps } from "./UiConfirmBlock";
 import { UiFormBlock } from "./UiFormBlock";
-import type { UiBlockProps } from "./ui-block-support";
 
-export interface UiBlockingBlockProps extends Omit<UiBlockProps<UiBlockSpec>, "onRespond"> {
-  onRespond: (response: UiBlockResponse, preview?: string) => void;
-  renderPreview?: ((markdown: string) => JSX.Element) | undefined;
-  canEditPreview?: boolean | undefined;
-  onPreviewDraftChange?: ((draft: string | undefined) => void) | undefined;
+export interface UiBlockingBlockProps extends Omit<UiConfirmBlockProps, "spec" | "onDraftChange"> {
+  spec: UiBlockSpec;
+  onPreviewDraftChange?: UiConfirmBlockProps["onDraftChange"];
 }
 
 export function UiBlockingBlock(props: UiBlockingBlockProps) {
-  const shared = {
-    get state() {
-      return props.state;
-    },
-    get onRespond() {
-      return props.onRespond;
-    },
-    get disabled() {
-      return props.disabled;
-    },
-    get busy() {
-      return props.busy;
-    },
-    get error() {
-      return props.error;
-    },
-    get onSkip() {
-      return props.onSkip;
-    },
-    get class() {
-      return props.class;
-    },
-    get elementRef() {
-      return props.elementRef;
-    },
-  };
+  const common = omit(props, "spec", "renderPreview", "canEditPreview", "onPreviewDraftChange");
+  const form = () => props.spec.type === "form" && props.spec;
+  const confirmation = () => props.spec.type === "confirm" && props.spec;
+  const selection = () => (props.spec.type === "quick_replies" || props.spec.type === "choice") && props.spec;
+
   return (
     <Switch>
-      <Match when={props.spec.type === "confirm" && props.spec}>
+      <Match when={form()}>{(spec) => <UiFormBlock spec={spec()} {...common} />}</Match>
+      <Match when={selection()}>{(spec) => <UiChoiceBlock spec={spec()} {...common} />}</Match>
+      <Match when={confirmation()}>
         {(spec) => (
           <UiConfirmBlock
-            {...shared}
             spec={spec()}
-            renderPreview={props.renderPreview}
-            canEditPreview={props.canEditPreview}
+            {...common}
             onDraftChange={props.onPreviewDraftChange}
+            canEditPreview={props.canEditPreview}
+            renderPreview={props.renderPreview}
           />
         )}
-      </Match>
-      <Match when={(props.spec.type === "choice" || props.spec.type === "quick_replies") && props.spec}>
-        {(spec) => <UiChoiceBlock {...shared} spec={spec()} />}
-      </Match>
-      <Match when={props.spec.type === "form" && props.spec}>
-        {(spec) => <UiFormBlock {...shared} spec={spec()} />}
       </Match>
     </Switch>
   );

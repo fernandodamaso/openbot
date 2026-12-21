@@ -1,10 +1,11 @@
 import type { OpenBotDesktopApi, VoiceLiveEvent } from "@openbot/contracts/ipc";
 import { toast } from "@openbot/ui";
-import type { VoicePhase, VoiceTalkMode } from "@openbot/ui/features/conversation/VoicePill";
+import type { VoicePhase } from "@openbot/ui/features/conversation/VoicePill";
 import { currentText } from "@openbot/ui/text";
 import { createStore, onCleanup } from "solid-js";
 import { SPEECH_LEVEL_COUNT } from "../../speech/speech-playback";
 import { voiceCaptureError } from "../voice-status";
+import { createTalkControl } from "../voice-talk-mode";
 
 const LEVEL_INTERVAL_MS = 80;
 const LEVEL_FLOOR_DB = -60;
@@ -22,7 +23,6 @@ type LiveStep = "starting" | "listening" | "thinking" | "speaking";
 interface LiveState {
   step: LiveStep;
   muted: boolean;
-  talking: boolean;
   error: string | null;
   levels: number[];
 }
@@ -45,7 +45,6 @@ export function createCodexLiveConversation(deps: { agentId: string; serverId: s
   const [state, setState] = createStore<LiveState>({
     step: "starting",
     muted: false,
-    talking: false,
     error: null,
     levels: quietLevels(),
   });
@@ -65,8 +64,6 @@ export function createCodexLiveConversation(deps: { agentId: string; serverId: s
   reply.autoplay = true;
   let step: LiveStep = "starting";
   let muted = false;
-  let pushToTalk = false;
-  let talking = false;
   let currentReply: unknown = null;
   let silencedTurn: unknown = null;
   let silenceNextReply = false;
@@ -258,39 +255,20 @@ export function createCodexLiveConversation(deps: { agentId: string; serverId: s
     reply.srcObject = null;
   }
 
-  function toggleMute(): void {
-    applyMute(!muted);
-  }
-
-  function setTalkMode(mode: VoiceTalkMode): void {
-    const push = mode === "push";
-    if (push === pushToTalk) return;
-    pushToTalk = push;
-    setTalking(false);
-    endHold(false);
-    if (push !== muted) applyMute(push);
-  }
-
-  function startTalking(): void {
-    if (!pushToTalk || talking) return;
-    setTalking(true);
-    holdReply();
-    if (muted) applyMute(false);
-  }
-
-  function stopTalking(): void {
-    if (!pushToTalk || !talking) return;
-    setTalking(false);
-    endHold(true);
-    if (!muted) applyMute(true);
-  }
-
-  function cancelTalking(): void {
-    if (!pushToTalk || !talking) return;
-    setTalking(false);
-    endHold(false);
-    if (!muted) applyMute(true);
-  }
+  const talk = createTalkControl({
+    modeChanged(push) {
+      endHold(false);
+      if (muted !== push) applyMute(push);
+    },
+    pressed() {
+      holdReply();
+      if (muted) applyMute(false);
+    },
+    released(cancelled) {
+      endHold(!cancelled);
+      if (!muted) applyMute(true);
+    },
+  });
 
   function holdReply(): void {
     if (step !== "speaking" && (step !== "thinking" || awaitingAgent)) return;
@@ -305,18 +283,11 @@ export function createCodexLiveConversation(deps: { agentId: string; serverId: s
     if (silencedTurn === null && !silenceNextReply) reply.muted = false;
   }
 
-  function setTalking(next: boolean): void {
-    talking = next;
+  function applyMute(disableInput: boolean): void {
+    muted = disableInput;
+    for (const track of microphone?.getAudioTracks() ?? []) track.enabled = !disableInput;
     setState((draft) => {
-      draft.talking = next;
-    });
-  }
-
-  function applyMute(next: boolean): void {
-    muted = next;
-    for (const track of microphone?.getAudioTracks() ?? []) track.enabled = !muted;
-    setState((draft) => {
-      draft.muted = muted;
+      draft.muted = disableInput;
     });
     if (!muted && failed && !disposed) {
       failed = false;
@@ -352,15 +323,11 @@ export function createCodexLiveConversation(deps: { agentId: string; serverId: s
   return {
     phase,
     muted: () => state.muted,
-    talking: () => state.talking,
+    ...talk.actions,
     error: () => state.error,
     downloadProgress: () => null,
     levels: () => state.levels,
-    toggleMute,
-    setTalkMode,
-    startTalking,
-    stopTalking,
-    cancelTalking,
+    toggleMute: () => applyMute(!muted),
     interrupt,
   };
 }

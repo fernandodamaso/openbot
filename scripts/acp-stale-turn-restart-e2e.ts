@@ -10,6 +10,7 @@ import type { AgentBrowserHost } from "../src/backend/agent/turn-lifecycle";
 import type { AgentClient, DiagnosticOrigin } from "../src/backend/agent-client";
 import type { AgentCliInfo } from "../src/backend/cli";
 import type { AppServerNotification, AppServerRequest, RequestId, ResponseDecoder } from "../src/backend/protocol";
+import { waitForProvider } from "./provider-fakes/host";
 
 const OUT = resolve(import.meta.dirname, "../.openbot-build/acp-stale-turn-restart-e2e");
 const root = await mkdtemp(join(tmpdir(), "openbot-acp-stale-restart-"));
@@ -149,16 +150,6 @@ const browser: AgentBrowserHost = {
   agentTab: () => null,
 };
 
-async function waitFor<T>(label: string, read: () => T | null | undefined | false, timeoutMs = 20_000): Promise<T> {
-  const deadline = Date.now() + timeoutMs;
-  for (;;) {
-    const value = read();
-    if (value) return value;
-    if (Date.now() > deadline) throw new Error(`Timed out waiting for ${label}.`);
-    await new Promise((done) => setTimeout(done, 25));
-  }
-}
-
 const report: {
   staleTurnId?: string;
   droppedEvents?: string[];
@@ -209,11 +200,11 @@ try {
   await runCauseEffect(agents.initialize());
   const stale = await createAgent("Stale turn", "stale-turn");
   const other = await createAgent("Other agent", "other-agent");
-  await waitFor("the first turns to end", () => idle(stale.id) && idle(other.id));
+  await waitForProvider("the first turns to end", () => idle(stale.id) && idle(other.id), 20_000);
 
   lostTurnEvents.active = true;
   await runCauseEffect(agents.sendMessage({ agentId: stale.id, text: "A turn whose events are lost." }));
-  await waitFor("Gemini to end the turn", () => lostTurnEvents.dropped.includes("turn/completed"));
+  await waitForProvider("Gemini to end the turn", () => lostTurnEvents.dropped.includes("turn/completed"), 20_000);
   lostTurnEvents.active = false;
   const conversation = await runCauseEffect(agents.readConversation(stale.id));
   const turnId = conversation.activeTurnId;
@@ -227,7 +218,7 @@ try {
   const heldId = receipt.deliveries[0]?.id;
   assert.ok(heldId, "The message to the other agent has a delivery.");
 
-  await waitFor("the other agent's message to run", () => deliveryStatus(heldId) === "completed", 15_000).catch(
+  await waitForProvider("the other agent's message to run", () => deliveryStatus(heldId) === "completed", 15_000).catch(
     () => null,
   );
   const after = await runCauseEffect(agents.readConversation(stale.id));

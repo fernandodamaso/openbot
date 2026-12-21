@@ -10,7 +10,7 @@ import type {
 import type { AgentActivityLabel } from "@openbot/ui/features/conversation/AgentActivity";
 import { currentText } from "@openbot/ui/text";
 import type { UserErrorDetails } from "@openbot/user-errors";
-import { createEffect, createSignal, createStore, onCleanup, untrack } from "solid-js";
+import { createEffect, createMemo, createSignal, createStore, onCleanup, untrack } from "solid-js";
 import { actionToast } from "../../action-toast";
 import { readSidePanelWidth } from "../../components/side-panel-width";
 import {
@@ -30,11 +30,11 @@ import {
   readStoredThreadQueueEdit,
   type StoredQueueEdit,
   type StoredThreadQueueEdit,
-  THREAD_QUEUE_EDIT_STORAGE_KEY,
+  storeThreadQueueEdit,
 } from "./composer-draft";
 import { type StoredComposerDrafts, writeComposerDraftsOnChange } from "./composer-draft-storage";
 import { composerDraftKey } from "./conversation-keys";
-import { conversationPort, releaseFilePreviewPage } from "./conversation-port";
+import { conversationPort, previewPageOwner } from "./conversation-port";
 import type {
   ComposerDraft,
   ConversationProps,
@@ -235,32 +235,27 @@ export function createStableConversationState(
       };
     },
   );
-  createEffect(
-    () => {
-      const edit = threadQueueEdit();
-      return edit ? { ...edit, draft: threadDrafts()[edit.draftKey] ?? EMPTY_DRAFT } : null;
-    },
-    (edit) => {
-      if (!edit || !persistDrafts) return;
-      const persist = () => {
-        const current = threadQueueEdit();
-        if (current?.editId !== edit.editId) return;
-        try {
-          window.localStorage.setItem(
-            THREAD_QUEUE_EDIT_STORAGE_KEY,
-            JSON.stringify({ ...current, draft: threadDrafts()[current.draftKey] ?? EMPTY_DRAFT }),
-          );
-        } catch {
-          actionToast.error(currentText().t("composer.error.saveEditLocally"));
-        }
-      };
-      const timer = setTimeout(persist, 300);
-      return () => {
-        clearTimeout(timer);
-        persist();
-      };
-    },
-  );
+  const threadEditDraft = createMemo(() => {
+    const edit = threadQueueEdit();
+    return edit ? { ...edit, draft: threadDrafts()[edit.draftKey] ?? EMPTY_DRAFT } : null;
+  });
+  createEffect(threadEditDraft, (edit) => {
+    if (!edit || !persistDrafts) return;
+    const persist = () => {
+      const current = untrack(threadEditDraft);
+      if (current?.editId !== edit.editId) return;
+      try {
+        storeThreadQueueEdit(current);
+      } catch {
+        actionToast.error(currentText().t("composer.error.saveEditLocally"));
+      }
+    };
+    const timer = setTimeout(persist, 300);
+    return () => {
+      clearTimeout(timer);
+      persist();
+    };
+  });
   if (storedDrafts && persistDrafts)
     writeComposerDraftsOnChange({
       drafts,
@@ -487,15 +482,13 @@ export function createServerConversationState(keepSidePanelFiles = false) {
   const [settingsModel, setSettingsModel] = createSignal<AgentModelId>("gpt-6.3-astra");
   const [settingsReasoning, setSettingsReasoning] = createSignal<AgentReasoningEffort>("medium");
   const [browserAddress, setBrowserAddress] = createSignal("https://www.google.com");
-  const [sidebarFilePreview, writeSidebarFilePreview] = createSignal<SidebarFilePreview | null>(null);
-  let previewPageUrl: string | undefined;
-  const setSidebarFilePreview = (preview: SidebarFilePreview | null) => {
-    const nextPageUrl = preview?.preview?.pageUrl;
-    if (previewPageUrl !== nextPageUrl) releaseFilePreviewPage(previewPageUrl);
-    previewPageUrl = nextPageUrl;
-    writeSidebarFilePreview(preview);
-  };
-  onCleanup(() => releaseFilePreviewPage(previewPageUrl));
+  const ownPreviewPage = previewPageOwner();
+  onCleanup(() => ownPreviewPage());
+  const [sidebarFilePreview, showPreview] = createSignal<SidebarFilePreview | null>(null);
+  function setSidebarFilePreview(file: SidebarFilePreview | null): void {
+    ownPreviewPage(file?.preview?.pageUrl);
+    showPreview(file);
+  }
   const [openReactionMessageId, setOpenReactionMessageId] = createSignal<string | null>(null);
   const [expandedEmojiMessageId, setExpandedEmojiMessageId] = createSignal<string | null>(null);
   const [copiedMessageId, setCopiedMessageId] = createSignal<string | null>(null);

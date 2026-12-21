@@ -72,7 +72,7 @@ function RoutinesStory(props: {
   return (
     <main style={{ width: "380px", height: "720px", overflow: "auto", background: "var(--openbot-bg-canvas)" }}>
       <AgentRoutinesSettings
-        port={agentRoutinesPort("chief", undefined, props.localHost === true, mock.api.agent)}
+        port={agentRoutinesPort("chief", { localHost: props.localHost, api: mock.api.agent })}
         onCountChange={fn()}
         onBack={fn()}
         onClose={fn()}
@@ -182,7 +182,7 @@ function FullSettingsPanelStory() {
 const meta = {
   title: "Settings/Agent Routines",
   component: AgentRoutinesSettings,
-  args: { port: agentRoutinesPort("chief", undefined, false, createMockOpenBot().api.agent), onCountChange: fn() },
+  args: { port: agentRoutinesPort("chief", { api: createMockOpenBot().api.agent }), onCountChange: fn() },
   parameters: { layout: "centered", a11y: { test: "error" } },
 } satisfies Meta<typeof AgentRoutinesSettings>;
 
@@ -324,6 +324,25 @@ export const CheckScript: Story = {
       localHost
       routines={[{ ...morningBrief, checkScript: "check-new-mail.sh" }, weeklyPlanning]}
       runs={[storyRun("run-today", "succeeded", "scheduled", 0)]}
+    />
+  ),
+};
+
+export const EndTimes: Story = {
+  render: () => (
+    <RoutinesStory
+      localHost
+      routines={[
+        { ...morningBrief, endsAt: "2026-08-29T15:00:00.000Z" },
+        { ...weeklyPlanning, ended: { at: "2026-08-27T09:30:00.000Z", reason: "done" } },
+        {
+          ...weeklyPlanning,
+          id: "routine-release-watch",
+          name: "Release watch",
+          endsAt: "2026-08-26T18:00:00.000Z",
+          ended: { at: "2026-08-26T18:00:00.000Z", reason: "cutoff" },
+        },
+      ]}
     />
   ),
 };

@@ -364,6 +364,12 @@ export function decodeThreadResponse(value: unknown): ThreadResponse {
   return { thread: decodeThreadRecord(record.thread) };
 }
 
+export function decodeRequestedTurnId(params: unknown): string | null {
+  if (!isRecord(params)) return null;
+  if (isString(params.clientTurnId)) return params.clientTurnId;
+  return isString(params.clientUserMessageId) ? params.clientUserMessageId : null;
+}
+
 export function decodeTurnResponse(value: unknown): TurnResponse {
   const record = decodeRecord(value, "turn response");
   const turn = decodeRecord(record.turn, "turn");

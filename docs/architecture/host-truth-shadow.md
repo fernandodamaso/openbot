@@ -237,6 +237,10 @@ routes) also uses the local answer cache:
   It holds no token. The value is only the time of the object answer.
 - The check stores an entry only after the object accepted the token. It never stores a refusal,
   an outage, or an answer that the object source recalled from its outage cache.
+- A live socket can use a recent outage answer that matches the token. The check never copies
+  this answer to the isolate memo. A different token or a cached deletion can be out of date.
+  In these cases the live route returns 503 with `Retry-After: 5` until it can verify the token.
+  A fresh refusal still returns 401.
 - The lookup also reads the purge mark of `host:<host ID>`. A credential revoke, a key rotation and
   a host delete go through `#hostChanged`, which purges that key before the object sync and again
   after it. So the next check in that location asks the object and gets the refusal.
@@ -337,6 +341,7 @@ SELECT cursor, passes, updated_at FROM host_truth_sweep;
 | `sync.deferred`, `sync.timeout` | Hosts that the lane sent to the outbox after its round limit, or after a round ran past its time limit. |
 | `sync.stale-lane` | A caller found a lane runner older than 30 s, so the platform cancelled that runner. |
 | `outbox.failed`, `outbox.repaired`, `outbox.dropped` | Result of the outbox retry. |
+| `live.host.<place>.<reason>.<time>` | A host live socket (`/v2/remote/hosts/:id/live`) got an HTTP 5xx. `<place>` is the Cloudflare location (`HKG`, or `other`). `<reason>` is the steps of the credential check joined by `.`: `read.<state>` (first object read: `slow`, `failed.<cause>`, `stale`, `unsynced`), `reread.<state>` (the read after a D1 repair), `recalled` (an earlier answer was used), `aborted` (the client left during the check), `upgrade_failed` (the object upgrade failed), or `unknown`. `<cause>` is the kind of error the object call threw: `overloaded`, `connection_lost`, `transient`, `code_updated`, `reset` (includes memory limit), `internal`, `timeout`, `remote` (thrown inside the object), or `other`. `<time>` is `under1s`, `1to5s`, `5to10s` or `over10s` from the start of the check. These counts are approximate; see below. |
 
 The object also keeps its own counts in `truth_difference`. `truthCopy()` returns them.
 
@@ -348,8 +353,16 @@ to D1:
 
 | Value | Effect |
 | --- | --- |
-| `d1` (production and `preview`) | Each isolate writes its read counters to D1 with one upsert. This is the earlier behaviour. |
-| `object` (`test`) | Each isolate sends its read counters to one `TruthCounterSink` object (binding `TRUTH_COUNTERS`, objects Worker). The sink writes the sum of all isolates to D1 with one batch about once a minute. |
+| `d1` (`preview`) | Each isolate writes its read counters to D1 with one upsert. This is the earlier behaviour. |
+| `object` (production and `test`) | Each isolate sends its read counters to one `TruthCounterSink` object (binding `TRUTH_COUNTERS`, objects Worker). The sink writes the sum of all isolates to D1 with one batch about once a minute. |
+
+The `live.host.*` counts go only through the sink and never to D1 directly. When the sink is off,
+they are not counted. Each isolate sends its first failure at once and then at most one call every
+10 s with the sum. A held-back count is sent when its 10 s are up, even if no later failure comes,
+but counts are lost when the isolate ends first, or when the sink object ends before its flush. They show where and why live connections fail, not exact totals. The host
+live E2E (`npm run test:host-live`) checks the reason for a slow read, a failed read with and
+without a recalled answer (with the `connection_lost` cause), a lost upgrade, and a held-back count
+that is sent with no later failure.
 
 The sink uses the same upsert into `host_truth_differences`, so the gate queries do not change. The
 difference kinds (`compare.*`, `stale.*`, `check.*` and the others in the table above) do not go
@@ -546,11 +559,18 @@ host socket sets the presence check again for 3 s later.
 
 ### Reads when the object does not answer
 
-Each object call stops after 2 s. For `unsynced` and `stale` the Worker syncs the host inline and
-asks once more. When the object does not answer, the Worker uses the last answer for the same host
+The objects Worker marks `HostState.readTruth`, `readTruthSession` and `readTruthHostSessions`
+as safe to repeat. If the connection fails after one of these reads starts, Cloudflare can
+[retry the read](https://developers.cloudflare.com/durable-objects/best-practices/automatic-retries/)
+within its existing retry limits. This does not mark socket upgrades, session changes or
+outbox writes as safe to repeat.
+
+The first `readTruth` for a host WebSocket upgrade has a 5 s limit. Other reads keep the 2 s
+limit. For `unsynced` and `stale` the Worker syncs the host inline and asks once more with
+the 2 s limit. When the object does not answer, the Worker uses the last answer for the same host
 or session in this location, when it is at most 60 s old. Else it refuses with 503
 `host_truth_unavailable` and `Retry-After: 5`. The Worker never reads the D1 copy of a session in
-the object source.
+the object source. For the upgrade it checks the age of the answer after the wait.
 
 The cached answers stay in the isolate (up to 10,000) and in the Cache API (`truth-answers`, 60 s).
 The object source does not use the [local answer cache](#local-answer-cache) (`truth-local-cache.ts`).
@@ -608,9 +628,9 @@ sessions, the revoke trigger) stay on D1 and reach the object through the inline
 ### Add-back cuts
 
 `TRUTH_ADD_BACK_CUTS` (`truth-add-back-cuts.ts`) lowers the main D1 queries that the object source
-adds back. It is `list,notices,list-store,hosted-list,claim,hosted-lifecycle,credits,start,owner,activity,register,ingress,ticket,flush,batch,members,host-d1-read,ticket-host` in production (`list` from 2026-12-07, `start`, `owner`, `activity`, `register` and `ingress` from 2026-12-13, `ticket`, `flush`, `batch` and `members` with `HOST_TRUTH_SOURCE` `object`, `ticket-host` from the first deploy after 2026-12-15, the others from 2026-12-12), `list-store,hosted-list,claim,hosted-lifecycle,credits` in env.test and `off` in env.preview
+adds back. It is `list,notices,list-store,hosted-list,claim,hosted-lifecycle,credits,start,owner,activity,register,ingress,ticket,flush,batch,members,host-d1-write,ticket-host` in production (`list` from 2026-12-07, `start`, `owner`, `activity`, `register` and `ingress` from 2026-12-13, `ticket`, `flush`, `batch` and `members` with `HOST_TRUTH_SOURCE` `object`, `ticket-host` from the first deploy after 2026-12-15, `host-d1-write` in place of `host-d1-read` from the first deploy after 2026-12-20, the others from 2026-12-12), `list-store,hosted-list,claim,hosted-lifecycle,credits` in env.test and `off` in env.preview
 of `wrangler.jsonc`. The value is `on` (all cuts), `off`, or a list of
-cut names separated by commas. The members `host-d1-shadow`, `host-d1-compare` and `host-d1-read` are not cuts: they
+cut names separated by commas. The members `host-d1-shadow`, `host-d1-compare`, `host-d1-read` and `host-d1-write` are not cuts: they
 select the mode of the host D1 split (see [Host D1 mode](host-d1.md#mode)). `truthAddBackCuts`
 ignores them, and `on` does not select them:
 

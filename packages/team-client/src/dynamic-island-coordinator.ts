@@ -242,15 +242,12 @@ export class DynamicIslandCoordinator {
         };
         return;
       case "turn-completed":
-        if (
-          serverId !== activeServerId &&
-          event.status === "completed" &&
-          !event.quiet &&
-          runtime.activeTurns[event.agentId] === event.turnId
-        ) {
-          runtime.completedAgents.add(event.agentId);
+        if (serverId !== activeServerId) {
+          if (event.quiet) this.#takeBackTurnReplies(runtime, event.agentId, event.turnId);
+          else if (event.status === "completed" && runtime.activeTurns[event.agentId] === event.turnId) {
+            runtime.completedAgents.add(event.agentId);
+          }
         }
-        if (event.quiet && serverId !== activeServerId) this.#takeBackTurnReplies(runtime, event.agentId, event.turnId);
         runtime.turnReplies.delete(event.agentId);
         runtime.activeTurns[event.agentId] = null;
         this.#endTurnDeliveries(runtime, event.agentId, event.turnId);

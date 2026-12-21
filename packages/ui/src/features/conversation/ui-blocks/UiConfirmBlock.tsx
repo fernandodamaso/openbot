@@ -2,38 +2,77 @@ import {
   UI_BLOCK_LIMITS,
   UI_CONFIRM_EDIT_ACTION_ID,
   type UiAction,
-  type UiActionStyle,
   type UiBlockResponse,
+  type UiConfirmField,
   type UiConfirmBlock as UiConfirmSpec,
   uiConfirmPreviewEditable,
 } from "@openbot/contracts/ui-blocks";
-import { Button, NativeSelect, Textarea } from "@openbot/ui";
+import { Button, type ButtonProps, NativeSelect, Textarea } from "@openbot/ui";
 import type { JSX } from "@solidjs/web";
-import { createEffect, createSignal, createUniqueId, For, flush, Match, onSettled, Show, Switch } from "solid-js";
+import { createEffect, createMemo, createSignal, createUniqueId, For, flush, onSettled, Show } from "solid-js";
 import { useText } from "../../../text";
 import { cx } from "../../../utils";
 import { UiBlockCard } from "./UiBlockCard";
 import { UiHoldButton } from "./UiHoldButton";
-import { sendUiBlockResponse, type UiBlockProps, uiBlockState } from "./ui-block-support";
+import { createBlockInteraction, type UiBlockProps } from "./ui-block-support";
 
-const DEFAULT_HOLD_MS = 800;
-
-const BUTTON_VARIANT = {
-  primary: "default",
-  secondary: "secondary",
-  ghost: "ghost",
-  danger: "destructive",
-} as const satisfies Record<UiActionStyle, "default" | "secondary" | "ghost" | "destructive">;
-
-export interface UiConfirmBlockProps extends Omit<UiBlockProps<UiConfirmSpec>, "onRespond"> {
-  onRespond: (response: UiBlockResponse, preview?: string) => void;
-  renderPreview?: ((markdown: string) => JSX.Element) | undefined;
+export interface UiConfirmBlockProps extends UiBlockProps<UiConfirmSpec> {
+  onRespond(response: UiBlockResponse, preview?: string): void;
   canEditPreview?: boolean | undefined;
   onDraftChange?: ((draft: string | undefined) => void) | undefined;
+  renderPreview?: ((markdown: string) => JSX.Element) | undefined;
 }
 
-function actionStyle(action: UiAction): UiActionStyle {
-  return action.style ?? "secondary";
+function variantFor({ style }: UiAction): ButtonProps["variant"] {
+  switch (style) {
+    case "danger":
+      return "destructive";
+    case "primary":
+      return "default";
+    default:
+      return style ?? "secondary";
+  }
+}
+
+function needsHold(spec: UiConfirmSpec, action: UiAction) {
+  if (action.style !== "primary") return action.style === "danger";
+  return !!spec.danger || spec.confirmHold !== undefined;
+}
+
+function createConfirmationFields(props: UiConfirmBlockProps) {
+  const [choices, setChoices] = createSignal(new Map<string, string>());
+  function selection(field: Extract<UiConfirmField, { select: string }>) {
+    const current = props.state;
+    const saved = current && current.status !== "pending" ? current.response?.values?.[field.select] : undefined;
+    if (saved !== undefined) return String(saved);
+    return choices().get(field.select) ?? field.options[0] ?? "";
+  }
+
+  function response(actionId: string): UiBlockResponse {
+    const pairs = props.spec.fields?.flatMap((field) =>
+      "select" in field ? [[field.select, selection(field)] as const] : [],
+    );
+    return pairs?.length ? { actionId, values: Object.fromEntries(pairs) } : { actionId };
+  }
+
+  function display(field: UiConfirmField, disabled: () => boolean) {
+    if ("value" in field) return field.value;
+    return (
+      <NativeSelect
+        value={selection(field)}
+        disabled={disabled()}
+        size="sm"
+        aria-label={field.label}
+        onChange={(event) => {
+          const value = event.currentTarget.value;
+          setChoices((previous) => new Map(previous).set(field.select, value));
+        }}
+      >
+        <For each={field.options}>{(text) => <option value={text}>{text}</option>}</For>
+      </NativeSelect>
+    );
+  }
+  return { response, display };
 }
 
 function UiConfirmPreview(props: { children: JSX.Element }) {
@@ -107,15 +146,12 @@ function countdownClock(totalSeconds: number): string {
 
 export function UiConfirmBlock(props: UiConfirmBlockProps) {
   const { t } = useText();
-  const hintId = createUniqueId();
-  const state = () => uiBlockState(props);
-  const frozen = () => state().status !== "pending";
-  const locked = () => frozen() || props.disabled === true || props.busy === true;
-  const holdMs = () => props.spec.confirmHold ?? DEFAULT_HOLD_MS;
-  const holdsPrimary = () => props.spec.danger === true || props.spec.confirmHold !== undefined;
-  const isHeld = (action: UiAction) =>
-    actionStyle(action) === "danger" || (holdsPrimary() && actionStyle(action) === "primary");
-  const anyHeld = () => props.spec.actions.some(isHeld);
+  const { card, state, locked, frozen, respond: send } = createBlockInteraction(props);
+  const fields = createConfirmationFields(props);
+  const holdHint = createUniqueId();
+  const [confirming, setConfirming] = createSignal<UiAction>();
+  const buttons = createMemo(() => props.spec.actions.toReversed());
+  const holdHintVisible = () => !frozen() && !confirming() && buttons().some((action) => needsHold(props.spec, action));
   const autoAnswer = () => state().autoAnswer;
   const [now, setNow] = createSignal(Date.now());
   createEffect(
@@ -146,7 +182,6 @@ export function UiConfirmBlock(props: UiConfirmBlockProps) {
       : t("uiBlock.outcome.autoAnswered", { outcome: answered });
   };
 
-  const [selected, setSelected] = createSignal<Record<string, string>>({});
   const [draft, setDraft] = createSignal<string>();
   const [sentDraft, setSentDraft] = createSignal<string>();
   const editing = () => !frozen() && draft() !== undefined;
@@ -154,27 +189,23 @@ export function UiConfirmBlock(props: UiConfirmBlockProps) {
   let editor: HTMLTextAreaElement | undefined;
   const opensEditor = (action: UiAction) =>
     action.id === UI_CONFIRM_EDIT_ACTION_ID && props.canEditPreview === true && uiConfirmPreviewEditable(props.spec);
-  const [confirming, setConfirming] = createSignal<UiAction>();
-  const actionButtons = new Map<string, HTMLButtonElement>();
-  let confirmButton: HTMLButtonElement | undefined;
+  let pendingFocus: { actionId: string | undefined; target?: HTMLButtonElement } | undefined;
 
-  function askAgain(action: UiAction): void {
-    if (locked()) return;
-    setConfirming(action);
-    flush();
-    confirmButton?.focus();
+  function registerFocusTarget(button: HTMLButtonElement, actionId?: string) {
+    if (pendingFocus && pendingFocus.actionId === actionId) pendingFocus.target = button;
   }
 
-  function stopAsking(): void {
-    const action = confirming();
-    setConfirming(undefined);
-    flush();
-    if (action) actionButtons.get(action.id)?.focus();
+  function setConfirmation(next?: UiAction) {
+    if (next && locked()) return;
+    pendingFocus = { actionId: next ? undefined : confirming()?.id };
+    try {
+      setConfirming(next);
+      flush();
+      pendingFocus.target?.focus();
+    } finally {
+      pendingFocus = undefined;
+    }
   }
-  const selectValue = (select: string, options: string[]): string =>
-    (frozen() ? state().response?.values?.[select] : undefined) !== undefined
-      ? String(state().response?.values?.[select])
-      : (selected()[select] ?? options[0] ?? "");
 
   function changeDraft(value: string | undefined): void {
     setDraft(value);
@@ -194,97 +225,69 @@ export function UiConfirmBlock(props: UiConfirmBlockProps) {
       startEditing();
       return;
     }
-    const values: Record<string, string> = {};
-    for (const field of props.spec.fields ?? []) {
-      if ("select" in field) values[field.select] = selected()[field.select] ?? field.options[0] ?? "";
-    }
-    const edited = draft();
-    sendUiBlockResponse(
-      props.spec,
-      { actionId: action.id, ...(Object.keys(values).length > 0 ? { values } : {}) },
-      (response) => {
-        setSentDraft(edited);
-        props.onRespond(response, edited);
-      },
-    );
+    const preview = draft();
+    send(fields.response(action.id), (answer) => {
+      setSentDraft(preview);
+      props.onRespond(answer, preview);
+    });
   }
 
-  function actionButtonsOrNone(): JSX.Element | undefined {
-    if (confirming()) return undefined;
+  function actionControl(action: UiAction) {
+    const capture = (button: HTMLButtonElement) => registerFocusTarget(button, action.id);
+    const ask = () => setConfirmation(action);
+    const accept = () => respond(action);
+    const unavailable = () => locked() || blankDraft();
     return (
-      <For each={props.spec.actions.filter((action) => !(editing() && opensEditor(action))).toReversed()}>
-        {(action) => (
-          <Switch>
-            <Match when={isHeld(action)}>
-              <UiHoldButton
-                holdMs={holdMs()}
-                variant={BUTTON_VARIANT[actionStyle(action)]}
-                disabled={locked() || blankDraft()}
-                describedBy={hintId}
-                ref={(element) => actionButtons.set(action.id, element)}
-                onComplete={() => respond(action)}
-                onClickWithoutHold={() => askAgain(action)}
-              >
-                {action.label}
-              </UiHoldButton>
-            </Match>
-            <Match when={true}>
-              <Button
-                type="button"
-                size="sm"
-                variant={BUTTON_VARIANT[actionStyle(action)]}
-                disabled={locked() || blankDraft()}
-                ref={(element: HTMLButtonElement) => {
-                  actionButtons.set(action.id, element);
-                }}
-                onClick={() => (action.confirm === true ? askAgain(action) : respond(action))}
-              >
-                {actionLabel(action)}
-              </Button>
-            </Match>
-          </Switch>
-        )}
-      </For>
+      <Show when={!editing() || !opensEditor(action)}>
+        <Show
+          when={needsHold(props.spec, action)}
+          fallback={
+            <Button
+              size="sm"
+              type="button"
+              ref={capture}
+              disabled={unavailable()}
+              variant={variantFor(action)}
+              onClick={() => (action.confirm ? ask() : accept())}
+            >
+              {actionLabel(action)}
+            </Button>
+          }
+        >
+          <UiHoldButton
+            ref={capture}
+            disabled={unavailable()}
+            describedBy={holdHint}
+            variant={variantFor(action)}
+            holdMs={props.spec.confirmHold ?? 800}
+            onClickWithoutHold={ask}
+            onComplete={accept}
+          >
+            {action.label}
+          </UiHoldButton>
+        </Show>
+      </Show>
     );
   }
+  const skip = () => (confirming() || autoAnswer() ? undefined : card.onSkip);
+  const actions = () => (confirming() ? undefined : <For each={buttons()}>{actionControl}</For>);
 
   return (
     <UiBlockCard
-      class={cx("ui-block-confirm", props.class)}
-      title={props.spec.title}
-      status={state().status}
+      {...card}
       outcome={outcome()}
       danger={props.spec.danger}
-      busy={props.busy}
-      waiting={props.disabled !== true}
-      error={props.error}
-      onSkip={props.disabled || autoAnswer() || confirming() ? undefined : props.onSkip}
-      actions={actionButtonsOrNone()}
-      elementRef={props.elementRef}
+      class={cx("ui-block-confirm", props.class)}
+      actions={actions()}
+      onSkip={skip()}
     >
-      <Show when={(props.spec.fields?.length ?? 0) > 0}>
+      <Show when={props.spec.fields?.length}>
         <dl class="ui-block-fields">
-          <For each={props.spec.fields ?? []}>
+          <For each={props.spec.fields}>
             {(field) => (
               <>
                 <dt>{field.label}</dt>
-                <dd>
-                  {"select" in field ? (
-                    <NativeSelect
-                      size="sm"
-                      aria-label={field.label}
-                      disabled={locked()}
-                      value={selectValue(field.select, field.options)}
-                      onChange={(event) =>
-                        setSelected((current) => ({ ...current, [field.select]: event.currentTarget.value }))
-                      }
-                    >
-                      <For each={field.options}>{(option) => <option value={option}>{option}</option>}</For>
-                    </NativeSelect>
-                  ) : (
-                    field.value
-                  )}
-                </dd>
+                <dd>{fields.display(field, locked)}</dd>
               </>
             )}
           </For>
@@ -316,32 +319,40 @@ export function UiConfirmBlock(props: UiConfirmBlockProps) {
           onValueChange={changeDraft}
         />
       </Show>
-      <Show when={!frozen() && confirming()}>
-        {(action) => (
-          <fieldset class="ui-block-confirm-step">
-            <legend class="ui-block-confirm-question">{t("uiBlock.confirm.prompt", { action: action().label })}</legend>
-            <div class="ui-block-actions">
-              <Button type="button" size="sm" variant="secondary" disabled={props.busy === true} onClick={stopAsking}>
-                {t("common.cancel")}
-              </Button>
-              <Button
-                type="button"
-                size="sm"
-                variant={BUTTON_VARIANT[actionStyle(action())]}
-                disabled={locked()}
-                ref={(element: HTMLButtonElement) => {
-                  confirmButton = element;
-                }}
-                onClick={() => respond(action())}
-              >
-                {t("uiBlock.confirm.accept")}
-              </Button>
-            </div>
-          </fieldset>
-        )}
+      <Show when={confirming() && !frozen()}>
+        <fieldset class="ui-block-confirm-step">
+          <legend class="ui-block-confirm-question">
+            {t("uiBlock.confirm.prompt", { action: confirming()?.label ?? "" })}
+          </legend>
+          <div class="ui-block-actions">
+            <Button
+              size="sm"
+              type="button"
+              onClick={() => setConfirmation()}
+              variant="secondary"
+              disabled={!!props.busy}
+            >
+              {t("common.cancel")}
+            </Button>
+            <Show when={confirming()} keyed>
+              {(action) => (
+                <Button
+                  size="sm"
+                  type="button"
+                  onClick={() => respond(action)}
+                  disabled={locked()}
+                  ref={registerFocusTarget}
+                  variant={variantFor(action)}
+                >
+                  {t("uiBlock.confirm.accept")}
+                </Button>
+              )}
+            </Show>
+          </div>
+        </fieldset>
       </Show>
-      <Show when={!frozen() && !confirming() && anyHeld()}>
-        <p id={hintId} class="ui-block-hint">
+      <Show when={holdHintVisible()}>
+        <p class="ui-block-hint" id={holdHint}>
           {t("uiBlock.confirm.holdHint")}
         </p>
       </Show>

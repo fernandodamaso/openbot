@@ -73,14 +73,15 @@ import { deviceSendShortcut, sendShortcutAriaKey, sendShortcutHintKey } from "..
 import { readableAgentError } from "../agents/agent-error-text";
 import { customProviderRestartMessage } from "../custom-providers/custom-provider-restart";
 import { screenAskForChat } from "../screen-ask/screen-ask-preference";
+import { marketplacePluginsForServer } from "../settings/marketplace-plugin-source";
 import { speechReading } from "../speech/speech-playback";
 import { stopSpokenReply } from "../speech/speech-replies";
-import { ConversationBrowserTabNotice } from "./ConversationBrowserTabNotice";
-import { copyComposerSelection, readComposerCopy } from "./composer-clipboard";
+import { copyComposerSelection, pasteComposerCopy } from "./composer-clipboard";
 import { createComposerResize } from "./composer-resize";
 import { useConversationController } from "./conversation-controller-context";
 import { composerDraftKey } from "./conversation-keys";
 import { useConversationViewScope } from "./conversation-scope";
+import { appsToConnect } from "./marketplace-app-state";
 import { suggestionForLatestTurn } from "./prompt-suggestions";
 import { conversationOwnerId, currentConversationTarget } from "./stores/composer-store";
 import { voiceStopNoticeText } from "./voice-status";
@@ -188,6 +189,17 @@ export function ConversationComposer() {
     selectAndConfirmModel,
   } = useConversationViewScope();
   const { t, format, errorMessage, sourceText: localizeSourceText } = useText();
+  const connectableApps = createMemo(() =>
+    props.onOpenMarketplaceApp
+      ? appsToConnect({
+          connectors: props.connectors,
+          plugins: marketplacePluginsForServer(props.server),
+          mcpServers: mcpServers(),
+          t,
+        })
+      : [],
+  );
+  const connectApp = (appId: string) => props.onOpenMarketplaceApp?.({ appId, connect: true });
   const voicePhase = () => (voiceThreadKey() === undefined ? sharedVoicePhase() : "idle");
   const threadVoiceBusy = () => voiceThreadKey() !== undefined && sharedVoicePhase() !== "idle";
   const messageLabel = () =>
@@ -544,30 +556,24 @@ export function ConversationComposer() {
     return JSON.stringify([props.agent?.provider, agentAccountId(), email]);
   };
   const usageNotice = () => {
-    const spent = usageExhausted();
-    return spent &&
-      !signInRequired() &&
-      spent.covers &&
-      dismissedUsageLimits[usageNoticeAccount()]?.[currentChatConversationKey() ?? ""] !== spent.key
-      ? spent
-      : null;
+    const limit = usageExhausted();
+    if (!limit?.covers || signInRequired()) return null;
+    const chat = currentChatConversationKey() ?? "";
+    return dismissedUsageLimits[usageNoticeAccount()]?.[chat] === limit.key ? null : limit;
   };
-  createEffect(
-    () => ({
-      account: usageNoticeAccount(),
-      spent: usageExhausted(),
-      loaded: props.accountUsage?.limits.some(
-        (limit) => agentUsageLimit(limit) && (limit.primary !== null || limit.secondary !== null),
-      ),
-    }),
-    ({ account, spent, loaded }) => {
-      if (loaded && !spent) {
-        setDismissedUsageLimits((state) => {
-          delete state[account];
-        });
-      }
-    },
-  );
+  const recoveredAccount = () => {
+    if (usageExhausted()) return null;
+    const reported = props.accountUsage?.limits.some(
+      (limit) => agentUsageLimit(limit) && (limit.primary !== null || limit.secondary !== null),
+    );
+    return reported ? usageNoticeAccount() : null;
+  };
+  createEffect(recoveredAccount, (account) => {
+    if (account === null) return;
+    setDismissedUsageLimits((dismissed) => {
+      delete dismissed[account];
+    });
+  });
   createEffect(
     () => usageExhausted()?.resetsAt ?? null,
     (resetsAt) => {
@@ -599,12 +605,12 @@ export function ConversationComposer() {
     if (step.total === 1) return t("composer.send.answer");
     return step.current < step.total ? t("composer.send.nextQuestion") : t("composer.send.answers");
   };
-  const sendKeyShortcuts = () =>
-    voicePhase() === "recording" ? undefined : sendShortcutAriaKey(deviceSendShortcut(props.platform));
+  const shortcut = () => deviceSendShortcut(props.platform);
+  const sendKeyShortcuts = () => (voicePhase() === "recording" ? undefined : sendShortcutAriaKey(shortcut()));
   const sendTitle = () =>
     voicePhase() === "recording"
       ? undefined
-      : t(sendShortcutHintKey(deviceSendShortcut(props.platform), editingDeliveryId() ? "save" : "send"));
+      : t(sendShortcutHintKey(shortcut(), editingDeliveryId() ? "save" : "send"));
   const sendFromButton = () => {
     submitComposer();
     if (!usesTouchLayout()) setComposerFocusRequest((current) => current + 1);
@@ -756,7 +762,6 @@ export function ConversationComposer() {
           <ComposerStackCard when={providerWaitNotice()}>
             {(notice) => <ComposerNotice title={notice().title} body={notice().body} />}
           </ComposerStackCard>
-          <ConversationBrowserTabNotice />
           <ComposerStackCard when={textOnlyCustomModel()}>
             {(shown) => (
               <ComposerNotice
@@ -1001,6 +1006,8 @@ export function ConversationComposer() {
               skills={installedSkills()}
               skillsLoadFailed={installedSkillsLoadFailed()}
               mcpServers={mcpServers()}
+              apps={connectableApps()}
+              onConnectApp={props.onOpenMarketplaceApp ? connectApp : undefined}
               attachments={currentDraft().attachments}
               value={currentDraft().text}
               disabled={submitting() || voicePhase() === "transcribing" || editorLocked() || savePending()}
@@ -1040,17 +1047,14 @@ export function ConversationComposer() {
               }}
               onSubmit={submitComposer}
               onSteer={steerOnTab()}
-              sendShortcut={deviceSendShortcut(props.platform)}
+              sendShortcut={shortcut()}
               dictation={{ text: voiceLiveText(), final: voicePhase() === "transcribing" }}
               onPasteFiles={(files, selection, text) => pasteFiles(files, selection, undefined, text)}
               onCopyAttachments={(clipboard, text, attachments, remaining) => {
                 const copied = copyComposerSelection(clipboard, text, attachments, props.runtime?.previewAttachment);
                 if (remaining !== undefined) releaseCutAttachments(attachments, remaining, copied);
               }}
-              onPasteAttachments={(clipboard, selection) => {
-                const copy = readComposerCopy(clipboard);
-                return copy ? pasteFiles(copy.files, selection, copy) : undefined;
-              }}
+              onPasteAttachments={(clipboard, selection) => pasteComposerCopy(clipboard, selection, pasteFiles)}
               onOpenAttachment={(attachment) =>
                 canPreviewAttachment(attachment)
                   ? void previewAttachment(attachment)

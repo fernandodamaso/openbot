@@ -25,9 +25,11 @@ const AGENT_MODEL = "agent-model";
 const KEYED_ENDPOINT = "vault";
 const KEYED_PATH = "/keyed/v1";
 const KEY = "e2e-endpoint-key";
-const CAPPED_MODEL = "capped-model";
-const WIDE_MODEL = "wide-model";
-const GUESSED_MODEL = "guessed-model";
+const modelLimits = [
+  { config: { id: "capped-model", name: "Capped model", contextWindow: 131_072, maxOutput: 16_384 }, expected: 16_384 },
+  { config: { id: "wide-model", name: "Wide model", contextWindow: 131_072 }, expected: 16_384 },
+  { config: { id: "guessed-model", name: "Guessed model", contextWindow: 16_384 }, expected: 8192 },
+];
 const EFFORT_MODEL = "effort-model";
 const SAVED_EFFORTS = ["low", "high", "max"] as const;
 const NO_EFFORT_MODEL = "no-effort-model";
@@ -82,11 +84,12 @@ async function readRequest(request: IncomingMessage): Promise<Omit<Request, "pat
   for await (const part of request) chunks.push(Buffer.from(part));
   const text = Buffer.concat(chunks).toString("utf8");
   const value = text ? JSON.parse(text) : null;
-  const budget = isRecord(value) ? value.max_completion_tokens : null;
+  const payload = isRecord(value) ? value : {};
+  const { max_completion_tokens: limit, stream } = payload;
   return {
-    model: getString(value, "model"),
-    stream: isRecord(value) && value.stream === true,
-    maxCompletionTokens: typeof budget === "number" ? budget : null,
+    stream: stream === true,
+    model: getString(payload, "model"),
+    maxCompletionTokens: typeof limit === "number" ? limit : null,
     reasoningEffort: getString(value, "reasoning_effort"),
     images: getArray(value, "messages")
       .flatMap((message) => getArray(message, "content"))
@@ -244,9 +247,7 @@ try {
     models: [
       { id: DEFAULT_MODEL, name: "Default model" },
       { id: AGENT_MODEL, name: "Agent model" },
-      { id: CAPPED_MODEL, name: "Capped model", contextWindow: 131_072, maxOutput: 16_384 },
-      { id: WIDE_MODEL, name: "Wide model", contextWindow: 131_072 },
-      { id: GUESSED_MODEL, name: "Guessed model", contextWindow: 16_384 },
+      ...modelLimits.map(({ config }) => config),
       { id: EFFORT_MODEL, name: "Effort model", reasoningEfforts: [...SAVED_EFFORTS] },
       { id: NO_EFFORT_MODEL, name: "No effort model", reasoningEfforts: [] },
       { id: VISION_MODEL, name: "Vision model", inputs: ["image", "pdf"] },
@@ -338,16 +339,12 @@ try {
     assert.equal(request.model, VENDOR_MODEL, "A turn must send the vendor's own model id.");
   }
 
-  const budgets: ReadonlyArray<readonly [string, number]> = [
-    [CAPPED_MODEL, 16_384],
-    [WIDE_MODEL, 16_384],
-    [GUESSED_MODEL, 8_192],
-  ];
-  for (const [model] of budgets) {
-    const modelThread = await startThread(client, { cwd: workspace, model: `${ENDPOINT}/${model}` });
-    const turn = await runTurn(client, modelThread, { text: "Say one word.", timeoutMs: 120_000 });
-    report.turns.push(turn);
-    assert.equal(turn.error, null, `The turn on ${model} failed: ${turn.error}`);
+  for (const { config } of modelLimits) {
+    const model = `${ENDPOINT}/${config.id}`;
+    const session = await startThread(client, { model, cwd: workspace });
+    const completion = await runTurn(client, session, { timeoutMs: 120_000, text: "Say one word." });
+    report.turns.push(completion);
+    assert.equal(completion.error, null, model);
   }
 
   const effortThread = await startThread(client, { cwd: workspace, model: `${ENDPOINT}/${EFFORT_MODEL}` });
@@ -448,22 +445,17 @@ try {
     VISION_MODEL,
     TEXT_MODEL,
     VENDOR_MODEL,
-    ...budgets.map(([model]) => model),
+    ...modelLimits.map(({ config }) => config.id),
   ]);
   const others = report.requests.filter(
     (request) => request.auth === undefined && request.model !== null && !known.has(request.model),
   );
-  assert.deepEqual(others, [], "Each request must name a model OpenBot configured.");
-  for (const [model, budget] of budgets) {
-    const seen = report.requests.filter((request) => request.model === model);
-    assert.ok(seen.length > 0, `The endpoint got no request for ${model}.`);
-    for (const request of seen) {
-      assert.equal(
-        request.maxCompletionTokens,
-        budget,
-        `${model} must ask for the ${budget}-token budget OpenBot wrote, not ${request.maxCompletionTokens}.`,
-      );
-    }
+  assert.deepEqual(others, [], "The endpoint received a request for an unknown model.");
+  for (const { config, expected } of modelLimits) {
+    const values = report.requests.flatMap((request) =>
+      request.model === config.id ? [request.maxCompletionTokens] : [],
+    );
+    assert.deepEqual(new Set(values), new Set([expected]), `Check the token budget for ${config.id}.`);
   }
 
   const keyedModel = `${KEYED_ENDPOINT}/${AGENT_MODEL}`;

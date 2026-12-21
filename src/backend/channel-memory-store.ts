@@ -43,11 +43,14 @@ export class ChannelMemoryStore extends MemoryStore {
 
   deleteByText(channelId: string, text: string): boolean {
     const target = text.trim();
-    const entries = this.list(channelId);
-    const memory =
-      entries.find((entry) => entry.text === target) ??
-      entries.find((entry) => entry.text.toLowerCase() === target.toLowerCase()) ??
-      onlySimilar(entries, target);
+    const memories = this.list(channelId);
+    const lower = target.toLowerCase();
+    let match: ChannelMemory | undefined;
+    for (const memory of memories) {
+      if (memory.text === target) return this.delete(channelId, memory.id);
+      if (!match && memory.text.toLowerCase() === lower) match = memory;
+    }
+    const memory = match ?? onlySimilar(memories, target);
     return memory ? this.delete(channelId, memory.id) : false;
   }
 }

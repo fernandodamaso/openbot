@@ -91,9 +91,22 @@ the `storage:getDashboard` and `storage:changeDashboard` IPC of this computer an
 Every member reads the cards of each agent that they can see. A member changes a card only with `chat`
 access to its agent. A card of an agent that they cannot see, or that the host does not have, gets
 404; each other refused change is 400. Each route answers the full snapshot that the member can see.
-The same capability sends the `dashboard-changed` event with the number of cards that the member can see. The read is a passive route. A
-deleted agent loses its cards. A host without the capability reads as null, and a change is refused
-before any request. The instance transfer does not carry the cards.
+The same capability sends the `dashboard-changed` event with the number of cards that the member can see.
+The desktop and web clients use the saved pin choice for the Dashboard button. The button is pinned
+by default. The page rail needs no card data. The Dashboard reads the snapshot when it opens.
+The read is a passive route. A deleted agent loses its cards. A host without the capability reads as
+null, and a change is refused before any request. The instance transfer does not carry the cards.
+
+With the optional `dashboard-refresh-v1` capability, `POST /v1/dashboard/refresh` and
+`storage:refreshDashboardCard` accept only `{ cardId }`. The member needs at least `chat` access to
+the agent. For a card without a command, the host returns `{ ok: true, card }`. This read keeps
+the card time and Dashboard revision. The client applies the reply only if the card is still
+the one it requested. For a card with a command, the host runs it and returns `{ ok }`.
+The command stays on the host.
+Requests for the same card share a running command. At most two Dashboard commands run at once,
+including automatic updates. A failure keeps the last value. The usual `dashboard-changed` event
+reports a change. Refresh never calls the agent. The card menu has a separate action to ask
+the agent for an update.
 
 The optional `custom-widgets-v1` capability (`team-protocol/custom-widgets-v1.ts`, protocol 10 only)
 adds `POST /v1/custom-widgets` and `POST /v1/custom-widgets/actions` for the custom Home Screen
@@ -133,13 +146,21 @@ opens `openbot://widget/refresh`, and the app updates that widget. A small iPhon
 target, so a tap on it updates it when its design has a refresh button.
 
 A number card (`stat`) can also have a `change` (text, direction and tone), a `trend` (2 to 60
-values, drawn as a line) or a `progress` (value, max, and the `bar` or `ring` shape), and a `numbers`
+values) or a `progress` (value, max, and the `bar` or `ring` shape), and a `numbers`
 card shows 2 to 4 values with labels side by side. Older clients refuse unknown keys, so the host
 sends these forms only to a client that has the optional `dashboard-number-forms-v1` capability. To
-other clients, `dashboardSnapshotWithPlainNumbers` (`ipc-dashboard.ts`) changes each card to a plain
-value and caption. The saved file has version 2 since these forms, so an older app keeps the file and
-does not set it aside as damaged. A refresh command gives a number form as one JSON object with
-`number` or `numbers`. The value text of the desktop card scales with the card size.
+other clients, `dashboardCardWithPlainNumbers` (`ipc-dashboard.ts`) changes each card to a plain
+value and caption.
+
+A trend can have a `sparkline` with a variant (`area`, `line` or `bar`), one label per point, a unit
+and a decimal count. Supply at least one setting. A new card with these settings uses one grid cell
+by default. A trend without settings keeps the two-column default. An update keeps the existing size.
+A client with `dashboard-number-forms-v1` also
+needs `dashboard-sparkline-v1` to receive these settings. Without it, the host sends the original trend
+and omits the settings. The file uses version 3 for these settings, version 2 for other number forms
+and version 1 for plain cards. Older apps keep a file with a newer version intact. A refresh command
+returns the full number form in one JSON object with `number` or `numbers`. The value text of the
+desktop card scales with the card size.
 
 The optional `dashboard-pages-v1` capability (`team-protocol/dashboard-pages-v1.ts`, protocol 10 only)
 adds Dashboard pages: Markdown or HTML reports that agents keep. `POST /v1/dashboard/pages` lists the pages
@@ -204,6 +225,30 @@ same key with WebCrypto and writes the decrypted page into the document. The sit
 page". The page keeps `published.access` (`salt`, `key`) on the host only; the list and the read routes
 give only `protected: true`. The content hash includes the salt, so a new password uploads the page
 again, and an update with no password field keeps the key with a new IV.
+
+The [chart skill](../../resources/managed-skills/openbot-charts/SKILL.md) gives agents the same
+chart format for chat, Dashboard cards and Markdown reports. A card stores the lines inside the
+fence. The Team API sends this source unchanged. The optional display settings go before the CSV
+header. Their values have no commas, so an older reader skips the settings and draws the base
+chart with the same data. The reader uses a setting only when the chart and its columns support it.
+A waterfall uses the signed change or absolute balance on each row. A box plot needs five ordered
+values. A forecast starts after the last observed row. The row label must be unique.
+
+The [chart generation check](../../scripts/chart-generation-e2e.ts) installs the skill, runs its
+examples through the Dashboard tool, reads the cards through the Team API and saves a local copy
+of a public report. Run `bun scripts/chart-generation-e2e.ts`. Published Markdown reports use
+static SVG and tables. They show the forecast period and references in text. On a small screen
+or for a chart with no static drawing, the report shows the data table.
+
+On desktop and web, a Dashboard card or report draws a chart when it first comes into view.
+It keeps the chart and its selected range when the user scrolls away. Charts in cards and
+Markdown reports have a Data table button. A chart with more than 50 rows shows 50 at a time and omits the duplicate
+hidden table. The host still sends the full chart. Table and range changes stay on the client.
+When a full-window page covers a chat with chart previews, the renderer hides the chat but
+keeps its layout. This preserves the scroll position. Skipping layout with `content-visibility`
+could stop the Electron renderer during a resize. The [chat chart check](../../scripts/chat-chart-e2e.ts)
+opens the Dashboard from a chart, returns to chat and repeats the switch at a narrow width.
+See the [Dashboard benchmark](../development-checks.md#dashboard-and-chart-checks).
 
 Mobile shows the Dashboard as a drawer tool (`apps/mobile/src/features/dashboard/`). As for Library,
 the row always shows; on a host without the capability the screen says that the server needs an update.
@@ -619,11 +664,12 @@ only `instance-transfer-v1`, so the file is at most 100 MB. The file stays in me
 is not written to its storage. A token that the destination keeps when the page closes before the
 apply is discarded.
 
-After a restart, the first upload or export removes old files from `instance-transfer-uploads/`,
-including unfinished `.part` files and the parts of `instance-transfer-chunks-v1`, before it writes a
-new file. Concurrent uploads and exports wait
-for this cleanup. If cleanup fails, the operation fails; the next upload or export retries it.
-Later operations keep the current process's files. Local files selected by the user are kept.
+The first upload or export after startup clears `instance-transfer-uploads/` before it writes
+any data. This removes files from earlier processes, including incomplete `.part` files and
+parts from `instance-transfer-chunks-v1`. All concurrent uploads and exports wait for this step.
+If it fails, the operation fails. The next upload or export tries the cleanup again. After a
+successful cleanup, later operations keep files from the current process. The cleanup leaves
+local files that the user selected intact.
 
 ### Routine flows
 
@@ -1447,6 +1493,7 @@ host advertises a capability only when its `TeamApiAdmin` member exists.
 | `agent-builtin-memory-v1` | Whether the agent uses OpenBot memory (`/v1/admin/agents/builtin-memory`, `/update`). When it is off, the agent gets no saved memories, its memory tools refuse, and the memory review saves no memories; saved memories stay. A user can then connect a memory app such as Mem0. Protocol 10 only | `agentAdmin` |
 | `agent-email-send-v1` | Whether the agent sends email without asking (`/v1/admin/agents/email-send`, `/update`). The read gives `emailEnabled` and `sendWithoutAsking`; while email is off on the host, both are false and the clients hide the switch. The value is the same consent as "Send, don't ask again" and the `sendMode` of `email_mailboxes` (`agentsSendWithoutAsking` of `email-preferences.json`). Owners and admins only. Protocol 10 only | `agentAdmin` |
 | `agent-memory-source-v1` | The memory source of the agent: OpenBot, Off, Hindsight or Mem0 (`/v1/admin/agents/memory-source`, `/update`). An app source needs the agent's own MCP row `memory-<app>-<agentId>` with the app URL and an `#account-` sign-in; the host refuses another row with 400 and limits the row to no agent, so only the memory tools use it. The memory tools then save and find memories in the app; memories that OpenBot saved stay. Off writes the same `memory: false` as `agent-builtin-memory-v1`. Protocol 10 only | `agentAdmin` |
+| `agent-memory-source-self-hosted-v1` | Local or self-hosted Hindsight servers and optional memory bank names (`bankId`) in the `agent-memory-source-v1` routes. Accepts a custom `http` or `https` URL (or an API key header) on the agent's `memory-hindsight-<agentId>` row without OAuth sign-in, and returns `selfHosted`, `url`, `bankId` and `hasApiKey` (never the key value). Clients without this capability on the host hide the local server option. Protocol 10 only | `agentAdmin` |
 | `agent-defaults-v1` | Server Settings › Agents of the host: the defaults of local scripts, the agent's own new chats and the plan card, the plan start time, the local script limit for each hour, the commit co-author line and "Steer agents while they work", and the own value of each visible agent. An update changes only the fields it sends; a choice sets `default`, `on` or `off` for a list of agents. Owners and admins only. Before it, these defaults were a local choice of the host. Protocol 9 only | `agentAdmin` |
 | `agent-fast-mode-v1` | Whether the agent asks for the fast service tier, and the host models that have one with the tier id (the released model list drops it). A member reads it with view access to the agent and changes it with manage access, as the model and effort. Protocol 9 only | `agentAdmin` |
 | `agent-speed-v1` | The speed of the agent: standard, fast or ultrafast. Its model list adds the Ultrafast tier ids and the Claude models, which `agent-fast-mode-v1` leaves out. A client that advertises it asks the user to confirm the price before it turns on a faster speed for a Claude agent. The access is that of `agent-fast-mode-v1`. A client uses it in place of `agent-fast-mode-v1` when the host has both. Protocol 9 only | `agentAdmin` |
@@ -2445,7 +2492,15 @@ the tiers used the same lookup key. The license terms allow 3 devices for each u
   The billing webhook gives a subscription with the license lookup key to `LicenseService.sync` and
   writes nothing to `billing_subscriptions`. A Worker before the license sees an unknown plan and
   skips the event, so an old Worker keeps working.
-- Routes: `GET /v1/me/license`, and `POST /v1/me/license/checkout`, `/users`, `/plan` and `/renewal`. The
+- The desktop and web clients check the message count and the 14-day wait on the device.
+  Before opening the reminder, they use `POST /v1/me/license/reminder`. The account ID in the
+  request must match the session. One conditional update of `users.license_reminder_claimed`
+  lets only the first client show the reminder. If the request fails, the reminder stays closed.
+  If user activity delays the reminder, the client checks license coverage again after the
+  pause. It keeps the original claim.
+  A client with the old local `shown` flag makes the same request without opening the reminder.
+  The local `claimed` flag then prevents further requests. Account deletion clears the account flag.
+- The other routes are `GET /v1/me/license`, and `POST /v1/me/license/checkout`, `/users`, `/plan` and `/renewal`. The
   state is `available: false` only when the Worker has no billing, and the app then shows nothing.
   When Stripe has no active license price (it is archived to pause sales), checkout returns 503
   `license_unavailable`, and the app shows a toast with the sales address. An app on a Worker

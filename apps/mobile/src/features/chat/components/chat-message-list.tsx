@@ -12,6 +12,8 @@ import {
   type TurnRetryOffer,
 } from "@openbot/contracts/ipc";
 import { markdownInlinePlainText, markdownPlainText } from "@openbot/contracts/markdown-preview-text";
+import { type MeetAction, meetLine } from "@openbot/team-client/meet-transcript";
+import * as Crypto from "expo-crypto";
 import { router, useIsFocused } from "expo-router";
 import { Button, Spinner, Typography } from "heroui-native";
 import {
@@ -86,6 +88,11 @@ import {
   RoutineRunGroupRow,
   routineGroupKind,
 } from "@/features/chat/components/chat-routine-marker";
+import {
+  ChatSkillSuggestion,
+  type SkillSuggestionReply,
+  SkillSuggestionReplyContext,
+} from "@/features/chat/components/chat-skill-suggestion";
 import { ChatSubagents } from "@/features/chat/components/chat-subagents";
 import { ChatTurnStepsRow } from "@/features/chat/components/chat-turn-steps-row";
 import { useActivityPresence, useHeldActivitySpace } from "@/features/chat/components/use-activity-presence";
@@ -111,7 +118,9 @@ import {
 import type { TurnStepsSummary } from "@/features/chat/model/turn-thinking";
 import { ChatCustomWidgetCard } from "@/features/custom-widgets/components/chat-custom-widget-card";
 import { readableOn } from "@/features/onboarding/model/onboarding-colors";
+import { MeetModelMenu } from "@/features/servers/components/meet-model-menu";
 import { useRemoteChatContent } from "@/features/servers/model/use-remote-chat-content";
+import { useAgentAccessLevels } from "@/features/servers/model/use-server-roles";
 import { useChatBackdrop } from "@/features/settings/model/chat-backdrop";
 import { useChatRowShown, useThinkingDisplayPreference } from "@/features/settings/model/chat-details";
 import {
@@ -360,6 +369,7 @@ interface ChatMessageListProps {
   onOpenSubagents?: (messageId: string) => void;
   onOpenMemoryChanges?: (messageId: string) => void;
   onKeepWorking?: () => void;
+  onSendCardReply?: (text: string) => boolean;
   questionForm?: QuestionPromptController;
   onSelectQuestion?: (messageId: string) => void;
   selectableQuestionIds?: ReadonlySet<string>;
@@ -386,6 +396,7 @@ interface ChatMessageListProps {
   showStarter: boolean;
   topInset: number;
   onRetryHistory: () => void;
+  onLoadPrompt?: ((byUser: boolean) => Promise<void>) | undefined;
   onReply?: (message: ChatBubbleMessage) => void;
   onBranch?: (message: ChatBubbleMessage) => void;
   onDeleteMessage?: (message: ChatBubbleMessage) => Promise<void>;
@@ -455,6 +466,7 @@ interface MessageRowShared {
   chatAttachments: () => AttachmentSummary[];
   openSubagents: ((messageId: string) => void) | undefined;
   openMemoryChanges: ((messageId: string) => void) | undefined;
+  loadPrompt: ((byUser: boolean) => Promise<void>) | undefined;
   keepWorking: (() => void) | undefined;
   openFile: (
     file: MessageFileTarget,
@@ -638,6 +650,17 @@ function awaitingFirstWord(
   );
 }
 
+function ProactivitySetting({ serverId }: { serverId: string }) {
+  const { t } = useText();
+  const supported = useMobileWorkspaceSelector((workspace) => workspace.canUseFollowUps(serverId));
+  if (!supported) return null;
+  return (
+    <Button size="sm" variant="secondary" className="self-start" onPress={() => router.push("/settings/proactivity")}>
+      <Button.Label>{t("followUps.title")}</Button.Label>
+    </Button>
+  );
+}
+
 const MessageRow = memo(function MessageRow({
   message,
   isFirstUser,
@@ -807,6 +830,19 @@ const MessageRow = memo(function MessageRow({
     };
     const chatAttachmentOf = (file: MessageFileTarget) =>
       onlyAttachmentNamed(chatAttachments(), messageTargetFileName(file));
+    const shownInMessage = (file: MessageFileTarget | null) =>
+      file !== null && fileAttachments?.some((attachment) => attachment.name === messageTargetFileName(file)) === true;
+    const link = (href: string) => {
+      const target = messageLinkFileTargets(href, fileAgentId);
+      if (!target) return null;
+      return () =>
+        void openFile(
+          target.file,
+          target.written,
+          (target.written && attachmentOf(target.written)) || attachmentOf(target.file),
+          (target.written && chatAttachmentOf(target.written)) || chatAttachmentOf(target.file),
+        );
+    };
     return {
       code: (text) => {
         const target = messageFileTarget(text, directory, fileAgentId);
@@ -814,16 +850,11 @@ const MessageRow = memo(function MessageRow({
           ? () => void openFile(target.file, target.written, attachmentOf(target.file), chatAttachmentOf(target.file))
           : null;
       },
-      link: (href) => {
+      link,
+      image: (href) => {
         const target = messageLinkFileTargets(href, fileAgentId);
-        if (!target) return null;
-        return () =>
-          void openFile(
-            target.file,
-            target.written,
-            (target.written && attachmentOf(target.written)) || attachmentOf(target.file),
-            (target.written && chatAttachmentOf(target.written)) || chatAttachmentOf(target.file),
-          );
+        if (!target || shownInMessage(target.file) || shownInMessage(target.written)) return null;
+        return link(href);
       },
     };
   }, [
@@ -932,6 +963,8 @@ const MessageRow = memo(function MessageRow({
       <RoutineRunGroupRow key={message.id} group={message} />
     ) : message.kind === "context-reset" ? (
       <ContextResetMarkerRow key={message.id} muted={muted} />
+    ) : message.kind === "meet" ? (
+      <MeetCallRow key={message.id} call={message.call} agentId={shared.fileAgentId} serverId={serverId} />
     ) : message.kind === "no-answer" ? (
       <NoAnswerNotice key={message.id} text={message.text} />
     ) : message.kind === "plan-stopped" ? (
@@ -942,8 +975,18 @@ const MessageRow = memo(function MessageRow({
       />
     ) : message.kind === "app-suggestion" ? (
       <ChatAppSuggestion key={message.id} serverId={serverId} messageId={message.id} appId={message.appId} />
+    ) : message.kind === "proactivity-setting" ? (
+      <ProactivitySetting key={message.id} serverId={serverId} />
     ) : message.kind === "mcp-sign-in" ? (
       <ChatMcpSignIn key={message.id} serverId={serverId} messageId={message.id} mcpServerId={message.mcpServerId} />
+    ) : message.kind === "skill-suggestion" ? (
+      <ChatSkillSuggestion
+        key={message.id}
+        serverId={serverId}
+        messageId={message.id}
+        suggestion={message.suggestion}
+        saved={message.saved}
+      />
     ) : message.kind === "custom-widget" ? (
       <ChatCustomWidgetCard
         key={message.id}
@@ -980,6 +1023,7 @@ const MessageRow = memo(function MessageRow({
         uiBlock={message.uiBlock}
         controller={questionForm}
         canSend={canAnswer}
+        onLoadPrompt={shared.loadPrompt}
         onActivate={
           shared.canSelectQuestion && (shared.selectableQuestionIds?.has(message.id) ?? true)
             ? () => actions.selectQuestion(message.id)
@@ -1134,7 +1178,9 @@ const MessageRow = memo(function MessageRow({
   const replyPreview =
     source?.kind === "message"
       ? mentionDraft(source.body).text || t("mobile.chat.reply.attachment")
-      : t("mobile.chat.reply.unavailable");
+      : source?.kind === "routine" && source.card
+        ? source.routineName
+        : t("mobile.chat.reply.unavailable");
   return (
     <View
       key={message.id}
@@ -1195,7 +1241,7 @@ const MessageRow = memo(function MessageRow({
           agentId={shared.fileAgentId}
         />
       ) : null}
-      {message.author === "agent" && replyStopped(message.status) ? (
+      {message.author === "agent" && replyStopped(message) ? (
         <ReplyStoppedNotice onKeepWorking={canAnswer ? shared.keepWorking : undefined} />
       ) : null}
       {outbox ? <ChatOutboxStatus status={outbox} /> : null}
@@ -1567,13 +1613,14 @@ function messageCopyText(message: ChatBubbleMessage): string {
   ).trim();
 }
 
-function replyStopped(status: ChatBubbleMessage["status"]): boolean {
-  return status === "failed" || status === "interrupted";
+function replyStopped(message: ChatBubbleMessage): boolean {
+  if (message.status === "interrupted") return true;
+  return message.status === "failed" && !message.imageGeneration && !message.videoGeneration;
 }
 
 function offersKeepWorking(message: ChatMessage): boolean {
   if (message.kind === "plan-stopped") return true;
-  return message.kind === "message" && message.author === "agent" && replyStopped(message.status);
+  return message.kind === "message" && message.author === "agent" && replyStopped(message);
 }
 
 function TurnFailure({
@@ -1606,6 +1653,161 @@ function TurnFailure({
     <View className="items-end gap-2 self-end">
       {notice}
       <TurnRetryActions offer={retry} serverId={serverId} agentId={agentId} />
+    </View>
+  );
+}
+
+function MeetCallRow({
+  call,
+  agentId,
+  serverId,
+}: {
+  call: Extract<ChatMessage, { kind: "meet" }>["call"];
+  agentId: string | undefined;
+  serverId: string;
+}) {
+  const { t, sourceText, errorMessage, format } = useText();
+  const canControl = useMobileWorkspaceSelector((workspace) => workspace.canControlMeet(serverId));
+  const canRetry = useMobileWorkspaceSelector((workspace) => workspace.canRetryMeet(serverId));
+  const canRead = useMobileWorkspaceSelector((workspace) => workspace.canReadThreads(serverId));
+  const send = useMobileWorkspaceSelector((workspace) => workspace.sendMessage);
+  const [pending, setPending] = useState<MeetAction | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [visible, setVisible] = useState(0);
+  const phase = call.phase;
+  const labels = {
+    partial: "mobile.chat.meet.partial",
+    joining: "mobile.chat.meet.joining",
+    live: "mobile.chat.meet.live",
+    leaving: "mobile.chat.meet.leaving",
+    ended: call.lines.length ? "mobile.chat.meet.saved" : "mobile.chat.meet.ended",
+    failed: "mobile.chat.meet.failed",
+  } as const;
+  const notice = call.progress ?? (phase === "failed" ? call.notice : undefined);
+  const tone =
+    phase === "live"
+      ? "text-success-text"
+      : phase === "failed"
+        ? "text-warning-text"
+        : phase === "ended" && call.lines.length
+          ? "text-accent"
+          : "text-muted";
+  const control = (action: MeetAction) => {
+    if (!canControl || pending || !call.id || !agentId || phase === "partial") return;
+    setPending(action);
+    setError(null);
+    send(agentId, `/meet ${action}`, [], call.id, serverId, Crypto.randomUUID())
+      .catch((cause: unknown) => setError(errorMessage(cause, t("mobile.chat.meet.controlFailed"))))
+      .finally(() => setPending(null));
+  };
+  return (
+    <View className="gap-2 py-2">
+      <View className="flex-row flex-wrap items-center gap-2">
+        <Typography.Paragraph type="body-sm" weight="semibold">
+          {t("mobile.chat.meet.transcript")}
+        </Typography.Paragraph>
+        <Typography.Paragraph type="body-xs" className={tone}>
+          {t(labels[phase])}
+        </Typography.Paragraph>
+      </View>
+      {notice ? (
+        <Typography.Paragraph type="body-sm" className="text-muted">
+          {sourceText(notice)}
+        </Typography.Paragraph>
+      ) : null}
+      <View className="flex-row flex-wrap items-center gap-2">
+        {call.lines.length ? (
+          <Button size="sm" variant="tertiary" onPress={() => setVisible(visible ? 0 : 20)}>
+            <Button.Label>
+              {visible ? t("mobile.chat.meet.hide") : t("mobile.chat.meet.lines", { count: call.lines.length })}
+            </Button.Label>
+          </Button>
+        ) : null}
+        {agentId && call.taskId && canRead ? (
+          <Button
+            size="sm"
+            variant="tertiary"
+            onPress={() => {
+              if (call.taskId)
+                router.push({ pathname: "/task/[taskId]", params: { taskId: call.taskId, agentId, serverId } });
+            }}
+          >
+            <Button.Label>{t("mobile.chat.meet.thread")}</Button.Label>
+          </Button>
+        ) : null}
+        {agentId && call.id && canControl && phase !== "leaving" && phase !== "partial" ? (
+          <>
+            {phase !== "joining" ? (
+              <Button size="sm" variant="tertiary" isDisabled={!!pending} onPress={() => control("reconnect")}>
+                {pending === "reconnect" ? <Spinner size="sm" /> : null}
+                <Button.Label>{t("mobile.chat.meet.reconnect")}</Button.Label>
+              </Button>
+            ) : null}
+            {phase === "joining" || phase === "live" ? (
+              <Button size="sm" variant="danger-soft" isDisabled={!!pending} onPress={() => control("leave")}>
+                {pending === "leave" ? <Spinner size="sm" /> : null}
+                <Button.Label>{phase === "joining" ? t("common.cancel") : t("mobile.chat.meet.leave")}</Button.Label>
+              </Button>
+            ) : null}
+          </>
+        ) : null}
+      </View>
+      {error ? (
+        <Typography.Paragraph type="body-xs" accessibilityRole="alert" className="text-danger-text">
+          {error}
+        </Typography.Paragraph>
+      ) : null}
+      {agentId && call.id && canControl && phase === "live" ? (
+        <MeetModelMenu key={call.id} serverId={serverId} callId={call.id} modelId={call.modelId} disabled={!!pending} />
+      ) : null}
+      {phase === "live" && call.modelFallback ? (
+        <Typography.Paragraph type="body-xs" className="text-muted">
+          {t("status.agent.meetModelFallback")}
+        </Typography.Paragraph>
+      ) : null}
+      {canControl && canRetry && agentId && call.id && phase === "live"
+        ? call.interrupted?.map((item) => (
+            <View key={item.id} className="gap-1">
+              <Typography.Paragraph type="body-sm">
+                {t("mobile.chat.meet.interruptedRequest", { text: item.text })}
+              </Typography.Paragraph>
+              <Button size="sm" variant="secondary" isDisabled={!!pending} onPress={() => control(`retry ${item.id}`)}>
+                <Button.Label>{t("common.retry")}</Button.Label>
+              </Button>
+            </View>
+          ))
+        : null}
+      {visible > 0 && call.lines.length > visible ? (
+        <Button size="sm" variant="ghost" onPress={() => setVisible((count) => count + 20)}>
+          <Button.Label>{t("mobile.chat.meet.earlier")}</Button.Label>
+        </Button>
+      ) : null}
+      {visible > 0
+        ? call.lines.slice(-visible).map((line) => {
+            const entry = meetLine(line.itemType, line.text, call.guest);
+            const speaker =
+              entry.speaker ??
+              (line.itemType === "call-status" ? t("mobile.chat.meet.openbot") : t("mobile.chat.meet.unknownSpeaker"));
+            const at = messageTime(line.createdAt);
+            return (
+              <View key={line.id} className="gap-1">
+                <View className="flex-row flex-wrap items-baseline gap-2">
+                  <Typography.Paragraph type="body-xs" weight="semibold">
+                    {speaker}
+                  </Typography.Paragraph>
+                  {Number.isNaN(at) ? null : (
+                    <Typography.Paragraph type="body-xs" className="text-muted">
+                      {format.date(new Date(at), { ...MESSAGE_TIME, second: "2-digit" })}
+                    </Typography.Paragraph>
+                  )}
+                </View>
+                <Typography.Paragraph type="body-sm" selectable>
+                  {entry.notice ? sourceText(entry.text) : entry.text}
+                </Typography.Paragraph>
+              </View>
+            );
+          })
+        : null}
     </View>
   );
 }
@@ -1767,6 +1969,7 @@ export const ChatMessageList = memo(function ChatMessageList({
   onOpenSubagents,
   onOpenMemoryChanges,
   onKeepWorking,
+  onSendCardReply,
   questionForm,
   onSelectQuestion,
   selectableQuestionIds,
@@ -1793,6 +1996,7 @@ export const ChatMessageList = memo(function ChatMessageList({
   showStarter,
   topInset,
   onRetryHistory,
+  onLoadPrompt,
   onReply,
   onBranch,
   onDeleteMessage,
@@ -2168,6 +2372,7 @@ export const ChatMessageList = memo(function ChatMessageList({
       chatAttachments,
       openSubagents: onOpenSubagents,
       openMemoryChanges: onOpenMemoryChanges,
+      loadPrompt: onLoadPrompt,
       keepWorking: onKeepWorking,
       openFile: messageFiles.open,
       actions,
@@ -2208,6 +2413,7 @@ export const ChatMessageList = memo(function ChatMessageList({
       chatAttachments,
       onOpenSubagents,
       onOpenMemoryChanges,
+      onLoadPrompt,
       onKeepWorking,
       messageFiles.open,
       actions,
@@ -2251,21 +2457,47 @@ export const ChatMessageList = memo(function ChatMessageList({
     groups: new Map(),
   }));
   const managesRoutines = useMobileWorkspaceSelector((current) => current.canManageEvents(target.serverId));
-  const openRoutine = useMemo(
+  const access = useAgentAccessLevels(target.serverId);
+  const level = target.kind === "agent" ? access.level(target.id) : null;
+  const cardsAvailable = useMobileWorkspaceSelector(
+    (workspace) =>
+      workspace.canUseRoutineCards(target.serverId) &&
+      workspace.servers.some((server) => server.id === target.serverId && server.state === "online"),
+  );
+  const canControlRuns = cardsAvailable && (!access.limited || level === "chat" || level === "manage");
+  const routineChat = useMemo(
     () =>
-      target.kind === "agent" && managesRoutines
-        ? (routineId: string) =>
-            router.push({
-              pathname: "/agent-info/[agentId]/routine",
-              params: { agentId: target.id, serverId: target.serverId, recordId: routineId },
-            })
+      target.kind === "agent"
+        ? {
+            agentId: target.id,
+            serverId: target.serverId,
+            canReadRuns: canControlRuns || (cardsAvailable && level === "view"),
+            canControlRuns,
+            openRoutine: managesRoutines
+              ? (routineId: string) =>
+                  router.push({
+                    pathname: "/agent-info/[agentId]/routine",
+                    params: { agentId: target.id, serverId: target.serverId, recordId: routineId },
+                  })
+              : undefined,
+          }
         : null,
-    [target.kind, target.id, target.serverId, managesRoutines],
+    [target.kind, target.id, target.serverId, managesRoutines, cardsAvailable, level, canControlRuns],
   );
   const canManageInstructions = useMobileWorkspaceSelector((current) =>
     current.canManageAgentInstructions(target.serverId),
   );
   const canManageProviders = useMobileWorkspaceSelector((current) => current.canManageProviders(target.serverId));
+  const skillSuggestionTurnActive = Boolean(activeTurnId) || sending || awaitingTurn;
+  const skillSuggestionReply = useMemo<SkillSuggestionReply>(
+    () => ({
+      agentId: target.kind === "agent" ? target.id : null,
+      focused: isFocused,
+      turnActive: skillSuggestionTurnActive,
+      sendReply: target.kind === "agent" && canSend ? (onSendCardReply ?? null) : null,
+    }),
+    [target.kind, target.id, isFocused, skillSuggestionTurnActive, canSend, onSendCardReply],
+  );
   const eventActions = useMemo<ChatEventActions>(() => {
     const openProvider = canManageProviders
       ? (provider: AgentProviderId) =>
@@ -2313,7 +2545,11 @@ export const ChatMessageList = memo(function ChatMessageList({
   const highlight = useMemo(() => ({ color: highlightColor, shown: highlightShown }), [highlightColor, highlightShown]);
   const lastMessage = messages.findLast(
     (message) =>
-      message.kind !== "skill" && message.kind !== "site" && message.kind !== "notice" && message.kind !== "compaction",
+      message.kind !== "skill" &&
+      message.kind !== "skill-suggestion" &&
+      message.kind !== "site" &&
+      message.kind !== "notice" &&
+      message.kind !== "compaction",
   );
   const keepWorkingRowId =
     onKeepWorking &&
@@ -2753,9 +2989,11 @@ export const ChatMessageList = memo(function ChatMessageList({
                           <ChatTimesMountedContext value={timesMounted}>
                             <ListHeaderContext value={listHeader}>
                               <ListFooterContext value={listFooter}>
-                                <RoutineOpenContext value={openRoutine}>
+                                <RoutineOpenContext value={routineChat}>
                                   <ChatEventActionsContext value={eventActions}>
-                                    <PreviewListContext value={listRef}>{list}</PreviewListContext>
+                                    <SkillSuggestionReplyContext value={skillSuggestionReply}>
+                                      <PreviewListContext value={listRef}>{list}</PreviewListContext>
+                                    </SkillSuggestionReplyContext>
                                   </ChatEventActionsContext>
                                 </RoutineOpenContext>
                               </ListFooterContext>

@@ -30,7 +30,11 @@ import { ChatVisual } from "@openbot/ui/features/conversation/ChatVisual";
 import { type CodeToken, fileCodeLanguage, highlightedCodeLines } from "@openbot/ui/features/conversation/CodeBlock";
 import { MarkdownFilePreview } from "@openbot/ui/features/conversation/MarkdownFilePreview";
 import type { QuoteShortcutModifier } from "@openbot/ui/features/conversation/SelectionActions";
-import { SpreadsheetFilePreview } from "@openbot/ui/features/conversation/SpreadsheetFilePreview";
+import {
+  type OpenSpreadsheetCanvas,
+  type SpreadsheetCellEditing,
+  SpreadsheetFilePreview,
+} from "@openbot/ui/features/conversation/SpreadsheetFilePreview";
 import { WordFilePreview } from "@openbot/ui/features/conversation/WordFilePreview";
 import { useText } from "@openbot/ui/text";
 import { holdFlag } from "@openbot/ui/utils";
@@ -84,6 +88,8 @@ interface FilePreviewPanelProps {
   onDownload?: FileToolbarHandler;
   onReveal?: FileToolbarHandler | undefined;
   transfer?: FileTransferProgress | undefined;
+  spreadsheetEditing?: SpreadsheetCellEditing | undefined;
+  openSpreadsheetCanvas?: OpenSpreadsheetCanvas | undefined;
   onClose: () => void;
 }
 
@@ -155,8 +161,6 @@ export default function FilePreviewPanel(props: FilePreviewPanelProps) {
     };
     void pending.then(settle, settle);
   };
-  let currentPreviewUrl: string | null = null;
-  let revealFrame: number | undefined;
   const file = () => (props.directory ? null : props.preview);
   const previewKind = () => file()?.previewKind;
   const pageUrl = () => (previewKind() === "text" ? props.pageUrl : null) ?? null;
@@ -235,8 +239,6 @@ export default function FilePreviewPanel(props: FilePreviewPanelProps) {
       return { directUrl, kind: preview.previewKind, bytes: preview.bytes, mimeType: preview.mimeType };
     },
     (preview) => {
-      if (currentPreviewUrl) URL.revokeObjectURL(currentPreviewUrl);
-      currentPreviewUrl = null;
       if (!preview) {
         setPreviewUrl(null);
         return;
@@ -260,29 +262,23 @@ export default function FilePreviewPanel(props: FilePreviewPanelProps) {
         };
       }
       const url = URL.createObjectURL(blob);
-      currentPreviewUrl = url;
       setPreviewUrl(url);
+      return () => URL.revokeObjectURL(url);
     },
   );
-  onSettled(() => () => {
-    if (currentPreviewUrl) URL.revokeObjectURL(currentPreviewUrl);
-    if (revealFrame !== undefined) cancelAnimationFrame(revealFrame);
-  });
 
   let panel!: HTMLElement;
   onSettled(() => {
     const conversation = panel.closest("[data-side-split]") ? null : panel.closest(".conversation-panel");
-    return conversation ? holdFlag(conversation, "file-preview-panel") : undefined;
-  });
-
-  const revealPanel = (element: HTMLElement) => {
-    panel = element;
-    revealFrame = requestAnimationFrame(() => {
-      revealFrame = requestAnimationFrame(() => {
-        setRevealed(true);
-      });
+    const release = conversation ? holdFlag(conversation, "file-preview-panel") : undefined;
+    let frame = requestAnimationFrame(() => {
+      frame = requestAnimationFrame(() => setRevealed(true));
     });
-  };
+    return () => {
+      cancelAnimationFrame(frame);
+      release?.();
+    };
+  });
 
   const toggleWrapLines = () => {
     const wrap = !wrapLines();
@@ -296,7 +292,9 @@ export default function FilePreviewPanel(props: FilePreviewPanelProps) {
 
   return (
     <aside
-      ref={revealPanel}
+      ref={(node) => {
+        panel = node;
+      }}
       id="file-preview-panel"
       class="browser-panel file-preview-panel t-panel-slide"
       data-open={revealed() ? "true" : "false"}
@@ -516,10 +514,17 @@ export default function FilePreviewPanel(props: FilePreviewPanelProps) {
           />
         </Show>
         <Show when={previewKind() === "spreadsheet"}>
-          <SpreadsheetFilePreview class="file-preview-spreadsheet" bytes={file()?.bytes ?? null} />
+          <SpreadsheetFilePreview
+            class="file-preview-spreadsheet"
+            bytes={file()?.bytes ?? null}
+            fileKey={props.fileKey ?? file()?.name}
+            editing={props.spreadsheetEditing}
+            openCanvas={props.openSpreadsheetCanvas}
+            onOpenLink={props.onOpenLink}
+          />
         </Show>
         <Show when={previewKind() === "document"}>
-          <WordFilePreview class="file-preview-markdown" bytes={file()?.bytes ?? null} />
+          <WordFilePreview class="file-preview-document" bytes={file()?.bytes ?? null} onOpenLink={props.onOpenLink} />
         </Show>
         <Show when={previewKind() === "none"}>
           <div class="file-preview-unsupported">

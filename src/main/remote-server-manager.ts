@@ -189,7 +189,7 @@ import {
   RemoteAttachmentCache,
 } from "./remote-attachment-cache";
 import { attachmentPieceRange, RemoteAttachmentPieces } from "./remote-attachment-pieces";
-import type { RemoteConnectTrace } from "./remote-connect-trace";
+import type { HostDirectoryTrace } from "./remote-connect-trace";
 import {
   decodeConversationPageFromHost,
   decodeConversationReadState,
@@ -292,7 +292,7 @@ interface RemoteServerManagerOptions {
   webrtcTransport?: TeamWebRtcClientTransport;
   getLocalHostId?: () => string | null;
   hostedServers?: HostedServerWakeHooks;
-  connectTrace?: RemoteConnectTrace;
+  connectTrace?: HostDirectoryTrace;
   accountReady?: Effect.Effect<unknown, RemoteWorkflowError>;
   localNotificationLevels?: LocalNotificationLevels;
   localNotificationRules?: LocalNotificationRules;
@@ -420,9 +420,11 @@ export class RemoteServerManager extends EventEmitter<RemoteServerEvents> {
   readonly #headlessHost: boolean;
   readonly #remoteViewerProxy: RemoteViewerProxy | null;
   #selections = Semaphore.makeUnsafe(1);
-  readonly #directorySync = Semaphore.makeUnsafe(1);
-  readonly #initialDirectory = Deferred.makeUnsafe<void>();
-  readonly #connectTrace: RemoteConnectTrace | null;
+  readonly #directory = {
+    ready: Deferred.makeUnsafe<void>(),
+    updates: Semaphore.makeUnsafe(1),
+  };
+  readonly #connectTrace: RemoteServerManagerOptions["connectTrace"];
   readonly #accountReady: Effect.Effect<unknown, RemoteWorkflowError>;
   #muteExpiryTimer: ReturnType<typeof setTimeout> | null = null;
   readonly #rejectedHostKeys = new Set<string>();
@@ -458,7 +460,7 @@ export class RemoteServerManager extends EventEmitter<RemoteServerEvents> {
     this.#removedLocalHostId = options.removedLocalHostId ?? null;
     this.#getLocalHostId = options.getLocalHostId ?? (() => null);
     this.#hostedServers = options.hostedServers ?? null;
-    this.#connectTrace = options.connectTrace ?? null;
+    this.#connectTrace = options.connectTrace;
     this.#accountReady = options.accountReady ?? Effect.void;
     this.#localLevels = options.localNotificationLevels ?? null;
     this.#localRules = options.localNotificationRules ?? null;
@@ -612,7 +614,9 @@ export class RemoteServerManager extends EventEmitter<RemoteServerEvents> {
       this.#background(
         this.#owned(
           Effect.gen({ self: this }, function* () {
-            if (server && capabilityRead !== null) yield* this.#readCapabilities(server, capabilityRead);
+            const capabilities =
+              server && capabilityRead !== null ? this.#readCapabilities(server, capabilityRead) : Effect.void;
+            yield* capabilities;
             this.#connectTrace?.mark(serverId, "compatibility");
             if (this.#webrtcTransport?.isConnected(serverId)) this.#syncOnline(serverId, initialSyncAccepted);
             if (capabilityRead === null) this.#emitChanged();
@@ -814,56 +818,60 @@ export class RemoteServerManager extends EventEmitter<RemoteServerEvents> {
 
       yield* this.#store.load();
       this.#scheduleMuteExpiry();
-      this.#initializeConnectionStates();
-      if (!transport) {
-        Deferred.doneUnsafe(this.#initialDirectory, Effect.void);
-        return;
-      }
-      for (const server of this.#store.servers) {
-        if (server.transport === "webrtc-v2" && server.publicKey) transport.pinHostKey(server.id, server.publicKey);
-      }
-      if (this.#store.servers.some((server) => server.transport === "webrtc-v2"))
-        this.#background(transport.warmBridge());
-      transport.beginHostKeySync();
-      const startedAt = performance.now();
-      this.#background(
-        this.#owned(
-          this.#accountReady.pipe(
-            Effect.andThen(this.#syncWebRtcHosts()),
-            Effect.tap(() => Effect.sync(() => this.#initializeConnectionStates())),
-            Effect.tap(() => (this.#events.enabled ? this.startEventConnections() : Effect.void)),
-            Effect.tap(() => Effect.sync(() => this.#emitChanged())),
-            Effect.onExit((exit) =>
-              Effect.sync(() => {
-                this.#connectTrace?.directory(performance.now() - startedAt, Exit.isSuccess(exit) ? "ok" : "error");
-                transport.endHostKeySync();
-                Deferred.doneUnsafe(this.#initialDirectory, Effect.void);
-              }),
-            ),
-          ),
-        ),
-      );
+      this.#registerStoredServers();
+      if (transport) this.#startDirectory(transport);
+      else yield* Deferred.succeed(this.#directory.ready, undefined);
     },
     (operation) => this.#owned(operation),
   ).bind(this);
 
-  readonly awaitHostDirectory = Effect.fn("RemoteManager.awaitHostDirectory")(function* (this: RemoteServerManager) {
-    yield* Deferred.await(this.#initialDirectory);
-  }).bind(this);
+  #startDirectory(transport: TeamWebRtcClientTransport): void {
+    const saved = this.#store.servers.filter(({ transport }) => transport === "webrtc-v2");
+    for (const { id, publicKey } of saved) {
+      if (publicKey) transport.pinHostKey(id, publicKey);
+    }
+    if (saved.length) this.#background(transport.warmBridge());
 
-  connectActiveServer(): void {
-    if (this.#headlessHost) return;
-    const transport = this.#webrtcTransport;
-    const server = this.#store.find(this.#store.activeServerId);
-    if (!transport || server?.transport !== "webrtc-v2") return;
-    this.#background(this.#owned(transport.connect(server.id)));
+    transport.beginHostKeySync();
+    const start = performance.now();
+    const initialSync = Effect.gen({ self: this }, function* () {
+      yield* this.#accountReady;
+      yield* this.#syncWebRtcHosts();
+      this.#registerStoredServers();
+      if (this.#events.enabled) yield* this.startEventConnections();
+      this.#emitChanged();
+    });
+    this.#background(
+      this.#owned(initialSync).pipe(
+        Effect.onExit((exit) =>
+          Effect.sync(() => {
+            const outcome = Exit.isSuccess(exit) ? "ok" : "error";
+            this.#connectTrace?.directory(performance.now() - start, outcome);
+          }),
+        ),
+        Effect.ensuring(Effect.sync(() => transport.endHostKeySync())),
+        Effect.ensuring(Deferred.succeed(this.#directory.ready, undefined)),
+      ),
+    );
   }
 
-  #initializeConnectionStates(): void {
-    for (const server of this.#store.servers) {
-      if (this.#connections.stateFor(server.id) !== null) continue;
-      this.#connections.setState(server.id, "offline");
-      if (server.transport === "webrtc-v2") this.#connections.startCheckingCompatibility(server.id);
+  readonly awaitHostDirectory = () =>
+    Deferred.await(this.#directory.ready).pipe(Effect.withSpan("RemoteManager.awaitHostDirectory"));
+
+  connectActiveServer(): void {
+    const transport = this.#webrtcTransport;
+    if (this.#headlessHost || !transport) return;
+    const active = this.#store.find(this.#store.activeServerId);
+    if (active?.transport === "webrtc-v2") this.#background(this.#owned(transport.connect(active.id)));
+  }
+
+  #registerStoredServers(): void {
+    const connections = this.#connections;
+    for (const { id, transport } of this.#store.servers) {
+      if (connections.stateFor(id) === null) {
+        connections.setState(id, "offline");
+        if (transport === "webrtc-v2") connections.startCheckingCompatibility(id);
+      }
     }
   }
 
@@ -2815,6 +2823,7 @@ export class RemoteServerManager extends EventEmitter<RemoteServerEvents> {
           channelPicture: true,
           channelBrowser: true,
           channelTaskRetry: true,
+          channelParallelLimit: true,
           providerManyAccounts: true,
           providerManyAccountsV2: true,
         }),
@@ -3197,28 +3206,29 @@ export class RemoteServerManager extends EventEmitter<RemoteServerEvents> {
       this.#attachmentPieces.clear();
       yield* this.#pictures.clear();
       if (!transport) return;
-      yield* transport.forgetStoredSessions();
-      yield* Effect.forEach(
-        this.#store.servers.filter((server) => server.transport === "webrtc-v2"),
-        (server) => transport.disconnect(server.id),
-        { concurrency: "unbounded", discard: true },
+      yield* transport.forgetStoredSessions().pipe(
+        Effect.andThen(() =>
+          Effect.forEach(
+            this.#store.servers.filter((server) => server.transport === "webrtc-v2"),
+            ({ id }) => transport.disconnect(id),
+            { concurrency: "unbounded", discard: true },
+          ),
+        ),
       );
     },
     (operation) => this.#owned(operation),
   ).bind(this);
 
-  readonly #syncWebRtcHosts = Effect.fn("RemoteManager.syncWebRtcHosts")(function* (
-    this: RemoteServerManager,
-  ): Effect.fn.Return<void, RemoteWorkflowError, RemoteRequest> {
+  #syncWebRtcHosts(): Effect.Effect<void, RemoteWorkflowError, RemoteRequest> {
     const transport = this.#webrtcTransport;
-    if (!transport) return;
-    yield* this.#directorySync.withPermit(this.#syncWebRtcHostsOnce(transport));
-  });
+    const update = transport ? this.#directory.updates.withPermit(this.#refreshDirectory(transport)) : Effect.void;
+    return update.pipe(Effect.withSpan("RemoteManager.syncWebRtcHosts"));
+  }
 
-  readonly #syncWebRtcHostsOnce = Effect.fn("RemoteManager.syncWebRtcHostsOnce")(function* (
+  readonly #refreshDirectory = Effect.fn("RemoteManager.syncWebRtcHostsOnce")(function* (
     this: RemoteServerManager,
     transport: TeamWebRtcClientTransport,
-  ): Effect.fn.Return<void, RemoteWorkflowError, RemoteRequest> {
+  ) {
     const hosts = (yield* transport.listHosts()).filter((host) => host.hostId !== this.#removedLocalHostId);
     const email = yield* remoteDecode(() => this.#centralAccount.getEmail());
     const localHostId = this.#getLocalHostId();

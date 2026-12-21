@@ -5,6 +5,7 @@ import type {
   RoutineRunStatus,
   UpdateRoutineInput,
 } from "@openbot/contracts/ipc";
+import { databaseRow, databaseRows, requiredStringColumn } from "./database/database-rows";
 import type { OpenBotDatabase } from "./openbot-database";
 import {
   type DueRoutine,
@@ -37,6 +38,21 @@ export class AgentRoutineStore extends RoutineStore {
     return this.listRoutines(agentId).map(toRoutine);
   }
 
+  mainChatRoutineIds(agentId: string, routineId?: string): ReadonlySet<string> {
+    const rows = this.database.connection
+      .prepare(
+        `SELECT routine_id FROM projection_agent_routines AS routine
+       WHERE agent_id = ? AND run_in = 'chat' AND (? IS NULL OR routine_id = ?)
+         AND (SELECT json_extract(payload_json, '$.legacyChat') FROM orchestration_events
+              WHERE aggregate_type = 'agent-routine' AND aggregate_id = routine.routine_id
+                AND event_type IN ('routine.created', 'routine.updated')
+                AND json_type(payload_json, '$.legacyChat') IS NOT NULL
+              ORDER BY sequence DESC LIMIT 1) = 1`,
+      )
+      .all(agentId, routineId ?? null, routineId ?? null);
+    return new Set(databaseRows(rows).map((row) => requiredStringColumn(row, "routine_id")));
+  }
+
   get(agentId: string, routineId: string): Routine | null {
     const routine = this.getRoutine(agentId, routineId);
     return routine ? toRoutine(routine) : null;
@@ -45,6 +61,7 @@ export class AgentRoutineStore extends RoutineStore {
   duplicate(sourceAgentId: string, targetAgentId: string, now = new Date()): Map<string, Routine> {
     const duplicated = new Map<string, Routine>();
     for (const routine of this.list(sourceAgentId)) {
+      const endOpen = routine.endsAt !== undefined && !routine.ended && Date.parse(routine.endsAt) > now.getTime();
       duplicated.set(
         routine.id,
         this.create(
@@ -52,13 +69,14 @@ export class AgentRoutineStore extends RoutineStore {
             agentId: targetAgentId,
             name: routine.name,
             instruction: routine.instruction,
-            active: routine.active,
+            active: routine.active && (routine.endsAt === undefined || endOpen),
             timezone: routine.timezone,
             schedule: routine.trigger.schedule,
             ...(routine.limitPolicy ? { limitPolicy: routine.limitPolicy } : {}),
             ...(routine.missedPolicy ? { missedPolicy: routine.missedPolicy } : {}),
             ...(routine.runIn ? { runIn: routine.runIn } : {}),
             ...(routine.checkScript ? { checkScript: routine.checkScript } : {}),
+            ...(routine.endsAt && endOpen ? { endsAt: routine.endsAt } : {}),
           },
           now,
         ),
@@ -67,12 +85,12 @@ export class AgentRoutineStore extends RoutineStore {
     return duplicated;
   }
 
-  create(input: CreateRoutineInput, now = new Date()): Routine {
+  create(input: CreateRoutineInput & { legacyChat?: boolean }, now = new Date()): Routine {
     const { agentId, ...fields } = input;
     return toRoutine(this.createRoutine(agentId, fields, now));
   }
 
-  update(input: UpdateRoutineInput, now = new Date()): Routine {
+  update(input: UpdateRoutineInput & { legacyChat?: boolean }, now = new Date()): Routine {
     const { agentId, ...fields } = input;
     return toRoutine(this.updateRoutine(agentId, fields, now));
   }
@@ -120,6 +138,10 @@ export class AgentRoutineStore extends RoutineStore {
     return this.activeRunRows(agentId, routineId).map(toRun);
   }
 
+  openRuns(agentId: string): RoutineRun[] {
+    return this.openRunRows(agentId).map(toRun);
+  }
+
   openRunDeliveryIds(agentId: string): ReadonlySet<string> {
     return new Set(this.openRunRows(agentId).flatMap((run) => (run.handleId ? [run.handleId] : [])));
   }
@@ -156,8 +178,32 @@ export class AgentRoutineStore extends RoutineStore {
     return toRun(this.attachHandleRow(runId, deliveryId));
   }
 
-  updateRunStatus(runId: string, status: RoutineRunStatus, error: string | null = null): RoutineRun {
-    return toRun(this.updateRunRow(runId, status, error));
+  nextProviderFailureCount(run: RoutineRun): number {
+    if (run.kind !== "scheduled" || run.source || run.missed) return 0;
+    const routine = this.get(run.agentId, run.routineId);
+    if (!routine?.active || routine.trigger.id !== run.triggerId || run.createdAt < routine.updatedAt) return 0;
+    const previous = databaseRow(
+      this.database.connection
+        .prepare(
+          `SELECT json_extract(event.payload_json, '$.providerFailures') AS failures
+         FROM projection_routine_runs AS prior
+         LEFT JOIN orchestration_events AS event ON event.sequence = prior.last_event_sequence
+         WHERE prior.routine_id = ? AND prior.agent_id = ? AND prior.missed_count IS NULL
+           AND prior.created_at >= ? AND (prior.created_at, prior.run_id) < (?, ?)
+         ORDER BY prior.created_at DESC, prior.run_id DESC LIMIT 1`,
+        )
+        .get(run.routineId, run.agentId, routine.updatedAt, run.createdAt, run.id),
+    );
+    return typeof previous?.failures === "number" ? previous.failures + 1 : 1;
+  }
+
+  updateRunStatus(
+    runId: string,
+    status: RoutineRunStatus,
+    error: string | null = null,
+    providerFailures = 0,
+  ): RoutineRun {
+    return toRun(this.updateRunRow(runId, status, error, providerFailures));
   }
 
   skippedBefore(run: RoutineRun): SkippedRunRows {

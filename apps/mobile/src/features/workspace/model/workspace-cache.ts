@@ -37,10 +37,7 @@ interface CachedServer {
   channels: { channels: ChannelSummary[]; pages: ChannelPage[] } | null;
 }
 
-interface WorkspaceCacheWarmIds {
-  conversations?: ReadonlySet<string>;
-  channels?: ReadonlySet<string>;
-}
+type WorkspaceCacheWarmIds = Partial<Record<"conversations" | "channels", ReadonlySet<string>>>;
 
 export const WORKSPACE_CACHE_SYNC_COLLECTIONS: ReadonlySet<string> = new Set([
   AGENTS_SYNC_COLLECTION.name,
@@ -226,11 +223,11 @@ function decodeCachedChannels(value: unknown): CachedServer["channels"] {
   }
 }
 
-function decodeCachedWarmed(value: unknown): CachedPages["warmed"] {
-  if (!isDynamicRecord(value)) return null;
-  const conversations = Array.isArray(value.conversations) ? value.conversations.filter(isString) : [];
-  const channels = Array.isArray(value.channels) ? value.channels.filter(isString) : [];
-  return { conversations, channels };
+function cachedPrefetchIds(value: unknown): CachedPages["warmed"] {
+  const strings = (list: unknown): string[] => (Array.isArray(list) ? list.filter(isString) : []);
+  return isDynamicRecord(value)
+    ? { conversations: strings(value.conversations), channels: strings(value.channels) }
+    : null;
 }
 
 function decodeCachedChannelSummaries(value: unknown): ChannelSummary[] | null {
@@ -448,7 +445,7 @@ function pagesDecoder(pagesId: string) {
     return {
       conversations: value.conversations.map(decodeConversationPage),
       channelPages: value.channelPages.map(decodeChannelPage),
-      warmed: decodeCachedWarmed(value.warmed),
+      warmed: cachedPrefetchIds(value.warmed),
       syncLogs: decodeSyncLogs(value),
     };
   };

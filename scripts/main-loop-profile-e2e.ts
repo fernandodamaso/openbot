@@ -1,10 +1,11 @@
 import assert from "node:assert/strict";
-import { type ChildProcess, spawn, spawnSync } from "node:child_process";
+import { type ChildProcess, spawn } from "node:child_process";
 import { closeSync, openSync, readFileSync } from "node:fs";
 import { mkdir, mkdtemp, realpath, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { isProfileFrame, isProfileStack, type MainLoopProfileSummary } from "../src/main/main-loop-profile";
+import { buildDesktopProbe, electronPath } from "./desktop-probe";
 import { withoutElectronRuntimeFlags } from "./electron-spawn-env";
 
 const ROOT = resolve(import.meta.dirname, "..");
@@ -12,13 +13,6 @@ const OUT = join(ROOT, ".openbot-build", "main-loop-profile-e2e");
 const TRIGGER = process.argv.includes("--trigger");
 const TIMEOUT_MS = TRIGGER ? 8 * 60_000 : 60_000;
 const BLOCKER = "blockMainLoopForTest app:main-loop-profile-electron.mjs:";
-const electronPath = join(
-  ROOT,
-  "node_modules",
-  "electron",
-  "dist",
-  readFileSync(join(ROOT, "node_modules", "electron", "path.txt"), "utf8").trim(),
-);
 
 await mkdir(OUT, { recursive: true });
 const root = await realpath(await mkdtemp(join(tmpdir(), "openbot-main-loop-profile-")));
@@ -42,19 +36,12 @@ function check(summary: MainLoopProfileSummary, minSelfPct: number): void {
 }
 
 try {
-  const build = spawnSync(process.execPath, [
-    "build",
-    join(ROOT, "scripts", "main-loop-profile-electron.ts"),
-    "--target=node",
-    "--format=esm",
-    "--external=electron",
-    `--outfile=${bundle}`,
-  ]);
-  assert.equal(build.status, 0, `bun build failed: ${build.stderr.toString()}`);
+  buildDesktopProbe("main-loop-profile", bundle);
 
+  const executable = electronPath();
   const log = openSync(join(OUT, "electron.log"), "w");
   const app = spawn(
-    electronPath,
+    executable,
     [bundle, `--user-data=${userData}`, `--result-file=${resultFile}`, ...(TRIGGER ? ["--trigger"] : [])],
     { env: withoutElectronRuntimeFlags(process.env), stdio: ["ignore", log, log] },
   );

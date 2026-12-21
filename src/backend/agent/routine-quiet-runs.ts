@@ -123,35 +123,39 @@ export function settleQuietRoutineTurn(
   provider: AgentProviderRef | undefined,
   routineRun = false,
 ): boolean {
-  const turnMessages = snapshot.messages.filter(
-    (message) => message.author === "assistant" && message.turnId === turnId,
-  );
-  const markers = new Set(
-    turnMessages.filter((message) => isTextAnswer(message) && (noUpdateCalled || isNoUpdateAnswer(message.text))),
-  );
-  const lookalikes = new Set(
-    routineRun
-      ? turnMessages.filter(
-          (message) => isTextAnswer(message) && !markers.has(message) && isRoutineNoUpdateLookalike(message.text),
-        )
-      : [],
-  );
-  if (markers.size === 0 && lookalikes.size === 0 && !noUpdateCalled) return false;
-  const reported = turnMessages.some(
-    (message) => !markers.has(message) && !lookalikes.has(message) && !isWorkNote(message) && carriesContent(message),
-  );
+  const own = (message: ConversationMessage) => message.turnId === turnId && message.author === "assistant";
+  let quietSignal = noUpdateCalled;
+  let reported = false;
+  const markers = new Set<ConversationMessage>();
+  for (const message of snapshot.messages) {
+    if (!own(message) || isWorkNote(message)) continue;
+    if (isTextAnswer(message)) {
+      if (noUpdateCalled || isNoUpdateAnswer(message.text)) {
+        markers.add(message);
+        quietSignal = true;
+        continue;
+      }
+      if (routineRun && isRoutineNoUpdateLookalike(message.text)) {
+        quietSignal = true;
+        continue;
+      }
+    }
+    if (carriesContent(message)) reported = true;
+  }
+  if (!quietSignal) return false;
+
   const narration = quietNarration(provider);
-  const dropped = reported
-    ? markers
-    : new Set(turnMessages.filter((message) => !keptQuietAnswer(message) && !narration(message)));
-  for (let index = snapshot.messages.length - 1; index >= 0; index -= 1) {
-    const message = snapshot.messages[index];
-    if (!message) continue;
-    if (dropped.has(message)) snapshot.messages.splice(index, 1);
-    else if (!reported && message.turnId === turnId && message.author === "assistant") {
-      snapshot.messages[index] = { ...message, itemType: ROUTINE_QUIET_ANSWER_ITEM_TYPE };
+  let kept = 0;
+  for (const message of snapshot.messages) {
+    if (!reported && own(message)) {
+      if (keptQuietAnswer(message) || narration(message)) {
+        snapshot.messages[kept++] = { ...message, itemType: ROUTINE_QUIET_ANSWER_ITEM_TYPE };
+      }
+    } else if (!markers.has(message)) {
+      snapshot.messages[kept++] = message;
     }
   }
+  snapshot.messages.length = kept;
   return !reported;
 }
 
@@ -230,30 +234,26 @@ export function keptQuietAnswer(message: ConversationMessage): boolean {
   return isTextAnswer(message) && message.text.trim() !== "" && !isNoUpdateAnswer(message.text);
 }
 
-export function isTextAnswer(message: ConversationMessage): boolean {
-  return (
-    !isWorkNote(message) &&
-    message.itemType !== "question_prompt" &&
-    !message.attachments?.length &&
-    !message.imageGeneration &&
-    !message.videoGeneration
-  );
+function hasNonTextContent(message: ConversationMessage): boolean {
+  const { itemType, attachments, imageGeneration, videoGeneration } = message;
+  return itemType === "question_prompt" || Boolean(attachments?.length || imageGeneration || videoGeneration);
 }
 
-function isWorkNote(message: ConversationMessage): boolean {
-  return (
-    message.itemType === "commentary" ||
-    message.itemType === CONVERSATION_PLAN_ITEM_TYPE ||
-    message.itemType === CONVERSATION_SUBAGENTS_ITEM_TYPE
-  );
+export function isTextAnswer(message: ConversationMessage): boolean {
+  return !(isWorkNote(message) || hasNonTextContent(message));
+}
+
+function isWorkNote({ itemType }: ConversationMessage): boolean {
+  switch (itemType) {
+    case "commentary":
+    case CONVERSATION_PLAN_ITEM_TYPE:
+    case CONVERSATION_SUBAGENTS_ITEM_TYPE:
+      return true;
+    default:
+      return false;
+  }
 }
 
 function carriesContent(message: ConversationMessage): boolean {
-  return (
-    message.itemType === "question_prompt" ||
-    message.text.trim() !== "" ||
-    Boolean(message.attachments?.length) ||
-    Boolean(message.imageGeneration) ||
-    Boolean(message.videoGeneration)
-  );
+  return hasNonTextContent(message) || message.text.trim().length > 0;
 }

@@ -18,8 +18,9 @@ function sameSteps(left: readonly AgentStep[], right: readonly AgentStep[]): boo
       const other = right[index];
       if (other?.id !== step.id || other.kind !== step.kind) return false;
       if (step.kind === "memory" && other.kind === "memory" && other.change.action !== step.change.action) return false;
-      if (step.kind === "progress" && other.kind === "progress" && other.error !== step.error) return false;
-      return stepText(other) === stepText(step);
+      if (stepText(other) !== stepText(step)) return false;
+      if (step.kind !== "progress") return true;
+      return other.kind === "progress" && step.error === other.error;
     })
   );
 }
@@ -353,18 +354,18 @@ export function createTurnSteps(deps: {
       seenAt.set(id, at);
       timed.push({ step: { id, kind: "thinking", text }, at });
     }
-    const lines = deps.lines()?.[turnId] ?? [];
-    for (const line of lines) {
-      timed.push({ step: { id: line.id, kind: "progress", text: line.text, error: line.error }, at: line.at });
+    function progress(at: number, id: string, text: string, error?: string): void {
+      timed.push({ at, step: { kind: "progress", id, text, error } });
     }
-    if (lines.length === 0) {
-      for (const step of sources().traces.get(turnId)?.steps ?? []) {
-        const at = Date.parse(step.startedAt);
-        if (step.kind !== "tool" || !step.text?.trim() || !Number.isFinite(at)) continue;
-        timed.push({
-          step: { id: `${turnId}:trace:${step.id}`, kind: "progress", text: step.text, error: step.error },
-          at,
-        });
+    const lines = deps.lines()?.[turnId];
+    if (lines?.length) {
+      for (const { id, text, at, error } of lines) progress(at, id, text, error);
+    } else {
+      const trace = sources().traces.get(turnId);
+      for (const { kind, text, startedAt, id, error } of trace?.steps ?? []) {
+        if (kind !== "tool" || !text?.trim()) continue;
+        const time = Date.parse(startedAt);
+        if (Number.isFinite(time)) progress(time, `${turnId}:trace:${id}`, text, error);
       }
     }
     return timed.sort((left, right) => left.at - right.at);

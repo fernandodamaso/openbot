@@ -76,9 +76,9 @@ function counterpartWorkspaceRoot(workspacePath: string, agentId: string): strin
 
 export function isWithin(root: string, candidate: string): boolean {
   const relativePath = relative(root, candidate);
-  return (
-    relativePath !== "" && relativePath !== ".." && !relativePath.startsWith(`..${sep}`) && !isAbsolute(relativePath)
-  );
+  if (!relativePath || isAbsolute(relativePath)) return false;
+  const [first] = relativePath.split(sep, 1);
+  return first !== "..";
 }
 
 function decodePath(value: string): string {

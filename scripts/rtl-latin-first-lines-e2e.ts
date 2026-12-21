@@ -2,13 +2,10 @@ import assert from "node:assert/strict";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { chromium, type Locator, type Page } from "playwright-core";
+import { dockStoryOptions } from "./browser-fixture";
 
 const OUT = resolve(import.meta.dirname, "../.openbot-build/rtl-latin-first-lines-e2e");
-const storybook = process.argv.find((arg) => arg.startsWith("--storybook="))?.slice("--storybook=".length);
-const browserExecutable = process.argv
-  .find((arg) => arg.startsWith("--browser-executable="))
-  ?.slice("--browser-executable=".length);
-assert.ok(storybook, "Pass --storybook=<url> with the URL that `bun run storybook` reports.");
+const { storybook, browserExecutable } = dockStoryOptions();
 
 interface LineCase {
   name: string;

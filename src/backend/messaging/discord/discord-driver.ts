@@ -143,6 +143,17 @@ class DiscordAdapter implements MessagingAdapter {
     return messageId;
   });
 
+  readonly remove = Effect.fnUntraced(function* (
+    this: DiscordAdapter,
+    target: MessageTarget,
+    messageId: string,
+  ): Effect.fn.Return<void, MessagingAdapterError> {
+    yield* this.#call(
+      { op: "deleteMessage", guildId: this.#guildId, channelId: target.platformChannelId, messageId },
+      ignoreAnswer,
+    );
+  });
+
   readonly postPrivate = Effect.fnUntraced(function* (
     this: DiscordAdapter,
     _target: MessageTarget,
@@ -201,15 +212,7 @@ class DiscordAdapter implements MessagingAdapter {
       firstId = replaceMessageId;
       const updated = yield* Effect.result(this.edit(target, replaceMessageId, { text: first }));
       if (Result.isFailure(updated)) {
-        yield* this.#call(
-          {
-            op: "deleteMessage",
-            guildId: this.#guildId,
-            channelId: target.platformChannelId,
-            messageId: replaceMessageId,
-          },
-          ignoreAnswer,
-        ).pipe(Effect.catch(() => Effect.void));
+        yield* this.remove(target, replaceMessageId).pipe(Effect.catch(() => Effect.void));
         firstId = yield* this.post(target, { text: first });
       }
     } else firstId = yield* this.post(target, { text: first });
@@ -441,45 +444,35 @@ class DiscordAdapter implements MessagingAdapter {
     return downloadAttachment(file.url, destination, maxBytes);
   }
 
-  readonly authorName = Effect.fnUntraced(function* (this: DiscordAdapter, userId: string) {
-    const cached = this.#names.get(userId);
-    if (cached) return yield* Deferred.await(cached);
-    const name = Deferred.makeUnsafe<string>();
-    this.#names.set(userId, name);
-    yield* Effect.forkDetach(
-      this.#call({ op: "member", guildId: this.#guildId, userId }, decodeDiscordName).pipe(
-        Effect.catch(() =>
-          Effect.sync(() => {
-            this.#names.delete(userId);
-            return userId;
-          }),
-        ),
-        Effect.flatMap((result) => Deferred.succeed(name, result)),
-        Effect.uninterruptible,
-      ),
-    );
-    return yield* Deferred.await(name);
-  });
+  authorName(userId: string): Effect.Effect<string> {
+    return this.#lookupName("member", userId);
+  }
 
-  readonly placeName = Effect.fnUntraced(function* (this: DiscordAdapter, platformChannelId: string) {
-    const cached = this.#places.get(platformChannelId);
-    if (cached) return yield* Deferred.await(cached);
-    const name = Deferred.makeUnsafe<string>();
-    this.#places.set(platformChannelId, name);
-    yield* Effect.forkDetach(
-      this.#call({ op: "channel", guildId: this.#guildId, channelId: platformChannelId }, decodeDiscordName).pipe(
-        Effect.map((channel) => `#${channel}`),
-        Effect.catch(() =>
-          Effect.sync(() => {
-            this.#places.delete(platformChannelId);
-            return platformChannelId;
-          }),
-        ),
-        Effect.flatMap((result) => Deferred.succeed(name, result)),
-        Effect.uninterruptible,
-      ),
-    );
-    return yield* Deferred.await(name);
+  placeName(channelId: string): Effect.Effect<string> {
+    return this.#lookupName("channel", channelId);
+  }
+
+  readonly #lookupName = Effect.fnUntraced(function* (this: DiscordAdapter, kind: "member" | "channel", id: string) {
+    const cache = kind === "channel" ? this.#places : this.#names;
+    const existing = cache.get(id);
+    if (existing) return yield* Deferred.await(existing);
+    const pending = Deferred.makeUnsafe<string>();
+    cache.set(id, pending);
+    const guildId = this.#guildId;
+    const request: DiscordApiRequest =
+      kind === "channel" ? { op: "channel", guildId, channelId: id } : { op: "member", guildId, userId: id };
+    const lookup = this.#call(request, decodeDiscordName);
+    const complete = Effect.gen(function* () {
+      const response = yield* Effect.result(lookup);
+      if (Result.isFailure(response)) {
+        if (cache.get(id) === pending) cache.delete(id);
+        return yield* Deferred.succeed(pending, id);
+      }
+      const name = kind === "channel" ? `#${response.success}` : response.success;
+      return yield* Deferred.succeed(pending, name);
+    });
+    yield* Effect.forkDetach(complete, { uninterruptible: true });
+    return yield* Deferred.await(pending);
   });
 
   places(): Effect.Effect<MessagingPlaces, MessagingAdapterError> {

@@ -74,6 +74,7 @@ import {
   DOCK_PAD,
   DOCK_WIDTH,
   dockBand,
+  dockConnector,
   dockHandlePath,
   dockHeight,
   dockPath,
@@ -81,8 +82,6 @@ import {
   LIQUID_HEIGHT,
   LIQUID_WIDTH,
   MAX_STRETCH,
-  neckCenterInBand,
-  neckPath,
   PANEL_GAP,
   PANEL_HEIGHT,
   PANEL_RADIUS,
@@ -578,8 +577,7 @@ export function AgentDock(props: AgentDockProps) {
     panelContent.style.opacity = `${reveal}`;
     panelContent.style.transform = `scale(${0.96 + 0.04 * reveal})`;
 
-    const neckOpen = Math.max(0, Math.min(neckSize.value, free));
-    neck.setAttribute("d", neckPath(neckCenterInBand(neckY.value, neckOpen, height, pull), neckOpen));
+    neck.setAttribute("d", dockConnector(neckY.value, neckSize.value, free, height, pull));
 
     const r = Math.max(0, dropR.value);
     drop.style.transform = `translate(${dropX.value}px, ${dropY.value}px) translate(-50%, -50%) scale(${r / (SEAT / 2)})`;

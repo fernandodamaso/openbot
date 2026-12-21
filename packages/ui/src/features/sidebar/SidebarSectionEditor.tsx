@@ -1,8 +1,30 @@
 import { INPUT_LIMITS } from "@openbot/contracts/input-limits";
-import { ChevronDown, Input } from "@openbot/ui";
+import { ChevronDown, ContextMenu, FolderPlus, Input, Pencil } from "@openbot/ui";
 import { onCleanup, Show } from "solid-js";
 import { useText } from "../../text";
 import { useSidebarScope } from "./sidebar-scope";
+
+type SectionAction = { kind: "rename"; sectionId: string } | { kind: "create"; chatId?: string };
+
+export function SidebarSectionAction(props: SectionAction) {
+  const { t } = useText();
+  const { startCreateSection, startRenameSection } = useSidebarScope();
+  function editSection() {
+    if (props.kind === "rename") startRenameSection(props.sectionId);
+    else startCreateSection(props.chatId);
+  }
+  return (
+    <ContextMenu.Item onSelectAfterClose={editSection}>
+      <Show
+        when={props.kind === "rename"}
+        fallback={<FolderPlus class="agent-context-icon size-4" aria-hidden="true" />}
+      >
+        <Pencil class="agent-context-icon size-4" aria-hidden="true" />
+      </Show>
+      <span>{t(props.kind === "rename" ? "common.rename" : "sidebar.new.section")}</span>
+    </ContextMenu.Item>
+  );
+}
 
 export function SidebarSectionEditor() {
   const {
@@ -39,14 +61,11 @@ export function SidebarSectionEditor() {
         title={editor()?.error ?? undefined}
         disabled={editor()?.saving === true}
         onKeyDown={(event) => {
-          if (event.isComposing || event.keyCode === 229) return;
-          if (event.key === "Enter") {
-            event.preventDefault();
-            void saveSectionEditor();
-          } else if (event.key === "Escape") {
-            event.preventDefault();
-            cancelSectionEditor();
-          }
+          if (event.key !== "Enter" && event.key !== "Escape") return;
+          if (event.keyCode === 229 || event.isComposing) return;
+          event.preventDefault();
+          if (event.key === "Escape") cancelSectionEditor();
+          else void saveSectionEditor();
         }}
         onBlur={(event) => {
           const input = event.currentTarget;

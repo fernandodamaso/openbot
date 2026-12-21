@@ -25,11 +25,7 @@ import {
 import { supportLog } from "@/features/support/model/support-log";
 import { liveVoiceWebRtc } from "@/features/voice/model/live-voice-webrtc";
 import { referencedError } from "@/features/workspace/model/referenced-error";
-import {
-  BACKGROUND_READS_IN_FLIGHT,
-  createRequestLimiter,
-  isBackgroundRead,
-} from "@/features/workspace/model/request-lanes";
+import { createReadScheduler } from "@/features/workspace/model/request-lanes";
 import { rememberSignalHome, signalHomeOf, signalHomesGeneration } from "@/features/workspace/model/signal-homes";
 import { StrictUtf8Decoder } from "@/features/workspace/model/strict-utf8-decoder";
 import { currentText } from "@/shared/lib/text";
@@ -112,7 +108,7 @@ export function createNativeTeamTransport(
   let appliedActive: boolean | null = null;
   let previousPeerClosed: Promise<void> = Promise.resolve();
   const tickets = createBootstrapTickets(() => directory);
-  const backgroundLane = createRequestLimiter(BACKGROUND_READS_IN_FLIGHT);
+  const runRequest = createReadScheduler();
   const viewListeners = new Map<string, (event: BrowserViewBridgeEvent) => void>();
   const desktopListeners = new Map<string, (event: RemoteDesktopRelayEvent) => void>();
   const signalHomesFrom = signalHomesGeneration();
@@ -266,13 +262,13 @@ export function createNativeTeamTransport(
     },
     async request(method, path, decode, body = {}, upload, onUploadProgress, largeDownload, download) {
       const started = Date.now();
-      const send = () =>
+      const result = await runRequest(method, path, () =>
         run(
           { type: "request", method, path, body, upload, largeDownload, downloadSize: download?.size },
           onUploadProgress,
           download?.onProgress,
-        );
-      const result = await (isBackgroundRead(method, path) ? backgroundLane(send) : send());
+        ),
+      );
       return settleTeamRequest(hostId, method, path, started, result, decode);
     },
     openBrowserView(options, listener) {

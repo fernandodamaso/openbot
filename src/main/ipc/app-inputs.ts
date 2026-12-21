@@ -210,9 +210,9 @@ export function parseExternalLinkPreference(input: unknown): ExternalLinkPrefere
 }
 
 export function parseRemoteSessionReusePreference(input: unknown): RemoteSessionReusePreference {
-  if (!isDynamicRecord(input) || !isBoolean(input.keepBetweenRuns))
-    throw new Error("The remote session setting is required.");
-  return { keepBetweenRuns: input.keepBetweenRuns };
+  const keepBetweenRuns = isDynamicRecord(input) ? input.keepBetweenRuns : undefined;
+  if (isBoolean(keepBetweenRuns)) return { keepBetweenRuns };
+  throw new Error("The remote session setting is required.");
 }
 
 export function parseRemoteNetworkRoutePreference(input: unknown): RemoteNetworkRoutePreference {

@@ -5,9 +5,10 @@ import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import type { AgentClient } from "../src/backend/agent-client";
 import { runCauseEffect } from "../src/backend/effect-boundary";
-import { type AppServerNotification, type AppServerRequest, getString, isRecord } from "../src/backend/protocol";
+import { type AppServerRequest, getString, isRecord } from "../src/backend/protocol";
 import { requireProviderDriver } from "../src/backend/provider-drivers";
 import { completeLines } from "./complete-lines";
+import { completeProviderTurn, providerExited } from "./provider-fakes/host";
 
 const out = resolve(import.meta.dirname, "../.openbot-build/hermes-session-processes-e2e");
 const root = await mkdtemp(join(tmpdir(), "openbot-hermes-processes-"));
@@ -111,49 +112,9 @@ async function readLog(path: string): Promise<LogEntry[]> {
     .map((line) => JSON.parse(line));
 }
 
-function running(pid: number): boolean {
-  try {
-    process.kill(pid, 0);
-    return true;
-  } catch (error) {
-    if (isRecord(error) && error.code === "ESRCH") return false;
-    throw error;
-  }
-}
-
 async function turn(client: AgentClient, threadId: string, model: string): Promise<void> {
-  let finish: () => void = () => {};
-  let fail: (error: Error) => void = () => {};
-  const done = new Promise<void>((resolveTurn, reject) => {
-    finish = resolveTurn;
-    fail = reject;
-  });
-  const timer = setTimeout(() => fail(new Error("Turn completion deadline expired.")), 20_000);
-  const listener = (event: AppServerNotification) => {
-    if (getString(event.params, "threadId") !== threadId) return;
-    if (event.method === "error") fail(new Error("Provider reported a turn error."));
-    if (event.method === "turn/completed") {
-      const status = isRecord(event.params) ? getString(event.params.turn, "status") : null;
-      if (status === "completed") finish();
-      else fail(new Error(`Turn ended with status ${status}.`));
-    }
-  };
-  client.on("notification", listener);
-  try {
-    await Promise.all([
-      runCauseEffect(
-        client.request(
-          "turn/start",
-          { threadId, model, input: [{ type: "text", text: "Call whoami." }] },
-          (value) => value,
-        ),
-      ),
-      done,
-    ]);
-  } finally {
-    clearTimeout(timer);
-    client.off("notification", listener);
-  }
+  const input = [{ type: "text", text: "Call whoami." }];
+  await completeProviderTurn(client, threadId, input, model, 20_000);
 }
 
 const cases = [
@@ -247,7 +208,7 @@ try {
   const started = (await Promise.all(Object.values(logs).map(readLog)))
     .flat()
     .filter((entry) => entry.event === "start");
-  report.cleanup = started.map((entry) => ({ pid: entry.pid, stopped: !running(entry.pid) }));
+  report.cleanup = started.map((entry) => ({ pid: entry.pid, stopped: providerExited(entry.pid) }));
   const cleaned = report.cleanup.every((child) => child.stopped);
   if (!cleaned) report.errors.push("Owned child cleanup was not confirmed.");
   report.passed =

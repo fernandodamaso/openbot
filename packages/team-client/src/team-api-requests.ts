@@ -5,6 +5,7 @@ import {
   type AgentApproval,
   type AgentImportPreview,
   type AgentMemory,
+  type AgentMemoryArchiveInput,
   type AgentMemorySelectionState,
   type AgentTask,
   type AgentTaskInput,
@@ -14,12 +15,14 @@ import {
   type AgentTaskWindow,
   type ApplyAgentImportInput,
   type ApplyInstanceTransferInput,
+  type ArchivedAgentMemory,
   type ArchivedAgentTasksPage,
   type AttachmentSummary,
   BROWSER_SECRET_RESPONSE_PATH,
   type BranchAgentTaskInput,
   type CancelQueuedMessageInput,
   type ConversationSnapshot,
+  type CreateRoutineInput,
   decodeChannel,
   decodeChannelMemories,
   decodeChannelMemory,
@@ -47,6 +50,7 @@ import {
   isAgentTaskReadState,
   isAgentTasksSnapshot,
   isAgentTaskWindow,
+  isArchivedAgentMemory,
   isArchivedAgentTasksPage,
   isAttachmentSummary,
   isConversationSnapshot,
@@ -70,12 +74,15 @@ import {
   type RespondToBrowserTakeoverInput,
   type RetryTurnInput,
   type Routine,
+  type RoutineEnded,
   type RoutineRunPlace,
+  type RoutineSchedule,
   remoteBrowserSecretResponse,
   type SetAgentMemoryInclusionInput,
   type SetMessagePinnedInput,
   type StartAgentTaskInput,
   type SteerQueuedMessageInput,
+  type StopRoutineRunInput,
   type UpdateQueuedMessageInput,
   type UpdateRoutineInput,
 } from "@openbot/contracts/ipc";
@@ -95,6 +102,12 @@ import {
   AGENT_MEMORY_INCLUSION_ROUTE,
   AGENT_MEMORY_SELECTION_PAGE_ROUTE,
 } from "@openbot/contracts/team-protocol/agent-memories-v1";
+import {
+  AGENT_MEMORY_ARCHIVE_ROUTE,
+  AGENT_MEMORY_ARCHIVED_PAGE_ROUTE,
+  AGENT_MEMORY_ARCHIVED_PAGE_SIZE,
+  AGENT_MEMORY_RESTORE_ROUTE,
+} from "@openbot/contracts/team-protocol/agent-memory-archive-v1";
 import { AGENT_QUEUE_TASK_ROUTES } from "@openbot/contracts/team-protocol/agent-queue-task-v1";
 import { AGENT_TASKS_ROUTES } from "@openbot/contracts/team-protocol/agent-tasks-v1";
 import {
@@ -147,12 +160,19 @@ import {
   PENDING_APPROVAL_ROUTES,
 } from "@openbot/contracts/team-protocol/pending-approval-v1";
 import { PHONE_FEEDBACK_ROUTES } from "@openbot/contracts/team-protocol/phone-feedback-v1";
+import { ROUTINE_CARDS_ROUTES } from "@openbot/contracts/team-protocol/routine-cards-v1";
 import {
   decodeRemovedRoutineCheckScript,
   decodeRoutineCheckScripts,
   ROUTINE_CHECK_SCRIPTS_ROUTES,
   type RoutineCheckScriptEntry,
 } from "@openbot/contracts/team-protocol/routine-check-scripts-v1";
+import {
+  decodeRoutineEndTime,
+  decodeRoutineEndTimes,
+  ROUTINE_END_TIMES_ROUTES,
+  type RoutineEndTimeEntry,
+} from "@openbot/contracts/team-protocol/routine-end-times-v1";
 import {
   decodeRoutinePauseReasons,
   ROUTINE_PAUSE_REASONS_ROUTES,
@@ -527,6 +547,15 @@ export const sendAgentTaskMessage = Effect.fn("TeamClient.sendAgentTaskMessage")
             text,
             ...(clientMessageId === undefined ? {} : { clientMessageId }),
           }),
+  );
+});
+
+export const stopRoutineRun = Effect.fn("TeamClient.stopRoutineRun")(function* (
+  request: TeamApiRequest,
+  { agentId, routineId, runId }: StopRoutineRunInput,
+): Effect.fn.Return<void, TeamRequestError> {
+  return yield* teamCall(() =>
+    request("POST", ROUTINE_CARDS_ROUTES.stop, ignoreResponse, { agentId, routineId, runId }),
   );
 });
 
@@ -1104,6 +1133,56 @@ export function withRoutineCheckScripts<R extends { id: string; checkScript?: st
   });
 }
 
+export function withRoutineEndTimes<R extends { id: string; endsAt?: string; ended?: RoutineEnded }>(
+  routines: readonly R[],
+  endTimes: readonly RoutineEndTimeEntry[],
+): R[] {
+  if (endTimes.length === 0) return [...routines];
+  const endOf = new Map(endTimes.map((entry) => [entry.routineId, entry]));
+  return routines.map((routine) => {
+    const entry = endOf.get(routine.id);
+    if (!entry) return routine;
+    return {
+      ...routine,
+      ...(entry.endsAt ? { endsAt: entry.endsAt } : {}),
+      ...(entry.ended ? { ended: entry.ended } : {}),
+    };
+  });
+}
+
+export function withRoutineEndTime<R extends { active: boolean; endsAt?: string; ended?: RoutineEnded }>(
+  routine: R,
+  entry: RoutineEndTimeEntry,
+): Omit<R, "endsAt" | "ended"> & { endsAt?: string; ended?: RoutineEnded } {
+  const { endsAt: _endsAt, ended: _ended, ...rest } = routine;
+  return {
+    ...rest,
+    ...(entry.endsAt ? { endsAt: entry.endsAt } : {}),
+    ...(entry.ended && !routine.active ? { ended: entry.ended } : {}),
+  };
+}
+
+export function routineEndTimeInput(
+  schedule: RoutineSchedule | undefined,
+  endsAt: string | null | undefined,
+  now = Date.now(),
+): string | null | undefined {
+  if (endsAt === undefined || isOnceSchedule(schedule)) return undefined;
+  if (endsAt !== null && Date.parse(endsAt) <= now) throw new Error(sourceText("error.backend.routineEndTimePassed"));
+  return endsAt;
+}
+
+export function isOnceRoutine(routine: Routine | undefined): boolean {
+  return isOnceSchedule(routine?.trigger.schedule);
+}
+
+export function setRoutineEndTime(
+  request: TeamApiRequest,
+  input: { agentId: string; routineId: string; endsAt: string | null },
+): Promise<RoutineEndTimeEntry> {
+  return request("POST", ROUTINE_END_TIMES_ROUTES.set, decodeRoutineEndTime, input);
+}
+
 export function withRoutinePauseReasons<R extends { id: string; active: boolean }>(
   routines: readonly R[],
   reasons: readonly RoutinePauseReasonEntry[],
@@ -1126,6 +1205,7 @@ export function teamAgentRoutinesApi(
   once: () => boolean = () => false,
   pauseReasons: () => boolean = () => false,
   checkScripts: () => boolean = () => false,
+  endTimes: () => boolean = () => false,
 ): TeamAgentRoutinesApi {
   const send: RoutinesOncePost = (path, decode, body) => request("POST", path, decode, body);
   const withRunPlace = async (
@@ -1143,7 +1223,7 @@ export function teamAgentRoutinesApi(
     return { ...routine, runIn: place.runIn };
   };
   const listRoutines = async (agentId: string): Promise<Routine[]> => {
-    const [list, places, reasons, extra, scripts] = await Promise.all([
+    const [list, places, reasons, extra, scripts, ends] = await Promise.all([
       request("GET", TEAM_API_ROUTES.agent.routines(agentId), decodeRoutines),
       runPlaces()
         ? request("POST", ROUTINE_RUN_PLACE_ROUTES.list, decodeRoutineRunPlaces, { agentId })
@@ -1153,10 +1233,35 @@ export function teamAgentRoutinesApi(
       checkScripts()
         ? request("POST", ROUTINE_CHECK_SCRIPTS_ROUTES.list, decodeRoutineCheckScripts, { agentId }).catch(() => [])
         : Promise.resolve([]),
+      endTimes()
+        ? request("POST", ROUTINE_END_TIMES_ROUTES.list, decodeRoutineEndTimes, { agentId }).catch(() => [])
+        : Promise.resolve([]),
     ]);
-    return withRoutineCheckScripts(
-      [...withRoutinePauseReasons(withRoutineRunPlaces(list, places), reasons), ...extra],
-      scripts,
+    return withRoutineEndTimes(
+      withRoutineCheckScripts(
+        [...withRoutinePauseReasons(withRoutineRunPlaces(list, places), reasons), ...extra],
+        scripts,
+      ),
+      ends,
+    );
+  };
+  const requireEndTimes = (endsAt: string | null | undefined) => {
+    if (endsAt !== undefined && !endTimes()) throw new Error(sourceText("error.team.routineEndTimesUnsupported"));
+  };
+  const createReleasedRoutine = async ({ runIn, ...input }: Omit<CreateRoutineInput, "endsAt">): Promise<Routine> => {
+    if (isOnceSchedule(input.schedule)) {
+      requireReleasedScheduleOn(input.schedule, once());
+      return createOnceAgentRoutine(send, { ...input, ...(runIn === undefined ? {} : { runIn }) });
+    }
+    return withRunPlace(
+      await request(
+        "POST",
+        TEAM_API_ROUTES.agent.routines(input.agentId),
+        decodeRoutine,
+        decodeTeamProtocolV2Json(input),
+      ),
+      runIn,
+      true,
     );
   };
   const updateReleasedRoutine = async ({ runIn, ...input }: UpdateRoutineInput): Promise<Routine> => {
@@ -1174,23 +1279,33 @@ export function teamAgentRoutinesApi(
   };
   return {
     listRoutines,
-    createRoutine: async ({ runIn, ...input }) => {
-      if (isOnceSchedule(input.schedule)) {
-        requireReleasedScheduleOn(input.schedule, once());
-        return createOnceAgentRoutine(send, { ...input, ...(runIn === undefined ? {} : { runIn }) });
+    createRoutine: async ({ endsAt: requestedEndsAt, ...input }) => {
+      const endsAt = routineEndTimeInput(input.schedule, requestedEndsAt);
+      requireEndTimes(endsAt);
+      const created = await createReleasedRoutine(input);
+      if (endsAt === undefined) return created;
+      try {
+        return withRoutineEndTime(
+          created,
+          await setRoutineEndTime(request, { agentId: created.agentId, routineId: created.id, endsAt }),
+        );
+      } catch (error) {
+        await request("DELETE", TEAM_API_ROUTES.agent.routine(created.agentId, created.id), ignoreResponse).catch(
+          () => undefined,
+        );
+        throw error;
       }
-      return withRunPlace(
-        await request(
-          "POST",
-          TEAM_API_ROUTES.agent.routines(input.agentId),
-          decodeRoutine,
-          decodeTeamProtocolV2Json(input),
-        ),
-        runIn,
-        true,
-      );
     },
-    updateRoutine: async ({ checkScript, ...input }) => {
+    updateRoutine: async ({ checkScript, endsAt: requestedEndsAt, ...input }) => {
+      const endsAt = routineEndTimeInput(input.schedule, requestedEndsAt);
+      requireEndTimes(endsAt);
+      const setEndTime = (value: string | null) =>
+        setRoutineEndTime(request, { agentId: input.agentId, routineId: input.routineId, endsAt: value });
+      const setAfterUpdate =
+        endsAt !== undefined &&
+        input.schedule !== undefined &&
+        isOnceRoutine((await listRoutines(input.agentId)).find((candidate) => candidate.id === input.routineId));
+      const endTime = endsAt === undefined || setAfterUpdate ? undefined : await setEndTime(endsAt);
       if (checkScript === null) {
         if (!checkScripts()) throw new Error(sourceText("error.team.routineCheckScriptsUnsupported"));
         await request("POST", ROUTINE_CHECK_SCRIPTS_ROUTES.remove, decodeRemovedRoutineCheckScript, {
@@ -1203,7 +1318,9 @@ export function teamAgentRoutinesApi(
         if (!routine) throw new Error(sourceText("error.backend.routineGone"));
         return routine;
       }
-      const updated = await updateReleasedRoutine(input);
+      const released = await updateReleasedRoutine(input);
+      const finalEndTime = setAfterUpdate && endsAt !== undefined ? await setEndTime(endsAt) : endTime;
+      const updated = finalEndTime ? withRoutineEndTime(released, finalEndTime) : released;
       if (checkScript !== null) return updated;
       const { checkScript: _removed, ...rest } = updated;
       return rest;
@@ -1319,6 +1436,68 @@ export const readAgentMemorySelection = Effect.fn("TeamClient.readAgentMemorySel
     after = page.nextCursor;
   } while (after !== null);
   return state;
+});
+
+export const readArchivedAgentMemories = Effect.fn("TeamClient.readArchivedAgentMemories")(function* <E>(
+  request: AgentMemoriesRequest<E>,
+  agentId: string,
+): Effect.fn.Return<ArchivedAgentMemory[], E> {
+  const memories: ArchivedAgentMemory[] = [];
+  let after: string | null = null;
+  do {
+    const page: { memories: ArchivedAgentMemory[]; nextCursor: string | null } = yield* request(
+      "POST",
+      AGENT_MEMORY_ARCHIVED_PAGE_ROUTE,
+      (value) => {
+        if (
+          !isDynamicRecord(value) ||
+          !(value.nextCursor === null || isString(value.nextCursor)) ||
+          !Array.isArray(value.memories) ||
+          !value.memories.every(isArchivedAgentMemory)
+        )
+          throw new Error("The host returned an invalid archived memory page.");
+        const entries = value.memories;
+        if (
+          entries.length > AGENT_MEMORY_ARCHIVED_PAGE_SIZE ||
+          entries.some((entry, index) => {
+            const previous = index === 0 ? after : entries[index - 1]?.id;
+            return entry.agentId !== agentId || (previous !== null && previous !== undefined && entry.id <= previous);
+          }) ||
+          (value.nextCursor !== null && (entries.length === 0 || value.nextCursor !== entries.at(-1)?.id))
+        )
+          throw new Error("The host returned an invalid archived memory cursor.");
+        return { memories: entries, nextCursor: value.nextCursor };
+      },
+      { agentId, after },
+    );
+    memories.push(...page.memories);
+    after = page.nextCursor;
+  } while (after !== null);
+  return memories.sort((left, right) =>
+    left.archivedAt !== right.archivedAt
+      ? left.archivedAt > right.archivedAt
+        ? -1
+        : 1
+      : left.id < right.id
+        ? -1
+        : left.id > right.id
+          ? 1
+          : 0,
+  );
+});
+
+export const archiveAgentMemory = Effect.fn("TeamClient.archiveAgentMemory")(function* <E>(
+  request: AgentMemoriesRequest<E>,
+  { agentId, memoryId }: AgentMemoryArchiveInput,
+): Effect.fn.Return<void, E> {
+  yield* request("POST", AGENT_MEMORY_ARCHIVE_ROUTE, ignoreResponse, { agentId, memoryId });
+});
+
+export const restoreAgentMemory = Effect.fn("TeamClient.restoreAgentMemory")(function* <E>(
+  request: AgentMemoriesRequest<E>,
+  { agentId, memoryId }: AgentMemoryArchiveInput,
+): Effect.fn.Return<void, E> {
+  yield* request("POST", AGENT_MEMORY_RESTORE_ROUTE, ignoreResponse, { agentId, memoryId });
 });
 
 export const setAgentMemoryInclusion = Effect.fn("TeamClient.setAgentMemoryInclusion")(function* <E>(

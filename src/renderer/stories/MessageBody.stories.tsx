@@ -348,44 +348,26 @@ export const CodeBlock: Story = {
   render: (storyArgs) => <MessageBodySurface args={storyArgs} variant="ghost" width="460px" />,
 };
 
-export const UnknownConstructorLanguage: Story = {
-  args: {
-    message: {
-      ...message,
-      id: "message-unknown-constructor-language",
-      body: ["Before the code.", "", "```constructor", "const total = 42;", "```", "", "After the code."].join("\n"),
-      status: undefined,
-      attachments: [],
-    },
-  },
-  render: (storyArgs) => <MessageBodySurface args={storyArgs} variant="ghost" width="460px" />,
-};
+function fencedSample(label: string, language: string, rank: number): Story {
+  const fence = "```";
+  const block = [`${fence}${language}`, `let rank = ${rank};`, fence].join("\n");
+  const sample: AgentMessage = {
+    id: `message-unknown-${label}-language`,
+    author: message.author,
+    body: ["Start of sample.", block, "End of sample."].join("\n\n"),
+    time: message.time,
+    status: undefined,
+    attachments: [],
+  };
+  return {
+    args: { message: sample },
+    render: (props) => <MessageBodySurface args={props} width="460px" variant="ghost" />,
+  };
+}
 
-export const UnknownPrototypeLanguage: Story = {
-  args: {
-    message: {
-      ...message,
-      id: "message-unknown-prototype-language",
-      body: ["Before the code.", "", "```__proto__", "const fallback = 7;", "```", "", "After the code."].join("\n"),
-      status: undefined,
-      attachments: [],
-    },
-  },
-  render: (storyArgs) => <MessageBodySurface args={storyArgs} variant="ghost" width="460px" />,
-};
-
-export const UnknownOrdinaryLanguage: Story = {
-  args: {
-    message: {
-      ...message,
-      id: "message-unknown-ordinary-language",
-      body: ["Before the code.", "", "```mylang", "const ordinary = 3;", "```", "", "After the code."].join("\n"),
-      status: undefined,
-      attachments: [],
-    },
-  },
-  render: (storyArgs) => <MessageBodySurface args={storyArgs} variant="ghost" width="460px" />,
-};
+export const UnknownConstructorLanguage: Story = { ...fencedSample("constructor", "constructor", 12) };
+export const UnknownPrototypeLanguage: Story = { ...fencedSample("prototype", "__proto__", 14) };
+export const UnknownOrdinaryLanguage: Story = { ...fencedSample("ordinary", "mylang", 16) };
 
 export const StreamingCodeBlock: Story = {
   args: {

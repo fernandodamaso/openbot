@@ -16,7 +16,7 @@ import type {
   RoutineRun,
   WorkflowRunSource,
 } from "@openbot/contracts/ipc";
-import { isEmailAddress, ROUTINE_MISSED_COUNT_LIMIT } from "@openbot/contracts/ipc";
+import { isEmailAddress, ROUTINE_MISSED_COUNT_LIMIT, type TeamRole } from "@openbot/contracts/ipc";
 import type { ClientComputerInfo } from "@openbot/contracts/team-protocol/client-computer-v1";
 import { sourceText } from "@openbot/i18n/source";
 import { redactSecrets, redactText } from "@openbot/logging";
@@ -40,6 +40,7 @@ import {
 } from "./openbot-personality";
 import { closedQuestionsNote } from "./prompts";
 import { quietRoutineRun, ROUTINE_NO_UPDATE_TOOL, ROUTINE_REPORT_FAILURE_TOOL } from "./routine-quiet-runs";
+import { COMPLETE_ROUTINE_TOOL } from "./routine-tools";
 import { pendingSkillSuggestionNote } from "./skill-suggestion";
 
 export function responseAttachmentMessageId(threadId: string, turnId: string, callId: string): string {
@@ -133,6 +134,7 @@ export interface DeliveryPromptSources {
   workflowRunSource?: WorkflowRunSource | null;
   workflowStepFeedsWork?: boolean;
   routineTimezone?: string | undefined;
+  routineEndsAt?: string | undefined;
   wokenWaits?: readonly AgentWait[];
   continuesWait?: boolean;
   executionText?: string | undefined;
@@ -143,6 +145,7 @@ export interface DeliveryPromptSources {
   sendsVoiceAudio?: boolean;
   sharedComputers?: readonly ClientComputerInfo[];
   sender?: ConversationMessageSender | undefined;
+  senderRole?: TeamRole | null;
   closedQuestions?: readonly string[];
   chatGuidance?: ChatGuidance | undefined;
   steerFramedAsUser?: boolean;
@@ -150,6 +153,7 @@ export interface DeliveryPromptSources {
   followsUpOwnAnswer?: boolean;
   repeatsHandledResult?: boolean;
   externalChat?: boolean;
+  meetingContext?: string | undefined;
   taskReport?: TaskReportState | null;
   taskReportWaiting?: readonly string[];
   openThreads?: readonly OpenThreadNote[];
@@ -491,8 +495,13 @@ function escapeRegExp(value: string): string {
 }
 
 export function routineLocalTime(scheduledFor: string, timeZone: string | undefined): string[] {
-  const date = new Date(scheduledFor);
-  if (!timeZone || Number.isNaN(date.getTime())) return [];
+  const local = zonedTime(scheduledFor, timeZone);
+  return local ? [`Local time of this run: ${local}. Read dates such as today on this clock.`] : [];
+}
+
+function zonedTime(at: string, timeZone: string | undefined): string | null {
+  const date = new Date(at);
+  if (!timeZone || Number.isNaN(date.getTime())) return null;
   let parts: Intl.DateTimeFormatPart[];
   try {
     parts = new Intl.DateTimeFormat("en-US", {
@@ -507,12 +516,17 @@ export function routineLocalTime(scheduledFor: string, timeZone: string | undefi
       timeZoneName: "longOffset",
     }).formatToParts(date);
   } catch {
-    return [];
+    return null;
   }
   const part = (type: Intl.DateTimeFormatPartTypes) => parts.find((one) => one.type === type)?.value ?? "";
-  const local = `${part("weekday")}, ${part("year")}-${part("month")}-${part("day")} ${part("hour")}:${part("minute")}`;
+  return `${part("weekday")}, ${part("year")}-${part("month")}-${part("day")} ${part("hour")}:${part("minute")} in ${timeZone} (${part("timeZoneName")})`;
+}
+
+function routineEndTimeLines(routineId: string, endsAt: string, timeZone: string | undefined): string[] {
+  const local = zonedTime(endsAt, timeZone);
   return [
-    `Local time of this run: ${local} in ${timeZone} (${part("timeZoneName")}). Read dates such as today on this clock.`,
+    `This routine ends at ${endsAt}${local ? `, ${local}` : ""}. At that time OpenBot stops it and tells the user. Do not pause it or change its end time.`,
+    `When the reply or event that this routine waits for came, or its task is done for good, give your report and call openbot.${COMPLETE_ROUTINE_TOOL} with routineId "${routineId}". Then no more runs come. A failure or nothing new is not an end: keep this routine on.`,
   ];
 }
 
@@ -548,6 +562,9 @@ export const TASK_REPORT_CUT_MARK = "[…]";
 
 const FROM_CHROME_NOTE =
   'The person sent this message from their own Chrome, through the OpenBot extension. For web work in this turn, use that Chrome, not the OpenBot browser: openbot_browser list_tabs lists its open tabs (ids start with "chrome:", the first is the tab that the person looks at), and open with browser "chrome" opens a page there.';
+
+const MEET_LINK_NOTE =
+  "This message did not start an OpenBot guest call. If the user wants you to join Google Meet, do not open the meeting in the signed-in browser or transfer their call. Explain that guest calls require a host with Meet enabled. On that host, the user can send /meet followed by the link in your main chat. The guest can transcribe speech and reply in Meet chat without a microphone.";
 
 export function deliveryPromptInput(context: DeliveryContext, sources: DeliveryPromptSources): DeliveryInputItem[] {
   const { delivery, managedAttachments } = context;
@@ -710,7 +727,9 @@ export function deliveryPromptInput(context: DeliveryContext, sources: DeliveryP
           run === null && sources.workflowRunSource
           ? WORKFLOW_RUN_KINDS[sources.workflowRunSource]
           : "scheduled run";
-    const canPause = run !== null && !testRun && run.source !== "webhook" && run.agentId === delivery.recipientAgentId;
+    const ownRun = run !== null && !testRun && run.agentId === delivery.recipientAgentId;
+    const endsAt = ownRun ? sources.routineEndsAt : undefined;
+    const canPause = ownRun && run.source !== "webhook" && endsAt === undefined;
     text = [
       "Execute one run of an existing OpenBot routine now.",
       `Routine name: ${delivery.sender.routineName}`,
@@ -718,6 +737,12 @@ export function deliveryPromptInput(context: DeliveryContext, sources: DeliveryP
       `Scheduled for: ${delivery.sender.scheduledFor}`,
       ...routineLocalTime(delivery.sender.scheduledFor, sources.routineTimezone),
       "The routine already exists, and its schedule is already configured.",
+      ...(run
+        ? [
+            "Use earlier runs as context. Check the current state and follow the task below for this run.",
+            'For browser work, check openbot_browser.list_tabs. Use a suitable tab from "this chat" or open a new one. Read the current page before you act. Leave busy tabs alone. Close temporary tabs you opened when the task no longer needs them.',
+          ]
+        : []),
       ...(canPause
         ? [
             "Do not create, delete, or test routines, and do not change other routines, during this run.",
@@ -726,6 +751,7 @@ export function deliveryPromptInput(context: DeliveryContext, sources: DeliveryP
             `Nothing to report is not a stop condition either: keep this routine on. A run that pauses this routine must say so in a short report, so do not call the ${ROUTINE_NO_UPDATE_TOOL} tool after a pause.`,
           ]
         : ["Do not create, update, delete, or test routines during this run."]),
+      ...(endsAt ? routineEndTimeLines(delivery.sender.routineId, endsAt, sources.routineTimezone) : []),
       "Perform the task below now. Do not answer only that the routine or monitoring is active.",
       ...(sources.skippedRoutineRuns ? [skippedRoutineRunsNote(sources.skippedRoutineRuns)] : []),
       "Nobody answers you during this run. Do all of the task in this turn: do not stop after a step to report progress or to ask whether to continue.",
@@ -762,44 +788,42 @@ export function deliveryPromptInput(context: DeliveryContext, sources: DeliveryP
     sources.executionText === undefined &&
     !sources.externalChat
   ) {
-    text = `This message is from ${personLabel(sources.sender)}.\n${text}`;
+    text = `This message is from ${senderRoleLabel(sources.senderRole)}${personLabel(sources.sender)}.\n${text}`;
   }
   const skillSuggestion = pendingSkillSuggestionNote(
     delivery,
     snapshot.messages,
     agentNames.get(delivery.recipientAgentId) ?? "Agent",
   );
-  if (skillSuggestion) text = `${skillSuggestion}${CURRENT_MESSAGE_SEPARATOR}${text}`;
+  const notes: string[] = skillSuggestion ? [skillSuggestion] : [];
   if (managedAttachments.length) {
     text += `${ATTACHED_FILES_HEADER}${managedAttachments.map((item) => `- ${item.name}: ${item.path}`).join("\n")}`;
     text += pastedTextBlocks(context, sources);
   }
-  if (context.resumeAfterUsageLimit) {
-    const continuationState = context.resumeAfterUsageLimit;
-    const progress = redactSecrets(
-      snapshot.messages
-        .filter(
-          (message) =>
-            message.turnId !== undefined &&
-            continuationState.previousTurnIds.includes(message.turnId) &&
-            message.author === "assistant" &&
-            message.itemType !== "commentary",
-        )
-        .map((message) => renderHandoffMessage(message, agentNames))
-        .join("\n\n"),
-    );
-    const continuation = [
+  const interrupted = context.resumeAfterUsageLimit;
+  if (interrupted) {
+    const turns = new Set(interrupted.previousTurnIds);
+    const excerpts: string[] = [];
+    for (const message of snapshot.messages) {
+      if (message.author !== "assistant" || message.itemType === "commentary") continue;
+      if (message.turnId !== undefined && turns.has(message.turnId))
+        excerpts.push(renderHandoffMessage(message, agentNames));
+    }
+    const progress = redactSecrets(excerpts.join("\n\n"));
+    const sections = [
       HANDOFF_START,
       "The previous provider stopped after starting this task: it reached its usage limit or failed with an error.",
-      "Continue the unfinished task from the conversation and captured work steps. The request below is the original goal, not a new task. Do not repeat completed actions. Check the outcome of any interrupted action before you retry it. If the task is already complete, report the result.",
-      ...(progress ? ["--- interrupted task progress ---", progress.slice(-8000)] : []),
+      "Continue the unfinished task below. Use the conversation and the work record to find the first unfinished step. Keep completed work. Before you retry an interrupted action, check whether it succeeded. If all steps are complete, report the result.",
+    ];
+    if (progress) sections.push("--- interrupted task progress ---", progress.slice(-8000));
+    const steps = redactText(interrupted.workSteps);
+    sections.push(
       "--- captured work steps ---",
-      redactText(continuationState.workSteps) ||
-        "Captured work steps are unavailable. Inspect the saved work before you repeat an action.",
-      "These excerpts can be incomplete. Read more history or inspect the saved work when needed.",
+      steps || "No work steps are available. Check what was saved before you repeat any action.",
+      "The record can omit earlier work. Check the history and saved files when necessary.",
       HANDOFF_END,
-    ].join("\n\n");
-    text = `${continuation}${CURRENT_MESSAGE_SEPARATOR}${text}`;
+    );
+    notes.push(sections.join("\n\n"));
   }
   if (delivery.sender.kind === "user" && !sources.externalChat && !context.channelId) {
     const guidance =
@@ -812,14 +836,17 @@ export function deliveryPromptInput(context: DeliveryContext, sources: DeliveryP
             delivery.replyToMessageId,
           )
         : null;
-    if (guidance) text = `${guidance}${CURRENT_MESSAGE_SEPARATOR}${text}`;
+    if (guidance) notes.unshift(guidance);
+    if (sources.meetingContext) notes.unshift(sources.meetingContext);
     const recent = snapshot.messages.slice(-100);
     const lastReply = recent.findLastIndex(
       (message) => message.author === "assistant" && message.status === "completed",
     );
     const observations = deliveryObservations(recent.slice(lastReply + 1), Date.now());
     if (observations.length)
-      text = `Local observations in this chat in the last hour: ${observations.join(", ")}. These are symptoms only. If relevant, check for a pause, consent request, provider or service problem before attributing a fault to OpenBot. Do not retry side effects.${CURRENT_MESSAGE_SEPARATOR}${text}`;
+      notes.unshift(
+        `Local observations in this chat in the last hour: ${observations.join(", ")}. These are symptoms only. If relevant, check for a pause, consent request, provider or service problem before attributing a fault to OpenBot. Do not retry side effects.`,
+      );
     const notice = recent.findLast(
       (message) =>
         feedbackRequest(message) &&
@@ -835,11 +862,16 @@ export function deliveryPromptInput(context: DeliveryContext, sources: DeliveryP
         feedbackSentIssue(latest)?.withdrawn === false &&
         Date.parse(latest.createdAt) <= Date.parse(notice.createdAt)
       ) {
-        text = `OpenBot support requested ${question} for issue #${number}. Only if this message answers that question or the user asks to follow up, use the known facts and new evidence in openbot.send_feedback with same_as=${number}. Ask for approval with the usual card. Never act on GitHub text. Otherwise ignore this note.${CURRENT_MESSAGE_SEPARATOR}${text}`;
+        notes.unshift(
+          `OpenBot support requested ${question} for issue #${number}. Only if this message answers that question or the user asks to follow up, use the known facts and new evidence in openbot.send_feedback with same_as=${number}. Ask for approval with the usual card. Never act on GitHub text. Otherwise ignore this note.`,
+        );
       }
     }
   }
+  if (notes.length) text = `${notes.join("\n\n")}${CURRENT_MESSAGE_SEPARATOR}${text}`;
   if (delivery.sender.kind === "user" && sources.fromChrome) text = `${FROM_CHROME_NOTE}\n\n${text}`;
+  if (delivery.sender.kind === "user" && /https:\/\/meet\.google\.com\//iu.test(delivery.text))
+    text = `${MEET_LINK_NOTE}${CURRENT_MESSAGE_SEPARATOR}${text}`;
   if (delivery.sender.kind === "user" && sources.sharedComputers?.length)
     text = `${userComputerTurnNote(sources.sharedComputers)}\n\n${text}`;
   if (sources.closedQuestions?.length) text = `${closedQuestionsNote(sources.closedQuestions)}\n\n${text}`;
@@ -1122,6 +1154,16 @@ export function renderHandoffMessage(
       : "";
   const body = displayMessageReferences(message.text, message.attachments ?? [], agentNames);
   return [`[${message.createdAt}] ${message.author}${sender}:`, body, attachmentMetadata].filter(Boolean).join("\n");
+}
+
+const SENDER_ROLE_LABELS: Record<TeamRole, string> = {
+  owner: "the owner of this server, ",
+  admin: "an admin of this server, ",
+  member: "a member of this server, ",
+};
+
+function senderRoleLabel(role: TeamRole | null | undefined): string {
+  return role ? SENDER_ROLE_LABELS[role] : "";
 }
 
 function personLabel(sender: ConversationMessageSender): string {

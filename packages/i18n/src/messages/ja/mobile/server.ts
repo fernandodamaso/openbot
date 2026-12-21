@@ -1112,6 +1112,10 @@ export const messages = {
   "mobile.server.connectors.whatsapp.statusReactions": "ステータスのリアクション",
   "mobile.server.connectors.whatsapp.statusReactionsDescription":
     "メッセージが届くと OpenBot が 👀 で、回答の準備ができると ✅ でリアクションします。リアクションを送信しないにはオフにしてください。",
+  "mobile.server.connectors.whatsapp.privateGroupFailures": "グループでの失敗を自分だけに通知",
+  "mobile.server.connectors.whatsapp.privateGroupFailuresDescription":
+    "OpenBot は通知、グループ名、時刻を「自分にメッセージ」に送信します。グループには通知も ❌ のリアクションも送りません。",
+  "mobile.server.connectors.whatsapp.failureLanguage": "通知の言語",
   "mobile.server.connectors.whatsapp.orchestratorTitle": "WhatsApp Orchestrator",
   "mobile.server.connectors.whatsapp.orchestratorDescription":
     "このエージェントは、リンクしたすべての番号から OpenBot 宛てのメッセージを受け取ります。短いものには自分で回答し、その他の作業は適切なエージェントに任せて、WhatsApp で回答します。",
@@ -1464,6 +1468,8 @@ export const messages = {
   "mobile.server.mcp.gone": "この MCP サーバーはもうこのサーバーにありません。",
   "mobile.server.mcp.addTitle": "MCP サーバーを追加",
   "mobile.server.mcp.addConfirm": "追加",
+  "mobile.server.mcp.fromLink":
+    "これらの値は外部リンクから来ています。サーバーを追加する前に名前とアドレスを確認してください。",
   "mobile.server.mcp.name": "名前",
   "mobile.server.mcp.namePlaceholder": "MCP サーバー名",
   "mobile.server.mcp.nameReserved": "名前 {name} は OpenBot がすでに使っています。",
@@ -1994,6 +2000,11 @@ export const messages = {
   "mobile.server.dashboard.autoUpdate": "自動で更新されます",
   "mobile.server.dashboard.autoUpdateFailed": "前回の自動更新に失敗しました",
   "mobile.server.dashboard.source": "{agent} · 「{request}」",
+  "mobile.server.dashboard.updatedNow": "たった今更新",
+  "mobile.server.dashboard.updatedMinutes": { other: "{count} 分前に更新" },
+  "mobile.server.dashboard.updatedHours": { other: "{count} 時間前に更新" },
+  "mobile.server.dashboard.updatedDays": { other: "{count} 日前に更新" },
+  "mobile.server.dashboard.updatedOn": "{date}に更新",
   "mobile.server.dashboard.askUpdatePrompt":
     "ダッシュボードのカード「{title}」(ID {id})を最新のデータで更新してください。",
   "mobile.server.dashboard.changeFailed": "ダッシュボードの変更は保存されませんでした。",

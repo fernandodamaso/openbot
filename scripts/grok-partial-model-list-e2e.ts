@@ -1,27 +1,22 @@
 import assert from "node:assert/strict";
-import { mkdirSync, writeFileSync } from "node:fs";
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { AGENT_PROVIDERS } from "@openbot/contracts/ipc";
 import { Effect } from "effect";
 import type { AgentBrowserHost } from "../src/backend/agent/turn-lifecycle";
-import { installFakeAgent, readJsonl } from "./provider-fakes/host";
+import { installFakeAgent, readJsonl, waitForProvider, writeProviderReport } from "./provider-fakes/host";
 
-const OUT = resolve(import.meta.dirname, "../.openbot-build/grok-partial-model-list-e2e");
-const root = await mkdtemp(join(tmpdir(), "openbot-grok-partial-list-"));
-const userData = join(root, "user-data");
+const root = await mkdtemp(join(tmpdir(), "openbot-grok-catalog-"));
 const home = join(root, "home");
-const fakeGrok = join(root, "grok");
-const logPath = join(root, "grok.jsonl");
+const userData = join(root, "user-data");
 const controlPath = join(root, "control.json");
-const MODEL = "grok-4.7";
-const FALLBACK = "grok-4.6";
-const MODEL_READS_PER_START = 3;
-
-process.env.HOME = home;
-process.env.OPENBOT_GROK_PATH = fakeGrok;
-mkdirSync(home, { recursive: true });
+const logPath = join(root, "grok.jsonl");
+const fakeGrok = join(root, "grok");
+await mkdir(home);
+await writeFile(controlPath, JSON.stringify({ partial: 0 }));
+await installFakeAgent(fakeGrok, "grok-partial-list", { FAKE_CONTROL: controlPath, FAKE_LOG: logPath });
+Object.assign(process.env, { HOME: home, OPENBOT_GROK_PATH: fakeGrok });
 
 const { AgentService } = await import("../src/backend/agent-service");
 const { AgentStore } = await import("../src/backend/agent-store");
@@ -29,77 +24,61 @@ const { runCauseEffect } = await import("../src/backend/effect-boundary");
 const { MailboxStore } = await import("../src/backend/mailbox-store");
 const { OpenBotDatabase } = await import("../src/backend/openbot-database");
 
-interface SetupLine {
-  event: string;
-  pid: number;
-  setup: number;
-  cwd: string;
-  models: string[];
-}
-
-const unused = () => Effect.die(new Error("Not used by this check."));
-const browser: AgentBrowserHost = {
-  listTabs: () => [],
-  toolCanUseTab: () => false,
-  beginTakeover: unused,
-  endTakeover: () => {},
-  userControlTabFor: () => null,
-  awaitUserControlRelease: unused,
-  resolveUploadTarget: unused,
-  handleDynamicTool: unused,
-  onChanged: () => () => {},
-  onControlChanged: () => () => {},
-  onDocumentChanged: () => () => {},
-  clearControls: () => {},
-  endControl: () => {},
-  close: () => Effect.void,
-  clearAgentSession: () => Effect.void,
-  shareTab: () => undefined,
-  unshareThread: () => undefined,
-  agentTab: () => null,
-};
-
-async function waitFor<T>(label: string, read: () => Promise<T | null | undefined | false>, timeoutMs = 30_000) {
-  const deadline = Date.now() + timeoutMs;
-  for (;;) {
-    const value = await read();
-    if (value) return value;
-    if (Date.now() > deadline) throw new Error(`Timed out waiting for ${label}.`);
-    await new Promise((done) => setTimeout(done, 25));
-  }
-}
-
+type SetupLine = { event: string; models: string[]; cwd: string; pid: number };
+type RestartLog = () => Promise<SetupLine[]>;
+type Observation = { setups: string[][]; model: string | undefined };
 const report: {
   passed: boolean;
-  restartWithLateList?: { setups: string[][]; model: string | undefined };
-  restartDuringWait?: { setups: string[][]; model: string | undefined };
-  oneStartWithoutModel?: { setups: string[][]; model: string | undefined };
-  restartWithoutModel?: { setups: string[][]; model: string | undefined };
   error?: string;
+  restartWithLateList?: Observation;
+  restartDuringWait?: Observation;
+  oneStartWithoutModel?: Observation;
+  restartWithoutModel?: Observation;
 } = { passed: false };
-
-writeFileSync(controlPath, JSON.stringify({ partial: 0 }));
-await installFakeAgent(fakeGrok, "grok-partial-list", { FAKE_LOG: logPath, FAKE_CONTROL: controlPath });
+const MODEL = "grok-4.7";
+const unavailable = () => Effect.die(new Error("A catalog read cannot use a browser."));
+const noop = () => {};
+const watch = () => noop;
+const browser: AgentBrowserHost = {
+  listTabs: () => [],
+  agentTab: () => null,
+  userControlTabFor: () => null,
+  onControlChanged: watch,
+  onChanged: watch,
+  onDocumentChanged: watch,
+  shareTab: noop,
+  unshareThread: noop,
+  clearControls: noop,
+  endControl: noop,
+  beginTakeover: unavailable,
+  endTakeover: noop,
+  awaitUserControlRelease: unavailable,
+  handleDynamicTool: unavailable,
+  resolveUploadTarget: unavailable,
+  toolCanUseTab: () => false,
+  clearAgentSession: () => Effect.void,
+  close: () => Effect.void,
+};
 const database = new OpenBotDatabase(userData);
 const store = new AgentStore(userData, home, database);
-const mailbox = new MailboxStore(userData, store.sharedRoot, store.database);
 const agents = new AgentService({
-  store,
-  mailbox,
   browser,
+  store,
+  mailbox: new MailboxStore(userData, store.sharedRoot, store.database),
+  offProviders: AGENT_PROVIDERS.filter((id) => id !== "grok"),
   preferredProvider: "grok",
-  offProviders: AGENT_PROVIDERS.filter((provider) => provider !== "grok"),
 });
-
-const modelOf = (agentId: string) => store.list().find((agent) => agent.id === agentId)?.model;
-const idle = (agentId: string) =>
-  !agents.listQueue(agentId).deliveries.some((delivery) => ["queued", "starting", "running"].includes(delivery.status));
-const setups = async () => (await readJsonl<SetupLine>(logPath)).filter((line) => line.event === "setup");
-
-async function everyStartReadModelsAgain(agentFolder: string) {
-  await waitFor("each start to read the models again", async () => {
-    const reads = (await setups()).filter((line) => line.cwd !== agentFolder);
-    return reads.length === MODEL_READS_PER_START * new Set(reads.map((line) => line.pid)).size;
+const setups = async () => (await readJsonl<SetupLine>(logPath)).filter(({ event }) => event === "setup");
+const modelOf = (id: string) => store.get(id)?.model;
+const waitFor = <T>(label: string, poll: () => Promise<T | undefined | false | null>) =>
+  waitForProvider(label, poll, 30_000);
+async function everyStartReadModelsAgain(agentFolder: string): Promise<void> {
+  await waitFor("three catalog requests per process", async () => {
+    const counts = new Map<number, number>();
+    for (const { pid, cwd } of await setups()) {
+      if (cwd !== agentFolder) counts.set(pid, (counts.get(pid) ?? 0) + 1);
+    }
+    return Array.from(counts.values()).reduce((sum, count) => sum + count, 0) === 3 * counts.size;
   });
 }
 
@@ -107,27 +86,27 @@ async function restartGrok(
   agentFolder: string,
   partial: number,
   options: { markLists?: boolean; whileStartReadsAgain?: boolean } = {},
-): Promise<Set<number>> {
+): Promise<RestartLog> {
   if (!options.whileStartReadsAgain) await everyStartReadModelsAgain(agentFolder);
-  const before = new Set((await setups()).map((line) => line.pid));
-  writeFileSync(controlPath, JSON.stringify({ partial, markLists: options.markLists === true }));
+  const previous = new Set<number>();
+  for (const { pid } of await setups()) previous.add(pid);
+  await writeFile(controlPath, JSON.stringify({ partial, markLists: options.markLists === true }));
   await runCauseEffect(agents.restartProvider("grok"));
   await waitFor("the restart to end", async () => {
     const row = agents.getStatus().providers?.find((provider) => provider.id === "grok");
     return row !== undefined && !row.restartPending;
   });
-  return before;
+  return async () => (await setups()).filter(({ pid }) => !previous.has(pid));
 }
 
-async function listsAfter(label: string, before: Set<number>, done: (lines: SetupLine[]) => boolean) {
-  const lines = await waitFor(label, async () => {
-    const fresh = (await setups()).filter((line) => !before.has(line.pid));
-    return fresh.length > 0 && done(fresh) ? fresh : null;
+async function listsAfter(label: string, read: RestartLog, done: (lines: SetupLine[]) => boolean) {
+  return waitFor(label, async () => {
+    const started = await read();
+    if (!started.length || !done(started)) return null;
+    return started.map(({ models }) => models);
   });
-  return lines.map((line) => line.models);
 }
 
-const hasModel = (lines: SetupLine[]) => lines.some((line) => line.models.includes(MODEL));
 const listMark = () => agents.listModels().find((model) => model.id.startsWith("grok-list-"))?.id;
 
 try {
@@ -135,36 +114,33 @@ try {
   const agent = await runCauseEffect(
     agents.createAgent({
       name: "Grok partial list",
-      description: "Checks the model of a Grok agent when Grok lists part of its models.",
+      description: "Check model selection during a provider restart.",
+      provider: "grok",
+      model: MODEL,
       avatarSeed: "grok-partial-list",
       avatarHue: null,
       initialMessage: "Hello.",
-      provider: "grok",
-      model: MODEL,
     }),
   );
-  await waitFor("the first turn to end", async () => idle(agent.id));
-  assert.equal(modelOf(agent.id), MODEL, "The agent starts on the model it was created with.");
-
-  const late = await restartGrok(agent.workspacePath, 2);
-  const lateLists = await listsAfter(
-    "a list with the model",
-    late,
-    (fresh) => modelOf(agent.id) !== MODEL || hasModel(fresh),
+  const { id, workspacePath } = agent;
+  await waitFor("the greeting to finish", async () =>
+    agents.listQueue(id).deliveries.every(({ status }) => !["queued", "starting", "running"].includes(status)),
   );
-  report.restartWithLateList = { setups: lateLists, model: modelOf(agent.id) };
-  assert.equal(report.restartWithLateList.model, MODEL, "A list that lacks the model only for a moment keeps it.");
-
-  const first = await restartGrok(agent.workspacePath, Number.MAX_SAFE_INTEGER);
-  await listsAfter("two short lists", first, (fresh) => fresh.length >= 2);
-  const second = await restartGrok(agent.workspacePath, 3, { whileStartReadsAgain: true });
-  const secondLists = await listsAfter(
-    "a list with the model after the second restart",
-    second,
-    (fresh) => modelOf(agent.id) !== MODEL || hasModel(fresh),
-  );
-  report.restartDuringWait = { setups: secondLists, model: modelOf(agent.id) };
-  assert.equal(report.restartDuringWait.model, MODEL, "A replaced process's activation does not move the agent.");
+  assert.equal(modelOf(id), MODEL);
+  const expectRecovery = async (read: RestartLog): Promise<Observation> => {
+    const models = await listsAfter(
+      "the complete catalog",
+      read,
+      (rows) => modelOf(id) !== MODEL || rows.some((row) => row.models.includes(MODEL)),
+    );
+    const model = modelOf(id);
+    assert.equal(model, MODEL);
+    return { setups: models, model };
+  };
+  report.restartWithLateList = await expectRecovery(await restartGrok(workspacePath, 2));
+  const pending = await restartGrok(workspacePath, Number.MAX_SAFE_INTEGER);
+  await listsAfter("the second incomplete catalog", pending, (rows) => rows.length >= 2);
+  report.restartDuringWait = await expectRecovery(await restartGrok(workspacePath, 3, { whileStartReadsAgain: true }));
 
   const once = await restartGrok(agent.workspacePath, Number.MAX_SAFE_INTEGER, { markLists: true });
   const startMark = await waitFor("the first list of the start", async () => listMark());
@@ -172,23 +148,22 @@ try {
     const mark = listMark();
     return mark !== undefined && mark !== startMark;
   });
-  const onceLists = (await setups()).filter((line) => !once.has(line.pid)).map((line) => line.models);
+  const onceLists = (await once()).map((line) => line.models);
   const gone = await restartGrok(agent.workspacePath, Number.MAX_SAFE_INTEGER);
   report.oneStartWithoutModel = { setups: onceLists, model: modelOf(agent.id) };
   assert.equal(report.oneStartWithoutModel.model, MODEL, "One start whose lists all lack the model keeps it.");
-  const goneLists = await listsAfter("the agent to move", gone, () => modelOf(agent.id) !== MODEL);
-  report.restartWithoutModel = { setups: goneLists, model: modelOf(agent.id) };
-  assert.equal(report.restartWithoutModel.model, FALLBACK, "A model that two starts lack still moves.");
-  assert.ok(report.restartWithoutModel.setups.length >= 2, "The agent moves only after Grok is asked again.");
+  const moved = await listsAfter("fallback selection", gone, () => modelOf(id) !== MODEL);
+  report.restartWithoutModel = { model: modelOf(id), setups: moved };
+  assert.ok(moved.length >= 2);
+  assert.equal(report.restartWithoutModel.model, "grok-4.6");
   report.passed = true;
 } catch (error) {
   report.error = error instanceof Error ? (error.stack ?? error.message) : String(error);
 } finally {
   await runCauseEffect(agents.stop()).catch(() => {});
   database.close();
-  mkdirSync(OUT, { recursive: true });
-  writeFileSync(join(OUT, "report.json"), `${JSON.stringify(report, null, 2)}\n`);
-  await rm(root, { recursive: true, force: true });
-  process.stdout.write(`${JSON.stringify(report, null, 2)}\n`);
+  const output = resolve(import.meta.dirname, "../.openbot-build/grok-partial-model-list-e2e");
+  process.stdout.write(await writeProviderReport(output, report));
+  await rm(root, { force: true, recursive: true });
   if (!report.passed) process.exitCode = 1;
 }

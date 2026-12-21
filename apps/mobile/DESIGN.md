@@ -103,8 +103,9 @@ Agent and channel rows on Home use `ChatRowHeading` (`features/agents/components
 - A pinned avatar is 70 pt (`PINNED_AVATAR_SIZE`) with the name below it and no title.
 - A section title has 30 pt above it and none below it, so it stays with its own rows. The first
   section title has no space above it.
-- The unread badge does not grow above the size of a 54 pt avatar. Its edge is 1 pt inside the
-  avatar edge, and the gap ring around it is 3 pt.
+- The unread badge stops growing when the avatar reaches 54 pt. On Home, the purple area is
+  21 pt high and aligns with the avatar edge. A 2 pt ring separates it from the avatar.
+  Smaller avatars keep at least 1 pt of space between the badge and the avatar.
 - On a pinned avatar, the ring around a badge or the unread dot is a hole cut out of the avatar
   (`AvatarCutout`), so the backdrop shows through it. A row paints the ring with the row color,
   because a row is opaque.
@@ -234,10 +235,16 @@ layout as an iPad.
   stack reports. The bars start at `useBarTop()` (at least 20 pt from the top edge), and the
   large-title screens pad their content themselves (`scroll.ownsInset`, as on Android), so the
   caption stays below the scroll edge effect. Without the vertical bar nothing changes.
-- Phones stay in portrait. A display with a smallest width of 600 dp or more rotates: the iPad by its
-  Info.plist, an Android tablet or an open foldable by `plugins/with-android-large-screen-rotation.js`.
-  The plugin removes the portrait lock of `MainActivity` and locks portrait again while the display
-  (not the window) is narrower than 600 dp, also after a fold or unfold.
+- Phones use portrait except in the agent browser, its tabs, and its help. Those routes follow the
+  system orientation. A landscape phone keeps the browser at full width without the chat pane.
+  Tabs and Help use native form sheets in both orientations. In landscape they open from the
+  bottom at 70% height. Keep a visible way to dismiss Help in landscape. The iPhone can hide
+  the grabber in compact height. On Android, the native stack showed no grabber in the Pixel 9
+  Release test. Close replaces Back in the same header position. Back returns in portrait.
+  Tabs keeps the address field on the same screen when the phone rotates.
+- The iPad and Android displays with a smallest width of 600 dp or more can rotate across the app.
+  The Android activity maps portrait requests to the display policy in
+  `plugins/with-android-large-screen-rotation.js` and applies it again after a fold or unfold.
 - Check folded, open, partially open, Split View and rotation on iPhone Duo, iPad, an Android
   foldable and an Android tablet in both orientations, and a standard iPhone and Android phone,
   which must not change.

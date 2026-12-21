@@ -1,12 +1,11 @@
 import assert from "node:assert/strict";
 import { createHash, randomBytes } from "node:crypto";
 import { EventEmitter } from "node:events";
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
-import { join, resolve } from "node:path";
-import { type AgentEvent, type AgentRuntimeSnapshot, isAgentRuntimeSnapshot } from "@openbot/contracts/ipc";
+import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { join } from "node:path";
+import { type AgentEvent, isAgentRuntimeSnapshot } from "@openbot/contracts/ipc";
 import { LIVE_ACTIVITY_SEALED_LIMIT, type LiveActivityRelayPush } from "@openbot/contracts/live-activity-relay";
 import { isDynamicRecord } from "@openbot/contracts/runtime-values";
-import type { AgentLiveActivityProps } from "@openbot/team-client/live-activity-props";
 import {
   encodeLiveActivityBytes,
   LIVE_ACTIVITY_SECRET_BYTES,
@@ -15,291 +14,256 @@ import {
 import { Effect } from "effect";
 import { openSealedLiveActivity } from "../apps/mobile/src/features/live-activity/model/live-activity-open";
 import { LiveActivityPushService } from "../src/main/live-activity-push";
+import { markerExclusionsForCapabilities } from "../src/main/team-api/request-helpers";
 
-const ROOT = resolve(import.meta.dirname, "..");
-const DEADLINE_MS = 10_000;
-const CASES = [
-  { name: "autolink", input: "See <https://example.com> today.", expected: "See https://example.com today." },
-  { name: "http-autolink", input: "See <http://example.com> today.", expected: "See http://example.com today." },
-  {
-    name: "code-span",
-    input: "See `<https://example.com>` today.",
-    expected: "See `<https://example.com>` today.",
-  },
-  { name: "plain-url", input: "See https://example.com today.", expected: "See https://example.com today." },
-  { name: "labeled-link", input: "See [the guide](https://example.com) today.", expected: "See the guide today." },
-  { name: "html", input: "See <b>the guide</b><br>today.", expected: "See the guide today." },
-];
-const SOURCES = [
-  "scripts/live-activity-autolink-e2e.ts",
-  "src/main/live-activity-push.ts",
-  "packages/team-client/src/dynamic-island-coordinator.ts",
-  "packages/team-client/src/dynamic-island-presentation.ts",
-  "packages/team-client/src/agent-message-text.ts",
-  "packages/team-client/src/live-activity-props.ts",
-  "packages/team-client/src/live-activity-text.ts",
-  "packages/team-client/src/message-summary.ts",
-  "packages/team-client/src/live-activity-seal.ts",
-  "apps/mobile/src/features/live-activity/model/live-activity-open.ts",
-];
+type Suite = "autolink" | "inline-fence" | "code-span";
+type Example = readonly [name: string, input: string, expected: string];
+const root = join(import.meta.dirname, "..");
+const session = "widget-session";
+const memberId = "reader";
+const agentId = "guide";
+const name = "Guide";
 
-interface CaseResult {
-  name: string;
-  input: string;
-  expected: string;
-  observedDetail: string | null;
-  stage: string;
-  passed: boolean;
-  relayPushes: number;
-  snapshotReads: number;
-  readStateReads: number;
-  relay: { event: string; sealedLength: number; priority: number } | null;
-  cleanup: {
-    disposeCompleted: boolean;
-    registrationRemoved: boolean;
-    listenersRemaining: number;
-    listenerAdds: number;
-    listenerRemoves: number;
-    deadlineCleared: boolean;
+function unreadReply(text: string) {
+  const createdAt = "2026-11-20T12:30:00.000Z";
+  const message = { text, agentId, id: "reply-1", createdAt };
+  const agent = {
+    name,
+    id: agentId,
+    preview: text,
+    avatarSeed: agentId,
+    avatarUrl: null,
+    avatarHue: null,
+    notifications: true,
+    updatedAt: createdAt,
   };
-}
-
-interface Report {
-  phase: string;
-  surface: string;
-  transport: string;
-  sourceHashes: Record<string, string>;
-  cases: CaseResult[];
-  passed: boolean;
-  status: string;
-}
-
-type DisplayedProps = Pick<AgentLiveActivityProps, "mode" | "title" | "compact" | "detailMarkdown" | "detail">;
-
-function decodeDisplayedProps(value: unknown): DisplayedProps {
-  assert.ok(isDynamicRecord(value), "The opened content must be a props object.");
-  assert.ok(value.mode === "message");
-  assert.ok(typeof value.title === "string");
-  assert.ok(typeof value.compact === "string");
-  assert.ok(typeof value.detailMarkdown === "boolean");
-  assert.ok(typeof value.detail === "string");
-  return {
-    mode: value.mode,
-    title: value.title,
-    compact: value.compact,
-    detailMarkdown: value.detailMarkdown,
-    detail: value.detail,
-  };
-}
-
-function snapshot(text: string): AgentRuntimeSnapshot {
-  return {
-    agents: [
-      {
-        id: "fixture-agent",
-        name: "Fixture agent",
-        notifications: true,
-        preview: text,
-        updatedAt: "2026-10-17T00:00:00.000Z",
-        avatarSeed: "fixture-agent",
-        avatarHue: null,
-        avatarUrl: null,
-      },
-    ],
-    activeTurns: [],
-    work: [],
-    latestMessages: [{ agentId: "fixture-agent", id: "fixture-message", text, createdAt: "2026-10-17T00:00:00.000Z" }],
+  const runtime = {
+    agents: [agent],
+    latestMessages: [message],
     attentionComplete: true,
-    pendingPrompts: [],
+    work: [],
+    failedTurns: [],
+    activeTurns: [],
     pendingApprovals: [],
     pendingBrowserTakeovers: [],
-    failedTurns: [],
+    pendingPrompts: [],
   };
+  assert(isAgentRuntimeSnapshot(runtime));
+  const reads = { [agentId]: { throughMessageId: null, firstUnreadMessageId: message.id, unreadCount: 1 } };
+  return { runtime, reads };
 }
 
-async function runCase(fixture: (typeof CASES)[number]): Promise<CaseResult> {
-  const result: CaseResult = {
-    ...fixture,
-    observedDetail: null,
-    stage: "setup",
-    passed: false,
-    relayPushes: 0,
-    snapshotReads: 0,
-    readStateReads: 0,
-    relay: null,
-    cleanup: {
-      disposeCompleted: false,
-      registrationRemoved: false,
-      listenersRemaining: 0,
-      listenerAdds: 0,
-      listenerRemoves: 0,
-      deadlineCleared: false,
-    },
+function localPhone(input: string) {
+  const { runtime, reads } = unreadReply(input);
+  const counters = { snapshotReads: 0, readStateReads: 0, relayPushes: 0 };
+  const cleanup = {
+    listenerAdds: 0,
+    listenerRemoves: 0,
+    listenersRemaining: 0,
+    deadlineCleared: false,
+    disposeCompleted: false,
+    registrationRemoved: false,
   };
   const events = new EventEmitter<{ event: [AgentEvent] }>();
+  const delivery = Promise.withResolvers<LiveActivityRelayPush>();
   const secret = randomBytes(LIVE_ACTIVITY_SECRET_BYTES);
-  const keys = liveActivityKeys(secret);
-  let deadline: ReturnType<typeof setTimeout> | undefined;
-  let service: LiveActivityPushService | undefined;
-  try {
-    const runtime = snapshot(fixture.input);
-    assert.ok(isAgentRuntimeSnapshot(runtime), "The fixture must be a valid runtime snapshot.");
-    let receive: (push: LiveActivityRelayPush) => void = () => {};
-    const received = new Promise<LiveActivityRelayPush>((resolvePush, reject) => {
-      receive = resolvePush;
-      deadline = setTimeout(() => reject(new Error("No local relay push before the deadline.")), DEADLINE_MS);
+  const host = new LiveActivityPushService({
+    randomBytes,
+    memberActive: (id) => id === memberId,
+    send: (packet) =>
+      Effect.sync(() => {
+        counters.relayPushes++;
+        delivery.resolve(packet);
+        return "sent" as const;
+      }),
+    agents: {
+      listAgents: () => [],
+      listConversationReads() {
+        counters.readStateReads++;
+        return reads;
+      },
+      getRuntimeSnapshot() {
+        counters.snapshotReads++;
+        return runtime;
+      },
+      on(type, listener) {
+        events.on(type, listener);
+        cleanup.listenerAdds++;
+      },
+      off(type, listener) {
+        events.off(type, listener);
+        cleanup.listenerRemoves++;
+      },
+    },
+  });
+  const displaysReply = () => host.showsEvent(session, { kind: "reply", agentId }, null, Date.now());
+  const subscribe = () => {
+    const viewer = {
+      memberId,
+      readOptions: markerExclusionsForCapabilities(new Set()),
+      hiddenAgentIds: () => new Set<string>(),
+    };
+    host.register(session, viewer, {
+      serverId: "test-host",
+      environment: "development",
+      token: "94".repeat(32),
+      photos: [],
+      away: false,
+      locale: "en",
+      secret: encodeLiveActivityBytes(secret),
     });
-    service = new LiveActivityPushService({
-      agents: {
-        on: (event, listener) => {
-          result.cleanup.listenerAdds += 1;
-          events.on(event, listener);
-        },
-        off: (event, listener) => {
-          result.cleanup.listenerRemoves += 1;
-          events.off(event, listener);
-        },
-        listAgents: () => [],
-        getRuntimeSnapshot: () => {
-          result.snapshotReads += 1;
-          return runtime;
-        },
-        listConversationReads: () => {
-          result.readStateReads += 1;
-          return {
-            "fixture-agent": { unreadCount: 1, firstUnreadMessageId: "fixture-message", throughMessageId: null },
-          };
-        },
-      },
-      send: (push) =>
-        Effect.sync(() => {
-          result.relayPushes += 1;
-          receive(push);
-          return "sent" as const;
-        }),
-      memberActive: (memberId) => memberId === "fixture-member",
-      randomBytes,
-    });
-    service.register(
-      "fixture-session",
-      {
-        memberId: "fixture-member",
-        hiddenAgentIds: () => new Set<string>(),
-        readOptions: {
-          excludeRoutineEvents: true,
-          excludeRoutineRunEvents: true,
-          excludeHostedSiteEvents: true,
-          excludeRoutineQuietAnswers: true,
-        },
-      },
-      {
-        serverId: "fixture-server",
-        token: "ab".repeat(32),
-        environment: "development",
-        secret: encodeLiveActivityBytes(secret),
-        locale: "en",
-        away: false,
-        photos: [],
-      },
-    );
-    assert.equal(result.relayPushes, 0);
     assert.equal(events.listenerCount("event"), 1);
-    service.disconnected("fixture-session");
-    assert.equal(
-      service.showsEvent("fixture-session", { agentId: "fixture-agent", kind: "reply" }, null, Date.now()),
-      true,
-    );
-    result.stage = "relay";
-    const push = await received;
-    result.relay = { event: push.event, sealedLength: push.sealed?.length ?? 0, priority: push.priority };
-    assert.equal(push.event, "update");
-    assert.equal(push.environment, "development");
-    assert.ok(push.sealed && push.sealed.length <= LIVE_ACTIVITY_SEALED_LIMIT);
-    assert.ok(result.snapshotReads > 0 && result.readStateReads > 0);
-    result.stage = "decrypt";
-    const opened = openSealedLiveActivity(
-      push.sealed,
-      encodeLiveActivityBytes(keys.seal),
-      encodeLiveActivityBytes(keys.tag),
-    );
-    assert.ok(opened, "The widget must open the real service seal.");
-    const props = decodeDisplayedProps(JSON.parse(opened));
-    assert.equal(props.mode, "message");
-    assert.equal(props.title, "Fixture agent");
-    assert.equal(props.compact, "1");
-    assert.equal(props.detailMarkdown, true);
-    result.observedDetail = props.detail;
-    result.stage = "displayed-detail";
-    assert.equal(props.detail, fixture.expected, "The decrypted display detail must keep the expected text.");
-    result.stage = "complete";
-    result.passed = true;
-  } catch {
-    result.passed = false;
-  } finally {
-    if (deadline !== undefined) clearTimeout(deadline);
-    result.cleanup.deadlineCleared = true;
+    assert.equal(counters.relayPushes, 0);
+    host.disconnected(session);
+    assert(displaysReply());
+  };
+  const waitForUpdate = async () => {
+    const timer = setTimeout(() => delivery.reject(new Error("The relay did not receive an update.")), 10_000);
     try {
-      if (service) {
-        await Effect.runPromise(service.dispose());
-        result.cleanup.disposeCompleted = true;
-        result.cleanup.registrationRemoved = !service.showsEvent(
-          "fixture-session",
-          { agentId: "fixture-agent", kind: "reply" },
-          null,
-          Date.now(),
-        );
-      }
-    } catch {
-      result.passed = false;
-      result.stage = "cleanup";
+      return await delivery.promise;
+    } finally {
+      clearTimeout(timer);
+      cleanup.deadlineCleared = true;
     }
-    result.cleanup.listenersRemaining = events.listenerCount("event");
-    if (
-      !result.cleanup.disposeCompleted ||
-      !result.cleanup.registrationRemoved ||
-      result.cleanup.listenersRemaining !== 0 ||
-      result.cleanup.listenerAdds !== 1 ||
-      result.cleanup.listenerRemoves !== 1
-    ) {
-      result.passed = false;
-      result.stage = "cleanup";
-    }
-  }
-  return result;
+  };
+  const dispose = async () => {
+    await Effect.runPromise(host.dispose());
+    cleanup.disposeCompleted = true;
+    cleanup.listenersRemaining = events.listenerCount("event");
+    cleanup.registrationRemoved = !displaysReply();
+    assert(cleanup.registrationRemoved);
+    assert.equal(cleanup.listenersRemaining, 0);
+    assert.equal(cleanup.listenerAdds, 1);
+    assert.equal(cleanup.listenerRemoves, 1);
+  };
+  return { counters, cleanup, subscribe, waitForUpdate, dispose, keys: liveActivityKeys(secret) };
 }
 
-const phaseArgument = process.argv.slice(2);
-const phase = phaseArgument[0]?.replace(/^--phase=/u, "") ?? "before";
-const validArguments =
-  phaseArgument.length <= 1 &&
-  (phaseArgument.length === 0 || phaseArgument[0]?.startsWith("--phase=")) &&
-  /^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/u.test(phase);
-const output = join(ROOT, ".openbot-build/live-activity-autolink-e2e", validArguments ? phase : "invalid-arguments");
-const report: Report = {
-  phase: validArguments ? phase : "invalid-arguments",
-  surface:
-    "LiveActivityPushService -> DynamicIslandCoordinator -> liveActivityView -> seal -> local relay -> widget open",
-  transport: "injected local send adapter; no account, APNs, provider, or model",
-  sourceHashes: {},
-  cases: [],
-  passed: false,
-  status: "setup",
-};
-try {
-  assert.ok(validArguments, "Use one --phase=<folder-name> argument.");
-  for (const file of SOURCES) {
-    report.sourceHashes[file] = createHash("sha256")
-      .update(readFileSync(join(ROOT, file)))
-      .digest("hex");
-  }
-  for (const fixture of CASES) report.cases.push(await runCase(fixture));
-  report.passed = report.cases.length === CASES.length && report.cases.every((result) => result.passed);
-  report.status = report.passed ? "pass" : "fail";
-} catch {
-  report.status = validArguments ? "setup-failure" : "invalid-arguments";
-} finally {
-  mkdirSync(output, { recursive: true });
-  writeFileSync(join(output, "report.json"), `${JSON.stringify(report, null, 2)}\n`);
+function widgetText(body: string, keys: ReturnType<typeof liveActivityKeys>) {
+  const encode = encodeLiveActivityBytes;
+  const json = openSealedLiveActivity(body, encode(keys.seal), encode(keys.tag));
+  assert(json);
+  const data = JSON.parse(json);
+  assert(isDynamicRecord(data));
+  assert.equal(data.mode, "message");
+  assert.equal(data.title, name);
+  assert.equal(data.detailMarkdown, true);
+  assert.equal(data.compact, "1");
+  assert(typeof data.detail === "string");
+  return data.detail;
 }
-process.stdout.write(`${report.passed ? "PASS" : "FAIL"}: ${join(output, "report.json")}\n`);
-if (!report.passed) process.exitCode = 1;
+
+async function exercise([label, input, expected]: Example) {
+  const phone = localPhone(input);
+  let stage = "setup";
+  let observedDetail: string | null = null;
+  let relay: { event: string; priority: number; sealedLength: number } | null = null;
+  try {
+    phone.subscribe();
+    stage = "relay";
+    const { event, priority, sealed, environment } = await phone.waitForUpdate();
+    relay = { event, priority, sealedLength: sealed?.length ?? 0 };
+    assert.equal(event, "update");
+    assert.equal(environment, "development");
+    assert(sealed && sealed.length <= LIVE_ACTIVITY_SEALED_LIMIT);
+    assert(phone.counters.snapshotReads > 0);
+    assert(phone.counters.readStateReads > 0);
+    stage = "decrypt";
+    observedDetail = widgetText(sealed, phone.keys);
+    stage = "displayed-detail";
+    assert.doesNotMatch(observedDetail, /[\uD800-\uDFFF\uFFFD]/u);
+    assert.equal(observedDetail, expected);
+    stage = "complete";
+  } catch {
+    process.exitCode = 1;
+  } finally {
+    try {
+      await phone.dispose();
+    } catch {
+      stage = "cleanup";
+    }
+  }
+  return {
+    name: label,
+    input,
+    expected,
+    observedDetail,
+    relay,
+    ...phone.counters,
+    cleanup: phone.cleanup,
+    stage,
+    passed: stage === "complete",
+  };
+}
+
+async function recordSources(suite: Suite, hashes: Record<string, string>) {
+  const modules = [
+    "dynamic-island-coordinator",
+    "dynamic-island-presentation",
+    "agent-message-text",
+    "live-activity-props",
+    "live-activity-text",
+    "message-summary",
+    "live-activity-seal",
+  ];
+  const sources = new Set([
+    `scripts/live-activity-${suite}-e2e.ts`,
+    "scripts/live-activity-autolink-e2e.ts",
+    "src/main/live-activity-push.ts",
+    "src/main/team-api/request-helpers.ts",
+    "apps/mobile/src/features/live-activity/model/live-activity-open.ts",
+    ...modules.map((module) => `packages/team-client/src/${module}.ts`),
+  ]);
+  for (const file of sources) {
+    const bytes = await readFile(join(root, file));
+    hashes[file] = createHash("sha256").update(bytes).digest("hex");
+  }
+}
+
+export async function checkWidgetReplies(suite: Suite, examples: readonly Example[]) {
+  const args = process.argv.slice(2);
+  const match = /^--phase=([A-Za-z0-9][A-Za-z0-9_-]{0,63})$/u.exec(args[0] ?? "--phase=before");
+  const phase = args.length <= 1 ? match?.[1] : undefined;
+  const folder = phase ?? "invalid-arguments";
+  const output = join(root, ".openbot-build", `live-activity-${suite}-e2e`, folder);
+  const cases: Awaited<ReturnType<typeof exercise>>[] = [];
+  const sourceHashes: Record<string, string> = {};
+  let status = "invalid-arguments";
+  if (phase) {
+    try {
+      await recordSources(suite, sourceHashes);
+      for (const example of examples) cases.push(await exercise(example));
+      status = cases.length > 0 && cases.every((item) => item.passed) ? "pass" : "fail";
+    } catch {
+      status = "setup-failure";
+    }
+  }
+  const passed = status === "pass";
+  const report = {
+    phase: folder,
+    status,
+    passed,
+    surface: "A disconnected phone reads the host's Live Activity update in the widget.",
+    transport: "The test captures the sealed update in a local relay.",
+    cases,
+    sourceHashes,
+  };
+  const path = join(output, "report.json");
+  await mkdir(output, { recursive: true });
+  await writeFile(path, `${JSON.stringify(report, null, 2)}\n`);
+  process.stdout.write(`${passed ? "PASS" : "FAIL"}: ${path}\n`);
+  if (!passed) process.exitCode = 1;
+}
+
+if (import.meta.main) {
+  const guide = "https://example.org/help";
+  const literal = `Type \`<${guide}>\`.`;
+  await checkWidgetReplies("autolink", [
+    ["autolink", `Open <${guide}>.`, `Open ${guide}.`],
+    ["http-autolink", "<http://example.org/news> is ready.", "http://example.org/news is ready."],
+    ["code-span", literal, literal],
+    ["plain-url", `Open ${guide}.`, `Open ${guide}.`],
+    ["labeled-link", `Open [Help](${guide}).`, "Open Help."],
+    ["html", "<b>Save</b><br />then close.", "Save then close."],
+  ]);
+}

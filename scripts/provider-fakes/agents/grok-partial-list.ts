@@ -1,52 +1,40 @@
 import { readFileSync } from "node:fs";
-import { type AcpPeer, type AcpRequest, logEntry, serveFakeAcpAgent } from "../acp-agent";
+import { z } from "zod";
+import { type AcpHandler, logEntry, serveFakeAcpAgent } from "../acp-agent";
 
+const agentInfo = { name: "grok", version: "1.0.70" };
 if (process.argv.includes("--version")) {
-  process.stdout.write("grok 1.0.70\n");
+  process.stdout.write(`${agentInfo.name} ${agentInfo.version}\n`);
   process.exit(0);
 }
 
-const BUILT_IN = [
-  { modelId: "grok-4.6", name: "Grok 4.6" },
-  { modelId: "grok-4.5", name: "Grok 4.5" },
-];
-const CATALOGUE = [{ modelId: "grok-4.7", name: "Grok 4.7" }, ...BUILT_IN];
-const control = JSON.parse(readFileSync(process.env.FAKE_CONTROL ?? "", "utf8"));
-const partial = Number(control.partial) || 0;
-const marksLists = control.markLists === true;
-let setups = 0;
-let count = 0;
-
-function setup(request: AcpRequest, peer: AcpPeer, sessionId: string): void {
-  setups += 1;
-  const short = marksLists ? [...BUILT_IN, { modelId: `grok-list-${setups}`, name: `Grok list ${setups}` }] : BUILT_IN;
-  const models = setups <= partial ? short : CATALOGUE;
-  logEntry({
-    event: "setup",
-    pid: process.pid,
-    setup: setups,
-    cwd: String(request.params.cwd),
-    models: models.map((model) => model.modelId),
-  });
-  peer.reply(request, { sessionId, models: { availableModels: models, currentModelId: models[0]?.modelId } });
-}
+const config = z
+  .object({ partial: z.number(), markLists: z.boolean().optional() })
+  .parse(JSON.parse(readFileSync(process.env.FAKE_CONTROL ?? "", "utf8")));
+let generation = 0;
+let sessions = 0;
+const configure: AcpHandler = (req, connection) => {
+  const sessionId = req.method === "session/new" ? `grok-${process.pid}-${++sessions}` : (req.params.sessionId ?? "");
+  const setup = ++generation;
+  const versions = setup > config.partial ? ["4.7", "4.6", "4.5"] : ["4.6", "4.5"];
+  const availableModels = versions.map((v) => ({ name: `Grok ${v}`, modelId: `grok-${v}` }));
+  if (config.markLists && setup <= config.partial) {
+    availableModels.push({ name: `Grok list ${setup}`, modelId: `grok-list-${setup}` });
+  }
+  const models = availableModels.map(({ modelId }) => modelId);
+  logEntry({ event: "setup", cwd: String(req.params.cwd), pid: process.pid, setup, models });
+  connection.reply(req, { models: { currentModelId: models[0], availableModels }, sessionId });
+};
 
 serveFakeAcpAgent({
-  initialize: (request, peer) =>
-    peer.reply(request, {
-      protocolVersion: 1,
-      agentInfo: { name: "grok", version: "1.0.70" },
-      agentCapabilities: { loadSession: true },
-      authMethods: [],
-    }),
-  "session/new": (request, peer) => {
-    count += 1;
-    setup(request, peer, `grok-${process.pid}-${count}`);
+  initialize(req, connection) {
+    connection.reply(req, { authMethods: [], agentCapabilities: { loadSession: true }, agentInfo, protocolVersion: 1 });
   },
-  "session/load": (request, peer) => setup(request, peer, request.params.sessionId ?? ""),
-  "session/resume": (request, peer) => setup(request, peer, request.params.sessionId ?? ""),
-  "session/prompt": (request, peer) => {
-    peer.say(request.params.sessionId, "ok");
-    peer.reply(request, { stopReason: "end_turn" });
+  "session/load": configure,
+  "session/new": configure,
+  "session/resume": configure,
+  "session/prompt"(req, connection) {
+    connection.say(req.params.sessionId, "ok");
+    connection.reply(req, { stopReason: "end_turn" });
   },
 });

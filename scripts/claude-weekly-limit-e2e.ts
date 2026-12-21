@@ -4,6 +4,7 @@ import { join, resolve } from "node:path";
 import { ClaudeAgentClient } from "../src/backend/claude-client";
 import { runCauseEffect } from "../src/backend/effect-boundary";
 import { decodeAccountRateLimitsReadResult } from "../src/backend/protocol";
+import { claudeUsageQuery } from "./provider-fakes/host";
 
 const OUT = resolve(import.meta.dirname, "../.openbot-build/claude-weekly-limit-e2e");
 const HOUR = 3_600_000;
@@ -103,18 +104,7 @@ const cases: Case[] = [
 let answer: unknown = null;
 const client = new ClaudeAgentClient(
   { executable: "claude", version: "2.1.332" },
-  () => ({
-    async *[Symbol.asyncIterator]() {
-      yield { type: "system", subtype: "init" };
-    },
-    interrupt: async () => undefined,
-    supportedModels: async () => [],
-    setModel: async () => undefined,
-    setPermissionMode: async () => undefined,
-    applyFlagSettings: async () => undefined,
-    close: () => undefined,
-    usage_EXPERIMENTAL_MAY_CHANGE_DO_NOT_RELY_ON_THIS_API_YET: async () => answer,
-  }),
+  claudeUsageQuery(() => answer),
   undefined,
   5_000,
   undefined,

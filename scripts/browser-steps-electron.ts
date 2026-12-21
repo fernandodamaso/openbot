@@ -1,27 +1,30 @@
 import assert from "node:assert/strict";
-import { mkdir, writeFile } from "node:fs/promises";
 import { createServer } from "node:http";
-import { dirname, join } from "node:path";
+import { join } from "node:path";
 import { redactText } from "@openbot/logging";
 import { Effect, Fiber } from "effect";
-import { app, BrowserWindow, webContents } from "electron";
+import { app, type BrowserWindow, webContents } from "electron";
 import { z } from "zod";
 import { BrowserHost } from "../src/backend/browser-host";
 import { BROWSER_DYNAMIC_TOOLS, BROWSER_SCRIPT_MAX_STEPS } from "../src/backend/browser-tools";
 import { runCauseEffect } from "../src/backend/effect-boundary";
 import type { DynamicToolCallParams, DynamicToolResult } from "../src/backend/protocol";
+import {
+  argument,
+  destroyFixture,
+  fixturePaths,
+  fixtureProgress,
+  hiddenFixtureWindow,
+  launchFixture,
+  listenOnLoopback,
+  writeFixtureReport,
+} from "./browser-electron-fixture";
 import { parseBrowserToolText } from "./browser-snapshot-text";
 
-const argument = (name: string) => {
-  const value = process.argv.find((item) => item.startsWith(`--${name}=`))?.slice(name.length + 3);
-  if (!value) throw new Error(`Missing ${name}.`);
-  return value;
-};
-const fixtureRoot = argument("fixture-root");
-const reportPath = argument("report-path");
+const { fixtureRoot, reportPath } = fixturePaths();
 const runId = argument("run-id");
 
-const cases: string[] = [];
+const { cases, phase, recordCases, currentPhase } = fixtureProgress(runId);
 const measurements: Record<string, number | boolean> = {};
 const snapshotSchema = z.object({ tabId: z.string(), revision: z.number(), url: z.string() });
 const scriptSchema = z.object({
@@ -51,35 +54,17 @@ const server = createServer((request, response) => {
 let browser: BrowserHost | undefined;
 let window: BrowserWindow | undefined;
 let sequence = 0;
-let currentPhase = "entry";
 
-void main().catch((error) => {
-  process.stderr.write(`${redactText(String(error))}\n`);
-  app.exit(1);
-});
+void launchFixture(fixtureRoot, main);
 
 async function main(): Promise<void> {
-  app.setPath("userData", join(fixtureRoot, "profile"));
-  app.setPath("sessionData", join(fixtureRoot, "session"));
-  if (process.platform === "darwin") app.setActivationPolicy("accessory");
   phase("entry-start");
   try {
-    await new Promise<void>((resolve, reject) => {
-      server.once("error", reject);
-      server.listen(0, "127.0.0.1", resolve);
-    });
-    const address = server.address();
-    assert(address && typeof address === "object", "Fixture server address missing.");
-    const origin = `http://127.0.0.1:${address.port}`;
+    const fixturePort = await listenOnLoopback(server);
+    const origin = `http://127.0.0.1:${fixturePort}`;
     await app.whenReady();
     phase("electron-ready");
-    window = new BrowserWindow({
-      show: false,
-      width: 1024,
-      height: 768,
-      focusable: false,
-      webPreferences: { sandbox: true, contextIsolation: true, nodeIntegration: false },
-    });
+    window = hiddenFixtureWindow();
     const siteMemoryReads: { agentId: string; hostname: string }[] = [];
     let siteMemoriesOn = false;
     browser = new BrowserHost(window, join(fixtureRoot, "downloads"), join(fixtureRoot, "tabs.json"), {
@@ -238,22 +223,23 @@ async function main(): Promise<void> {
       .parse(parseBrowserToolText(text(await call("snapshot", { tabId: protectedTab.id, image: "never" }))));
     const passwordRef = protectedSnapshot.elements.find((element) => element.name === "Password")?.ref;
     assert(passwordRef, "Protection fixture ref missing.");
-    const protection = await runCauseEffect(
-      host.prepareSecret(
-        params("submit_secret", {
-          tabId: protectedTab.id,
-          method: "password",
-          submission: "on_input",
-          targets: [{ kind: "ref", ref: passwordRef, revision: protectedSnapshot.revision }],
-        }),
-      ),
-    );
-    const refusedScript = await call("run_script", { tabId: protectedTab.id, script: "return 1;" });
-    assert.equal(refusedScript.success, false, "A protected tab ran a script.");
-    protection.cancel();
-    await close(protectedTab.id);
-    await seed.contents.session.protocol.unhandle("https");
-    await close(seed.tab.id);
+    const target = { kind: "ref", revision: protectedSnapshot.revision, ref: passwordRef };
+    const prepare = params("submit_secret", {
+      targets: [target],
+      submission: "on_input",
+      method: "password",
+      tabId: protectedTab.id,
+    });
+    const pending = await runCauseEffect(host.prepareSecret(prepare));
+    try {
+      const refusal = await call("run_script", { tabId: protectedTab.id, script: "return 1;" });
+      assert.equal(refusal.success, false, "A protected tab ran a script.");
+    } finally {
+      pending.cancel();
+      await close(protectedTab.id);
+      await seed.contents.session.protocol.unhandle("https");
+      await close(seed.tab.id);
+    }
     recordCases("script-refuses-protected-tab");
 
     phase("run-script");
@@ -544,7 +530,13 @@ async function main(): Promise<void> {
     assert(captcha.ms < 5_000, `An interactive check waited: ${captcha.ms} ms.`);
     const ordinary = await readPage("navigate", { tabId: settleTab.id, url: `${origin}/article` });
     assert.equal(ordinary.page.challenge, undefined, "A long page that mentions a captcha read as a check.");
-    recordCases("snapshot-reports-interactive-check", "snapshot-ignores-long-page");
+    const accessDenied = await readPage("navigate", { tabId: settleTab.id, url: `${origin}/access-denied` });
+    assert.equal(
+      accessDenied.page.challenge,
+      undefined,
+      "A permission page with an Access denied title read as a block.",
+    );
+    recordCases("snapshot-reports-interactive-check", "snapshot-ignores-long-page", "snapshot-ignores-permission-page");
     const stuckCheck = await readPage("navigate", { tabId: settleTab.id, url: `${origin}/stuck-challenge` });
     assert.equal(stuckCheck.page.challenge?.status, "checking", "A check with wait time left asked for a person.");
     const stuckCheckRest = await readPage("snapshot", { tabId: settleTab.id, image: "never", full: true });
@@ -843,35 +835,24 @@ async function main(): Promise<void> {
       scope:
         "Owned hidden native process, temporary profile, and loopback pages. BrowserHost.handleDynamicTool for run_script. No provider calls.",
     };
-    await mkdir(dirname(reportPath), { recursive: true });
-    await writeFile(reportPath, `${JSON.stringify(report, null, 2)}\n`);
+    await writeFixtureReport(reportPath, report);
   } catch (error) {
-    process.stderr.write(`Browser steps fixture failed in ${currentPhase}: ${redactText(String(error))}\n`);
-    await mkdir(dirname(reportPath), { recursive: true });
-    await writeFile(
-      reportPath,
-      `${JSON.stringify({ status: "failed", runId, sourceSha: argument("source-sha"), phase: currentPhase, cases, reason: redactText(String(error)) }, null, 2)}\n`,
-    );
+    process.stderr.write(`Browser steps fixture failed in ${currentPhase()}: ${redactText(String(error))}\n`);
+    await writeFixtureReport(reportPath, {
+      status: "failed",
+      runId,
+      sourceSha: argument("source-sha"),
+      phase: currentPhase(),
+      cases,
+      reason: redactText(String(error)),
+    });
     process.exitCode = 1;
   } finally {
     phase("native-cleanup");
-    if (browser) await runCauseEffect(browser.destroy());
-    if (window && !window.isDestroyed()) window.destroy();
+    await destroyFixture(browser, window);
     server.closeAllConnections();
     await new Promise<void>((resolve) => server.close(() => resolve()));
     app.exit(Number(process.exitCode ?? 0));
-  }
-}
-
-function phase(name: string): void {
-  currentPhase = name;
-  process.stdout.write(`${JSON.stringify({ runId, phase: name, status: "running" })}\n`);
-}
-
-function recordCases(...names: string[]): void {
-  for (const name of names) {
-    cases.push(name);
-    process.stdout.write(`${JSON.stringify({ runId, case: name, status: "passed" })}\n`);
   }
 }
 
@@ -913,6 +894,9 @@ const PAGES: Record<string, string> = {
   "/captcha": `<!doctype html><meta charset="utf-8"><title>Security check</title>
     <p>Please complete the security check to continue.</p>
     <iframe src="/hcaptcha.com/checkbox" style="width:300px;height:80px"></iframe>`,
+  "/access-denied": `<!doctype html><meta charset="utf-8"><title>Access denied</title>
+    <h1>You need access</h1><p>Request access, or switch to an account with access.</p>
+    <button type="button">Request access</button>`,
   "/hcaptcha.com/checkbox": `<!doctype html><meta charset="utf-8"><label><input type="checkbox">I am human</label>`,
   "/checkbox-captcha": checkboxCaptchaPage(true),
   "/stuck-checkbox-captcha": checkboxCaptchaPage(false),

@@ -121,6 +121,12 @@ export const messages = {
   "routine.history.range": "{from} – {until}",
   "routine.history.activityFailed": "웹훅 요청을 불러올 수 없어요.",
 
+  "routine.card.running": { other: "루틴 {count}개 실행 중" },
+  "routine.card.ran": { other: "루틴 {count}개 실행함" },
+  "routine.card.settings": "루틴 설정",
+  "routine.card.stopped": { other: "{count}개 중지됨" },
+  "routine.card.progressLabel": "종료된 루틴",
+  "routine.card.actions": "{name} 추가 작업",
   "routine.runStatus.queued": "대기 중",
   "routine.runStatus.running": "실행 중",
   "routine.runStatus.needsAttention": "확인 필요",
@@ -360,6 +366,7 @@ export const messages = {
   "routine.settings.missedPolicy.skip": "이번 실행 건너뛰기",
   "routine.settings.missedPolicy.runOnce": "OpenBot을 열 때 한 번 실행",
   "routine.settings.runInThread": "별도 스레드에서 실행",
+  "routine.settings.keepReportsInThread": "루틴 스레드에 보고서 보관",
   "routine.settings.runInSaveFailed": "루틴은 저장됐지만 별도 스레드 설정은 저장되지 않았어요. 다시 시도해 주세요.",
   "routine.settings.checkScript.label": "확인 스크립트",
   "routine.settings.checkScript.help":
@@ -385,5 +392,16 @@ export const messages = {
   "routine.webhook.domainHint":
     "이 도메인의 프록시는 각 요청을 변경하지 않고 hooks.openbot.run으로 보내야 합니다. 이 서버의 모든 웹훅 엔드포인트가 이 도메인을 사용합니다. 기본 도메인을 사용하려면 비워 두세요.",
   "routine.webhook.domainChecking": "도메인을 확인하는 중…",
+  "routine.end.cutoffNotice": '루틴 "{name}"이(가) 종료 시간에 도달해 멈췄어요. 더 이상 확인하지 않아요.',
+  "routine.settings.endTime.label": "종료 시간",
+  "routine.settings.endTime.help":
+    "이 시간에 OpenBot이 루틴을 멈추고 채팅에 업데이트를 한 번 올려요. 작업이 끝나면 에이전트가 더 일찍 끝낼 수 있어요.",
+  "routine.settings.endTime.add": "종료 시간 추가",
+  "routine.settings.endTime.remove": "종료 시간 제거",
+  "routine.settings.endsAt": "종료: {time}",
+  "routine.settings.endedDone": "완료 · {time}",
+  "routine.settings.endedCutoff": "종료 시간에 멈춤 · {time}",
+  "routine.settings.endTime.resumeHint":
+    "이 루틴을 다시 시작하려면 더 늦은 종료 시간을 정하거나 종료 시간을 제거하세요.",
   "routine.webhook.domainFailed": "도메인을 저장하지 못했습니다.",
 } as const satisfies PartialTranslation<typeof source>;

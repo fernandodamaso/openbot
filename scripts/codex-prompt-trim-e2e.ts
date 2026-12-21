@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
-import { createServer, type Server as HttpServer } from "node:http";
+import type { Server as HttpServer } from "node:http";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { CODEX_FEATURES_CONFIG } from "../src/backend/agent/thread-lifecycle";
@@ -8,6 +8,7 @@ import { CodexAppServerClient } from "../src/backend/app-server-client";
 import { resolveCodexCli } from "../src/backend/cli";
 import { runCauseEffect } from "../src/backend/effect-boundary";
 import { decodeRecordResponse, getRecord, getString } from "../src/backend/protocol";
+import { modelStreamServer } from "./provider-fakes/host";
 
 const OUT = resolve(import.meta.dirname, "../.openbot-build/codex-prompt-trim-e2e");
 const NL = String.fromCharCode(10);
@@ -26,13 +27,6 @@ interface OutputItem {
   content: Array<{ type: "output_text"; text: string }>;
 }
 
-interface StreamEvent {
-  type: string;
-  output_index?: number;
-  item?: OutputItem;
-  response?: { id: string; status: string; output?: OutputItem[]; usage?: Record<string, number> };
-}
-
 interface Recorded {
   bytes: number;
   tools: string[];
@@ -41,48 +35,28 @@ interface Recorded {
 
 function startFakeModel() {
   const requests: Recorded[] = [];
-  const server = createServer((request, response) => {
-    let body = "";
-    request.on("data", (chunk) => {
-      body += chunk;
+  const server = modelStreamServer((body) => {
+    const parsed: ResponsesRequest = JSON.parse(body || "{}");
+    requests.push({
+      bytes: body.length,
+      tools: (parsed.tools ?? [])
+        .flatMap((tool) =>
+          tool.type === "namespace" && tool.name === "goals" && tool.tools
+            ? tool.tools.map((entry) => entry.name)
+            : (tool.name ?? tool.type ?? "?"),
+        )
+        .sort(),
+      developer: (parsed.input ?? [])
+        .filter((item) => item.role === "developer")
+        .flatMap((item) => (item.content ?? []).map((part) => part.text ?? "")),
     });
-    request.on("end", () => {
-      const parsed: ResponsesRequest = JSON.parse(body || "{}");
-      requests.push({
-        bytes: body.length,
-        tools: (parsed.tools ?? [])
-          .flatMap((tool) =>
-            tool.type === "namespace" && tool.name === "goals" && tool.tools
-              ? tool.tools.map((entry) => entry.name)
-              : (tool.name ?? tool.type ?? "?"),
-          )
-          .sort(),
-        developer: (parsed.input ?? [])
-          .filter((item) => item.role === "developer")
-          .flatMap((item) => (item.content ?? []).map((part) => part.text ?? "")),
-      });
-      const item: OutputItem = {
-        type: "message",
-        role: "assistant",
-        id: "m",
-        content: [{ type: "output_text", text: "done" }],
-      };
-      const send = (event: StreamEvent) =>
-        response.write(`event: ${event.type}${NL}data: ${JSON.stringify(event)}${NL}${NL}`);
-      response.writeHead(200, { "content-type": "text/event-stream" });
-      send({ type: "response.created", response: { id: "r", status: "in_progress" } });
-      send({ type: "response.output_item.done", output_index: 0, item });
-      send({
-        type: "response.completed",
-        response: {
-          id: "r",
-          status: "completed",
-          output: [item],
-          usage: { input_tokens: 1, output_tokens: 1, total_tokens: 2 },
-        },
-      });
-      response.end();
-    });
+    const item: OutputItem = {
+      type: "message",
+      role: "assistant",
+      id: "m",
+      content: [{ type: "output_text", text: "done" }],
+    };
+    return item;
   });
   return listen(server).then((listening) => ({ requests, ...listening }));
 }

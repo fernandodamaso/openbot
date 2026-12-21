@@ -503,29 +503,36 @@ try {
   assert.equal(sideThread.mainCompactStarts, 0, "side thread: the agent's own chat compacted");
   assert.ok(sideThread.mainContextUnchanged, "side thread: the agent's own context changed");
 
-  await writeFile(controlPath, JSON.stringify({ compactionMs: 5_000, ignoreInterrupt: false }));
-  const deleted = await runCauseEffect(agents.startTask({ agentId: owner.id, text: "Thread message." }));
-  const deletedSession = await waitFor(
-    "the deleted thread's session",
-    () => store.database.activeProviderSession(deleted.threadId, "codex")?.externalSessionId,
-  );
-  await waitFor("the deleted thread's compaction", () =>
-    protocol().some((line) => line.method === "thread/compact/start" && line.threadId === deletedSession),
-  );
-  await runCauseEffect(agents.deleteTask({ agentId: owner.id, taskId: deleted.id }));
-  const ownReceipt = await runCauseEffect(agents.sendMessage({ agentId: owner.id, text: "Own chat message." }));
-  const ownDeliveryId = ownReceipt.deliveries[0]?.id;
-  assert.ok(ownDeliveryId, "deleted thread: no delivery");
-  const ownStatus = () => mailbox.getDelivery(ownDeliveryId)?.delivery.status ?? "missing";
-  const deletedThread = {
-    ownChatStatus: await waitFor(
-      "the own chat message after the delete",
-      () => (["completed", "failed", "interrupted"].includes(ownStatus()) ? ownStatus() : null),
+  async function deleteDuringCompaction(agentId: string) {
+    const timing = { ignoreInterrupt: false, compactionMs: 5000 };
+    await writeFile(controlPath, JSON.stringify(timing));
+    const { id: taskId, threadId } = await runCauseEffect(agents.startTask({ agentId, text: "Thread message." }));
+    const session = await waitFor(
+      "a side thread with an active session",
+      () => store.database.activeProviderSession(threadId, "codex")?.externalSessionId,
+    );
+    await waitFor("the side thread to start compaction", () =>
+      protocol().find((entry) => entry.threadId === session && entry.method === "thread/compact/start"),
+    );
+    await runCauseEffect(agents.deleteTask({ taskId, agentId }));
+    const receipt = await runCauseEffect(agents.sendMessage({ text: "Own chat message.", agentId }));
+    const delivery = receipt.deliveries[0];
+    assert.ok(delivery, "The main chat must accept the message.");
+    const status = () => mailbox.getDelivery(delivery.id)?.delivery.status ?? "missing";
+    const terminal = new Set(["completed", "interrupted", "failed"]);
+    const ownChatStatus = await waitFor(
+      "the main chat after thread deletion",
+      () => {
+        const current = status();
+        return terminal.has(current) ? current : null;
+      },
       30_000,
-    ).catch(() => ownStatus()),
-  };
-  Object.assign(report, { deletedThread });
-  assert.equal(deletedThread.ownChatStatus, "completed", "deleted thread: the agent's own chat stayed held");
+    ).catch(status);
+    return { ownChatStatus };
+  }
+  const afterDeletion = await deleteDuringCompaction(owner.id);
+  Object.assign(report, { deletedThread: afterDeletion });
+  assert.equal(afterDeletion.ownChatStatus, "completed", "Deleting the side thread must release the main chat.");
 
   await writeFile(
     controlPath,

@@ -1152,6 +1152,10 @@ export const messages = {
   "mobile.server.connectors.whatsapp.statusReactions": "Réactions d’état",
   "mobile.server.connectors.whatsapp.statusReactionsDescription":
     "OpenBot réagit avec 👀 quand un message arrive et avec ✅ quand la réponse est prête. Désactivez pour n’envoyer aucune réaction.",
+  "mobile.server.connectors.whatsapp.privateGroupFailures": "Envoyer les avis d’échec des groupes en privé",
+  "mobile.server.connectors.whatsapp.privateGroupFailuresDescription":
+    "OpenBot envoie l’avis avec le nom du groupe et l’heure dans « Message à vous-même ». Le groupe ne reçoit ni avis ni réaction ❌.",
+  "mobile.server.connectors.whatsapp.failureLanguage": "Langue de l’avis",
   "mobile.server.connectors.whatsapp.orchestratorTitle": "WhatsApp Orchestrator",
   "mobile.server.connectors.whatsapp.orchestratorDescription":
     "Cet agent reçoit les messages destinés à OpenBot depuis tous vos numéros associés. Il répond lui-même aux messages courts, confie les autres tâches au bon agent et répond dans WhatsApp.",
@@ -1508,6 +1512,8 @@ export const messages = {
   "mobile.server.mcp.gone": "Ce serveur MCP n’est plus sur ce serveur.",
   "mobile.server.mcp.addTitle": "Ajouter un serveur MCP",
   "mobile.server.mcp.addConfirm": "Ajouter",
+  "mobile.server.mcp.fromLink":
+    "Ces valeurs viennent d’un lien externe. Vérifiez le nom et l’adresse avant d’ajouter le serveur.",
   "mobile.server.mcp.name": "Nom",
   "mobile.server.mcp.namePlaceholder": "Nom du serveur MCP",
   "mobile.server.mcp.nameReserved": "OpenBot utilise déjà le nom {name}.",
@@ -2041,6 +2047,20 @@ export const messages = {
   "mobile.server.dashboard.autoUpdate": "Se met à jour automatiquement",
   "mobile.server.dashboard.autoUpdateFailed": "La dernière mise à jour automatique a échoué",
   "mobile.server.dashboard.source": "{agent} · « {request} »",
+  "mobile.server.dashboard.updatedNow": "Mis à jour à l’instant",
+  "mobile.server.dashboard.updatedMinutes": {
+    one: "Mis à jour il y a {count} minute",
+    other: "Mis à jour il y a {count} minutes",
+  },
+  "mobile.server.dashboard.updatedHours": {
+    one: "Mis à jour il y a {count} heure",
+    other: "Mis à jour il y a {count} heures",
+  },
+  "mobile.server.dashboard.updatedDays": {
+    one: "Mis à jour il y a {count} jour",
+    other: "Mis à jour il y a {count} jours",
+  },
+  "mobile.server.dashboard.updatedOn": "Mis à jour le {date}",
   "mobile.server.dashboard.askUpdatePrompt":
     "Mets à jour la carte du tableau de bord « {title} » (ID {id}) avec des données actuelles.",
   "mobile.server.dashboard.changeFailed": "La modification du tableau de bord n’a pas été enregistrée.",

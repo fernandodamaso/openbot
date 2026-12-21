@@ -86,7 +86,7 @@ import { markRemoteSync } from "@openbot/team-client/sync-profile";
 import { duplicateSection as duplicateSectionWith } from "@openbot/ui/features/sidebar/duplicate-section";
 import { currentText } from "@openbot/ui/text";
 import { errorReference, type UserErrorDetails } from "@openbot/user-errors";
-import { createEffect, createMemo, createSignal, createStore, onSettled } from "solid-js";
+import { createEffect, createMemo, createSignal, createStore, onSettled, snapshot } from "solid-js";
 import { toAgentProfile } from "../../app-message-projection";
 import {
   cancelQueueEdit,
@@ -126,6 +126,7 @@ import { noteLicenseReminderSend } from "../settings/license-reminder";
 import { createSidebarPreferences } from "../sidebar/sidebar-preferences";
 import { defaultSidebarLayout } from "../sidebar/sidebar-sections";
 import { createHostRestartToasts, type HostRestartView } from "../updates/host-restart-toast";
+import { forgetUsageReports, keepUsageReports } from "../usage/usage-report-cache";
 import { deleteCachedWorkflows, keepCachedWorkflows } from "../workflows/workflow-cache";
 import type { WebAccountLive, WebAccountLiveFactory } from "./web-account-live";
 import {
@@ -211,7 +212,6 @@ interface WebWorkspaceState {
   threadContextStates: Record<string, AgentContextState>;
   backgroundWork: Record<string, number>;
   browserTabs: BrowserTab[];
-  noticedBrowserTabIds: string[] | null;
   activeBrowserTabId: string | null;
   browserControlState: BrowserControlState;
   presence: TeamPresenceSnapshot | null;
@@ -298,7 +298,6 @@ export function createWebWorkspace(
     threadContextStates: {},
     backgroundWork: {},
     browserTabs: [],
-    noticedBrowserTabIds: null,
     activeBrowserTabId: null,
     browserControlState: { sessions: [] },
     presence: null,
@@ -740,18 +739,18 @@ export function createWebWorkspace(
             draft.prompts = draft.prompts.filter((item) => String(item.requestId) !== String(event.requestId));
           });
         } else if (event.type === "turn-progress") {
+          const { turnId, error } = event;
+          const detail = cleanAgentMessageText(event.detail);
           setState((draft) => {
             draft.progress[event.agentId] = {
-              turnId: event.turnId,
-              detail: cleanAgentMessageText(event.detail),
+              turnId,
+              detail,
               ...(event.running ? { running: true } : {}),
               ...(event.activity ? { activity: event.activity } : {}),
               ...(event.retry ? { retry: event.retry } : {}),
             };
           });
-          setStepLines((current) =>
-            appendTurnStepLine(current, event.turnId, cleanAgentMessageText(event.detail), event.error),
-          );
+          setStepLines((lines) => appendTurnStepLine(lines, turnId, detail, error));
         } else if (event.type === "turn-started") {
           setState((draft) => {
             delete draft.progress[event.agentId];
@@ -906,7 +905,11 @@ export function createWebWorkspace(
   createEffect(
     () =>
       state.status === "online" && state.host && !state.panelsLoading && !state.panelsFailed
-        ? { hostId: state.host.hostId, sidebarLayout: state.sidebarLayout, hiddenAgents: state.userHiddenAgents }
+        ? {
+            hostId: state.host.hostId,
+            sidebarLayout: snapshot(state.sidebarLayout),
+            hiddenAgents: snapshot(state.userHiddenAgents),
+          }
         : null,
     (frame) => {
       if (frame)
@@ -1202,6 +1205,10 @@ export function createWebWorkspace(
           props.accountId,
           hosts.map((host) => host.hostId),
         );
+        keepUsageReports(
+          props.accountId,
+          hosts.map((host) => host.hostId),
+        );
         const earlyHostId = cachedHost?.hostId ?? null;
         const activeGeneration =
           refreshHostId === hostId && (refreshGeneration === generation || refreshHostId === earlyHostId);
@@ -1238,7 +1245,6 @@ export function createWebWorkspace(
             setStepLines({});
             draft.takeovers = [];
             draft.browserTabs = [];
-            draft.noticedBrowserTabIds = null;
             draft.activeBrowserTabId = null;
             draft.browserControlState = { sessions: [] };
             draft.sidebarLayout = defaultSidebarLayout();
@@ -1372,6 +1378,7 @@ export function createWebWorkspace(
       void deleteSavedServerPictures(props.accountId, hostId);
       deleteCachedWorkflows(hostId);
       forgetLoadedSchedules(hostId);
+      forgetUsageReports(hostId);
     }
     generation += 1;
     restartCapable = false;
@@ -1395,7 +1402,6 @@ export function createWebWorkspace(
       setStepLines({});
       draft.takeovers = [];
       draft.browserTabs = [];
-      draft.noticedBrowserTabIds = null;
       draft.activeBrowserTabId = null;
       draft.browserControlState = { sessions: [] };
       draft.sidebarLayout = defaultSidebarLayout();
@@ -1529,7 +1535,6 @@ export function createWebWorkspace(
       if (!keepWorkspace) {
         draft.progress = {};
         draft.browserTabs = [];
-        draft.noticedBrowserTabIds = null;
         draft.activeBrowserTabId = null;
         draft.sidebarLayout = defaultSidebarLayout();
         draft.userHiddenAgents = [];
@@ -1754,7 +1759,6 @@ export function createWebWorkspace(
           if (!isCurrent()) return;
           setState((draft) => {
             draft.browserTabs = browserTabs;
-            draft.noticedBrowserTabIds ??= browserTabs.map((tab) => tab.id);
             draft.activeBrowserTabId = browserTabs.some((tab) => tab.id === draft.activeBrowserTabId)
               ? draft.activeBrowserTabId
               : (browserTabs[0]?.id ?? null);
@@ -2291,14 +2295,14 @@ export function createWebWorkspace(
   }
   function markRead() {
     const id = selectedId;
-    if (!id || state.status !== "online") return Promise.resolve();
+    if (!id) return Promise.resolve();
     const current = generation;
     const write = (readWrites.get(id) ?? Promise.resolve())
       .catch(() => undefined)
       .then(async () => {
         const conversation = state.conversations[id];
         const page = conversation?.page;
-        if (!page || conversation.around || disposed || current !== generation) return;
+        if (!page || conversation.around || disposed || current !== generation || state.status !== "online") return;
         const readState = await runtime.markRead(id, page.messages.at(-1)?.id ?? null);
         if (disposed || current !== generation) return;
         setState((draft) => {
@@ -2842,14 +2846,6 @@ export function createWebWorkspace(
       if (state.browserTabs.some((tab) => tab.id === tabId))
         setState((draft) => {
           draft.activeBrowserTabId = tabId;
-        });
-    },
-    noticeBrowserTabs(tabIds: readonly string[]) {
-      const noticed = state.noticedBrowserTabIds;
-      const added = noticed ? tabIds.filter((tabId) => !noticed.includes(tabId)) : [];
-      if (added.length > 0)
-        setState((draft) => {
-          draft.noticedBrowserTabIds?.push(...added);
         });
     },
     async openSearchMessage(messageId: string): Promise<boolean> {

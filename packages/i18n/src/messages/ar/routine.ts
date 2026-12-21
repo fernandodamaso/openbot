@@ -163,6 +163,33 @@ export const messages = {
   "routine.history.range": "{from} – {until}",
   "routine.history.activityFailed": "تعذّر تحميل طلبات webhook.",
 
+  "routine.card.running": {
+    zero: "لا توجد مهام دورية قيد التشغيل",
+    one: "مهمة دورية واحدة قيد التشغيل",
+    two: "مهمتان دوريتان قيد التشغيل",
+    few: "{count} مهام دورية قيد التشغيل",
+    many: "{count} مهمة دورية قيد التشغيل",
+    other: "{count} مهمة دورية قيد التشغيل",
+  },
+  "routine.card.ran": {
+    zero: "لم تُشغّل أي مهمة دورية",
+    one: "شُغّلت مهمة دورية واحدة",
+    two: "شُغّلت مهمتان دوريتان",
+    few: "شُغّلت {count} مهام دورية",
+    many: "شُغّلت {count} مهمة دورية",
+    other: "شُغّلت {count} مهمة دورية",
+  },
+  "routine.card.settings": "إعدادات المهمة الدورية",
+  "routine.card.stopped": {
+    zero: "لم تتوقف أي مهمة",
+    one: "توقفت مهمة واحدة",
+    two: "توقفت مهمتان",
+    few: "توقفت {count} مهام",
+    many: "توقفت {count} مهمة",
+    other: "توقفت {count} مهمة",
+  },
+  "routine.card.progressLabel": "المهام الدورية المنتهية",
+  "routine.card.actions": "إجراءات إضافية لـ {name}",
   "routine.runStatus.queued": "في قائمة الانتظار",
   "routine.runStatus.running": "قيد التشغيل",
   "routine.runStatus.needsAttention": "يحتاج إلى انتباه",
@@ -442,6 +469,7 @@ export const messages = {
   "routine.settings.missedPolicy.skip": "تخطي هذا التشغيل",
   "routine.settings.missedPolicy.runOnce": "التشغيل مرة واحدة عند فتح OpenBot",
   "routine.settings.runInThread": "التشغيل في سلسلة منفصلة",
+  "routine.settings.keepReportsInThread": "الاحتفاظ بالتقارير في سلسلة المهمة الدورية",
   "routine.settings.runInSaveFailed": "حُفظت المهمة الدورية، لكن إعداد السلسلة المنفصلة لم يُحفظ. أعد المحاولة.",
   "routine.settings.checkScript.label": "نص الفحص",
   "routine.settings.checkScript.help":
@@ -466,5 +494,15 @@ export const messages = {
   "routine.webhook.domainHint":
     "يجب أن يرسل الوكيل على هذا النطاق كل طلب دون تغيير إلى hooks.openbot.run. تستخدمه جميع نقاط نهاية الويب هوك على هذا الخادم. اتركه فارغًا لاستخدام النطاق الافتراضي.",
   "routine.webhook.domainChecking": "جارٍ التحقق من النطاق…",
+  "routine.end.cutoffNotice": "وصلت المهمة الدورية «{name}» إلى وقت انتهائها وتوقفت. لن تُجرى فحوصات أخرى.",
+  "routine.settings.endTime.label": "وقت الانتهاء",
+  "routine.settings.endTime.help":
+    "في هذا الوقت، يوقف OpenBot المهمة الدورية وينشر تحديثًا واحدًا في الدردشة. يمكن للوكيل إنهاؤها قبل ذلك عند اكتمال المهمة.",
+  "routine.settings.endTime.add": "إضافة وقت الانتهاء",
+  "routine.settings.endTime.remove": "إزالة وقت الانتهاء",
+  "routine.settings.endsAt": "تنتهي {time}",
+  "routine.settings.endedDone": "اكتملت · {time}",
+  "routine.settings.endedCutoff": "توقفت عند وقت انتهائها · {time}",
+  "routine.settings.endTime.resumeHint": "لاستئناف هذه المهمة الدورية، عيّن وقت انتهاء لاحقًا أو أزِله.",
   "routine.webhook.domainFailed": "تعذّر حفظ النطاق.",
 } as const satisfies PartialTranslation<typeof source>;

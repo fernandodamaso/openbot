@@ -530,6 +530,7 @@ function seatbeltProfile(
   const lockFiles = unique(lockFilesIn.flatMap(realPaths)).flatMap((folder) => [
     `(regex ${sbplString(`^${regexText(folder)}/(.+/)?\\.(-|[A-Za-z0-9_])+\\.lock$`)})`,
     `(regex ${sbplString(`^${regexText(folder)}/(.+/)?\\.leases(/[^/]+)?$`)})`,
+    `(regex ${sbplString(`^${regexText(folder)}/[^/]+/(locks|leases)(/|$)`)})`,
   ]);
   const names = inProjects?.names.map(regexText).join("|");
   const denied = [

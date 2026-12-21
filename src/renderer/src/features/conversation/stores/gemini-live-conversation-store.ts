@@ -1,11 +1,12 @@
 import type { GeminiLiveEvent, GeminiLiveLine, OpenBotDesktopApi } from "@openbot/contracts/ipc";
 import { toast } from "@openbot/ui";
-import type { VoicePhase, VoiceTalkMode } from "@openbot/ui/features/conversation/VoicePill";
+import type { VoicePhase } from "@openbot/ui/features/conversation/VoicePill";
 import { currentText } from "@openbot/ui/text";
 import { Option, Schema } from "effect";
 import { createStore, onCleanup } from "solid-js";
 import { SPEECH_LEVEL_COUNT } from "../../speech/speech-playback";
 import { voiceCaptureError } from "../voice-status";
+import { createTalkControl } from "../voice-talk-mode";
 
 const GEMINI_LIVE_URL =
   "wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContentConstrained";
@@ -36,7 +37,6 @@ type LiveStep = "starting" | "listening" | "thinking" | "speaking";
 interface LiveState {
   step: LiveStep;
   muted: boolean;
-  talking: boolean;
   error: string | null;
   levels: number[];
 }
@@ -134,7 +134,6 @@ export function createGeminiLiveConversation(deps: { agentId: string; serverId: 
   const [state, setState] = createStore<LiveState>({
     step: "starting",
     muted: false,
-    talking: false,
     error: null,
     levels: quietLevels(),
   });
@@ -169,8 +168,6 @@ export function createGeminiLiveConversation(deps: { agentId: string; serverId: 
   let assistantLine = "";
   let step: LiveStep = "starting";
   let muted = false;
-  let pushToTalk = false;
-  let talking = false;
 
   function setStep(next: LiveStep): void {
     step = next;
@@ -536,37 +533,18 @@ export function createGeminiLiveConversation(deps: { agentId: string; serverId: 
     applyMute(!muted);
   }
 
-  function setTalking(next: boolean): void {
-    talking = next;
-    setState((draft) => {
-      draft.talking = next;
-    });
-  }
-
-  function setTalkMode(mode: VoiceTalkMode): void {
-    const push = mode === "push";
-    if (push === pushToTalk) return;
-    pushToTalk = push;
-    setTalking(false);
-    if (push !== muted) applyMute(push);
-  }
-
-  function startTalking(): void {
-    if (!pushToTalk || talking) return;
-    setTalking(true);
-    interrupt();
-    if (muted) applyMute(false);
-  }
-
-  function stopTalking(): void {
-    if (!pushToTalk || !talking) return;
-    setTalking(false);
-    if (!muted) applyMute(true);
-  }
-
-  function cancelTalking(): void {
-    stopTalking();
-  }
+  const talk = createTalkControl({
+    modeChanged(push) {
+      if (muted !== push) applyMute(push);
+    },
+    pressed() {
+      interrupt();
+      if (muted) applyMute(false);
+    },
+    released() {
+      if (!muted) applyMute(true);
+    },
+  });
 
   function interrupt(): void {
     if (step !== "speaking") return;
@@ -591,15 +569,11 @@ export function createGeminiLiveConversation(deps: { agentId: string; serverId: 
   return {
     phase,
     muted: () => state.muted,
-    talking: () => state.talking,
+    ...talk.actions,
     error: () => state.error,
     downloadProgress: () => null,
     levels: () => state.levels,
     toggleMute,
-    setTalkMode,
-    startTalking,
-    stopTalking,
-    cancelTalking,
     interrupt,
   };
 }

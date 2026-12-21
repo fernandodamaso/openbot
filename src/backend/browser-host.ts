@@ -277,6 +277,7 @@ const DOWNLOAD_STALL_MS = 5 * 60_000;
 const DOWNLOAD_STALLED =
   "Download stopped: the site sent no data for several minutes. No file was saved. Try again. When it stops again, the user can download it in their own web browser.";
 const MAX_DOWNLOAD_NOTES = 20;
+const MAX_DOWNLOAD_NAME_BYTES = 240;
 
 interface BrowserDownloadNote {
   tab: Pick<BrowserHostTab, "id" | "ownerThreadId" | "ownerAgentId" | "sharedThreadIds">;
@@ -449,13 +450,15 @@ export interface AgentScriptTab {
   ownerAgentId: string | null;
 }
 
+export type BrowserSecretOutcome = "submitted" | "takeover" | "page-stayed" | "page-stayed-password-kept";
+
 export interface PreparedBrowserSecret {
   request: BrowserSecretRequest;
   agentScriptedOrigin: boolean;
   agentScriptTabs: AgentScriptTab[];
   vaultFillable: boolean;
   withCode: boolean;
-  submit(secret: string, vault: boolean, code?: string): Effect.Effect<"submitted" | "takeover", BrowserOperationError>;
+  submit(secret: string, vault: boolean, code?: string): Effect.Effect<BrowserSecretOutcome, BrowserOperationError>;
   cancel(): void;
 }
 
@@ -588,7 +591,7 @@ function drivenByAgent(state: BrowserControlState, tab: BrowserHostTab): boolean
 const THIS_CHAT = "this chat";
 const NO_CHAT = "none";
 const OTHER_CHAT_TABS_NOTE =
-  'A tab whose chat is not "this chat" belongs to another chat of this agent, and this chat can use it. When otherChatWorking is true, another chat used the tab in the last 2 minutes and can still work in it: do not navigate, type in, or close it. Open a new tab instead, or wait.';
+  "Check the chat field before you use a tab. When otherChatWorking is true, another chat is using the tab or used it in the last 2 minutes. Do not navigate, type in, or close it. Open a new tab or wait.";
 const OTHER_CHAT_WORKING_MS = 120_000;
 
 type ToolTab = BrowserTab & { chat: string; otherChatWorking?: true };
@@ -654,6 +657,7 @@ export class BrowserHost {
   #mainPageListener: ((page: BrowserMainPage | null) => void) | null = null;
   #target: BrowserViewTarget = "main";
   readonly #mountedViews = new Map<WebContentsView, BrowserWindow>();
+  readonly #callWindows = new Map<WebContentsView, BaseWindow>();
   #backgroundWindow: BaseWindow | null = null;
   #mainViewsInBackground = false;
   #attachedViewShown = false;
@@ -904,7 +908,7 @@ export class BrowserHost {
     this: BrowserHost,
     ownerThreadId: string | null,
     ownerAgentId: string | null,
-    openedBy: "person" | "agent",
+    openedBy: "person" | "agent" | "call",
   ) {
     const now = Date.now();
     const candidates = this.#ownedTabs(ownerThreadId, ownerAgentId)
@@ -1234,12 +1238,18 @@ export class BrowserHost {
 
   endControl(threadId: string, turnId: string): void {
     this.#controls.end(threadId, turnId);
-    for (const tab of this.#tabs.values()) tab.engine.handOffDialogs(threadId, turnId);
+    for (const tab of this.#tabs.values()) {
+      if (tab.activeToolTurns?.get(threadId) === turnId) tab.activeToolTurns.delete(threadId);
+      tab.engine.handOffDialogs(threadId, turnId);
+    }
   }
 
   clearControls(): void {
     this.#controls.clear();
-    for (const tab of this.#tabs.values()) tab.engine.handOffDialogs();
+    for (const tab of this.#tabs.values()) {
+      tab.activeToolTurns?.clear();
+      tab.engine.handOffDialogs();
+    }
   }
 
   isPrivate(tabId: string): boolean {
@@ -1261,6 +1271,11 @@ export class BrowserHost {
         const publicTab = toPublicTab(tab);
         return this.#userControlTabIds.has(tab.id) ? { ...publicTab, userControl: true as const } : publicTab;
       });
+  }
+
+  #liveTab(tabId: string): BrowserHostTab | undefined {
+    const tab = this.#tabs.get(tabId);
+    return tab && !tab.closing && !tab.contents.isDestroyed() ? tab : undefined;
   }
 
   tabProcessIds(): number[] {
@@ -1330,10 +1345,34 @@ export class BrowserHost {
   readonly openPrivate = Effect.fn("BrowserHost.openPrivate")(function* (
     this: BrowserHost,
     url: string,
+    purpose: "person" | "call" = "person",
   ): Effect.fn.Return<BrowserTab, BrowserOperationError> {
     const privateSession = session.fromPartition(`openbot-private-${randomUUID()}`, { cache: false });
     this.#configureSession(privateSession, false);
-    return yield* this.#open(url, null, null, false, true, null, "person", privateSession);
+    return yield* this.#open(url, null, null, false, true, purpose === "call" ? 30000 : null, purpose, privateSession);
+  }).bind(this);
+
+  readonly controlPrivateCall = Effect.fn("BrowserHost.controlPrivateCall")(function* (
+    this: BrowserHost,
+    tabId: string,
+  ) {
+    const tab = this.#tabs.get(tabId);
+    if (!tab?.privateSession) return yield* browserFailure(new Error(sourceText("error.backend.browserTabNotFound")));
+    yield* this.takeUserControl(tabId, { kind: "local" });
+    yield* browserSync(() => {
+      if (this.#viewShown(tab.view) || this.#callWindows.has(tab.view)) return;
+      this.#unmountView(tab.view);
+      const window = createBackgroundWindow();
+      this.#callWindows.set(tab.view, window);
+      this.#hideFromWindowSwitchers(window);
+      const bounds = this.#hiddenViewBounds(this.#window);
+      window.setContentSize(bounds.width, bounds.height);
+      window.contentView.addChildView(tab.view);
+      tab.view.setBounds(bounds);
+      tab.view.setVisible(true);
+      window.showInactive();
+    });
+    return tab.contents;
   }).bind(this);
 
   readonly #open = Effect.fn("BrowserHost.openTab")(function* (
@@ -1344,7 +1383,7 @@ export class BrowserHost {
     focus: boolean,
     closeOnFailure: boolean,
     firstLoadTimeoutMs: number | null,
-    openedBy: "person" | "agent",
+    openedBy: "person" | "agent" | "call",
     privateSession?: Session,
     firstLoadEnd: NavigationEnd = "load",
   ): Effect.fn.Return<BrowserTab, BrowserOperationError> {
@@ -1377,7 +1416,7 @@ export class BrowserHost {
     if (openedBy === "person") tab.openedByPerson = true;
     this.#tabs.set(tab.id, tab);
     this.#bindTabEvents(tab);
-    if (openedBy === "person" || !this.#pageWatched()) this.#activeTabId = tab.id;
+    if (openedBy === "person" || (openedBy === "agent" && !this.#pageWatched())) this.#activeTabId = tab.id;
     tab.focusOnVisible = focus;
     tab.focusOnCommit = focus;
     this.#syncAttachedView();
@@ -1484,6 +1523,7 @@ export class BrowserHost {
     this: BrowserHost,
     tabId: string,
     url: string,
+    end: NavigationEnd = "load",
   ): Effect.fn.Return<void, BrowserOperationError> {
     const normalizedUrl = yield* browserSync(() => normalizeBrowserUrl(url));
     yield* this.#leaveSilentPage(tabId);
@@ -1495,7 +1535,13 @@ export class BrowserHost {
           tab.focusOnCommit = true;
           yield* untilStopped(
             tab,
-            navigateAndWait(tab.contents, () => tab.contents.loadURL(normalizedUrl, browserLoadOptions())),
+            navigateAndWait(
+              tab.contents,
+              () => tab.contents.loadURL(normalizedUrl, browserLoadOptions()),
+              end === "ready" ? AGENT_OPEN_LOAD_TIMEOUT_MS : undefined,
+              "stop",
+              end,
+            ),
           ).pipe(
             Effect.catch((failure) =>
               this.#loadFailure(tab, failure, normalizedUrl).pipe(
@@ -1941,16 +1987,25 @@ export class BrowserHost {
   }
 
   userControlTabFor(params: DynamicToolCallParams): string | null {
-    if (TAB_SET_TOOLS.has(params.tool))
-      return (
-        this.listTabs().find((tab) => this.#userControlTabIds.has(tab.id) && this.#canUseToolTab(params, tab))?.id ??
-        null
-      );
+    if (this.#userControlTabIds.size === 0) return null;
+    if (TAB_SET_TOOLS.has(params.tool)) {
+      for (const id of this.#userControlTabIds.keys()) {
+        const tab = this.#liveTab(id);
+        if (!tab || !this.#canUseToolTab(params, tab)) continue;
+        if (
+          tab.ownerThreadId === null ||
+          tab.ownerThreadId === params.threadId ||
+          tab.sharedThreadIds?.has(params.threadId) ||
+          tab.activeToolTurns?.get(params.threadId) === params.turnId
+        )
+          return id;
+      }
+      return null;
+    }
     const args = repairBrowserToolInput(params.tool, params.arguments).value;
     const tabId = isRecord(args) ? args.tabId : undefined;
     if (!isString(tabId) || !this.#userControlTabIds.has(tabId)) return null;
-    const tab = this.listTabs().find((candidate) => candidate.id === tabId);
-    return tab && this.#canUseToolTab(params, tab) ? tabId : null;
+    return this.toolCanUseTab(params, tabId) ? tabId : null;
   }
 
   awaitUserControlRelease(tabId: string): Effect.Effect<void> {
@@ -2098,7 +2153,7 @@ export class BrowserHost {
           }
         },
         submit: (secret: string, vault: boolean, code?: string) =>
-          Effect.gen({ self: this }, function* (): Effect.fn.Return<"submitted" | "takeover", BrowserOperationError> {
+          Effect.gen({ self: this }, function* (): Effect.fn.Return<BrowserSecretOutcome, BrowserOperationError> {
             if (tab.secret !== protection || protection.submitted)
               return yield* browserFailure(new Error(sourceText("error.backend.authExpired")));
             yield* browserSync(requireIsolated);
@@ -2126,6 +2181,8 @@ export class BrowserHost {
             let kept = false;
             let shown = false;
             let leaked = false;
+            let stayed = false;
+            let codeCleared = false;
             let stopWaiting = () => {};
             let submitSent = false;
             const contents = tab.contents;
@@ -2169,7 +2226,10 @@ export class BrowserHost {
                           cleanup();
                           resume(Effect.void);
                         };
-                        const timer = setTimeout(finish, 5_000);
+                        const timer = setTimeout(() => {
+                          stayed = true;
+                          finish();
+                        }, 5_000);
                         stopWaiting = finish;
                         contents.once("did-navigate", finish);
                         contents.once("destroyed", finish);
@@ -2188,6 +2248,7 @@ export class BrowserHost {
                         for (const value of secrets) entry.hide(value, !cleared || (keepPassword && value === secret));
                         kept = true;
                         shown = !cleared;
+                        codeCleared = cleared && (args.method !== "password" || withCode);
                       }
                     }
                     if (!protection.replaced && !kept) {
@@ -2224,7 +2285,9 @@ export class BrowserHost {
                 }),
               ),
             );
-            return !leaked && (protection.replaced || kept) ? "submitted" : "takeover";
+            if (leaked || !(protection.replaced || kept)) return "takeover";
+            if (!stayed || protection.replaced || !codeCleared) return "submitted";
+            return keepPassword ? "page-stayed-password-kept" : "page-stayed";
           }),
       };
     }).pipe(
@@ -3069,18 +3132,17 @@ export class BrowserHost {
       }),
     click: (call, params, hooks) => this.#runInputTool(call, params, hooks),
     type: (call, params, hooks) => this.#runInputTool(call, params, hooks),
-    fill_fields: ({ args }, params) =>
-      Effect.gen({ self: this }, function* () {
-        yield* browserSync(() => this.#requireToolTab(params, args.tabId));
-        const tab = yield* this.#requireTab(args.tabId);
-        const result = yield* runTabFillFields(tab, args.revision, args.fields, args.timeoutMs ?? 10_000, () =>
-          this.#requireToolTab(params, args.tabId),
-        );
-        return {
-          ...snapshotTextResult(this.#snapshotReader(params), result),
-          success: result.status === "completed",
-        };
-      }),
+    fill_fields: ({ args: { tabId, revision, fields, timeoutMs = 10_000 } }, params) => {
+      const authorize = () => this.#requireToolTab(params, tabId);
+      return browserSync(authorize).pipe(
+        Effect.andThen(() => this.#requireTab(tabId)),
+        Effect.flatMap((tab) => runTabFillFields(tab, revision, fields, timeoutMs, authorize)),
+        Effect.map((result) => {
+          const response = snapshotTextResult(this.#snapshotReader(params), result);
+          return { ...response, success: result.status === "completed" };
+        }),
+      );
+    },
     press: (call, params, hooks) => this.#runInputTool(call, params, hooks),
     hover: (call, params, hooks) => this.#runInputTool(call, params, hooks),
     scroll: (call, params, hooks) => this.#runInputTool(call, params, hooks),
@@ -3368,18 +3430,20 @@ export class BrowserHost {
     tabId: string | undefined,
     result: DynamicToolResult,
   ): DynamicToolResult {
-    const tab = tabId === undefined ? undefined : this.#tabs.get(tabId);
+    const tab = tabId === undefined ? undefined : this.#liveTab(tabId);
     const noted = tab?.idleUnloadNoted;
     if (!tab || !noted || tab.pendingRestore || noted.has(params.threadId)) return result;
-    const listed = this.listTabs().find((candidate) => candidate.id === tab.id);
-    if (!listed || !this.#canUseToolTab(params, listed)) return result;
+    if (!this.#canUseToolTab(params, tab)) return result;
     noted.add(params.threadId);
     return { ...result, contentItems: [...result.contentItems, { type: "inputText", text: IDLE_UNLOAD_NOTE }] };
   }
 
   #withDownloadNotes(params: DynamicToolCallParams, result: DynamicToolResult): DynamicToolResult {
     const notes = this.#downloadNotes.filter(
-      (note) => (note.threadId === null || note.threadId === params.threadId) && this.#canUseToolTab(params, note.tab),
+      (note) =>
+        (note.threadId === null || note.threadId === params.threadId) &&
+        !this.#heldByUser(note.tab.id) &&
+        this.#canUseToolTab(params, note.tab),
     );
     if (notes.length === 0) return result;
     this.#downloadNotes = this.#downloadNotes.filter((note) => !notes.includes(note));
@@ -3400,7 +3464,7 @@ export class BrowserHost {
         .map((session) => session.tabId),
     );
     const now = Date.now();
-    const allTabs = this.listTabs();
+    const allTabs = this.listTabs().filter((tab) => !tab.userControl);
     const tabs = allTabs
       .filter((tab) => this.#canUseToolTab(params, tab, chatOf))
       .map((listed): ToolTab => {
@@ -3409,8 +3473,10 @@ export class BrowserHost {
         const engine = hostTab?.engine;
         const scrubbed = engine ? { ...tab, title: engine.scrubText(tab.title), url: engine.scrubText(tab.url) } : tab;
         const lastChat = hostTab?.lastToolChat;
+        const turns = hostTab?.activeToolTurns;
         const working =
           otherChatTabIds.has(tab.id) ||
+          (turns !== undefined && turns.size > (turns.has(params.threadId) ? 1 : 0)) ||
           (lastChat !== undefined &&
             lastChat.threadId !== params.threadId &&
             now - lastChat.at < OTHER_CHAT_WORKING_MS);
@@ -3430,7 +3496,9 @@ export class BrowserHost {
         : allTabs.filter((tab) => tab.ownerAgentId === ownerAgentId && !this.#canUseToolTab(params, tab, chatOf))
             .length;
     const notes = [
-      ...(tabs.some((tab) => tab.chat !== THIS_CHAT && tab.chat !== NO_CHAT) ? [OTHER_CHAT_TABS_NOTE] : []),
+      ...(tabs.some((tab) => tab.otherChatWorking || (tab.chat !== THIS_CHAT && tab.chat !== NO_CHAT))
+        ? [OTHER_CHAT_TABS_NOTE]
+        : []),
       ...(otherChatTabs === 0
         ? []
         : [
@@ -4332,7 +4400,7 @@ export class BrowserHost {
         stopped(DOWNLOAD_TOO_LARGE);
         return;
       }
-      const safeName = basename(item.getFilename()).replace(/[^a-zA-Z0-9._ -]/g, "_");
+      const safeName = downloadFileName(item.getFilename());
       const downloadPath = uniqueDownloadPath(
         this.#downloadsRoot,
         safeName || `download-${Date.now()}`,
@@ -4984,6 +5052,7 @@ export class BrowserHost {
   }
 
   #viewShown(view: WebContentsView): boolean {
+    if (this.#callWindows.has(view)) return false;
     return SHOWS_VIEWS_IN_BACKGROUND ? view === this.#attachedView && this.#attachedViewShown : view.getVisible();
   }
 
@@ -5012,6 +5081,7 @@ export class BrowserHost {
   }
 
   #mountView(view: WebContentsView, window = this.#window): void {
+    if (this.#callWindows.has(view)) this.#unmountView(view);
     if (window === this.#window) this.#syncBackgroundWindow();
     const parent = this.#nativeParent(window);
     const currentWindow = this.#mountedViews.get(view);
@@ -5135,6 +5205,12 @@ export class BrowserHost {
 
   #unmountView(view: WebContentsView): void {
     view.setVisible(false);
+    const callWindow = this.#callWindows.get(view);
+    this.#callWindows.delete(view);
+    if (callWindow && !callWindow.isDestroyed()) {
+      callWindow.contentView.removeChildView(view);
+      callWindow.destroy();
+    }
     const window = this.#mountedViews.get(view);
     const parent = window && this.#nativeParent(window);
     if (parent && !parent.isDestroyed()) parent.contentView.removeChildView(view);
@@ -5185,24 +5261,24 @@ export class BrowserHost {
   });
 
   #requireToolTab(params: DynamicToolCallParams, tabId: string, dialogTool = false, closing = false): void {
-    const tab = this.listTabs().find((candidate) => candidate.id === tabId);
+    const tab = this.#liveTab(tabId);
     if (!tab) {
       const closed = this.#pageClosedTabs.get(tabId);
       if (closed && this.#canUseToolTab(params, { ...closed, id: tabId }))
         throw new Error(CLOSED_TAB_ERRORS[closed.reason](tabId));
     }
     if (!tab || !this.#canUseToolTab(params, tab)) throw new Error(`Unknown browser tab: ${tabId}`);
-    const secret = this.#tabs.get(tabId)?.secret;
+    const secret = tab.secret;
     if (secret && !(closing && secret.submitted && !secret.running))
       throw new Error("Browser inspection is protected during authentication. Use takeover.");
     if (this.#takeoverTabIds.has(tabId)) throw new Error(`Browser tab is under user takeover: ${tabId}`);
     if (this.#heldByUser(tabId)) throw new BrowserUserControlHeld(tabId);
-    const hostTab = this.#tabs.get(tabId);
-    if (hostTab) hostTab.lastToolChat = { threadId: params.threadId, at: Date.now() };
-    const engine = hostTab?.engine;
-    const dialog = engine?.dialog;
+    tab.lastToolChat = { threadId: params.threadId, at: Date.now() };
+    this.#noteToolTurn(tab, params);
+    const { engine } = tab;
+    const dialog = engine.dialog;
     if (!dialog || dialogTool) return;
-    if (engine?.dialogOwnedBy({ threadId: params.threadId, turnId: params.turnId }))
+    if (engine.dialogOwnedBy({ threadId: params.threadId, turnId: params.turnId }))
       throw new Error(
         `A ${dialog.type} dialog is open in this tab: ${JSON.stringify(dialog.message)}. Answer it first with handle_dialog, dialogId ${dialog.id}.`,
       );
@@ -5238,9 +5314,16 @@ export class BrowserHost {
     if (this.#pageClosedTabs.size > PAGE_CLOSED_TAB_LIMIT && oldest !== undefined) this.#pageClosedTabs.delete(oldest);
   }
 
-  toolCanUseTab(params: DynamicToolCallParams, tabId: string): boolean {
-    const tab = this.listTabs().find((candidate) => candidate.id === tabId);
-    return tab !== undefined && this.#canUseToolTab(params, tab);
+  #noteToolTurn(tab: BrowserHostTab, params: DynamicToolCallParams): void {
+    tab.activeToolTurns ??= new Map();
+    tab.activeToolTurns.set(params.threadId, params.turnId);
+  }
+
+  toolCanUseTab(params: DynamicToolCallParams, tabId: string, access?: "use"): boolean {
+    const tab = this.#liveTab(tabId);
+    if (!tab || !this.#canUseToolTab(params, tab)) return false;
+    if (access === "use") this.#noteToolTurn(tab, params);
+    return true;
   }
 
   shareTab(tabId: string, target: { agentId: string; threadId: string }): void {
@@ -5768,6 +5851,28 @@ function deliveredSnapshot(
   snapshot: BrowserSnapshot | ClosedTabResult | DialogTabResult | null | undefined,
 ) {
   return snapshot && "elements" in snapshot ? deliver(snapshot) : snapshot;
+}
+
+function downloadFileName(suggested: string): string {
+  const name = basename(suggested)
+    .normalize("NFC")
+    .replace(/[^\p{L}\p{M}\p{N}._ -]/gu, "_");
+  if (Buffer.byteLength(name) <= MAX_DOWNLOAD_NAME_BYTES) return name;
+  const extension = extname(name);
+  const keptExtension = Buffer.byteLength(extension) <= MAX_DOWNLOAD_NAME_BYTES / 4 ? extension : "";
+  const stem = name.slice(0, name.length - keptExtension.length);
+  return `${leadingUtf8Bytes(stem, MAX_DOWNLOAD_NAME_BYTES - Buffer.byteLength(keptExtension))}${keptExtension}`;
+}
+
+function leadingUtf8Bytes(value: string, limit: number): string {
+  let kept = "";
+  let size = 0;
+  for (const character of value) {
+    size += Buffer.byteLength(character);
+    if (size > limit) break;
+    kept += character;
+  }
+  return kept;
 }
 
 function uniqueDownloadPath(root: string, name: string, reserved: Set<string>): string {

@@ -22,28 +22,29 @@ import type { TeamApiAgents } from "./dependencies";
 import { HttpError } from "./http-error";
 import type { AgentRouteTarget, RouteOutcome, TeamApiRequestContext } from "./request-context";
 import {
+  type AgentListing,
   memberSender,
   readJson,
-  requireListedAgent,
+  readListedAgentBody,
   stringArray,
   stringField,
   WEBRTC_FRAME_BODY_BUDGET,
 } from "./request-helpers";
 
 export interface AgentQueueRouteDependencies {
-  agents: Pick<
-    TeamApiAgents,
-    | "listQueue"
-    | "acknowledgeFailedTurn"
-    | "cancelQueuedMessage"
-    | "steerQueuedMessage"
-    | "updateQueuedMessage"
-    | "editQueuedMessage"
-    | "reorderQueue"
-    | "interrupt"
-    | "retryTurn"
-    | "listAgents"
-  >;
+  agents: AgentListing &
+    Pick<
+      TeamApiAgents,
+      | "listQueue"
+      | "acknowledgeFailedTurn"
+      | "cancelQueuedMessage"
+      | "steerQueuedMessage"
+      | "updateQueuedMessage"
+      | "editQueuedMessage"
+      | "reorderQueue"
+      | "interrupt"
+      | "retryTurn"
+    >;
 }
 
 export function queueResponse(
@@ -90,20 +91,13 @@ export async function routeAgentQueue(
     return empty(204);
   }
   if (method === "POST" && action === "queue/steer") {
-    const body = await readJson(request);
-    requireListedAgent(agents, agentId);
-    try {
-      await runCauseEffect(
-        agents.steerQueuedMessage({
-          agentId,
-          deliveryId: stringField(body, "deliveryId"),
-          expectedTurnId: stringField(body, "expectedTurnId"),
-        } satisfies SteerQueuedMessageInput),
-      );
-    } catch (error) {
-      if (error instanceof SteerUnsupportedError) throw new HttpError(409, error.message);
-      throw error;
-    }
+    const body = await readListedAgentBody(request, agents, agentId);
+    const input: SteerQueuedMessageInput = {
+      agentId,
+      deliveryId: stringField(body, "deliveryId"),
+      expectedTurnId: stringField(body, "expectedTurnId"),
+    };
+    await steerDelivery(agents, input);
     return empty(204);
   }
   if (method === "POST" && action === "queue/update") {
@@ -124,23 +118,18 @@ export async function routeAgentQueue(
   }
   if (method === "POST" && action === "queue/reorder") {
     const body = await readJson(request);
-    await runCauseEffect(
-      agents.reorderQueue({
-        agentId,
-        deliveryIds: stringArray(body, "deliveryIds", INPUT_LIMITS.queueReorder),
-      } satisfies ReorderQueueInput),
-    );
+    const deliveryIds = stringArray(body, "deliveryIds", INPUT_LIMITS.queueReorder);
+    const order: ReorderQueueInput = { agentId, deliveryIds };
+    await runCauseEffect(agents.reorderQueue(order));
     return empty(204);
   }
   if (method === "POST" && action === "interrupt") {
-    const body = await readJson(request);
-    requireListedAgent(agents, agentId);
+    const body = await readListedAgentBody(request, agents, agentId);
     await runCauseEffect(agents.interrupt(agentId, stringField(body, "turnId"), undefined, { dropsQueued: true }));
     return empty(204);
   }
   if (method === "POST" && (action === "retry-turn" || action === "retry-turn/model")) {
-    const body = await readJson(request);
-    requireListedAgent(agents, agentId);
+    const body = await readListedAgentBody(request, agents, agentId);
     const model = action === "retry-turn/model" ? body.model : undefined;
     if (action === "retry-turn/model" && !isAgentModelChoice(model))
       throw new HttpError(400, sourceText("error.team.retryModelInvalid"));
@@ -155,6 +144,15 @@ export async function routeAgentQueue(
   }
 
   return "unmatched";
+}
+
+async function steerDelivery(agents: Pick<TeamApiAgents, "steerQueuedMessage">, input: SteerQueuedMessageInput) {
+  try {
+    await runCauseEffect(agents.steerQueuedMessage(input));
+  } catch (cause) {
+    if (!(cause instanceof SteerUnsupportedError)) throw cause;
+    throw new HttpError(409, cause.message);
+  }
 }
 
 const QUEUE_WINDOW_COMPLETED_LIMIT = 100;

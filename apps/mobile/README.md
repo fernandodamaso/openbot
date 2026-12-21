@@ -44,6 +44,15 @@ screen swipe back of a chat waits for a gesture handler pan in the top screen to
 starts anywhere in the chat, and a swipe to the right on a message bubble still replies. Without
 the patch, no rule sets which of the two recognizers gets the swipe. Remove the patch when a
 release sets this failure requirement.
+The same patch tells UIKit to check the allowed orientations when the phone stays upright during
+a screen change. This lets the user open the agent browser in portrait and then turn the phone.
+Remove this part when the library refreshes the allowed orientations even if the current
+orientation is already allowed.
+
+The patch also sets `prefersEdgeAttachedInCompactHeight` on iPhone form sheets that allow
+landscape. This keeps the browser tabs and help sheets attached to the bottom when the phone
+turns sideways. Remove this part when the native stack exposes this UIKit option.
+
 If a row or pinned avatar is tapped during the native return transition, the app retains that
 tap until the list is focused and `transitionEnd` fires. It then invokes the original Link
 handler once, without a fixed delay.
@@ -920,6 +929,12 @@ use the same marketing version in `app.json` and the same notes in `apps/mobile/
 `bun run mobile:release:published android` when testers can install the build from Google Play.
 The signed `.aab` is saved as a GitHub Actions artifact for seven days before upload. If upload fails,
 upload that artifact in Play Console to avoid rebuilding.
+
+The bundle has no Android Auto: Google Play permits its templated messaging category only on the
+internal and closed testing tracks, and refuses a production release that has it. To give testers
+Android Auto, select `android_auto`. The workflow then uses the `production-android-auto` profile.
+Never promote such a build to production; build the release again without `android_auto`. See
+[Android Auto](../../docs/architecture/car-play.md#android-auto).
 
 A successful workflow means Google Play accepted the bundle on the selected track. Fastlane does not
 upload store metadata, screenshots or release notes. Write the release notes in Play Console.

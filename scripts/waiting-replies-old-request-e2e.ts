@@ -4,18 +4,15 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import type { AgentSummary, ConversationMessage, ConversationSnapshot } from "@openbot/contracts/ipc";
-import { Effect, Scope } from "effect";
+import { Scope } from "effect";
 import { ConversationReader } from "../src/backend/agent/conversation-reader";
 import { ConversationRuntime } from "../src/backend/agent/conversation-runtime";
 import { MailboxSync } from "../src/backend/agent/mailbox-sync";
-import { RoutineScheduler } from "../src/backend/agent/routine-scheduler";
 import { AgentStore } from "../src/backend/agent-store";
-import { AgentWaitStore } from "../src/backend/agent-waits/agent-wait-store";
-import { AgentWaits } from "../src/backend/agent-waits/agent-waits";
 import { runCauseEffect } from "../src/backend/effect-boundary";
 import { MailboxStore } from "../src/backend/mailbox-store";
 import { OpenBotDatabase } from "../src/backend/openbot-database";
-import { RoutineTimer } from "../src/backend/routine-timer";
+import { startTestScheduler } from "./routine-scheduler-fixture";
 
 const OUT = resolve(import.meta.dirname, "../.openbot-build/waiting-replies-old-request-e2e");
 const LATER_MESSAGES = 150;
@@ -59,51 +56,7 @@ function startRuntime(
     () => {},
     () => store.list(),
   );
-  const timer = new RoutineTimer(
-    () => [],
-    () => false,
-    () => {},
-  );
-  const waits = new AgentWaits({
-    store: new AgentWaitStore({ database }),
-    mailbox,
-    hooks: {
-      emit: () => {},
-      ownsRoutine: () => true,
-      hasRoutine: () => true,
-      requireKnownAgent: () => {},
-      isSideThread: () => false,
-    },
-  });
-  const routines = new RoutineScheduler({
-    store,
-    mailbox,
-    conversation,
-    timer,
-    waits,
-    timezone: () => "UTC",
-    hooks: {
-      emit: () => {},
-      emitError: () => {},
-      emitQueue: () => {},
-      scheduleDrain: () => {},
-      interrupt: () => Effect.void,
-      awaitDrain: () => undefined,
-      syncMailboxMessages: () => {},
-      listAgents: () => store.list(),
-      excludedAgents: () => new Set(),
-      isRunning: () => false,
-      usageLimited: () => false,
-      routineThread: () => null,
-      waitThread: () => null,
-      queueHold: () => null,
-      routineDeleted: () => Effect.void,
-      checkScriptSkips: () => Effect.succeed(false),
-      forkRun: (run) => {
-        Effect.runFork(run);
-      },
-    },
-  });
+  const { timer, scheduler: routines } = startTestScheduler({ store, mailbox, conversation });
   const sync = new MailboxSync({
     database,
     mailbox,

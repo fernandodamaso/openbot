@@ -22,8 +22,8 @@ interface TeamWebRtcBridgeEvents {
   accountProfileChanged: [peerId: string];
   accountServersChanged: [peerId: string];
   signalReady: [peerId: string];
+  signalOpen: TeamWebRtcBridgeEvents["signalReady"];
   remoteCandidates: [peerId: string, candidates: number, privateOnly: boolean];
-  signalOpen: [peerId: string];
   hostWaiting: [peerId: string, homeWatch: boolean];
   signalHeld: [peerId: string, retryInMs: number];
   signalClosed: [peerId: string, code: string, terminal: boolean];
@@ -114,6 +114,7 @@ const bridgeMessageSchema = z
     candidates: z.number().int().nonnegative().optional(),
     privateOnly: z.boolean().optional(),
     privateNetwork: z.boolean().optional(),
+    wasConnected: z.boolean().optional(),
     localCandidates: iceCandidateTallySchema.optional(),
     remoteCandidates: iceCandidateTallySchema.optional(),
   })
@@ -219,19 +220,18 @@ export class TeamWebRtcBridge extends EventEmitter<TeamWebRtcBridgeEvents> {
     if (this.#port) yield* this.#command({ type: "set-private-network", peerId, privateNetwork });
   }).bind(this);
 
-  readonly prepareSignal = Effect.fn("TeamWebRtcBridge.prepareSignal")(function* (
-    this: TeamWebRtcBridge,
-    peerId: string,
-    signalUrl: string,
-  ) {
-    yield* this.start();
-    yield* this.#command({
-      type: "prepare-signal",
-      peerId,
-      signalUrl,
-      iceTransportPolicy: this.#options.iceTransportPolicy ?? "all",
-    });
-  }).bind(this);
+  readonly prepareSignal = (peerId: string, signalUrl: string): Effect.Effect<void, RemoteWorkflowError> =>
+    this.start().pipe(
+      Effect.andThen(() =>
+        this.#command({
+          type: "prepare-signal",
+          signalUrl,
+          peerId,
+          iceTransportPolicy: this.#options.iceTransportPolicy ?? "all",
+        }),
+      ),
+      Effect.withSpan("TeamWebRtcBridge.prepareSignal"),
+    );
 
   readonly disconnect = Effect.fn("TeamWebRtcBridge.disconnect")(function* (this: TeamWebRtcBridge, peerId: string) {
     this.#peers.delete(peerId);
@@ -422,7 +422,8 @@ export class TeamWebRtcBridge extends EventEmitter<TeamWebRtcBridgeEvents> {
         logger.warn(
           `The Team WebRTC bridge did not answer ${LIVENESS_MISSES} checks. It stops, and the next connection starts it again.`,
         );
-        window.webContents.forcefullyCrashRenderer();
+        if (processId > 0) process.kill(processId, "SIGKILL");
+        else window.webContents.forcefullyCrashRenderer();
         return true;
       });
       if (stopped) return;
@@ -504,10 +505,11 @@ export class TeamWebRtcBridge extends EventEmitter<TeamWebRtcBridgeEvents> {
       });
     } else if (message.type === "account-profile-changed") this.emit("accountProfileChanged", message.peerId);
     else if (message.type === "account-servers-changed") this.emit("accountServersChanged", message.peerId);
-    else if (message.type === "signal-ready") this.emit("signalReady", message.peerId);
-    else if (message.type === "remote-candidates" && message.candidates !== undefined)
+    else if (message.type === "signal-open" || message.type === "signal-ready") {
+      const stage = message.type === "signal-open" ? "signalOpen" : "signalReady";
+      this.emit(stage, message.peerId);
+    } else if (message.type === "remote-candidates" && message.candidates !== undefined)
       this.emit("remoteCandidates", message.peerId, message.candidates, message.privateOnly === true);
-    else if (message.type === "signal-open") this.emit("signalOpen", message.peerId);
     else if (message.type === "host-waiting")
       this.emit("hostWaiting", message.peerId, message.capabilities?.includes(SIGNAL_HOME_WATCH_CAPABILITY) === true);
     else if (message.type === "signal-held" && message.retryInMs !== undefined)
@@ -529,11 +531,18 @@ export class TeamWebRtcBridge extends EventEmitter<TeamWebRtcBridgeEvents> {
         `WebRTC ${message.side ?? "unknown"} connection uses ${message.path}: ${knownIceCandidateRoute(message.route)}.`,
       );
       this.emit("path", message.peerId, message.path);
-    } else if (message.type === "ice-failed" && message.localCandidates && message.remoteCandidates)
-      logger.warn(
-        `WebRTC ${message.side ?? "unknown"} connection failed. Local candidates: ${iceCandidateTallyText(message.localCandidates)}. Remote candidates: ${iceCandidateTallyText(message.remoteCandidates)}.${message.privateNetwork === undefined ? "" : ` Private network: ${message.privateNetwork ? "on" : "off"}.`}`,
-      );
-    else if (message.type === "ice-candidate-error" && message.errorCode !== undefined)
+    } else if (message.type === "ice-failed" && message.localCandidates && message.remoteCandidates) {
+      const details = [
+        `WebRTC ${message.side ?? "unknown"} connection failed.`,
+        `Local candidates: ${iceCandidateTallyText(message.localCandidates)}.`,
+        `Remote candidates: ${iceCandidateTallyText(message.remoteCandidates)}.`,
+      ];
+      if (message.privateNetwork !== undefined)
+        details.push(`Private network: ${message.privateNetwork ? "on" : "off"}.`);
+      if (message.wasConnected !== undefined)
+        details.push(`Previously connected: ${message.wasConnected ? "yes" : "no"}.`);
+      logger.warn(details.join(" "));
+    } else if (message.type === "ice-candidate-error" && message.errorCode !== undefined)
       logger.warn(
         `WebRTC ${message.side ?? "unknown"} connection cannot use ${iceServerErrorDetail(message.url ?? "", message.errorCode, message.errorText ?? "")}`,
       );

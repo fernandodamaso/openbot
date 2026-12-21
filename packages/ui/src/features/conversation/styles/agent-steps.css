@@ -13,9 +13,13 @@
   pointer-events: auto;
 }
 
+.agent-step .agent-step-error-toggle,
+.agent-activity-content .agent-steps-toggle {
+  color: var(--openbot-text-muted);
+}
+
 .agent-activity-content .agent-steps-toggle {
   flex: 0 0 auto;
-  color: var(--openbot-text-muted);
 }
 
 .agent-activity-content .agent-steps-toggle[aria-expanded="true"]:not(:hover) {
@@ -39,6 +43,7 @@
   rotate: 180deg;
 }
 
+.agent-step-error-toggle[aria-expanded="true"] .agent-steps-chevron,
 .agent-steps-header[aria-expanded="true"] .agent-steps-chevron {
   rotate: 90deg;
 }
@@ -186,14 +191,18 @@
   transition: none;
 }
 
+.agent-step,
+.agent-step-error {
+  overflow-wrap: anywhere;
+  color: var(--openbot-text-secondary);
+  font-size: var(--openbot-text-sm);
+  line-height: var(--openbot-leading-sm);
+}
+
 .agent-step {
   display: flex;
   align-items: flex-start;
   gap: var(--openbot-space-2);
-  color: var(--openbot-text-secondary);
-  font-size: var(--openbot-text-sm);
-  line-height: var(--openbot-leading-sm);
-  overflow-wrap: anywhere;
   animation: message-in var(--openbot-duration-normal) var(--openbot-ease-out) both;
 }
 
@@ -241,7 +250,7 @@
 
 .agent-step-failed {
   display: grid;
-  min-width: 0;
+  min-inline-size: 0;
   flex: 1 1 auto;
   justify-items: start;
 }
@@ -254,14 +263,9 @@
   margin-inline-start: calc(-1 * var(--openbot-space-1));
   border-radius: var(--openbot-radius-xs);
   padding: 0 var(--openbot-space-1);
-  color: var(--openbot-text-muted);
   font-size: inherit;
   font-weight: var(--openbot-weight-regular);
   line-height: inherit;
-}
-
-.agent-step-error-toggle[aria-expanded="true"] .agent-steps-chevron {
-  rotate: 90deg;
 }
 
 .agent-step-error {
@@ -273,12 +277,8 @@
   border-radius: var(--openbot-radius-xs);
   background: var(--openbot-bg-control);
   padding: var(--openbot-space-1-5) var(--openbot-space-2);
-  color: var(--openbot-text-secondary);
   font-family: var(--openbot-font-mono);
-  font-size: var(--openbot-text-sm);
-  line-height: var(--openbot-leading-sm);
   white-space: pre-wrap;
-  overflow-wrap: anywhere;
 }
 
 @media (prefers-reduced-motion: reduce) {

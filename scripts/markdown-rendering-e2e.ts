@@ -7,14 +7,11 @@ import {
   parseStreamingChatMarkdown,
 } from "../apps/mobile/src/features/chat/model/chat-markdown-parser";
 import { messageChipFileNames } from "../apps/mobile/src/features/chat/model/message-file-target";
+import { dockStoryOptions } from "./browser-fixture";
 import { updateStoryArgs } from "./storybook-args";
 
 const OUT = resolve(import.meta.dirname, "../.openbot-build/markdown-rendering-e2e");
-const storybook = process.argv.find((arg) => arg.startsWith("--storybook="))?.slice("--storybook=".length);
-const browserExecutable = process.argv
-  .find((arg) => arg.startsWith("--browser-executable="))
-  ?.slice("--browser-executable=".length);
-assert.ok(storybook, "Pass --storybook=<url> with the URL that `bun run storybook` reports.");
+const { storybook, browserExecutable } = dockStoryOptions();
 
 const REVIEW = "conversation-messagebody--markdown-review";
 const GUIDE = "https://openbot.run/docs";

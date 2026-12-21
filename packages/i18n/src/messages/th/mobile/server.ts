@@ -1173,6 +1173,10 @@ export const messages = {
   "mobile.server.connectors.whatsapp.statusReactions": "รีแอ็กชันสถานะ",
   "mobile.server.connectors.whatsapp.statusReactionsDescription":
     "OpenBot จะรีแอ็กด้วย 👀 เมื่อมีข้อความเข้ามา และด้วย ✅ เมื่อคำตอบพร้อม ปิดเพื่อไม่ส่งรีแอ็กชัน",
+  "mobile.server.connectors.whatsapp.privateGroupFailures": "ส่งการแจ้งเตือนข้อผิดพลาดในกลุ่มแบบส่วนตัว",
+  "mobile.server.connectors.whatsapp.privateGroupFailuresDescription":
+    "OpenBot จะส่งการแจ้งเตือน ชื่อกลุ่ม และเวลาไปที่ “ส่งข้อความหาตัวเอง” กลุ่มจะไม่ได้รับการแจ้งเตือนหรือรีแอ็กชัน ❌",
+  "mobile.server.connectors.whatsapp.failureLanguage": "ภาษาของการแจ้งเตือน",
   "mobile.server.connectors.whatsapp.orchestratorTitle": "WhatsApp Orchestrator",
   "mobile.server.connectors.whatsapp.orchestratorDescription":
     "เอเจนต์นี้รับข้อความถึง OpenBot จากทุกหมายเลขที่ลิงก์ไว้ ตอบข้อความสั้นๆ เอง มอบงานอื่นให้เอเจนต์ที่เหมาะสม และตอบใน WhatsApp",
@@ -1662,6 +1666,7 @@ export const messages = {
   "mobile.server.mcp.gone": "เซิร์ฟเวอร์ MCP นี้ไม่อยู่บนเซิร์ฟเวอร์นี้แล้ว",
   "mobile.server.mcp.addTitle": "เพิ่มเซิร์ฟเวอร์ MCP",
   "mobile.server.mcp.addConfirm": "เพิ่ม",
+  "mobile.server.mcp.fromLink": "ค่าเหล่านี้มาจากลิงก์ภายนอก ตรวจสอบชื่อและที่อยู่ก่อนเพิ่มเซิร์ฟเวอร์",
   "mobile.server.mcp.name": "ชื่อ",
   "mobile.server.mcp.namePlaceholder": "ชื่อเซิร์ฟเวอร์ MCP",
   "mobile.server.mcp.nameReserved": "OpenBot ใช้ชื่อ {name} อยู่แล้ว",
@@ -2158,6 +2163,11 @@ export const messages = {
   "mobile.server.dashboard.autoUpdate": "อัปเดตอัตโนมัติ",
   "mobile.server.dashboard.autoUpdateFailed": "การอัปเดตอัตโนมัติครั้งล่าสุดล้มเหลว",
   "mobile.server.dashboard.source": "{agent} · “{request}”",
+  "mobile.server.dashboard.updatedNow": "เพิ่งอัปเดต",
+  "mobile.server.dashboard.updatedMinutes": { other: "อัปเดตเมื่อ {count} นาทีที่แล้ว" },
+  "mobile.server.dashboard.updatedHours": { other: "อัปเดตเมื่อ {count} ชั่วโมงที่แล้ว" },
+  "mobile.server.dashboard.updatedDays": { other: "อัปเดตเมื่อ {count} วันที่แล้ว" },
+  "mobile.server.dashboard.updatedOn": "อัปเดตเมื่อ {date}",
   "mobile.server.dashboard.askUpdatePrompt": "อัปเดตการ์ดแดชบอร์ด “{title}” (ID {id}) ด้วยข้อมูลปัจจุบัน",
   "mobile.server.dashboard.changeFailed": "ไม่ได้บันทึกการเปลี่ยนแปลงแดชบอร์ด",
   "mobile.server.dashboard.tryAgain": "ลองอีกครั้ง",

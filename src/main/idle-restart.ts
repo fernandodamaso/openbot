@@ -5,13 +5,10 @@ import type { RoutineHoldWindow } from "../backend/routine-store";
 import { type RestartReadiness, withoutOpenQuestions } from "./update-readiness";
 import type { UpdateService } from "./update-service";
 
-interface IdleRestartUpdater {
-  getStatus(): UpdateStatus;
-  installHandedOff(): boolean;
-  installUpdate: UpdateService["installUpdate"];
-  stageUpdate: UpdateService["stageUpdate"];
-  setIdleRestart(restart: IdleRestartStatus | null): void;
-}
+type IdleRestartUpdater = Pick<
+  UpdateService,
+  "getStatus" | "installHandedOff" | "installUpdate" | "stageUpdate" | "setIdleRestart"
+>;
 
 export interface IdleRestartOptions {
   updater: IdleRestartUpdater;
@@ -145,15 +142,10 @@ export class IdleRestart {
     }
     this.#log("Installing the update.");
     const installed = yield* Effect.result(this.#updater.installUpdate());
-    if (Result.isSuccess(installed)) {
-      this.#restarting = false;
-      this.#handedOff = true;
-      this.#publish(null);
-    } else {
-      this.#restarting = false;
-      if (this.#updater.installHandedOff()) this.#handedOff = true;
-      this.#failRestart(status, installed.failure.cause);
-    }
+    this.#restarting = false;
+    this.#handedOff ||= Result.isSuccess(installed) || this.#updater.installHandedOff();
+    if (Result.isFailure(installed)) this.#failRestart(status, installed.failure.cause);
+    else this.#publish(null);
   });
 
   #failRestart(status: IdleRestartStatus, error: unknown): void {

@@ -46,8 +46,10 @@ const Turns = createSimpleContext({
     const { dynamicIslandCoordinator } = useDynamicIsland();
     const { activeAgent, activeAgentId, agentList, agentListSettled, agentStatus, appendUiError } = useAgents();
     const scopeIsCurrent = createScopeGuard();
-    const agentPhase = createMemo(() => agentStatus().phase);
-    const connectionSequence = createMemo(() => activeServer()?.connectionSequence);
+    const connection = createMemo(() => ({ serverId: activeServerId(), phase: agentStatus().phase }), {
+      equals: (a, b) => a.phase === b.phase && a.serverId === b.serverId,
+    });
+    const refreshSequence = createMemo(() => activeServer()?.connectionSequence);
 
     const scopeServerId = untrack(activeServerId);
     const seed = dynamicIslandCoordinator.serverState(scopeServerId);
@@ -152,16 +154,20 @@ const Turns = createSimpleContext({
         .catch(() => undefined);
     }
 
-    function loadQueue(agentId: string): void {
-      const queueRequest = (queueSnapshotRequests.get(agentId) ?? 0) + 1;
-      queueSnapshotRequests.set(agentId, queueRequest);
-      void turnsPort()
+    function requestQueue(agentId: string) {
+      const version = 1 + (queueSnapshotRequests.get(agentId) ?? 0);
+      queueSnapshotRequests.set(agentId, version);
+      return version;
+    }
+
+    async function refreshQueue(agentId: string) {
+      const version = requestQueue(agentId);
+      const queue = await turnsPort()
         .agent.listQueue(agentId)
-        .then((queue) => {
-          if (!scopeIsCurrent() || queueSnapshotRequests.get(agentId) !== queueRequest) return;
-          setQueues((current) => ({ ...current, [agentId]: queue }));
-        })
-        .catch(() => undefined);
+        .catch(() => null);
+      if (queue && scopeIsCurrent() && queueSnapshotRequests.get(agentId) === version) {
+        setQueues((current) => ({ ...current, [agentId]: queue }));
+      }
     }
 
     function loadWaits(agentId: string): void {
@@ -177,32 +183,22 @@ const Turns = createSimpleContext({
     }
 
     createEffect(
-      () => ({
-        agentId: activeAgentId(),
-        agentPhase: agentPhase(),
-        serverId: activeServerId(),
-        connectionSequence: connectionSequence(),
-      }),
-      ({ agentId, serverId }) => {
-        if (!agentId) return;
-        refreshRoutineIds(agentId, serverId);
-        loadQueue(agentId);
-        loadWaits(agentId);
+      () => ({ agent: activeAgentId(), session: connection(), revision: refreshSequence() }),
+      ({ agent, session }) => {
+        if (agent) {
+          refreshRoutineIds(agent, session.serverId);
+          void refreshQueue(agent);
+          loadWaits(agent);
+        }
       },
     );
 
     function loadQueues(agentIds: string[]): void {
       const opened = untrack(activeAgentId);
-      if (opened && agentIds.includes(opened)) loadQueue(opened);
+      if (opened && agentIds.includes(opened)) void refreshQueue(opened);
       const rows = agentIds.filter((agentId) => agentId !== opened);
       if (rows.length === 0) return;
-      const requests = new Map(
-        rows.map((agentId) => {
-          const queueRequest = (queueSnapshotRequests.get(agentId) ?? 0) + 1;
-          queueSnapshotRequests.set(agentId, queueRequest);
-          return [agentId, queueRequest] as const;
-        }),
-      );
+      const requests = new Map(rows.map((id) => [id, requestQueue(id)] as const));
       void readQueues(rows).then((queues) => {
         if (!scopeIsCurrent()) return;
         const active = untrack(activeAgentId);
@@ -239,21 +235,14 @@ const Turns = createSimpleContext({
               .map((agent) => agent.id)
               .join("\0")
           : "",
-        agentPhase: agentPhase(),
-        serverId: activeServerId(),
+        session: connection(),
       }),
       (next, previous) => {
-        if (
-          previous &&
-          next.agentIds === previous.agentIds &&
-          next.agentPhase === previous.agentPhase &&
-          next.serverId === previous.serverId
-        ) {
+        if (previous && next.agentIds === previous.agentIds && next.session === previous.session) {
           return;
         }
         if (!next.agentIds) return;
-        const activeLoads =
-          !previous?.agentIds || next.agentPhase !== previous.agentPhase || next.serverId !== previous.serverId;
+        const activeLoads = !previous?.agentIds || next.session !== previous.session;
         const active = activeLoads ? untrack(activeAgentId) : null;
         loadQueues(next.agentIds.split("\0").filter((agentId) => agentId !== active));
       },
@@ -268,7 +257,7 @@ const Turns = createSimpleContext({
       const prompt = agent ? pendingPrompts()[attentionKey(agent.id, threadId ?? agent.threadId)] : undefined;
       if (!agent || prompt?.type !== "prompt") return false;
       const mark = threadId === undefined ? agent.id : attentionKey(agent.id, threadId);
-      return submitPromptAnswers(agent.id, mark, prompt, answers, options);
+      return submitPromptAnswers(agent.id, mark, prompt, answers, options?.onError);
     }
 
     async function answerPromptRequest(
@@ -288,7 +277,7 @@ const Turns = createSimpleContext({
       mark: string,
       prompt: PromptEvent,
       answers: Record<string, string[]>,
-      options?: PromptAnswerOptions,
+      onError?: PromptAnswerOptions["onError"],
     ): Promise<boolean> {
       const serverId = activeServerId();
       const analytics = desktopAnalytics.scope();
@@ -315,8 +304,8 @@ const Turns = createSimpleContext({
           result: "failed",
           failure_code: "response_failed",
         });
-        if (options?.onError) options.onError(error);
-        else appendUiError(agentId, error, currentText().t("app.errorStatus.answer"), serverId);
+        if (!onError) appendUiError(agentId, error, currentText().t("app.errorStatus.answer"), serverId);
+        else onError(error);
         return false;
       }
     }
@@ -466,7 +455,7 @@ const Turns = createSimpleContext({
     function rollBackQueueEdit(shown: ShownQueueEdit | null): void {
       if (shown === null || !scopeIsCurrent()) return;
       if (!queueEditUntouched(shown)) {
-        loadQueue(shown.agentId);
+        void refreshQueue(shown.agentId);
         return;
       }
       setQueues((current) => {

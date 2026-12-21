@@ -43,22 +43,22 @@ if (process.argv.includes("--version")) {
   process.exit(0);
 }
 fs.appendFileSync(process.env.FAKE_LAUNCH_LOG, "codex\\n");
-const write = (message) => process.stdout.write(JSON.stringify(message) + "\\n");
-require("node:readline").createInterface({ input: process.stdin }).on("line", (line) => {
-  const message = JSON.parse(line);
-  if (message.id === undefined) return;
-  let result;
-  switch (message.method) {
-    case "initialize": result = {}; break;
-    case "account/read": result = { account: { type: "chatgpt", email: "fixture@example.com" } }; break;
-    case "account/rateLimits/read": result = { rateLimits: null, rateLimitsByLimitId: null }; break;
-    case "model/list": result = { data: [{ model: "gpt-5.5", displayName: "GPT-5.5" }] }; break;
-    case "plugin/list": result = { marketplaces: [] }; break;
-    case "config/read": result = { config: { mcp_servers: {} }, layers: [] }; break;
-    case "config/batchWrite": result = {}; break;
-    default: return write({ id: message.id, error: { code: -32601, message: "Unsupported fixture method" } });
-  }
-  write({ id: message.id, result });
+const replies = new Map([
+  ["initialize", {}],
+  ["config/read", { layers: [], config: { mcp_servers: {} } }],
+  ["config/batchWrite", {}],
+  ["account/read", { account: { email: "fixture@example.com", type: "chatgpt" } }],
+  ["account/rateLimits/read", { rateLimitsByLimitId: null, rateLimits: null }],
+  ["plugin/list", { marketplaces: [] }],
+  ["model/list", { data: [{ displayName: "GPT-5.5", model: "gpt-5.5" }] }],
+]);
+const rpc = require("node:readline").createInterface({ input: process.stdin, crlfDelay: Infinity });
+rpc.on("line", line => {
+  const { id, method } = JSON.parse(line);
+  if (id === undefined) return;
+  const result = replies.get(method);
+  const error = { code: -32601, message: "Unsupported fixture method" };
+  console.log(JSON.stringify(result ? { id, result } : { id, error }));
 });
 `;
 

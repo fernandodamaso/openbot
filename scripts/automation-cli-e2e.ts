@@ -1,13 +1,12 @@
 import assert from "node:assert/strict";
-import { spawn } from "node:child_process";
+import { execFile } from "node:child_process";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import {
   type AgentModelOption,
   DEFAULT_AGENT_DEFAULTS,
-  type QueueDelivery,
-  type QueuedMessageReceipt,
   type Routine,
   type UpdateAgentInput,
 } from "@openbot/contracts/ipc";
@@ -17,24 +16,48 @@ import { RoutineInputError } from "@openbot/team-client/routine-schedule";
 import { Effect } from "effect";
 import { AgentSettingsRefused } from "../src/backend/agent/agent-settings-refused";
 import { AgentInstructionsRefusedError } from "../src/main/agent-instructions-files";
-import { AutomationServer, type AutomationTeammateInput, type UpdatedAgent } from "../src/main/automation-server";
+import {
+  AutomationServer,
+  type AutomationServerOptions,
+  type AutomationTeammateInput,
+  type UpdatedAgent,
+} from "../src/main/automation-server";
 
-const OUT = resolve(import.meta.dirname, "../.openbot-build/automation-cli-e2e");
-const CLI = resolve(import.meta.dirname, "../resources/cli/openbot-cli.mjs");
+const root = mkdtempSync(join(tmpdir(), "automation-service-"));
+const project = resolve(import.meta.dirname, "..");
+const reportDirectory = join(project, ".openbot-build", "automation-cli-e2e");
+const executable = join(project, "resources", "cli", "openbot-cli.mjs");
 
-interface Check {
-  name: string;
-  passed: boolean;
-  detail: unknown;
-}
+type State = NonNullable<ReturnType<AutomationServerOptions["delivery"]>>;
+type Execution = {
+  code: number;
+  stdout: string;
+  stderr: string;
+};
 
-type Outcome = "completed" | "failed" | "person" | "forever" | "behind" | "restart";
+const outcomes = new Map([
+  ["please fail", "error"],
+  ["ask me", "question"],
+  ["forever", "timeout"],
+  ["behind a question", "blocked"],
+  ["restart", "reconnect"],
+]);
 
-interface FakeDelivery {
-  id: string;
-  agentId: string;
-  outcome: Outcome;
-  reads: number;
+function waitingTurn(agentId: string, text: string, id: string) {
+  const scenario = outcomes.get(text);
+  let count = 0;
+  const read = (): State => {
+    count++;
+    const turnId = count > 1 ? `turn-${id}` : null;
+    const common = { turnId, recipientAgentId: agentId, error: null };
+    if (count === 1 || scenario === "blocked") return { ...common, status: "queued" };
+    if (count === 2 && scenario === "reconnect") restarted = restart();
+    if (count === 2 || scenario === "question" || scenario === "timeout") return { ...common, status: "running" };
+    return scenario === "error"
+      ? { ...common, error: "The provider stopped.", status: "failed" }
+      : { ...common, status: "completed" };
+  };
+  return { read, attention: scenario === "blocked" || scenario === "question" ? agentId : null };
 }
 
 const agents = [
@@ -79,7 +102,7 @@ const models = [
   model("opencode", "opencode/big-pickle", "medium", ["low", "medium"]),
 ];
 const secondAccountModels = [model("codex", "gpt-6.2-astra", "medium", ["low", "medium", "high", "max"])];
-const deliveries = new Map<string, FakeDelivery>();
+const deliveries = new Map<string, ReturnType<typeof waitingTurn>>();
 const updates: UpdateAgentInput[] = [];
 const cleared: string[] = [];
 const teammates: AutomationTeammateInput[] = [];
@@ -89,21 +112,7 @@ let busy = false;
 let approvalCommand: string | null = null;
 let automationRunsPerHour = DEFAULT_AGENT_DEFAULTS.automationRunsPerHour;
 
-function deliveryState(
-  delivery: FakeDelivery,
-): Pick<QueueDelivery, "recipientAgentId" | "status" | "turnId" | "error"> {
-  delivery.reads += 1;
-  const base = { recipientAgentId: delivery.agentId, turnId: delivery.reads > 1 ? `turn-${delivery.id}` : null };
-  if (delivery.reads === 1 || delivery.outcome === "behind") return { ...base, status: "queued", error: null };
-  if (delivery.reads === 2 && delivery.outcome === "restart") restarted = restart();
-  if (delivery.reads < 3 || delivery.outcome === "person" || delivery.outcome === "forever")
-    return { ...base, status: "running", error: null };
-  if (delivery.outcome === "failed") return { ...base, status: "failed", error: "The provider stopped." };
-  return { ...base, status: "completed", error: null };
-}
-
-const root = mkdtempSync(join(tmpdir(), "openbot-cli-e2e-"));
-const options: ConstructorParameters<typeof AutomationServer>[0] = {
+const options: AutomationServerOptions = {
   root,
   listAgents: () => agents,
   agentDefaults: () => ({ ...DEFAULT_AGENT_DEFAULTS, automationRunsPerHour }),
@@ -181,31 +190,19 @@ const options: ConstructorParameters<typeof AutomationServer>[0] = {
     };
     return Effect.succeed(agent);
   },
-  runRoutine: () => Effect.die(new Error("No routine runs in this test.")),
-  sendMessage: (input) => {
-    const id = `delivery-${deliveries.size + 1}`;
-    const outcome: Outcome =
-      input.text === "please fail"
-        ? "failed"
-        : input.text === "ask me"
-          ? "person"
-          : input.text === "forever"
-            ? "forever"
-            : input.text === "behind a question"
-              ? "behind"
-              : input.text === "restart"
-                ? "restart"
-                : "completed";
-    deliveries.set(id, { id, agentId: input.agentId, outcome, reads: 0 });
-    const receipt: QueuedMessageReceipt = {
-      messageId: `message-${id}`,
-      deliveries: [{ id, recipientAgentId: input.agentId, status: "queued", position: 1 }],
-    };
-    return Effect.succeed(receipt);
+  runRoutine() {
+    assert.fail("This CLI scenario must not start a routine.");
+  },
+  sendMessage: ({ agentId, text }) => {
+    const key = `delivery-${1 + deliveries.size}`;
+    deliveries.set(key, waitingTurn(agentId, text, key));
+    return Effect.succeed({
+      deliveries: [{ recipientAgentId: agentId, id: key, position: 1, status: "queued" as const }],
+      messageId: `message-${key}`,
+    });
   },
   getLocalAttention: (agentId) => {
-    const newest = [...deliveries.values()].at(-1);
-    const waiting = newest?.agentId === agentId && (newest.outcome === "person" || newest.outcome === "behind");
+    const waiting = Array.from(deliveries.values()).at(-1)?.attention === agentId;
     return {
       prompts: [],
       approvals:
@@ -229,31 +226,31 @@ const options: ConstructorParameters<typeof AutomationServer>[0] = {
     };
   },
   respondToLocalAttention: () => Effect.void,
-  delivery: (deliveryId) => {
-    const delivery = deliveries.get(deliveryId);
-    return delivery ? deliveryState(delivery) : null;
-  },
-  turnAnswer: (_agentId, turnId) => `Answer of ${turnId}`,
-  updateAgent: (input) => {
+  delivery: (id) => deliveries.get(id)?.read() ?? null,
+  turnAnswer: (_, turn) => `Answer of ${turn}`,
+  updateAgent: (change) => {
     if (busy) return Effect.fail({ cause: new AgentSettingsRefused("Wait until the agent is idle.") });
-    if (input.providerAccountId === "a0000000000000000") return Effect.fail({ cause: new Error("disk full") });
-    updates.push(input);
-    const agent: UpdatedAgent = {
-      id: input.agentId,
-      name: input.name ?? "Ada",
-      title: input.title ?? "",
-      description: input.description ?? "",
-      provider: input.provider ?? "claude",
-      model: input.model ?? "claude-sonnet-5-5",
-      reasoningEffort: input.reasoningEffort ?? "high",
-      ...(input.providerAccountId ? { providerAccountId: input.providerAccountId } : {}),
+    if (change.providerAccountId === "a0000000000000000") return Effect.fail({ cause: new Error("disk full") });
+    updates.push(change);
+    const { provider, model, reasoningEffort, name } = agents[0];
+    const saved: UpdatedAgent = {
+      provider: change.provider ?? provider,
+      model: change.model ?? model,
+      reasoningEffort: change.reasoningEffort ?? reasoningEffort,
+      id: change.agentId,
+      title: change.title ?? "",
+      description: change.description ?? "",
+      name: change.name ?? name,
     };
-    return Effect.succeed(agent);
+    return Effect.succeed(change.providerAccountId ? { ...saved, providerAccountId: change.providerAccountId } : saved);
   },
-  clearAgentContext: (agentId) => {
-    if (busy) return Effect.fail({ cause: new ContextResetBusyError("Wait for the active turn to finish.") });
-    cleared.push(agentId);
-    return Effect.void;
+  clearAgentContext: (id) => {
+    if (!busy) {
+      cleared.push(id);
+      return Effect.void;
+    }
+    const cause = new ContextResetBusyError("Wait for the active turn to finish.");
+    return Effect.fail({ cause });
   },
 };
 let server = new AutomationServer(options);
@@ -264,41 +261,94 @@ function restart(): Promise<void> {
   return Effect.runPromise(Effect.andThen(old.stop(), server.sync()));
 }
 
-interface Run {
-  code: number | null;
-  stdout: string;
-  stderr: string;
-}
+const checks: { name: string; passed: boolean; detail: object | null }[] = [];
+const outputs: string[] = [];
+const parsed = (result: Execution) => JSON.parse(result.stdout);
 
-function cli(args: string[], stdin?: string): Promise<Run> {
-  return new Promise((done, fail) => {
-    const child = spawn("node", [CLI, ...args], {
-      env: { ...process.env, OPENBOT_AUTOMATION_DIR: root },
-      stdio: ["pipe", "pipe", "pipe"],
-    });
-    let stdout = "";
-    let stderr = "";
-    child.stdout.on("data", (chunk: Buffer) => {
-      stdout += chunk.toString();
-    });
-    child.stderr.on("data", (chunk: Buffer) => {
-      stderr += chunk.toString();
-    });
-    child.on("error", fail);
-    child.on("close", (code) => done({ code, stdout, stderr }));
-    child.stdin.end(stdin ?? "");
+function cli(args: string[], input = "", directory = root): Promise<Execution> {
+  const env = { ...process.env, OPENBOT_AUTOMATION_DIR: directory };
+  return new Promise((resolve, reject) => {
+    const child = execFile(
+      "node",
+      [executable, ...args],
+      { encoding: "utf8", timeout: 30000, env },
+      (cause, stdout, stderr) => {
+        if (cause && typeof cause.code !== "number") {
+          reject(cause);
+          return;
+        }
+        resolve({ code: typeof cause?.code === "number" ? cause.code : 0, stdout, stderr });
+      },
+    );
+    child.stdin?.end(input);
   });
 }
 
-mkdirSync(OUT, { recursive: true });
-const checks: Check[] = [];
-const outputs: string[] = [];
-async function check(name: string, args: string[], expectCode: number, test: (run: Run) => boolean, stdin?: string) {
-  const run = await cli(args, stdin);
-  outputs.push(run.stdout, run.stderr);
-  checks.push({ name, passed: run.code === expectCode && test(run), detail: run });
+async function interruptedReply(): Promise<void> {
+  const folder = mkdtempSync(join(root, "broken-reply-"));
+  let clearRequests = 0;
+  const partial = createServer((request, response) => {
+    if (request.url === "/v1/agents") {
+      response.end(JSON.stringify(agents));
+      return;
+    }
+    if (request.url === "/v1/agents/agent-ada/context/clear") clearRequests++;
+    response.writeHead(200, { "Content-Length": "256", Connection: "close" });
+    response.end('{"cleared":');
+  });
+  try {
+    await new Promise<void>((ready, reject) => {
+      partial.once("error", reject);
+      partial.listen(0, "127.0.0.1", ready);
+    });
+    const address = partial.address();
+    assert(address && typeof address !== "string");
+    writeFileSync(join(folder, "url"), `http://127.0.0.1:${address.port}`);
+    writeFileSync(join(folder, "token"), "local-test");
+    const output = await cli(["agent", "new-chat", "Ada", "--json"], "", folder);
+    const result = parsed(output);
+    checks.push({
+      name: "A truncated success reply cannot confirm a new chat or repeat the request",
+      passed: clearRequests === 1 && output.code === 1 && result.ok === false && result.cleared === undefined,
+      detail: { clearRequests, code: output.code },
+    });
+  } finally {
+    partial.closeAllConnections();
+    partial.close();
+  }
 }
-const parsed = (run: Run) => JSON.parse(run.stdout);
+
+async function check(
+  name: string,
+  command: string[],
+  exit: number,
+  accepts: (result: Execution) => boolean,
+  input?: string,
+) {
+  const result = await cli(command, input);
+  const { stdout, stderr, code } = result;
+  outputs.push(stdout, stderr);
+  const detail = {
+    code,
+    expected: exit,
+    stdoutBytes: Buffer.byteLength(stdout),
+    stderrBytes: Buffer.byteLength(stderr),
+  };
+  checks.push({ name, detail, passed: code === exit && accepts(result) });
+}
+
+function jsonCase(name: string, args: string[], exit: number, expected: Record<string, string>, input?: string) {
+  return check(
+    name,
+    [...args, "--json"],
+    exit,
+    (result) => {
+      const value = parsed(result);
+      return Object.entries(expected).every(([key, text]) => value[key] === text);
+    },
+    input,
+  );
+}
 async function postSettings(agentId: string, body: Pick<UpdateAgentInput, "reasoningEffort">): Promise<number> {
   return post(`/v1/agents/${agentId}/settings`, body);
 }
@@ -311,9 +361,14 @@ interface RawRequest {
   expected?: string;
   reasoningEffort?: UpdateAgentInput["reasoningEffort"];
 }
+
+function connectionValue(file: "url" | "token") {
+  return readFileSync(join(root, file), "utf8").trim();
+}
+
 async function post(path: string, body: RawRequest): Promise<number> {
-  const url = readFileSync(join(root, "url"), "utf8").trim();
-  const bearer = readFileSync(join(root, "token"), "utf8").trim();
+  const url = connectionValue("url");
+  const bearer = connectionValue("token");
   const response = await fetch(`${url}${path}`, {
     method: "POST",
     headers: { authorization: `Bearer ${bearer}`, "content-type": "application/json" },
@@ -323,47 +378,42 @@ async function post(path: string, body: RawRequest): Promise<number> {
   return response.status;
 }
 
+let completed = false;
 try {
   await Effect.runPromise(server.sync());
-  const token = readFileSync(join(root, "token"), "utf8").trim();
+  const token = connectionValue("token");
 
-  await check("list shows only agents with Local scripts", ["list", "--json"], 0, (run) => {
-    const value = parsed(run);
-    return value.ok === true && value.agents.map((agent: { name: string }) => agent.name).join(",") === "Ada,Cy";
+  await check("The list omits agents that disable scripts", ["list", "--json"], 0, (output) => {
+    const { ok, agents: rows } = parsed(output);
+    return ok === true && rows.length === 2 && rows[0].name === "Ada" && rows[1].name === "Cy";
   });
-  await check("run without --wait returns the queued delivery", ["run", "ada", "hello", "--json"], 0, (run) => {
-    const value = parsed(run);
-    return value.status === "queued" && value.deliveryId === "delivery-1";
-  });
-  await check("run --wait prints the turn's answer", ["run", "Ada", "do it", "--wait"], 0, (run) => {
-    return run.stdout.trim() === "Answer of turn-delivery-2";
-  });
+  const answer = (index: number) => `Answer of turn-delivery-${index}`;
+  await jsonCase("Queue a message by name", ["run", "ada", "first"], 0, { deliveryId: "delivery-1", status: "queued" });
   await check(
-    "run --wait --json ends completed with the answer",
-    ["run", "agent-ada", "-", "--wait", "--json"],
+    "Read plain text after completion",
+    ["run", "Ada", "second", "--wait"],
     0,
-    (run) => {
-      const value = parsed(run);
-      return value.status === "completed" && value.answer === "Answer of turn-delivery-3";
-    },
-    "a task from stdin",
+    ({ stdout }) => stdout.trim() === answer(2),
   );
-  await check("a failed turn exits 1", ["run", "Ada", "please fail", "--wait", "--json"], 1, (run) => {
-    const value = parsed(run);
-    return value.status === "failed" && value.error === "The provider stopped.";
+  await jsonCase(
+    "Read a message from stdin by agent ID",
+    ["run", "agent-ada", "-", "--wait"],
+    0,
+    { answer: answer(3), status: "completed" },
+    "third",
+  );
+  await jsonCase("Return the provider failure", ["run", "Ada", "please fail", "--wait"], 1, {
+    error: "The provider stopped.",
+    status: "failed",
   });
-  await check("a turn that waits for a person exits 3", ["run", "Ada", "ask me", "--wait", "--json"], 3, (run) => {
-    return parsed(run).state === "needs-person";
-  });
+  await jsonCase("Stop for an answer", ["run", "Ada", "ask me", "--wait"], 3, { state: "needs-person" });
   await check(
-    "a turn that runs past the timeout exits 4",
-    ["run", "Ada", "forever", "--wait", "--timeout", "3s"],
+    "Stop waiting at the time limit",
+    ["run", "Ada", "forever", "--timeout", "3s", "--wait"],
     4,
-    (run) => run.stdout.includes("Timed out"),
+    ({ stdout }) => stdout.includes("Timed out"),
   );
-  await check("status reads a delivery", ["status", "Ada", "delivery-2", "--json"], 0, (run) => {
-    return parsed(run).answer === "Answer of turn-delivery-2";
-  });
+  await jsonCase("Read a finished request again", ["status", "Ada", "delivery-2"], 0, { answer: answer(2) });
   await check(
     "a task queued behind a question exits 3",
     ["run", "Ada", "behind a question", "--wait", "--json"],
@@ -382,36 +432,47 @@ try {
       return run.stderr.length > 0 && deliveries.size === sent;
     },
   );
-  await check("an agent without Local scripts is not found", ["run", "Bo", "hello"], 5, (run) => {
-    return run.stderr.includes('No agent "Bo"');
-  });
-  await check("a wrong command line exits 2", ["run", "Ada"], 2, (run) => run.stderr.includes("Usage:"));
-  const oldUrl = readFileSync(join(root, "url"), "utf8");
+  const cliError = (name: string, args: string[], exit: number, explanation: string) =>
+    check(name, args, exit, ({ stderr }) => stderr.includes(explanation));
+  await cliError("Hide the disabled agent", ["run", "Bo", "test"], 5, 'No agent "Bo"');
+  await cliError("Require message text", ["run", "Ada"], 2, "Usage:");
+  const oldUrl = connectionValue("url");
   await check(
-    "run --wait continues after OpenBot restarts",
-    ["run", "Ada", "restart", "--wait", "--json"],
+    "Resume the active request on the new server",
+    ["run", "Ada", "restart", "--json", "--wait"],
     0,
-    (run) => {
-      return parsed(run).status === "completed" && readFileSync(join(root, "url"), "utf8") !== oldUrl;
-    },
+    (result) => parsed(result).status === "completed" && oldUrl !== connectionValue("url"),
   );
   await restarted;
-  const newToken = readFileSync(join(root, "token"), "utf8").trim();
-  await check("set-account changes the account", ["agent", "set-account", "Ada", "a0123456789abcdef"], 0, (run) => {
-    return (
-      run.stdout.includes("account a0123456789abcdef") && updates.at(-1)?.providerAccountId === "a0123456789abcdef"
-    );
-  });
+  const newToken = connectionValue("token");
+  const account = "a0123456789abcdef";
   await check(
-    "set-model sends the model and the effort",
-    ["agent", "set-model", "Ada", "claude-opus-5-5", "--effort", "max", "--json"],
+    "Change the runtime account",
+    ["agent", "set-account", "Ada", account],
     0,
-    (run) => parsed(run).agent.model === "claude-opus-5-5" && updates.at(-1)?.reasoningEffort === "max",
+    ({ stdout }) => updates.at(-1)?.providerAccountId === account && stdout.includes(`account ${account}`),
   );
-  await check("set-model takes the provider from the model", ["agent", "set-model", "Ada", "gpt-5.5"], 0, () => {
-    const update = updates.at(-1);
-    return update?.provider === "codex" && update.model === "gpt-5.5" && update.reasoningEffort === "medium";
-  });
+  const selected = "claude-opus-5-5";
+  await check(
+    "Save the model and reasoning effort",
+    ["agent", "set-model", "Ada", selected, "--effort", "max", "--json"],
+    0,
+    (result) => updates.at(-1)?.reasoningEffort === "max" && parsed(result).agent.model === selected,
+  );
+  await check(
+    "set-model takes the provider from the model",
+    ["agent", "set-model", "Ada", "gpt-5.5"],
+    0,
+    ({ stdout }) => {
+      const update = updates.at(-1);
+      return (
+        update?.provider === "codex" &&
+        update.model === "gpt-5.5" &&
+        update.reasoningEffort === "medium" &&
+        stdout.trim() === "Ada: codex gpt-5.5 (medium), account default."
+      );
+    },
+  );
   await check(
     "set-model accepts a model of a pooled account",
     ["agent", "set-model", "Ada", "gpt-pool-1", "--provider", "codex"],
@@ -449,13 +510,21 @@ try {
     1,
     (run) => run.stderr.includes("internal error") && !run.stderr.includes("disk full"),
   );
-  await check("an invalid account ID is refused", ["agent", "set-account", "Ada", "../x"], 1, (run) => {
-    return run.stderr.includes("providerAccountId is invalid.");
-  });
-  await check("new-chat starts a new chat", ["agent", "new-chat", "Ada", "--json"], 0, (run) => {
-    return parsed(run).cleared === true && cleared.at(-1) === "agent-ada";
-  });
-  await check("new-chat needs exactly one agent", ["agent", "new-chat"], 2, (run) => run.stderr.includes("Usage:"));
+  await cliError(
+    "Reject invalid account paths",
+    ["agent", "set-account", "Ada", "../x"],
+    1,
+    "providerAccountId is invalid.",
+  );
+  const newChat = ["agent", "new-chat"];
+  await check(
+    "Start a separate conversation",
+    [...newChat, "Ada", "--json"],
+    0,
+    (result) => cleared.at(-1) === "agent-ada" && parsed(result).cleared === true,
+  );
+  await cliError("Require an agent to start a conversation", newChat, 2, "Usage:");
+  await interruptedReply();
   automationRunsPerHour = 2;
   await check("a message under the limit is accepted", ["run", "Ada", "hello"], 0, () => true);
   await check("a message at the limit is accepted", ["run", "Ada", "hello"], 0, () => true);
@@ -574,7 +643,7 @@ try {
   await check("agent instructions prints the file", ["agent", "instructions", "Ada"], 0, (run) => {
     return run.stdout === "# Ada\nBe brief.\n";
   });
-  const instructionsFile = join(OUT, "instructions.md");
+  const instructionsFile = join(root, "instructions.md");
   writeFileSync(instructionsFile, "# Ada\nBe thorough.\n");
   await check(
     "agent instructions --set replaces the file",
@@ -685,29 +754,36 @@ try {
     return run.stderr.includes("no longer exists");
   });
   busy = true;
-  await check("a refused update exits 1 with its reason", ["agent", "set-account", "Ada", "default"], 1, (run) => {
-    return run.stderr.includes("Wait until the agent is idle.");
-  });
-  await check("new-chat while the agent works exits 1 with its reason", ["agent", "new-chat", "Ada"], 1, (run) => {
-    return run.stderr.includes("Wait for the active turn to finish.") && cleared.length === 1;
-  });
+  await cliError(
+    "Block account changes during a turn",
+    ["agent", "set-account", "Ada", "default"],
+    1,
+    "Wait until the agent is idle.",
+  );
+  await check(
+    "Keep the current chat during a turn",
+    [...newChat, "Ada"],
+    1,
+    ({ stderr }) => cleared.length === 1 && stderr.includes("Wait for the active turn to finish."),
+  );
   busy = false;
   await Effect.runPromise(server.stop());
-  await check("a stopped app exits 5", ["list"], 5, (run) => run.stderr.includes("OpenBot is not running"));
+  await cliError("Report a stopped server", ["list"], 5, "OpenBot is not running");
   await check("a wrong command line exits 2 also when the app is stopped", ["agent", "foo", "Ada"], 2, (run) =>
     run.stderr.includes("Usage:"),
   );
-  checks.push({
-    name: "the token is never in the output",
-    passed: outputs.every((text) => !text.includes(token) && !text.includes(newToken)),
-    detail: null,
-  });
+  const exposed = [token, newToken].some((credential) => outputs.some((line) => line.includes(credential)));
+  checks.push({ name: "Keep both credentials out of all responses", detail: null, passed: !exposed });
+  assert(
+    checks.every((item) => item.passed),
+    "A CLI check failed. Read the report.",
+  );
+  completed = true;
 } finally {
   await Effect.runPromise(server.stop());
-  rmSync(root, { recursive: true, force: true });
+  rmSync(root, { force: true, recursive: true });
+  mkdirSync(reportDirectory, { recursive: true });
+  const summary = JSON.stringify({ passed: completed, checks }, null, 2);
+  writeFileSync(join(reportDirectory, "report.json"), summary);
+  for (const { passed, name } of checks) process.stdout.write(`${passed ? "ok" : "FAILED"} ${name}\n`);
 }
-
-const failed = checks.filter((item) => !item.passed);
-writeFileSync(join(OUT, "report.json"), `${JSON.stringify({ passed: failed.length === 0, checks }, null, 2)}\n`);
-for (const item of checks) process.stdout.write(`${item.passed ? "ok" : "FAILED"} ${item.name}\n`);
-assert.equal(failed.length, 0, `${failed.length} checks failed; see ${join(OUT, "report.json")}`);

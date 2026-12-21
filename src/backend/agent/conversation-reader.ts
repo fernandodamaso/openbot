@@ -42,8 +42,12 @@ export class ConversationReader {
     this.#hooks = options.hooks;
   }
 
+  #existingAgent(id: string) {
+    return this.#store.existing(id).pipe(toConversationReadFailed);
+  }
+
   readonly read = Effect.fn("ConversationReader.read")(function* (this: ConversationReader, agentId: string) {
-    const agent = yield* this.#store.existing(agentId).pipe(toConversationReadFailed);
+    const agent = yield* this.#existingAgent(agentId);
     return yield* readerStep(() => {
       this.#hooks.saveStreamedText(agentId);
       const persisted = this.#store.database.readConversation(agentId, agent.threadId);
@@ -80,7 +84,7 @@ export class ConversationReader {
     memberId: string,
     options: ConversationMarkerExclusions,
   ) {
-    const agent = yield* this.#store.existing(agentId).pipe(toConversationReadFailed);
+    const agent = yield* this.#existingAgent(agentId);
     return yield* readerStep(() => {
       this.#preparePage(agent);
       return {
@@ -98,7 +102,7 @@ export class ConversationReader {
     limit = 50,
     options: ConversationPageOptions = {},
   ) {
-    const agent = yield* this.#store.existing(agentId).pipe(toConversationReadFailed);
+    const agent = yield* this.#existingAgent(agentId);
     return yield* readerStep(() => {
       this.#preparePage(agent);
       const page = this.#store.database.readConversationPage(agentId, agent.threadId, anchor, limit, options);
@@ -156,7 +160,7 @@ export class ConversationReader {
     throughMessageId: string | null,
     options: ConversationMarkerExclusions = {},
   ) {
-    const agent = yield* this.#store.existing(agentId).pipe(toConversationReadFailed);
+    const agent = yield* this.#existingAgent(agentId);
     return yield* readerStep(() => {
       const previous = this.#reads.readStateForThread(memberId, agent.threadId, options).throughMessageId;
       const state = this.#reads.markReadForThread(memberId, agent.threadId, throughMessageId, options);
@@ -181,7 +185,7 @@ export class ConversationReader {
     fromMessageId: string | null = null,
     options: ConversationMarkerExclusions = {},
   ) {
-    const agent = yield* this.#store.existing(agentId).pipe(toConversationReadFailed);
+    const agent = yield* this.#existingAgent(agentId);
     return yield* readerStep(() => {
       const state = this.#reads.markUnreadForThread(memberId, agent.threadId, fromMessageId, options);
       this.#hooks.emit(

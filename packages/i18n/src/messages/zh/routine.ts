@@ -119,6 +119,12 @@ export const messages = {
   "routine.history.ranLate": "晚于计划，{time} 才运行",
   "routine.history.range": "{from} – {until}",
   "routine.history.activityFailed": "无法加载 Webhook 请求。",
+  "routine.card.running": { other: "正在运行 {count} 个自动化任务" },
+  "routine.card.ran": { other: "已运行 {count} 个自动化任务" },
+  "routine.card.settings": "自动化任务设置",
+  "routine.card.stopped": { other: "已停止 {count} 个" },
+  "routine.card.progressLabel": "已结束的自动化任务",
+  "routine.card.actions": "{name} 的其他操作",
   "routine.runStatus.queued": "排队等待",
   "routine.runStatus.running": "正在运行",
   "routine.runStatus.needsAttention": "需要处理",
@@ -362,6 +368,7 @@ export const messages = {
   "routine.settings.missedPolicy.runOnce": "OpenBot 打开时运行一次",
 
   "routine.settings.runInThread": "在单独的话题中运行",
+  "routine.settings.keepReportsInThread": "将报告保留在自动化任务的话题中",
   "routine.settings.runInSaveFailed": "自动化任务已保存，但单独话题设置未保存，请重试。",
   "routine.settings.checkScript.label": "检查脚本",
   "routine.settings.checkScript.help":
@@ -386,5 +393,15 @@ export const messages = {
   "routine.webhook.domainHint":
     "此域名上的代理必须将每个请求原样发送到 hooks.openbot.run。此服务器的所有 Webhook 端点都会使用它。留空则使用默认域名。",
   "routine.webhook.domainChecking": "正在检查域名…",
+  "routine.end.cutoffNotice": "自动化任务“{name}”已到结束时间，已经停止。不会再进行检查。",
+  "routine.settings.endTime.label": "结束时间",
+  "routine.settings.endTime.help":
+    "到此时间，OpenBot 会停止该自动化任务，并在聊天中发布一条更新。任务完成后，智能体可以提前结束它。",
+  "routine.settings.endTime.add": "添加结束时间",
+  "routine.settings.endTime.remove": "移除结束时间",
+  "routine.settings.endsAt": "结束于 {time}",
+  "routine.settings.endedDone": "已完成 · {time}",
+  "routine.settings.endedCutoff": "已在结束时间停止 · {time}",
+  "routine.settings.endTime.resumeHint": "要恢复此自动化任务，请设置更晚的结束时间或将其移除。",
   "routine.webhook.domainFailed": "无法保存域名。",
 } as const satisfies PartialTranslation<typeof source>;

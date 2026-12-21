@@ -245,23 +245,23 @@ Troubleshooting:
 
 ## TryPost
 
-The listing connects to TryPost's own MCP server at `https://app.trypost.it/mcp/trypost`
-(<https://docs.trypost.it/ai/introduction>). It answers 401 with a `Bearer` challenge. The
-protected-resource metadata names `https://app.trypost.it`, which has dynamic client registration
-with S256, so the user signs in through the browser and types no key. On the consent screen, the
-user chooses the workspace that the connection can use. One connection works on one workspace.
+TryPost operates the [MCP server](https://docs.trypost.it/ai/introduction) at
+`https://app.trypost.it/mcp/trypost`. Select **Sign in** and use the browser to authorize one
+workspace. You do not need to enter an API key. Each connection gives the agent access to the
+workspace you select on the consent screen.
 
-TryPost Cloud needs an active subscription for MCP. A self-hosted TryPost does not.
+The server returns a `Bearer` challenge with HTTP `401`. Its protected-resource metadata
+identifies `https://app.trypost.it` as the authorization server. It supports dynamic client
+registration and the S256 challenge method.
 
-Troubleshooting:
-
-- The server replies 402 with "Active subscription required.": the TryPost Cloud account of the
-  workspace has no active subscription. Subscribe in TryPost, then test the server again.
-- The agent does not see the posts or channels that the user expects: the connection uses another
-  workspace. In the MCP servers settings, select Sign out on the TryPost server, then Sign in, and
-  choose the correct workspace.
-- A self-hosted TryPost: add an MCP server with the address of the instance followed by
-  `/mcp/trypost`, in the MCP servers settings, and select Sign in.
+- **TryPost Cloud** requires an active subscription for MCP. If you get HTTP `402` with
+  "Active subscription required.", activate the subscription for that workspace in TryPost.
+  Then test the connection again.
+- **Self-hosted TryPost** includes MCP without a subscription. In the MCP servers settings,
+  add the address of your instance with `/mcp/trypost` at the end. Select **Sign in**.
+- **Missing posts or channels** can indicate that the connection uses a different workspace.
+  In the MCP servers settings, select **Sign out** on the TryPost server. Select **Sign in**
+  and choose the workspace that contains the posts and channels.
 
 ## Adobe Analytics
 

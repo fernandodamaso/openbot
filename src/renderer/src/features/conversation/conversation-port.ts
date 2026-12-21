@@ -62,10 +62,20 @@ export function conversationPort(): ConversationPort {
 }
 
 export function releaseFilePreviewPage(pageUrl: string | undefined): void {
-  if (!pageUrl) return;
-  void conversationPort()
-    .agent.releaseFilePreview(pageUrl)
-    .catch(() => undefined);
+  if (pageUrl) {
+    const release = conversationPort().agent.releaseFilePreview(pageUrl);
+    void release.catch(() => undefined);
+  }
+}
+
+export function previewPageOwner() {
+  let held: string | undefined;
+  return (page?: string) => {
+    if (held === page) return;
+    const previous = held;
+    held = page;
+    if (previous) releaseFilePreviewPage(previous);
+  };
 }
 
 export interface SharedTableCalls {

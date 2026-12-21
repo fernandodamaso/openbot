@@ -14,6 +14,7 @@ import {
   GOOGLE_RESET_FIELDS,
   GOOGLE_TIMED_QUOTA,
 } from "./agent/provider-diagnostics";
+import { readAntigravitySubagentUsage } from "./antigravity-subagent-usage";
 import { getRecord, getString, isRecord } from "./protocol";
 
 const GEMINI_QUOTA_CHUNK = /^\s*(?:\u26A0 )?Usage Limit Reached\n\n([\s\S]*)$/u;
@@ -40,10 +41,14 @@ const GEMINI_VERIFICATION_REQUIRED = new RegExp(
 );
 const GEMINI_WARNING_ANSWER = /^\n\u26A0 /u;
 const GEMINI_RETRY_NOTICE = /^\n?⚠ API error \(attempt (\d+)\): /u;
-const GEMINI_FAILURE_ANSWER = new RegExp(
-  `${GEMINI_EXECUTION_ERROR_ANSWER.source}|${GEMINI_CONNECTION_LOST_ANSWER.source}|${GEMINI_VERIFICATION_ANSWER.source}|${GEMINI_WARNING_ANSWER.source}|${GEMINI_VERIFICATION_PROMPT_ANSWER.source}`,
-  "u",
-);
+const geminiFailurePatterns = [
+  GEMINI_EXECUTION_ERROR_ANSWER,
+  GEMINI_CONNECTION_LOST_ANSWER,
+  GEMINI_VERIFICATION_ANSWER,
+  GEMINI_WARNING_ANSWER,
+  GEMINI_VERIFICATION_PROMPT_ANSWER,
+];
+const GEMINI_FAILURE_ANSWER = new RegExp(geminiFailurePatterns.map(({ source }) => source).join("|"), "u");
 
 function geminiAccountLink(text: string): string | null {
   return GEMINI_ACCOUNT_LINK.exec(text)?.[0].replace(/[.,;:]+$/u, "") ?? null;
@@ -440,9 +445,17 @@ function antigravitySessionFiles(argv: readonly string[], sessionId: string): st
   ];
 }
 
+function antigravitySubagentUsage(argv: readonly string[], sessionId: string): DynamicRecord[] {
+  const home = flagValue(argv, GEMINI_DIR_FLAG);
+  const appData = flagValue(argv, APP_DATA_DIR_FLAG);
+  if (!home || !appData) return [];
+  return readAntigravitySubagentUsage(join(home, appData), sessionId).map((usage) => ({ ...usage }));
+}
+
 export const ANTIGRAVITY_ACP_FLAVOR: AcpFlavor = {
   ownMcpServerNames: antigravityOwnMcpServerNames,
   sessionFiles: antigravitySessionFiles,
+  subagentUsage: antigravitySubagentUsage,
   relayStdioMcpServers: "unconfined",
   mcpToolCallLimitMs: 180_000,
   mcpListLimit: { ms: 5_000, since: "1.5.11" },

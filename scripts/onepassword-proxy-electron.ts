@@ -6,14 +6,9 @@ import { dirname, join } from "node:path";
 import { redactText } from "@openbot/logging";
 import { app, protocol, session } from "electron";
 import { routeOnePasswordFetchThroughSession } from "../src/main/onepassword-fetch";
+import { argument, fixturePaths } from "./electron-fixture";
 
-const argument = (name: string) => {
-  const value = process.argv.find((item) => item.startsWith(`--${name}=`))?.slice(name.length + 3);
-  if (!value) throw new Error(`Missing ${name}.`);
-  return value;
-};
-const fixtureRoot = argument("fixture-root");
-const reportPath = argument("report-path");
+const { fixtureRoot, reportPath } = fixturePaths();
 const runId = argument("run-id");
 const sourceSha = argument("source-sha");
 

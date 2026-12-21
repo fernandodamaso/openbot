@@ -123,6 +123,7 @@ import {
   decodeHostVaultState,
   decodeHostVoiceModel,
   decodeHostWhatsAppAgentOverview,
+  decodeHostWhatsAppFailureNotices,
   decodeHostWhatsAppLinkState,
   decodeHostWhatsAppOverview,
   decodeInstalledSkills,
@@ -133,6 +134,8 @@ import {
   decodeMcpSignInStates,
   decodeMcpSignInStatus,
   decodeMcpTestResult,
+  decodeMeetModelSettings,
+  decodeMessagingStatusSettings,
   decodePromptCacheTtlSetting,
   decodeProviderAccountCodeLoginStart,
   decodeProviderAccountCodeLoginStatus,
@@ -146,6 +149,7 @@ import {
   decodeProviderUsageResets,
   decodeRoutineResultConnectionOptions,
   decodeRoutineResultDestinationAnswer,
+  decodeSaveSkillSuggestionResult,
   decodeServerAuditLog,
   decodeSignInRelayFlow,
   decodeSignInRelayStatus,
@@ -218,7 +222,10 @@ import {
   type McpTestResult,
   type MediaApprovalCreditsSetting,
   type MediaApprovalCreditsUpdate,
+  type MeetModelRequest,
   type MessagingOverview,
+  type MessagingStatusInput,
+  type MessagingStatusSettings,
   type MessagingWorkspaceInput,
   type NotificationRules,
   type OnePasswordConnectorStatus,
@@ -257,6 +264,8 @@ import {
   type SaveCustomProviderInput,
   type SaveMcpServerInput,
   type SaveMcpSignInAppInput,
+  type SaveSkillSuggestionInput,
+  type SaveSkillSuggestionResult,
   type ServerAuditLog,
   type SetAgentChatColorInput,
   type SetAgentColorInput,
@@ -277,6 +286,7 @@ import {
   type SetProviderApiKeyInput,
   type SetRoutineResultDestinationInput,
   type SetVoiceAudioInput,
+  type SetWhatsAppFailureNoticesInput,
   type SetWhatsAppGroupEveryMessageInput,
   type SetWhatsAppOwnNumberInput,
   type SetWhatsAppSenderReadOnlyInput,
@@ -307,6 +317,7 @@ import {
   type WhatsAppAgentOverview,
   type WhatsAppAgentWorkspaceInput,
   type WhatsAppEveryMessageList,
+  type WhatsAppFailureNoticesList,
   type WhatsAppGroupList,
   type WhatsAppLinkState,
   type WhatsAppOverview,
@@ -361,6 +372,7 @@ import { AGENT_COLORS_ROUTES } from "@openbot/contracts/team-protocol/agent-colo
 import { AGENT_FOLDERS_ROUTES } from "@openbot/contracts/team-protocol/agent-folders-v1";
 import { AGENT_HIDDEN_ROUTES } from "@openbot/contracts/team-protocol/agent-hidden-v1";
 import { AGENT_INSTALL_ROUTES } from "@openbot/contracts/team-protocol/agent-install-v1";
+import { MEET_MODEL_ROUTE } from "@openbot/contracts/team-protocol/agent-meet-model-v1";
 import { AGENT_MEMORY_LIMIT_ROUTES } from "@openbot/contracts/team-protocol/agent-memory-limit-v1";
 import { AGENT_MEMORY_SOURCE_ROUTES } from "@openbot/contracts/team-protocol/agent-memory-source-v1";
 import { AGENT_NOTIFICATION_LEVELS_ROUTES } from "@openbot/contracts/team-protocol/agent-notification-levels-v1";
@@ -439,6 +451,7 @@ import {
   MEDIA_APPROVAL_CREDITS_ROUTES,
 } from "@openbot/contracts/team-protocol/media-approval-credits-v1";
 import { MEMORY_REVIEW_ROUTES } from "@openbot/contracts/team-protocol/memory-review-v1";
+import { MESSAGING_STATUS_ROUTE } from "@openbot/contracts/team-protocol/messaging-status-v1";
 import { MODEL_VISIBILITY_ROUTES } from "@openbot/contracts/team-protocol/model-visibility-v1";
 import { NOTIFICATION_RULES_ROUTES } from "@openbot/contracts/team-protocol/notification-rules-v1";
 import { ONEPASSWORD_CONNECTOR_ROUTES } from "@openbot/contracts/team-protocol/onepassword-connector-v1";
@@ -489,6 +502,7 @@ import type { PROVIDERS_V4_ROUTES } from "@openbot/contracts/team-protocol/provi
 import type { PROVIDERS_V5_ROUTES } from "@openbot/contracts/team-protocol/providers-v5";
 import { PROVIDERS_V8_ROUTES } from "@openbot/contracts/team-protocol/providers-v8";
 import { REMOTE_CHAT_CONTENT_ROUTES } from "@openbot/contracts/team-protocol/remote-chat-content-v1";
+import { decodeRoutineEndTimes, ROUTINE_END_TIMES_ROUTES } from "@openbot/contracts/team-protocol/routine-end-times-v1";
 import { ROUTINE_RECOVERY_ROUTES } from "@openbot/contracts/team-protocol/routine-recovery-v1";
 import { ROUTINE_RESULTS_ROUTES } from "@openbot/contracts/team-protocol/routine-results-v1";
 import {
@@ -525,6 +539,7 @@ import { WEBHOOK_TESTS_ROUTES } from "@openbot/contracts/team-protocol/webhook-t
 import { WHATSAPP_AGENT_CONNECTOR_ROUTES } from "@openbot/contracts/team-protocol/whatsapp-agent-connector-v1";
 import { WHATSAPP_CONNECTOR_ROUTES } from "@openbot/contracts/team-protocol/whatsapp-connector-v1";
 import { WHATSAPP_EVERY_MESSAGE_ROUTES } from "@openbot/contracts/team-protocol/whatsapp-every-message-v1";
+import { WHATSAPP_FAILURE_NOTICES_ROUTES } from "@openbot/contracts/team-protocol/whatsapp-failure-notices-v1";
 import { WHATSAPP_READ_ONLY_ROUTES } from "@openbot/contracts/team-protocol/whatsapp-read-only-v1";
 import { WHATSAPP_STATUS_REACTIONS_ROUTES } from "@openbot/contracts/team-protocol/whatsapp-status-reactions-v1";
 import { WHATSAPP_WORKING_MESSAGE_ROUTES } from "@openbot/contracts/team-protocol/whatsapp-working-message-v1";
@@ -541,6 +556,7 @@ import {
 import {
   listRoutinePauseReasons,
   type TeamApiRequest,
+  withRoutineEndTimes,
   withRoutinePauseReasons,
   withRoutineRunPlaces,
 } from "./team-api-requests";
@@ -726,8 +742,9 @@ export function listEventRoutines(
   runPlaces = false,
   once = false,
   pauseReasons = false,
+  endTimes = false,
 ): Effect.Effect<EventRoutine[], TeamAdminRequestError> {
-  const routines = listReleasedEventRoutines(request, input, recovery, runPlaces, pauseReasons);
+  const routines = listReleasedEventRoutines(request, input, recovery, runPlaces, pauseReasons, endTimes);
   if (!once) return routines;
   const onceRoutines = adminCall(() => listOnceEventRoutines(onceSend(request), input.owner));
   return Effect.all([routines, onceRoutines], { concurrency: "unbounded" }).pipe(
@@ -741,17 +758,25 @@ function listReleasedEventRoutines(
   recovery: boolean,
   runPlaces: boolean,
   pauseReasons: boolean,
+  endTimes: boolean,
 ): Effect.Effect<EventRoutine[], TeamAdminRequestError> {
   const path = recovery ? ROUTINE_RECOVERY_ROUTES.listRoutines : EVENTS_ROUTES.listRoutines;
   const routines = adminCall(() => request("POST", path, decodeEventRoutines, eventBody(input)));
   const { owner } = input;
-  if (owner.kind !== "agent" || (!runPlaces && !pauseReasons)) return routines;
+  if (owner.kind !== "agent" || (!runPlaces && !pauseReasons && !endTimes)) return routines;
   const places = runPlaces
     ? adminCall(() => request("POST", ROUTINE_RUN_PLACE_ROUTES.list, decodeRoutineRunPlaces, { agentId: owner.id }))
     : Effect.succeed([]);
   const reasons = pauseReasons ? adminCall(() => listRoutinePauseReasons(request, owner.id)) : Effect.succeed([]);
-  return Effect.all([routines, places, reasons], { concurrency: "unbounded" }).pipe(
-    Effect.map(([list, entries, paused]) => withRoutinePauseReasons(withRoutineRunPlaces(list, entries), paused)),
+  const ends = endTimes
+    ? adminCall(() =>
+        request("POST", ROUTINE_END_TIMES_ROUTES.list, decodeRoutineEndTimes, { agentId: owner.id }),
+      ).pipe(Effect.orElseSucceed(() => []))
+    : Effect.succeed([]);
+  return Effect.all([routines, places, reasons, ends], { concurrency: "unbounded" }).pipe(
+    Effect.map(([list, entries, paused, ended]) =>
+      withRoutineEndTimes(withRoutinePauseReasons(withRoutineRunPlaces(list, entries), paused), ended),
+    ),
   );
 }
 
@@ -999,6 +1024,10 @@ export function setHostAgentLimit(
   return adminCall(() => request("POST", HOST_AGENT_LIMIT_ROUTES.update, decodeHostAgentLimit, { limit }));
 }
 
+export function meetModelSettings(request: TeamApiRequest, input: MeetModelRequest) {
+  return adminCall(() => request("POST", MEET_MODEL_ROUTE, decodeMeetModelSettings, { ...input }));
+}
+
 export function getHostVoiceModel(request: TeamApiRequest): Effect.Effect<HostVoiceModel, TeamAdminRequestError> {
   return adminCall(() => request("POST", HOST_VOICE_MODEL_ROUTES.settings, decodeHostVoiceModel, {}));
 }
@@ -1178,6 +1207,18 @@ export function setHostSkillLearning(
   mode: string,
 ): Effect.Effect<HostSkillLearning, TeamAdminRequestError> {
   return adminCall(() => request("POST", SKILL_LEARNING_ROUTES.update, decodeHostSkillLearning, { mode }));
+}
+
+export function saveSkillSuggestion(
+  request: TeamApiRequest,
+  input: SaveSkillSuggestionInput,
+): Effect.Effect<SaveSkillSuggestionResult, TeamAdminRequestError> {
+  return adminCall(() =>
+    request("POST", SKILL_LEARNING_ROUTES.save, decodeSaveSkillSuggestionResult, {
+      agentId: input.agentId,
+      messageId: input.messageId,
+    }),
+  );
 }
 
 export function getHostBrowsingMemory(
@@ -3074,6 +3115,13 @@ export function whatsappConnectorSetOwnNumber(
   return adminCall(() => request("POST", WHATSAPP_CONNECTOR_ROUTES.ownNumber, ignoreResponse, { ...input }));
 }
 
+export function messagingStatusMessages(
+  request: TeamApiRequest,
+  input: MessagingStatusInput,
+): Effect.Effect<MessagingStatusSettings, TeamAdminRequestError> {
+  return adminCall(() => request("POST", MESSAGING_STATUS_ROUTE, decodeMessagingStatusSettings, { ...input }));
+}
+
 export function whatsappConnectorWorkingMessages(
   request: TeamApiRequest,
 ): Effect.Effect<WhatsAppWorkingMessageList, TeamAdminRequestError> {
@@ -3118,6 +3166,19 @@ export function whatsappConnectorSetStatusReactions(
   input: SetWhatsAppStatusReactionsInput,
 ): Effect.Effect<void, TeamAdminRequestError> {
   return adminCall(() => request("POST", WHATSAPP_STATUS_REACTIONS_ROUTES.update, ignoreResponse, { ...input }));
+}
+
+export function whatsappConnectorSetFailureNotices(
+  request: TeamApiRequest,
+  input: SetWhatsAppFailureNoticesInput,
+): Effect.Effect<void, TeamAdminRequestError> {
+  return adminCall(() => request("POST", WHATSAPP_FAILURE_NOTICES_ROUTES.update, ignoreResponse, { ...input }));
+}
+
+export function whatsappConnectorFailureNotices(
+  request: TeamApiRequest,
+): Effect.Effect<WhatsAppFailureNoticesList, TeamAdminRequestError> {
+  return adminCall(() => request("POST", WHATSAPP_FAILURE_NOTICES_ROUTES.list, decodeHostWhatsAppFailureNotices, {}));
 }
 
 export function whatsappConnectorReadOnly(

@@ -1,5 +1,89 @@
 # Computer Use and remote desktop
 
+## Read selected text aloud
+
+Turn on Read selected text aloud in Settings > Keyboard. Select text in an app and click
+the speaker. The pop-up expands to show a waveform and a Stop reading button.
+The waveform follows the speech volume. The pop-up contracts and closes when reading
+stops. If you use Reduce Motion, the size changes without an animation.
+You can scroll, move a window, select other text or switch apps or workspaces while OpenBot reads
+the original text. The player stays in place. Drag the waveform to move it. Close
+hides the player for the rest of the reading. The shortcut can still stop it.
+
+Click the gear to open Read selected text aloud in Keyboard settings. The pop-up closes
+and playback continues. You can change the shortcut, select one of ten local voices and
+set the speed from 0.75× to 2×. A speed change takes effect immediately. A voice change
+starts the current part again. A part can contain several short sentences.
+
+The reader starts with the speed and local voice in Voice settings. When you change
+either value, OpenBot saves both choices on this computer for selected text only.
+The controls do not change how OpenBot reads chat replies.
+
+You can also press Option+Shift+R on Mac or Alt+Shift+R on Windows
+and Linux to start or stop reading. OpenBot saves this setting on the computer. It works
+with a local or joined workspace. The active server has no role in the request.
+
+The main process checks selection ranges and bounds with macOS Accessibility or Windows
+UI Automation. On X11 it checks for changes to the primary selection and for text formats.
+The pop-up appears near the selection or the pointer. It does not take focus.
+On desktops that cannot place a window above other apps, use the shortcut. Some apps
+do not expose the selected text or its position.
+
+`DesktopShortcut` registers each global shortcut. Only the main window can configure
+`SelectionSpeech`, request audio for an active reading, send its volume or report its end.
+Only the current pop-up can send its width or an action for the visible state. It can
+start or stop reading, open settings or close. It receives a state ID, the reading and
+closing states, the position of the small pop-up inside the player and the volume
+from the speech meter. It never receives the selected text or audio.
+The main window stops sending levels when the pop-up closes.
+
+Only a click on Read aloud or the global shortcut starts a text request. For a click,
+the main process checks that the selection still matches the pop-up. OpenBot does not
+simulate Copy or read the regular clipboard. You can select up to 100,000 characters
+(measured in UTF-16 code units). For a longer selection, OpenBot asks you to select less text.
+OpenBot masks secrets and detects the language. If the language is unsupported, the
+reader stops and shows a message.
+If the model is missing, OpenBot downloads and verifies Supertonic 3 before it sends the
+text to the main window.
+
+OpenBot starts playback as soon as the first part is ready. It groups short sentences
+and divides long ones at punctuation or spaces where possible. It prepares one part at
+a time until it has about 12 seconds of playback in the queue at the selected speed.
+OpenBot shortens the silence at the start and end of each part. At 2× speed, the model
+uses the same five denoising steps as the start of a voice reply. OpenBot discards the
+audio for each part after playback.
+
+Each `selectionSpeech.speak` request must have the active reading ID. The main process uses
+the selected voice, the detected language and `VoiceSpeechService.speakLocal`. A voice
+change cancels pending requests and assigns a new reading ID. The window discards
+queued audio and uses the text that remains in memory.
+The chat voice provider and voice server settings have no effect on the reader.
+Stop reading or a second shortcut press cancels pending speech. Editing a shortcut leaves
+the current reading active. The app stops reading and checking the selection when the
+computer sleeps or the feature is off. On macOS and Windows it also stops on screen lock.
+
+Run `bun scripts/selection-speech-e2e.ts --allow-mutations` with the development app open.
+If both default shortcuts are free, add `--swap-shortcuts` to exchange the two global
+shortcuts and check Reset all.
+On a Mac with the local speech runtime, add `--mac-selection`.
+The app needs Accessibility access. The test process needs permission
+to send keyboard events. The test selects text in a separate test window. It checks the
+pop-up, the waveform, the settings link, the shortcut, all stop controls, focus and the
+clipboard change count. It scrolls the source, moves its window and changes the
+selection while the original text plays. It changes the speed and voice during playback
+and checks the saved choices after a reload. It starts and stops a 100,000-character selection, checks
+that a longer selection does not play and reads a list of short lines to the end.
+It mutes the test audio after the meter.
+With `--cloud-replies`, the test selects ElevenLabs for replies. Use a development profile
+without an ElevenLabs API key. The test restores the voice and shortcut settings and writes
+`.openbot-build/selection-speech/report.json`.
+Use `--service=test-client` for the joined desktop. The report then goes to
+`.openbot-build/selection-speech-joined/report.json`.
+
+Run `bun run test:voice-speech --fresh-model` to test the first download in a temporary
+directory. The test changes the chat voice provider during the download and checks
+that a second reading reuses the model.
+
 ## Ask about the screen
 
 The desktop shortcut and menus start `ScreenAskWindowController` in the main process. It uses
@@ -125,12 +209,11 @@ with no error. Codex staleness needs no separate signal, because
 `toolFingerprint` already folds the MCP entries and a changed fingerprint forces a replacement
 session. `onMcpServerChanged` is what refreshes the agent runtimes, which deactivates every
 stored provider session: the next turn starts a new one, which keeps the public thread and loses
-what the provider held privately. So it reports two moments only — the entry appearing on a start a
-user asked for, and the daemon dying under OpenBot. It is quiet for a grant given while the daemon
-serves, which changes the state and not the tool set; for the startup warm-up, which settles the
-entry the stored sessions already had; and for the stop at teardown, which happens at order 55,
-before the agent service at 110, and would otherwise deactivate on every quit the sessions the next
-run is meant to resume.
+what the provider held privately. OpenBot sends the event when the user starts or restarts the driver or
+when the daemon stops unexpectedly. If the driver is available, the refresh waits for background
+work to finish. If the driver is gone, the refresh takes effect at once. A permission change that
+keeps the driver running does not change the tool set. Startup and shutdown do not send the event,
+so OpenBot can resume stored sessions on the next start.
 
 `capabilities.computerUse` is pushed by main from the daemon's own permission answer. It is no
 longer probed from Codex `plugin/list`, which is why the capability now reports the same state for
@@ -197,6 +280,35 @@ tools, which name only a tab, the rim stays on the window that it marked before,
 session is live. When the agent has named no window yet, no rim shows. OpenBot never marks the
 front window as a guess: on a shared desktop that is often the user's own window, also on another
 display (#17288).
+
+### Signed-in Chrome profiles
+
+Open the Chrome window for the account and tell the agent which window or account to use.
+The OpenBot browser stays the default for other sites. The Chrome extension keeps its own
+tab sharing and approval rules.
+
+**Use signed-in browser profiles** in Settings > Computer Use is on by default. Only the main
+window on the computer that runs Chrome can change it. The main process saves the choice in
+`cua-driver-home/openbot-browser-profile-access.json`. A missing file uses the default.
+An unreadable or invalid file gives no access. Each change restarts the driver. Only a new
+daemon can receive the `--grant existing-profile` option. The driver stays in standard mode.
+A restart closes active Computer Use connections. The provider receives the usual tool refresh
+to reconnect its MCP proxy.
+
+The grant applies to all agents with Computer Use on this computer, including an agent that
+the user lets operate this computer through `user_computer`. A joined server cannot change the
+switch. The agent uses `get_browser_state` and follows the driver's setup request for
+`browser_prepare` with the same process, window and session and the `existing_profile` strategy.
+On a shared computer, this call can use up to 60 seconds of unused approval time in addition
+to the usual 90 seconds. The host deadline stays the same.
+The driver can enable remote debugging in Chrome. It checks which process owns the connection.
+The agent must stop on refusal. Turning the switch off closes the connection and prevents a new
+attachment. It does not sign the user out.
+
+On macOS, run `bun run prepare:cua-driver` and `bun scripts/computer-use-chrome-e2e.ts`.
+The check opens a temporary Chrome profile with a local test sign-in. It checks refusal, access,
+persistence and revocation. Add `--allow-mutations` to let the driver enable remote debugging
+in the test window. The report is `.openbot-build/computer-use-chrome/report.json`.
 
 ### One session for each agent
 
@@ -275,8 +387,8 @@ proxy's sockets open: when the tap closes them, the proxy stops and the provider
 (`error.computerUse.stoppedByUser`) in answer order, and does not reach the driver. The agent
 reads the refusal and continues without Computer Use. The tap follows the agent's running threads
 from the `turn-started` and `turn-completed` events. A stop applies to the threads that run at the
-time of the stop, and ends when the last of them completes without a continuation. Another thread
-of the same agent that ends does not end the stop. When the agent runs no turn, a stop does nothing,
+time of the stop, and ends when the last of them completes without a continuation. A driver restart keeps the stop in effect.
+Another thread of the same agent that ends does not end the stop. When the agent runs no turn, a stop does nothing,
 so a late menu click cannot refuse the next turn. When the stop ends, at the
 agent's next tool call, the tap first sends `start_session` with the old session ID on the proxy's
 connection, which revives the session, and drops that answer. A `session_begin` from another

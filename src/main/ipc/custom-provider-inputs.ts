@@ -53,6 +53,24 @@ export function parseBaseUrl(value: unknown): string {
   return text;
 }
 
+function modelLimits(contextWindow: unknown, maxOutput: unknown) {
+  const limits: Pick<CustomProviderModel, "contextWindow" | "maxOutput"> = {};
+  const { contextWindowMin, contextWindowMax, maxOutputMin, maxOutputMax } = CUSTOM_PROVIDER_LIMITS;
+  if (contextWindow !== undefined) {
+    if (!isCustomProviderContextWindow(contextWindow))
+      throw new Error(
+        sourceText("error.provider.contextWindowInvalid", { min: contextWindowMin, max: contextWindowMax }),
+      );
+    limits.contextWindow = contextWindow;
+  }
+  if (maxOutput !== undefined) {
+    if (!isCustomProviderMaxOutput(maxOutput))
+      throw new Error(sourceText("error.provider.maxOutputInvalid", { min: maxOutputMin, max: maxOutputMax }));
+    limits.maxOutput = maxOutput;
+  }
+  return limits;
+}
+
 function parseModels(providerId: string, value: unknown): CustomProviderModel[] {
   if (!Array.isArray(value) || value.length === 0) throw new Error(sourceText("error.provider.modelsRequired"));
   if (value.length > CUSTOM_PROVIDER_LIMITS.models) throw new Error(sourceText("error.provider.modelsTooMany"));
@@ -66,29 +84,7 @@ function parseModels(providerId: string, value: unknown): CustomProviderModel[] 
     if (seen.has(listed)) throw new Error(sourceText("error.provider.modelIdDuplicate"));
     seen.add(listed);
     const name = requireString(entry.name, "Model name", INPUT_LIMITS.modelName);
-    const model: CustomProviderModel = { id, name };
-    if (entry.contextWindow !== undefined) {
-      if (!isCustomProviderContextWindow(entry.contextWindow)) {
-        throw new Error(
-          sourceText("error.provider.contextWindowInvalid", {
-            min: CUSTOM_PROVIDER_LIMITS.contextWindowMin,
-            max: CUSTOM_PROVIDER_LIMITS.contextWindowMax,
-          }),
-        );
-      }
-      model.contextWindow = entry.contextWindow;
-    }
-    if (entry.maxOutput !== undefined) {
-      if (!isCustomProviderMaxOutput(entry.maxOutput)) {
-        throw new Error(
-          sourceText("error.provider.maxOutputInvalid", {
-            min: CUSTOM_PROVIDER_LIMITS.maxOutputMin,
-            max: CUSTOM_PROVIDER_LIMITS.maxOutputMax,
-          }),
-        );
-      }
-      model.maxOutput = entry.maxOutput;
-    }
+    const model: CustomProviderModel = { id, name, ...modelLimits(entry.contextWindow, entry.maxOutput) };
     checkModelOutputFitsWindow(model);
     if (entry.reasoningEfforts !== undefined) {
       if (!isCustomProviderModelEfforts(entry.reasoningEfforts))

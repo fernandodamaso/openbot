@@ -5,18 +5,9 @@ import { join, resolve } from "node:path";
 import type { Routine, RoutineRun } from "@openbot/contracts/ipc";
 import { sourceText } from "@openbot/i18n/source";
 import { redactText } from "@openbot/logging";
-import { Effect } from "effect";
-import { ConversationRuntime } from "../src/backend/agent/conversation-runtime";
 import { deliveryPromptInput, type SkippedRoutineRuns } from "../src/backend/agent/delivery-content";
-import { RoutineScheduler } from "../src/backend/agent/routine-scheduler";
-import { AgentRoutineStore } from "../src/backend/agent-routine-store";
-import { AgentStore } from "../src/backend/agent-store";
-import { AgentWaitStore } from "../src/backend/agent-waits/agent-wait-store";
-import { AgentWaits } from "../src/backend/agent-waits/agent-waits";
 import { runCauseEffect } from "../src/backend/effect-boundary";
-import { MailboxStore } from "../src/backend/mailbox-store";
-import { OpenBotDatabase } from "../src/backend/openbot-database";
-import { RoutineTimer } from "../src/backend/routine-timer";
+import { openFixture as openRoutineFixture } from "./routine-scheduler-fixture";
 
 const ROOT = resolve(import.meta.dirname, "..");
 const OUT = join(ROOT, ".openbot-build", "routine-skipped-runs-report-e2e");
@@ -26,15 +17,7 @@ const RUN_OPEN_REASON = sourceText("status.agent.routineSkippedRunOpen");
 const UNKNOWN_CAUSE_REASON =
   "Skipped: OpenBot did not start the routine at the scheduled time. OpenBot does not know why.";
 
-interface Fixture {
-  store: AgentStore;
-  mailbox: MailboxStore;
-  scheduler: RoutineScheduler;
-  runs: AgentRoutineStore;
-  agentId: string;
-  errors: string[];
-  close(): void;
-}
+type Fixture = Awaited<ReturnType<typeof openFixture>>;
 
 interface CaseDetails {
   skipped: SkippedRoutineRuns;
@@ -51,86 +34,13 @@ interface CaseResult {
 const ownedRoots: string[] = [];
 const cases: CaseResult[] = [];
 
-async function openFixture(): Promise<Fixture> {
+async function openFixture() {
   const root = await mkdtemp(join(tmpdir(), "openbot-routine-skipped-"));
   ownedRoots.push(root);
-  const database = new OpenBotDatabase(join(root, "state"));
-  const store = new AgentStore(join(root, "state"), join(root, "home"), database);
-  const mailbox = new MailboxStore(join(root, "state"), store.sharedRoot, database);
-  await runCauseEffect(store.initialize());
-  await runCauseEffect(mailbox.initialize());
-  const agent = await runCauseEffect(
-    store.createAgent({
-      name: "Skipped runs fixture",
-      description: "Synthetic routine fixture",
-      avatarSeed: "routine-skipped",
-      avatarHue: null,
-    }),
-  );
-  const errors: string[] = [];
-  const conversation = new ConversationRuntime(
-    store,
-    () => {},
-    () => store.list(),
-  );
-  const timer = new RoutineTimer(
-    () => [],
-    () => false,
-    (code) => errors.push(code),
-  );
-  const waits = new AgentWaits({
-    store: new AgentWaitStore({ database }),
-    mailbox,
-    hooks: {
-      emit: () => {},
-      ownsRoutine: () => true,
-      hasRoutine: () => true,
-      requireKnownAgent: () => {},
-      isSideThread: () => false,
-    },
+  return openRoutineFixture(root, {
+    newAgent: true,
+    profile: { name: "Skipped runs fixture", description: "Synthetic routine fixture", avatarSeed: "routine-skipped" },
   });
-  const scheduler = new RoutineScheduler({
-    store,
-    mailbox,
-    conversation,
-    timer,
-    waits,
-    timezone: () => "UTC",
-    hooks: {
-      emit: () => {},
-      emitError: (code) => errors.push(code),
-      emitQueue: () => {},
-      scheduleDrain: () => {},
-      interrupt: () => Effect.void,
-      awaitDrain: () => undefined,
-      syncMailboxMessages: () => {},
-      listAgents: () => store.list(),
-      excludedAgents: () => new Set(),
-      isRunning: () => false,
-      usageLimited: () => false,
-      routineThread: () => null,
-      waitThread: () => null,
-      queueHold: () => null,
-      routineDeleted: () => Effect.void,
-      checkScriptSkips: () => Effect.succeed(false),
-      forkRun: (run) => {
-        Effect.runFork(run);
-      },
-    },
-  });
-  return {
-    store,
-    mailbox,
-    scheduler,
-    runs: new AgentRoutineStore(database),
-    agentId: agent.id,
-    errors,
-    close() {
-      timer.dispose();
-      conversation.dispose();
-      database.close();
-    },
-  };
 }
 
 function everyFiveMinutes(fixture: Fixture): Routine {

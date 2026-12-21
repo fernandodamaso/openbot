@@ -97,23 +97,37 @@ const option = (name) => {
 };
 const sessionId = option("--resume") ?? option("--session-id") ?? randomUUID();
 let model = option("--model");
-const project = require("node:path").join(process.env.CLAUDE_CONFIG_DIR, "projects", process.cwd().replace(/[^a-zA-Z0-9]/g, "-"));
-fs.mkdirSync(project, { recursive: true });
-const transcript = require("node:path").join(project, sessionId + ".jsonl");
-const previous = fs.existsSync(transcript) ? fs.readFileSync(transcript, "utf8").trim().split("\\n").filter(Boolean).map((line) => JSON.parse(line)) : [];
-const recorded = new Set(previous.map((row) => row.uuid));
-let parentUuid = previous.at(-1)?.uuid ?? null;
-const record = (message) => {
-  if (recorded.has(message.uuid)) return;
-  const row = { ...message, parentUuid, sessionId, timestamp: new Date().toISOString(), isSidechain: false };
-  fs.appendFileSync(transcript, JSON.stringify(row) + "\\n");
-  recorded.add(row.uuid);
-  parentUuid = row.uuid;
+function rows(path) {
+  if (!fs.existsSync(path)) return [];
+  const entries = [];
+  for (const text of fs.readFileSync(path, "utf8").split("\\n")) {
+    if (text.trim()) entries.push(JSON.parse(text));
+  }
+  return entries;
+}
+const { join } = require("node:path");
+const projectName = process.cwd().replace(/[^a-z0-9]/gi, "-");
+const folder = join(process.env.CLAUDE_CONFIG_DIR, "projects", projectName);
+fs.mkdirSync(folder, { recursive: true });
+const file = join(folder, sessionId + ".jsonl");
+const saved = new Set(rows(file).map(({ uuid }) => uuid));
+const transcript = {
+  ids: new Set(saved),
+  last: Array.from(saved).at(-1) ?? null,
+  append(message) {
+    const { uuid } = message;
+    if (this.ids.has(uuid)) return;
+    const timestamp = new Date().toISOString();
+    const entry = { ...message, sessionId, isSidechain: false, timestamp, parentUuid: this.last };
+    fs.appendFileSync(file, JSON.stringify(entry) + "\\n");
+    this.last = uuid;
+    this.ids.add(uuid);
+  }
 };
-const write = (message) => {
-  if (message.type === "assistant") record(message);
-  process.stdout.write(JSON.stringify(message) + "\\n");
-};
+function write(event) {
+  if (event.type === "assistant") transcript.append(event);
+  console.log(JSON.stringify(event));
+}
 const result = (fields) =>
   write({ type: "result", subtype: "success", session_id: sessionId, uuid: randomUUID(), duration_ms: 1,
     duration_api_ms: 1, num_turns: 1, total_cost_usd: 0, usage: { input_tokens: 0, output_tokens: 0 },
@@ -123,7 +137,7 @@ const assistant = (text) =>
     content: [{ type: "text", text }], stop_reason: null, usage: { input_tokens: 1, output_tokens: 1 } },
     parent_tool_use_id: null, session_id: sessionId, uuid: randomUUID() });
 const turn = (message) => {
-  record(message);
+  transcript.append(message);
   const input = JSON.stringify(message);
   if (input.includes(${JSON.stringify(THREAD_TITLE_MARKER)})) {
     assistant('{"title":"Work"}');
@@ -237,11 +251,13 @@ const turn = (message) => {
     }, 200);
     return;
   }
-  if ((input.includes("usage-work") || input.includes("usage-chain") || input.includes("usage-exhausted")) &&
-      (model === ${JSON.stringify(PRIMARY)} || input.includes("usage-exhausted"))) {
-    if (!input.includes("usage-chain-empty")) assistant("Checkpoint saved. Only the final step remains.");
-    result({ is_error: true, result: "You've hit your limit. Try again later." });
-    return;
+  const atLimit = input.includes("usage-exhausted") ||
+    (model === ${JSON.stringify(PRIMARY)} && /usage-(work|chain)/.test(input));
+  if (atLimit) {
+    if (!input.includes("usage-chain-empty")) {
+      assistant("Checkpoint saved. Only the final step remains.");
+    }
+    return result({ result: "You've hit your limit. Try again later.", is_error: true });
   }
   if (input.includes("refused-key") && process.env.CLAUDE_CONFIG_DIR === ${JSON.stringify(defaultClaudeConfig)}) {
     const refused = "Invalid API key · Please run /login";
@@ -273,18 +289,21 @@ const turn = (message) => {
     result({ is_error: true, result: drops ? ${JSON.stringify(CONNECTION_ERROR)} : ${JSON.stringify(PROVIDER_ERROR)} });
     return;
   }
-  const caseId = /case:([a-z-]+)/.exec(input)?.[1];
-  if (caseId) {
-    const saved = fs.existsSync(${JSON.stringify(workLog)}) && fs.readFileSync(${JSON.stringify(workLog)}, "utf8").split("\\n").filter(Boolean).some((line) => { const step = JSON.parse(line); return step.caseId === caseId && step.step === "checkpoint"; });
-    const continued = input.includes("Continue the unfinished task") &&
-      (input.includes("checkpoint-result=" + caseId) || (input.includes("Full tool results are unavailable") && input.includes("save-checkpoint " + caseId) && saved));
-    fs.appendFileSync(${JSON.stringify(workLog)}, JSON.stringify({ caseId, step: continued ? "final" : "repeated-checkpoint" }) + "\\n");
+  const checkpoint = input.match(/case:([a-z-]+)/);
+  if (checkpoint) {
+    const [, caseId] = checkpoint;
+    const file = ${JSON.stringify(workLog)};
+    const observed = input.includes("Full tool results are unavailable") &&
+      input.includes("save-checkpoint " + caseId) &&
+      rows(file).some(action => action.step === "checkpoint" && action.caseId === caseId);
+    const ready = observed || input.includes("checkpoint-result=" + caseId);
+    const step = ready && input.includes("Continue the unfinished task") ? "final" : "repeated-checkpoint";
+    fs.appendFileSync(file, JSON.stringify({ step, caseId }) + "\\n");
   }
   assistant("Done.");
   result({ is_error: false, result: "Done." });
 };
 const taken = new Set();
-const saved = new Set(previous.map((row) => row.uuid));
 let heldOnce = false;
 const lifecycle = (uuid, state) =>
   process.stdout.write(JSON.stringify({ type: "command_lifecycle", command_uuid: uuid, state, uuid: randomUUID(), session_id: sessionId }) + "\\n");
@@ -325,23 +344,118 @@ process.stdin.on("end", () => process.exit(0));
 `;
 
 const STAND_IN_CODEX = `#!/usr/bin/env node
+if (process.argv.slice(2).includes("--version")) {
+  console.log("codex-cli 0.160.1");
+  process.exit(0);
+}
 const fs = require("node:fs");
 const { randomUUID } = require("node:crypto");
-if (process.argv.includes("--version")) { console.log("codex-cli 0.160.1"); process.exit(0); }
-const threads = new Map();
 const active = new Map();
+const threads = new Map();
 let reset = false;
 let balanceOnly = false;
-const write = (message) => process.stdout.write(JSON.stringify(message) + "\\n");
+const write = payload => console.log(JSON.stringify(payload));
 const clock = () => Date.now() + (Number(fs.existsSync(${JSON.stringify(clockOffsetFile)}) ? fs.readFileSync(${JSON.stringify(clockOffsetFile)}, "utf8") : "0") || 0);
-const config = { config: { mcp_servers: {} }, layers: [{ name: { type: "user", file: "/fake/.codex/config.toml", profile: null }, version: "1", config: { mcp_servers: {} } }] };
-const answer = (request) => {
-  const params = request.params ?? {};
-  const reply = (result) => write({ id: request.id, result });
-  const thread = threads.get(params.threadId) ?? { id: params.threadId, turns: [] };
-  switch (request.method) {
-    case "initialize": return reply({});
-    case "account/read": return reply({ account: { type: "chatgpt", email: "codex@example.com" } });
+function execute(thread, params, reply) {
+  const input = JSON.stringify(params.input);
+  const separator = "--- current message ---";
+  const start = input.lastIndexOf(separator);
+  const current = start < 0 ? input : input.slice(start + separator.length);
+  const titleRequest = input.includes(${JSON.stringify(THREAD_TITLE_MARKER)});
+  const limited = !titleRequest && !reset && current.includes("usage-");
+  if (limited) balanceOnly = current.includes("usage-spent");
+  const caseId = current.match(/case:([a-z-]+)/)?.at(1) || "no-case";
+  const threadId = thread.id;
+  const turnId = randomUUID();
+  const turn = { id: turnId, input: current, items: [], status: "inProgress" };
+  const log = (path, entry) => fs.appendFileSync(path, JSON.stringify(entry) + "\\n");
+  log(${JSON.stringify(codexLog)}, { input, limited, threadId, turnId, model: params.model });
+  thread.turns.push(turn);
+  const notify = (method, fields) => write({ method, params: { threadId, ...fields } });
+  function item(value) {
+    turn.items.push(value);
+    notify("item/completed", { item: value, turnId });
+  }
+  function finish(status) {
+    if (!active.delete(turnId)) return;
+    turn.status = status;
+    notify("turn/completed", { turn });
+  }
+  active.set(turnId, finish);
+  reply({ turn });
+  notify("turn/started", { turn: { id: turnId } });
+
+  setImmediate(() => {
+    if (!active.has(turnId)) return;
+    if (titleRequest) {
+      item({ type: "agentMessage", id: randomUUID(), phase: "final_answer", text: '{"title":"Finish the task"}' });
+      return finish("completed");
+    }
+    if (limited && !current.includes("usage-empty")) {
+      log(${JSON.stringify(workLog)}, { step: "checkpoint", caseId });
+      item({
+        command: "save-checkpoint " + caseId, exitCode: 0, cwd: params.cwd,
+        aggregatedOutput: "checkpoint-result=" + caseId, status: "completed",
+        id: randomUUID(), type: "commandExecution"
+      });
+      if (!current.includes("usage-tool-only")) {
+        const text = ["Checkpoint saved for ", caseId, ". Only the final step remains."].join("");
+        item({ text, type: "agentMessage", phase: "commentary", id: randomUUID() });
+      }
+    }
+    if (current.includes("usage-wait")) return;
+    if (current.includes("held-turn")) {
+      const release = () => {
+        if (!fs.existsSync(${JSON.stringify(heldTurnFile)})) return setTimeout(release, 25);
+        item({ type: "agentMessage", id: randomUUID(), phase: "final_answer", text: "Done." });
+        finish("completed");
+      };
+      return release();
+    }
+    if (current.includes("capacity-")) {
+      const error = { message: "Reconnecting... 2/5", codexErrorInfo: { responseStreamDisconnected: { httpStatusCode: null } }, additionalDetails: "Selected model is at capacity. Please try a different model." };
+      write({ method: "error", params: { threadId: thread.id, turnId: turn.id, error, willRetry: true } });
+      if (current.includes("capacity-wait")) return;
+    }
+    if (limited) {
+      const error = current.includes("usage-spent")
+        ? { message: "Your credit balance is too low to continue.", codexErrorInfo: "usageLimitExceeded" }
+        : current.includes("usage-window-balance")
+          ? { message: "API error (status 402 Payment Required): Grok Build usage balance exhausted" }
+          : { message: "You've hit your usage limit. Try again later.", codexErrorInfo: "usageLimitExceeded" };
+      turn.error = error;
+      notify("error", { turnId, willRetry: false, error });
+      return finish("failed");
+    }
+    if (caseId !== "no-case") {
+      const continued = input.includes("Continue the unfinished task") && input.includes("checkpoint-result=" + caseId);
+      fs.appendFileSync(${JSON.stringify(workLog)}, JSON.stringify({ caseId, step: continued ? "final" : "repeated-checkpoint" }) + "\\n");
+    }
+    item({ id: randomUUID(), text: "Done.", type: "agentMessage", phase: "final_answer" });
+    finish("completed");
+  });
+}
+
+const settings = { mcp_servers: {} };
+const userFile = { type: "user", file: "/fake/.codex/config.toml", profile: null };
+const responses = new Map([
+  ["initialize", {}],
+  ["account/read", { account: { email: "codex@example.com", type: "chatgpt" } }],
+  ["config/read", { config: settings, layers: [{ version: "1", name: userFile, config: settings }] }],
+  ["config/batchWrite", {}],
+  ["thread/unsubscribe", { status: "Unsubscribed" }],
+  ["plugin/list", { marketplaces: [] }],
+  ["model/list", { data: [{ displayName: "Codex", model: ${JSON.stringify(CODEX_MODEL)} }] }]
+]);
+
+function receive(request) {
+  const { id, method, params = {} } = request;
+  if (id === undefined || !method) return;
+  const reply = result => write({ result, id });
+  if (responses.has(method)) return reply(responses.get(method));
+  const fail = (code, message) => write({ error: { code, message }, id });
+  const thread = threads.get(params.threadId) || { id: params.threadId, turns: [] };
+  switch (method) {
     case "account/rateLimits/read": {
       const now = Math.floor(clock() / 1000);
       const windowEnd = Number(fs.readFileSync(${JSON.stringify(usageWindowFile)}, "utf8")) || null;
@@ -357,97 +471,44 @@ const answer = (request) => {
       return answer();
     }
     case "account/rateLimitResetCredit/consume": reset = true; return reply({ outcome: "reset" });
-    case "model/list": return reply({ data: [{ model: ${JSON.stringify(CODEX_MODEL)}, displayName: "Codex" }] });
-    case "plugin/list": return reply({ marketplaces: [] });
-    case "config/read": return reply(config);
-    case "config/batchWrite": return reply({});
-    case "thread/start": {
-      const thread = { id: randomUUID(), turns: [] };
+
+    case "thread/start":
+      thread.id = randomUUID();
       threads.set(thread.id, thread);
       return reply({ thread });
+    case "thread/turns/list": {
+      const inputs = thread.turns.map(entry => entry.input).join("\\n");
+      if (inputs.includes("usage-slow-history")) return;
+      if (inputs.includes("usage-unreadable")) return fail(-32002, "History could not be read.");
+      return reply({ nextCursor: null, data: thread.turns.toReversed() });
     }
-    case "thread/resume":
-    case "thread/read": return reply({ thread });
-    case "thread/unsubscribe": return reply({ status: "Unsubscribed" });
-    case "thread/turns/list":
-      if (thread.turns.some((turn) => turn.input?.includes("usage-slow-history"))) return;
-      if (thread.turns.some((turn) => turn.input?.includes("usage-unreadable"))) return write({ id: request.id, error: { code: -32002, message: "History could not be read." } });
-      return reply({ data: thread.turns.toReversed(), nextCursor: null });
-    case "thread/items/list": return reply({ data: (thread.turns.find((turn) => turn.id === params.turnId)?.items ?? []).map((item) => ({ turnId: params.turnId, item })), nextCursor: null });
-    case "turn/start": {
-      const turn = { id: randomUUID(), status: "inProgress", items: [] };
-      thread.turns.push(turn);
-      const input = JSON.stringify(params.input);
-      const current = input.split("--- current message ---").at(-1);
-      turn.input = current;
-      const limited = current.includes("usage-") && !reset;
-      if (limited) balanceOnly = current.includes("usage-spent");
-      const caseId = /case:([a-z-]+)/.exec(current)?.[1] ?? "no-case";
-      fs.appendFileSync(${JSON.stringify(codexLog)}, JSON.stringify({ model: params.model, threadId: thread.id, turnId: turn.id, input, limited }) + "\\n");
-      reply({ turn });
-      write({ method: "turn/started", params: { threadId: thread.id, turn: { id: turn.id } } });
-      const item = (item) => { turn.items.push(item); write({ method: "item/completed", params: { threadId: thread.id, turnId: turn.id, item } }); };
-      const finish = (status) => { turn.status = status; write({ method: "turn/completed", params: { threadId: thread.id, turn } }); };
-      active.set(turn.id, finish);
-      setImmediate(() => {
-        if (limited && !current.includes("usage-empty")) {
-          fs.appendFileSync(${JSON.stringify(workLog)}, JSON.stringify({ caseId, step: "checkpoint" }) + "\\n");
-          item({ type: "commandExecution", id: randomUUID(), command: "save-checkpoint " + caseId, cwd: params.cwd, status: "completed", exitCode: 0, aggregatedOutput: "checkpoint-result=" + caseId });
-          if (!current.includes("usage-tool-only")) item({ type: "agentMessage", id: randomUUID(), phase: "commentary", text: "Checkpoint saved for " + caseId + ". Only the final step remains." });
-        }
-        if (current.includes("usage-wait")) return;
-        if (current.includes("held-turn")) {
-          const release = () => {
-            if (!fs.existsSync(${JSON.stringify(heldTurnFile)})) return setTimeout(release, 25);
-            item({ type: "agentMessage", id: randomUUID(), phase: "final_answer", text: "Done." });
-            finish("completed");
-            active.delete(turn.id);
-          };
-          return release();
-        }
-        if (current.includes("capacity-")) {
-          const error = { message: "Reconnecting... 2/5", codexErrorInfo: { responseStreamDisconnected: { httpStatusCode: null } }, additionalDetails: "Selected model is at capacity. Please try a different model." };
-          write({ method: "error", params: { threadId: thread.id, turnId: turn.id, error, willRetry: true } });
-          if (current.includes("capacity-wait")) return;
-        }
-        if (limited) {
-          const error = current.includes("usage-spent")
-            ? { message: "Your credit balance is too low to continue.", codexErrorInfo: "usageLimitExceeded" }
-            : current.includes("usage-window-balance")
-              ? { message: "API error (status 402 Payment Required): Grok Build usage balance exhausted" }
-              : { message: "You've hit your usage limit. Try again later.", codexErrorInfo: "usageLimitExceeded" };
-          turn.error = error;
-          write({ method: "error", params: { threadId: thread.id, turnId: turn.id, error, willRetry: false } });
-          finish("failed");
-        } else {
-          if (caseId !== "no-case") {
-            const continued = input.includes("Continue the unfinished task") && input.includes("checkpoint-result=" + caseId);
-            fs.appendFileSync(${JSON.stringify(workLog)}, JSON.stringify({ caseId, step: continued ? "final" : "repeated-checkpoint" }) + "\\n");
-          }
-          item({ type: "agentMessage", id: randomUUID(), phase: "final_answer", text: "Done." });
-          finish("completed");
-        }
-        active.delete(turn.id);
-      });
-      return;
+    case "thread/items/list": {
+      const { turnId } = params;
+      const data = [];
+      for (const entry of thread.turns) {
+        if (entry.id === turnId) for (const item of entry.items) data.push({ item, turnId });
+      }
+      return reply({ nextCursor: null, data });
     }
-    case "turn/interrupt": reply({}); active.get(params.turnId)?.("interrupted"); active.delete(params.turnId); return;
-    default: return write({ id: request.id, error: { code: -32601, message: "Method not found: " + request.method } });
+    case "turn/start":
+      return execute(thread, params, reply);
+    case "turn/interrupt":
+      reply({});
+      return active.get(params.turnId)?.("interrupted");
+    default:
+      if (method === "thread/read" || method === "thread/resume") return reply({ thread });
+      return fail(-32601, "Method not found: " + method);
   }
-};
-let buffer = "";
-process.stdin.setEncoding("utf8");
-process.stdin.on("data", (chunk) => {
-  buffer += chunk;
-  let newline;
-  while ((newline = buffer.indexOf("\\n")) >= 0) {
-    const line = buffer.slice(0, newline); buffer = buffer.slice(newline + 1);
-    if (!line) continue;
-    const request = JSON.parse(line);
-    if (request.id !== undefined && request.method) answer(request);
-  }
+}
+
+process.stdout.on("error", failure => {
+  if (failure.code !== "EPIPE") throw failure;
+  process.exit(0);
 });
-process.stdout.on("error", (error) => { if (error.code === "EPIPE") process.exit(0); else throw error; });
+const lines = require("node:readline").createInterface({ input: process.stdin, crlfDelay: Infinity });
+lines.on("line", line => {
+  if (line.trim()) receive(JSON.parse(line));
+});
 `;
 
 interface ClientEvents {
@@ -647,13 +708,15 @@ const refuseModelSwitch = (models: string[]) => writeFileSync(refusedModelsFile,
 let closeBeforeRunAgain = false;
 
 function readLog<T>(path: string): T[] {
+  const entries: T[] = [];
   try {
-    return completeLines(readFileSync(path, "utf8"))
-      .filter(Boolean)
-      .map((line) => JSON.parse(line));
+    for (const line of completeLines(readFileSync(path, "utf8"))) {
+      if (line.trim()) entries.push(JSON.parse(line));
+    }
   } catch {
     return [];
   }
+  return entries;
 }
 
 const PARKED_TIMER_MS = 60_000;
@@ -731,8 +794,12 @@ interface CodexTurn {
   limited: boolean;
 }
 
-await writeFile(claudeExecutable, STAND_IN_CLAUDE, { mode: 0o755 });
-await writeFile(codexExecutable, STAND_IN_CODEX, { mode: 0o755 });
+for (const [file, contents] of [
+  [claudeExecutable, STAND_IN_CLAUDE],
+  [codexExecutable, STAND_IN_CODEX],
+] as const) {
+  await writeFile(file, contents, { mode: 0o755 });
+}
 await installFakeAgent(grokExecutable, "grok-settings-hang", { FAKE_LOG: grokLog, FAKE_CONTROL: grokControl });
 failing([]);
 writeFileSync(usageWindowFile, "");
@@ -781,18 +848,23 @@ function usageLimitNotices(agentId: string, since: number) {
   return events.slice(since).filter((event) => event.type === "usage-limit-reached" && event.agentId === agentId);
 }
 
+async function submit(agentId: string, text: string, paths: string[] = []) {
+  const drafts = await runCauseEffect(mailbox.prepareAttachments(paths));
+  const attachmentDraftIds = drafts.map(({ id }) => id);
+  const { deliveries } = await runCauseEffect(service.sendMessage({ text, attachmentDraftIds, agentId }));
+  const [delivery] = deliveries;
+  assert.ok(delivery?.id, "The service accepted a delivery.");
+  return delivery.id;
+}
+
 async function send(agentId: string, text: string, sourcePaths?: string[]) {
-  const attachments = await runCauseEffect(mailbox.prepareAttachments(sourcePaths ?? []));
-  const receipt = await runCauseEffect(
-    service.sendMessage({ agentId, text, attachmentDraftIds: attachments.map((attachment) => attachment.id) }),
-  );
-  const deliveryId = receipt.deliveries[0]?.id;
-  assert.ok(deliveryId, "The message has a delivery.");
+  const deliveryId = await submit(agentId, text, sourcePaths);
   const status = await waitFor(`"${text}" to end`, () => {
     const value = mailbox.getDelivery(deliveryId)?.delivery.status;
     return value === "completed" || value === "failed" ? value : null;
   });
-  return { deliveryId, status, error: mailbox.getDelivery(deliveryId)?.delivery.error ?? null };
+  const { error = null } = mailbox.getDelivery(deliveryId)?.delivery ?? {};
+  return { deliveryId, status, error };
 }
 
 function modelName(model: string): string {
@@ -842,64 +914,139 @@ async function restart(providerAccounts?: InstanceType<typeof ProviderAccountSto
 }
 
 async function createCodex(name: string, backupModels?: AgentBackupModels) {
-  const agent = await runCauseEffect(
+  const profile = {
+    name,
+    avatarSeed: randomUUID(),
+    avatarHue: null,
+    description: "Checks usage-limit continuation.",
+  };
+  const { id } = await runCauseEffect(
     service.createAgent({
-      name,
-      description: "Checks usage-limit continuation.",
-      avatarSeed: randomUUID(),
-      avatarHue: null,
-      provider: "codex",
+      ...profile,
       model: CODEX_MODEL,
+      provider: "codex",
       initialMessage: "Hello.",
     }),
   );
-  await waitFor("the initial Codex turn to end", () =>
-    service.listQueue(agent.id).deliveries.every((delivery) => delivery.status === "completed"),
-  );
-  if (backupModels) await runCauseEffect(service.updateAgent({ agentId: agent.id, backupModels }));
-  return agentOf(agent.id);
+  await waitFor(`${name} to finish its greeting`, () => {
+    const { deliveries } = service.listQueue(id);
+    return !deliveries.some(({ status }) => status !== "completed");
+  });
+  if (backupModels !== undefined) {
+    await runCauseEffect(service.updateAgent({ backupModels, agentId: id }));
+  }
+  return agentOf(id);
 }
 
 const automaticBackups: AgentBackupModels = {
+  order: [PRIMARY, BACKUP].map((model) => ({ provider: "claude" as const, model })),
   automatic: true,
-  order: [
-    { provider: "claude", model: PRIMARY },
-    { provider: "claude", model: BACKUP },
-  ],
 };
 
+function observeAttempts() {
+  const work = () => readLog<{ caseId: string; step: string }>(workLog);
+  const codex = () => readLog<CodexTurn>(codexLog);
+  const after = <T>(read: () => T[]) => {
+    const count = read().length;
+    return () => read().slice(count);
+  };
+  const attempts = after(turns);
+  const actions = after(work);
+  return {
+    since: events.length,
+    codex: after(codex),
+    attempts,
+    models: () => attempts().map(({ model }) => model),
+    actions,
+    expectFinished(caseId: string) {
+      const expected = ["checkpoint", "final"].map((step) => ({ caseId, step }));
+      assert.deepEqual(actions(), expected, "The backup finishes the work without repeating the checkpoint.");
+    },
+  };
+}
+
+async function failoverScenario(name: string) {
+  await restart();
+  const agent = await createCodex(name, automaticBackups);
+  return { agent, trace: observeAttempts() };
+}
+
+async function assignChannelWork(agentId: string, name: string, text: string) {
+  const author = { id: "local", name: "Alex" };
+  const draft = {
+    name,
+    title: "",
+    instructions: "Complete the requested steps.",
+    leadAgentId: agentId,
+    members: [{ agentId }],
+  };
+  const channelId = randomUUID();
+  const operation = () => ({ channelId, operationId: randomUUID() });
+  await runCauseEffect(service.channels.command({ ...operation(), type: "save", draft }, author));
+  const recipient = { recipientAgentId: agentId, replyToMessageId: null, attachmentDraftIds: [] };
+  await runCauseEffect(service.channels.command({ ...operation(), type: "send", text, ...recipient }, author));
+  return channelId;
+}
+
+async function completedChannelTask(channel: string) {
+  const tasks = () => service.channels.store.tasks(channel);
+  const endStates = new Set(["completed", "failed", "paused", "cancelled"]);
+  const task = await waitFor("the assigned channel work to finish", () =>
+    tasks().find((item) => endStates.has(item.state)),
+  );
+  if (task.state !== "completed") {
+    const attempts = service.channels.store
+      .assignments(channel)
+      .map(({ deliveryId }) => (deliveryId ? mailbox.getDelivery(deliveryId)?.delivery.status : "unassigned"));
+    assert.fail(`The task ended in state ${task.state}. Delivery states were ${attempts.join(", ")}.`);
+  }
+  assert.equal(tasks().length, 1, "The original channel task must survive the model switch.");
+  return task;
+}
+
+function requireContinuation(input: string | undefined, ...parts: string[]) {
+  assert.ok(input, "The backup received the request.");
+  for (const part of ["Continue the unfinished task", ...parts]) {
+    assert.ok(input.includes(part), `Missing continuation detail: ${part}`);
+  }
+}
+
 async function verifyHistoryKeepsRequests(agentId: string) {
-  const snapshot = await runCauseEffect(service.readConversation(agentId));
-  const threadId = snapshot.threadId;
-  assert.ok(threadId);
-  const users = () =>
-    database
-      .readConversation(agentId, threadId)
-      .messages.filter((message) => message.author === "user")
-      .map((message) => ({ id: message.id, text: message.text }))
-      .sort((left, right) => left.id.localeCompare(right.id));
-  const answers = () =>
-    database
-      .readConversation(agentId, threadId)
-      .messages.filter((message) => message.author === "assistant" && message.itemType === "agentMessage")
-      .map((message) => message.text);
-  const before = users();
-  const answersBefore = answers();
+  const { threadId } = await runCauseEffect(service.readConversation(agentId));
+  assert.ok(threadId, "The public conversation has a thread.");
+  const readTranscript = () => {
+    const requests: { id: string; text: string }[] = [];
+    const replies: string[] = [];
+    for (const { id, author, text, itemType } of database.readConversation(agentId, threadId).messages) {
+      if (author === "user") requests.push({ id, text });
+      if (author === "assistant" && itemType === "agentMessage") replies.push(text);
+    }
+    requests.sort((a, b) => a.id.localeCompare(b.id));
+    return { requests, replies };
+  };
+  const before = readTranscript();
   const client = clients.at(-1);
-  const session = database.listProviderSessions(threadId).find((session) => session.state === "active");
-  assert.ok(client && session);
+  const sessions = database.listProviderSessions(threadId);
+  const session = sessions.find(({ state }) => state === "active");
+  assert.ok(client, "Claude must still be connected.");
+  assert.ok(session, "The current provider session is available.");
+  const context = {
+    publicThreadId: threadId,
+    agentId,
+    database,
+    cwd: agentOf(agentId).workspacePath,
+    sessionId: session.id,
+    externalSessionId: session.externalSessionId,
+  };
   const imported = await runCauseEffect(
     importProviderHistory({
-      database,
-      readHistory: client.readHistory.bind(client),
-      sessionId: session.id,
+      ...context,
       provider: "claude",
-      externalSessionId: session.externalSessionId,
-      agentId,
-      publicThreadId: threadId,
-      cwd: agentOf(agentId).workspacePath,
-      findDelivery: (id) => mailbox.deliveryForProviderMessage(agentId, id),
-      findMessageDelivery: (id) => mailbox.deliveryForMessage(id, agentId),
+      readHistory: client.readHistory.bind(client),
+      findDelivery: mailbox.deliveryForProviderMessage.bind(mailbox, context.agentId),
+      findMessageDelivery(messageId) {
+        return mailbox.deliveryForMessage(messageId, context.agentId);
+      },
       redactModelText: redactPostText,
       quietRoutineDelivery: () => false,
     }),
@@ -908,10 +1055,10 @@ async function verifyHistoryKeepsRequests(agentId: string) {
     imported.turns > 0 || database.providerHistoryImport(session.id)?.state === "complete",
     "The provider's saved transcript was read and imported.",
   );
-  assert.deepEqual(users(), before, "History import keeps one user request after independent continuation turn IDs.");
-  const texts = users().map((message) => message.text);
-  assert.equal(new Set(texts).size, texts.length, "History import adds no second copy of a user request.");
-  assert.deepEqual(answers(), answersBefore, "History import adds no second copy of an answer.");
+  const after = readTranscript();
+  assert.deepEqual(after, before, "Import preserves user requests and all assistant replies.");
+  const distinct = new Set(after.requests.map(({ text }) => text));
+  assert.equal(distinct.size, after.requests.length, "Each user request appears only once.");
 }
 
 try {
@@ -1452,95 +1599,77 @@ try {
     return { taskId: task.id, order: order() };
   });
 
+  async function checkDelivery(agentId: string, deliveryId: string, since: number) {
+    const conversation = await runCauseEffect(service.readConversation(agentId));
+    const copies = conversation.messages.filter((message) => message.id === deliveryId);
+    assert.equal(copies.length, 1, "The conversation has one copy of the request.");
+    assert.deepEqual(errorsFor(agentId, since), [], "The backup recovered from the limit.");
+    return conversation;
+  }
+
   await check("a usage limit after partial work continues on the backup", async () => {
-    const attachment = join(root, "requirements.txt");
-    await writeFile(attachment, "Finish the last step after the checkpoint.\n");
-    const since = events.length;
-    const before = turns().length;
-    const outcome = await send(mover.id, "usage-work: save a checkpoint, then finish the last step.", [attachment]);
-    assert.equal(outcome.status, "completed", `The interrupted task completes: ${outcome.error}`);
-    const ran = turns().slice(before);
-    assert.deepEqual(
-      ran.map((turn) => turn.model),
-      [PRIMARY, BACKUP],
+    const trace = observeAttempts();
+    const file = join(root, "requirements.txt");
+    await writeFile(file, "Check the saved work and complete the last step.\n");
+    const outcome = await send(mover.id, "usage-work: record progress before you finish the last step.", [file]);
+    const { deliveryId, status, error } = outcome;
+    assert.equal(status, "completed", error ?? "Claude must finish the task.");
+    const models = trace.models();
+    assert.deepEqual(models, [PRIMARY, BACKUP]);
+    requireContinuation(trace.attempts().at(-1)?.input, "requirements.txt");
+    const { threadId, messages } = await checkDelivery(mover.id, deliveryId, trace.since);
+    assert.ok(threadId);
+    assert.ok(
+      messages.find(({ text }) => text.includes("Checkpoint saved.")),
+      "The first answer remains visible.",
     );
-    assert.ok(ran[1]?.input.includes("Continue the unfinished task"), "The backup gets a continuation request.");
-    assert.ok(ran[1]?.input.includes("requirements.txt"), "The original attachment still reaches the backup.");
-    const snapshot = await runCauseEffect(service.readConversation(mover.id));
-    assert.equal(snapshot.messages.filter((message) => message.id === outcome.deliveryId).length, 1);
-    assert.ok(snapshot.messages.some((message) => message.text.includes("Checkpoint saved.")));
-    assert.deepEqual(errorsFor(mover.id, since), [], "A recovered usage limit shows no failure.");
-    assert.ok(snapshot.threadId);
     await verifyHistoryKeepsRequests(mover.id);
-    const finalTurnId = mailbox.getDelivery(outcome.deliveryId)?.delivery.turnId;
-    assert.ok(finalTurnId);
-    assert.equal(
-      mailbox.deliveryForProviderMessage(stayer.id, finalTurnId),
-      null,
-      "History lookup never borrows another agent's delivery.",
-    );
-    return { outcome, models: ran.map((turn) => turn.model) };
+    const delivery = mailbox.getDelivery(deliveryId);
+    assert.ok(delivery?.delivery.turnId);
+    const foreign = mailbox.deliveryForProviderMessage(stayer.id, delivery.delivery.turnId);
+    assert.equal(foreign, null, "Another agent cannot use this turn to look up the delivery.");
+    return { outcome, models };
   });
 
-  for (const mode of ["partial", "tool-only", "chain", "chain-empty"]) {
+  for (const [mode, expected] of [
+    ["partial", [PRIMARY]],
+    ["tool-only", [PRIMARY]],
+    ["chain", [PRIMARY, BACKUP]],
+    ["chain-empty", [PRIMARY, BACKUP]],
+  ] as const) {
     await check(`Codex ${mode} work continues on another provider`, async () => {
-      await restart();
-      const agent = await createCodex(`Codex ${mode}`, automaticBackups);
-      const since = events.length;
-      const beforeCodex = readLog<CodexTurn>(codexLog).length;
-      const beforeClaude = turns().length;
-      const beforeWork = readLog<{ caseId: string; step: string }>(workLog).length;
-      const attachment = join(root, `${mode}.txt`);
-      await writeFile(attachment, "Only the remaining step is needed.\n");
-      const outcome = await send(agent.id, `usage-${mode} case:${mode}`, [attachment]);
-      assert.equal(outcome.status, "completed", `The task completes on its backup: ${outcome.error}`);
-      const attempts = readLog<CodexTurn>(codexLog).slice(beforeCodex);
-      assert.equal(attempts.length, 1, "The spent provider is not run again.");
-      const backups = turns().slice(beforeClaude);
+      const { agent, trace } = await failoverScenario(`Codex ${mode}`);
+      const { since } = trace;
+      const name = `${mode}.txt`;
+      const file = join(root, name);
+      await writeFile(file, "Use the checkpoint and complete one final step.\n");
+      const outcome = await send(agent.id, `usage-${mode} case:${mode}`, [file]);
+      const { deliveryId, status, error } = outcome;
+      assert.equal(status, "completed", error ?? "The backup must finish the request.");
       assert.deepEqual(
-        backups.map((turn) => turn.model),
-        mode.startsWith("chain") ? [PRIMARY, BACKUP] : [PRIMARY],
+        trace.codex().map(({ limited }) => limited),
+        [true],
+        "Codex reaches its limit once.",
       );
-      const last = backups.at(-1)?.input ?? "";
-      assert.ok(last.includes("Continue the unfinished task"));
-      assert.ok(
-        last.includes(`checkpoint-result=${mode}`),
-        "The completed tool result reaches the final provider, even without an answer bubble.",
-      );
-      assert.ok(last.includes(`${mode}.txt`), "The attachment reaches the final provider.");
+      const backups = trace.models();
+      assert.deepEqual(backups, expected);
+      const result = `checkpoint-result=${mode}`;
+      requireContinuation(trace.attempts().at(-1)?.input, result, name);
       assert.deepEqual(usageLimitNotices(agent.id, since), [], "No notice says that the agent waits.");
-      assert.deepEqual(
-        readLog<{ caseId: string; step: string }>(workLog).slice(beforeWork),
-        [
-          { caseId: mode, step: "checkpoint" },
-          { caseId: mode, step: "final" },
-        ],
-        "The completed action runs once; the backup runs only the remaining action.",
-      );
-      const snapshot = await runCauseEffect(service.readConversation(agent.id));
-      assert.equal(snapshot.messages.filter((message) => message.id === outcome.deliveryId).length, 1);
-      assert.equal(agentOf(agent.id).threadId, agent.threadId, "The public conversation is preserved.");
-      assert.equal(
-        agentOf(agent.id).usageLimitReturn?.provider,
-        "codex",
-        "A chain keeps the original return provider.",
-      );
-      assert.deepEqual(errorsFor(agent.id, since), []);
-      const continuation = mailbox.getDelivery(outcome.deliveryId)?.resumeAfterUsageLimit;
-      assert.ok(continuation?.workSteps.includes(`checkpoint-result=${mode}`));
+      trace.expectFinished(mode);
+      await checkDelivery(agent.id, deliveryId, since);
+      const current = agentOf(agent.id);
+      assert.equal(current.threadId, agent.threadId, "All attempts use the original thread.");
+      assert.equal(current.usageLimitReturn?.provider, "codex", "The agent must return to Codex.");
+      const saved = mailbox.getDelivery(deliveryId)?.resumeAfterUsageLimit;
+      assert.ok(saved?.workSteps.includes(result));
       await verifyHistoryKeepsRequests(agent.id);
       await restart();
-      assert.deepEqual(
-        mailbox.getDelivery(outcome.deliveryId)?.resumeAfterUsageLimit,
-        continuation,
-        "The continuation survives a process restart.",
-      );
-      assert.equal(
-        "resumeAfterUsageLimit" in (mailbox.getDelivery(outcome.deliveryId)?.delivery ?? {}),
-        false,
-        "Internal continuation state is not added to the queue contract.",
-      );
-      return { outcome, backups: backups.map((turn) => turn.model), checkpoint: mode };
+      const restored = mailbox.getDelivery(deliveryId);
+      assert.ok(restored, "The service restored the delivery.");
+      assert.deepEqual(restored.resumeAfterUsageLimit, saved);
+      assert.ok(!("resumeAfterUsageLimit" in restored.delivery), "Continuation details stay private.");
+      return { outcome, backups, checkpoint: mode };
     });
   }
 
@@ -1800,39 +1929,7 @@ try {
     const before = turns().length;
     const beforeCodex = readLog<CodexTurn>(codexLog).length;
     const beforeWork = readLog<{ caseId: string; step: string }>(workLog).length;
-    const channelId = randomUUID();
-    const actor = { id: "local", name: "Alex" };
-    await runCauseEffect(
-      service.channels.command(
-        {
-          type: "save",
-          operationId: randomUUID(),
-          channelId,
-          draft: {
-            name: "Waits for limit",
-            title: "",
-            instructions: "Finish the assigned work.",
-            members: [{ agentId: agent.id }],
-            leadAgentId: agent.id,
-          },
-        },
-        actor,
-      ),
-    );
-    await runCauseEffect(
-      service.channels.command(
-        {
-          type: "send",
-          operationId: randomUUID(),
-          channelId,
-          text: "usage-partial case:channel-wait",
-          recipientAgentId: agent.id,
-          replyToMessageId: null,
-          attachmentDraftIds: [],
-        },
-        actor,
-      ),
-    );
+    const channelId = await assignChannelWork(agent.id, "Waits for limit", "usage-partial case:channel-wait");
     const continuation = await waitFor("the stopped channel work to wait for the limit", () => {
       const deliveryId = service.channels.store.assignments(channelId).at(-1)?.deliveryId;
       if (!deliveryId) return null;
@@ -1849,13 +1946,7 @@ try {
     );
     assert.equal(readLog<CodexTurn>(codexLog).length, beforeCodex + 1, "The held work does not run again.");
     await runCauseEffect(service.resetProviderUsage("codex", DEFAULT_PROVIDER_ACCOUNT_ID));
-    const task = await waitFor("the channel task to end", () =>
-      service.channels.store
-        .tasks(channelId)
-        .find((item) => ["completed", "failed", "paused", "cancelled"].includes(item.state)),
-    );
-    assert.equal(task.state, "completed", `The channel task completes: ${task.error}`);
-    assert.equal(service.channels.store.tasks(channelId).length, 1, "The channel keeps one task.");
+    const task = await completedChannelTask(channelId);
     const attempts = readLog<CodexTurn>(codexLog).slice(beforeCodex);
     assert.equal(attempts.length, 2, "The same model continues the work once.");
     assert.ok(attempts[1]?.input.includes("Continue the unfinished task"), "The model gets a continuation request.");
@@ -1895,10 +1986,8 @@ try {
   });
 
   await check("an exhausted backup chain waits for a reset without cycling", async () => {
-    await restart();
-    const agent = await createCodex("Exhausted", automaticBackups);
+    const { agent, trace } = await failoverScenario("Exhausted");
     const before = turns().length;
-    const beforeCodex = readLog<CodexTurn>(codexLog).length;
     const receipt = await runCauseEffect(
       service.sendMessage({ agentId: agent.id, text: "usage-exhausted case:exhausted" }),
     );
@@ -1911,145 +2000,80 @@ try {
         turns().length - before === 2 &&
         service.getRuntimeSnapshot().usageLimits?.some((limit) => limit.agentId === agent.id),
     );
+    assert.deepEqual(trace.models(), [PRIMARY, BACKUP], "Each backup reached the limit once.");
     assert.deepEqual(
-      turns()
-        .slice(before)
-        .map((turn) => turn.model),
-      [PRIMARY, BACKUP],
+      trace.codex().map(({ limited }) => limited),
+      [true],
     );
-    assert.equal(readLog<CodexTurn>(codexLog).length, beforeCodex + 1);
     assert.ok(mailbox.getDelivery(deliveryId)?.resumeAfterUsageLimit, "The waiting work keeps its continuation.");
     await runCauseEffect(service.cancelQueuedMessage(agent.id, deliveryId));
     return { deliveryId, status: mailbox.getDelivery(deliveryId)?.delivery.status };
   });
 
   await check("Stop ends an active task without starting a backup", async () => {
-    await restart();
-    const agent = await createCodex("Stopped", automaticBackups);
-    const before = turns().length;
-    const beforeCodex = readLog<CodexTurn>(codexLog).length;
-    const receipt = await runCauseEffect(service.sendMessage({ agentId: agent.id, text: "usage-wait case:cancelled" }));
-    const deliveryId = receipt.deliveries[0]?.id;
-    assert.ok(deliveryId);
-    const active = await waitFor("the task to start", () => readLog<CodexTurn>(codexLog).slice(beforeCodex)[0]);
-    await waitFor("the first action to finish", () =>
-      readLog<{ caseId: string; step: string }>(workLog).some((step) => step.caseId === "cancelled"),
+    const { agent, trace } = await failoverScenario("Stopped");
+    const deliveryId = await submit(agent.id, "usage-wait case:cancelled");
+    const { turnId } = await waitFor("the Codex command", () => trace.codex().at(0));
+    await waitFor("the checkpoint", () =>
+      trace.actions().find(({ caseId, step }) => caseId === "cancelled" && step === "checkpoint"),
     );
-    await runCauseEffect(service.interrupt(agent.id, active.turnId));
-    await waitFor(
-      "Stop to settle the delivery",
-      () => mailbox.getDelivery(deliveryId)?.delivery.status === "interrupted",
-    );
-    assert.equal(turns().length, before, "Stop does not fall back.");
-    return { status: mailbox.getDelivery(deliveryId)?.delivery.status };
+    await runCauseEffect(service.interrupt(agent.id, turnId));
+    const status = await waitFor("the interruption", () => {
+      const delivery = mailbox.getDelivery(deliveryId);
+      return delivery?.delivery.status === "interrupted" ? delivery.delivery.status : null;
+    });
+    assert.deepEqual(trace.models(), [], "Stop must prevent fallback.");
+    assert.deepEqual(trace.actions(), [{ caseId: "cancelled", step: "checkpoint" }]);
+    return { status };
   });
-
-  for (const { mode, caseId, models } of [
-    { mode: "tool-only", caseId: "channel", models: [PRIMARY] },
-    { mode: "chain-empty", caseId: "channel-chain", models: [PRIMARY, BACKUP] },
-  ]) {
+  const channelCases = [
+    { trigger: "usage-tool-only", id: "channel", expected: [PRIMARY] },
+    { trigger: "usage-chain-empty", id: "channel-chain", expected: [PRIMARY, BACKUP] },
+  ];
+  for (const { trigger, id, expected } of channelCases) {
     await check(
-      mode === "tool-only"
-        ? "a channel keeps its task and completed work through fallback"
-        : "a channel keeps its completed work when a backup refuses before work",
+      `Complete one channel task with ${expected.length} backup attempt${expected.length === 1 ? "" : "s"}`,
       async () => {
-        await restart();
-        const agent = await createCodex(`Channel ${mode}`, automaticBackups);
-        const channelId = randomUUID();
-        const actor = { id: "local", name: "Alex" };
-        await runCauseEffect(
-          service.channels.command(
-            {
-              type: "save",
-              operationId: randomUUID(),
-              channelId,
-              draft: {
-                name: "Continuation",
-                title: "",
-                instructions: "Finish the assigned work.",
-                members: [{ agentId: agent.id }],
-                leadAgentId: agent.id,
-              },
-            },
-            actor,
-          ),
-        );
-        const before = turns().length;
-        await runCauseEffect(
-          service.channels.command(
-            {
-              type: "send",
-              operationId: randomUUID(),
-              channelId,
-              text: `usage-${mode} case:${caseId}`,
-              recipientAgentId: agent.id,
-              replyToMessageId: null,
-              attachmentDraftIds: [],
-            },
-            actor,
-          ),
-        );
-        const task = await waitFor("the channel task to end", () =>
-          service.channels.store
-            .tasks(channelId)
-            .find((task) => ["completed", "failed", "paused"].includes(task.state)),
-        );
-        assert.equal(
-          task.state,
-          "completed",
-          JSON.stringify({
-            task,
-            assignments: service.channels.store.assignments(channelId),
-            deliveries: service.channels.store
-              .assignments(channelId)
-              .map((assignment) => (assignment.deliveryId ? mailbox.getDelivery(assignment.deliveryId) : null)),
-          }),
-        );
-        assert.equal(service.channels.store.tasks(channelId).length, 1, "Fallback keeps one task.");
-        const backups = turns().slice(before);
-        assert.deepEqual(
-          backups.map((turn) => turn.model),
-          models,
-        );
-        const last = backups.at(-1)?.input ?? "";
-        assert.ok(last.includes(`checkpoint-result=${caseId}`), "The channel backup receives the tool result.");
-        assert.ok(last.includes("Continue the unfinished task"));
-        return { taskId: task.id, state: task.state };
+        const { agent, trace } = await failoverScenario(`Channel ${id}`);
+        const channel = await assignChannelWork(agent.id, "Resume channel work", `${trigger} case:${id}`);
+        const { id: taskId, state } = await completedChannelTask(channel);
+        assert.deepEqual(trace.models(), expected);
+        requireContinuation(trace.attempts().at(-1)?.input, `checkpoint-result=${id}`);
+        trace.expectFinished(id);
+        return { taskId, state };
       },
     );
   }
 
   await check("a turn refused before work still runs on its backup", async () => {
-    await restart();
-    const agent = await createCodex("Before work", automaticBackups);
-    const before = turns().length;
+    const { agent, trace } = await failoverScenario("Before work");
     const outcome = await send(agent.id, "usage-empty");
-    assert.equal(outcome.status, "completed", outcome.error ?? "The original request completes.");
-    assert.equal(turns().length, before + 1);
-    assert.equal(
-      mailbox.getDelivery(outcome.deliveryId)?.resumeAfterUsageLimit,
-      undefined,
-      "A request with no work is retried normally.",
-    );
+    const { status, deliveryId, error } = outcome;
+    assert.equal(status, "completed", error ?? "The backup must accept the request.");
+    assert.deepEqual(trace.models(), [PRIMARY]);
+    assert.deepEqual(trace.actions(), [], "No checkpoint was made.");
+    const row = mailbox.getDelivery(deliveryId);
+    assert.ok(row);
+    assert.equal(row.resumeAfterUsageLimit, undefined, "The backup starts a new attempt.");
     return outcome;
   });
 
   await check("a task keeps its conversation and completed work through fallback", async () => {
-    await restart();
-    const agent = await createCodex("Task fallback", automaticBackups);
-    const before = turns().length;
-    const task = await runCauseEffect(service.startTask({ agentId: agent.id, text: "usage-tool-only case:task" }));
-    await waitFor(
-      "the task to complete on its backup",
-      () =>
-        turns().length > before &&
-        service.readTask(agent.id, task.id).messages.some((message) => message.text === "Done."),
+    const { agent, trace } = await failoverScenario("Task fallback");
+    const request = { agentId: agent.id, text: "usage-tool-only case:task" };
+    const task = await runCauseEffect(service.startTask(request));
+    const snapshot = await waitFor("a final reply on the task thread", () => {
+      if (!trace.attempts().length) return null;
+      const state = service.readTask(agent.id, task.id);
+      return state.messages.find(({ text }) => text === "Done.") ? state : null;
+    });
+    assert.equal(task.threadId, snapshot.threadId);
+    requireContinuation(trace.attempts().at(0)?.input, "checkpoint-result=task");
+    trace.expectFinished("task");
+    assert.deepEqual(
+      service.listTasks(agent.id).tasks.map(({ id }) => id),
+      [task.id],
     );
-    const snapshot = service.readTask(agent.id, task.id);
-    assert.equal(snapshot.threadId, task.threadId);
-    assert.ok(turns()[before]?.input.includes("checkpoint-result=task"));
-    assert.ok(turns()[before]?.input.includes("Continue the unfinished task"));
-    assert.equal(service.listTasks(agent.id).tasks.length, 1);
     const mainNotes = await markers(agent.id, MODEL_SWITCH_ITEM_TYPES["usage-limit"]);
     const taskNotes = taskMarkers(agent.id, task.id, MODEL_SWITCH_ITEM_TYPES["usage-limit"]);
     assert.equal(taskNotes.length, 1, "The stopped task shows the switch once.");
@@ -2059,25 +2083,16 @@ try {
 
   for (const mode of ["unreadable", "slow-history"]) {
     await check(`unavailable ${mode} history does not block continuation`, async () => {
-      await restart();
-      const agent = await createCodex(`History ${mode}`, automaticBackups);
-      const before = turns().length;
-      const beforeWork = readLog<{ caseId: string; step: string }>(workLog).length;
-      const outcome = await send(agent.id, `usage-${mode} case:${mode}`);
-      assert.equal(outcome.status, "completed", outcome.error ?? "The backup can inspect the saved work.");
-      const input = turns()[before]?.input ?? "";
-      assert.ok(
-        input.includes("Full tool results are unavailable"),
-        "Missing history is stated, not represented as complete empty history.",
+      const { agent, trace } = await failoverScenario(`History ${mode}`);
+      const text = `usage-${mode} case:${mode}`;
+      const outcome = await send(agent.id, text);
+      assert.equal(outcome.status, "completed", outcome.error ?? "Continuation requires no transcript.");
+      requireContinuation(
+        trace.attempts().at(0)?.input,
+        "Full tool results are unavailable",
+        `save-checkpoint ${mode} (completed)`,
       );
-      assert.ok(
-        input.includes(`save-checkpoint ${mode} (completed)`),
-        "Observed completed steps still reach the backup.",
-      );
-      assert.deepEqual(readLog<{ caseId: string; step: string }>(workLog).slice(beforeWork), [
-        { caseId: mode, step: "checkpoint" },
-        { caseId: mode, step: "final" },
-      ]);
+      trace.expectFinished(mode);
       return outcome;
     });
   }

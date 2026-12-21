@@ -130,12 +130,14 @@ function openbotGuidance(namespace: string, tool: string): string {
     case "update_routine":
     case "delete_routine":
     case "test_routine":
+    case "complete_routine":
     case "list_routine_flows":
     case "connect_routine_agents":
     case "disconnect_routine_agents":
       return [
         `Manage scheduled work for yourself or another local agent with openbot.list_routines, openbot.create_routine, openbot.update_routine, openbot.delete_routine, and openbot.test_routine when the user asks for it, or corrects a fact that a routine uses. Omit agentId for yourself; get another agent's stable id from openbot.list_agents. Call openbot.list_routines first: update a matching routine instead of a second one, and get the routine id. ${ROUTINE_INSTRUCTION_RULE} When you did the work in this chat first, put the tools, tabs, and steps that worked in the instruction. A schedule runs at most every 3 minutes. To watch a folder when the user gives no interval, use 15 minutes and keep the folder path and the handling in the instruction; after a validation error, fix the interval and keep the rest. Set missedPolicy when the user says what happens after OpenBot or its server was off, and limitPolicy for the account usage limit. To change one policy, pass only that policy; confirm both from the returned routine. For one-time work, such as a reminder, use the once schedule with a local date and time: the routine runs one time and stays paused as a record. Do not use a yearly custom schedule for one-time work.`,
         "When work must start on an event from another system, use openbot.create_webhook_routine, not a polling schedule. Give a name that no routine of the agent has, and set eventType or filters only when the user names events. Give the user the URL, the request format, and where to get the secret, as the result says; never ask for, guess, or store the secret. To change the events, read the routine with openbot.list_routines and use openbot.update_webhook_routine, and keep the filters that the user did not mention. Only a person's message can start these tools or openbot.delete_routine for it, not a routine run or an agent. The user tests it, makes its secret, or pastes a Composio secret in Routines settings.",
+        "For a follow-up that waits for a reply or event, set endsAt to the user's deadline, or ask for one. At endsAt OpenBot stops the routine and tells the user, with no model turn. If the reply comes first, answer and call openbot.complete_routine. Only a person's message can move endsAt later, remove it, or resume an ended routine.",
         "A routine can pass its agent's answer on to other agents. openbot.list_routine_flows reads an agent's routines and links, and openbot.connect_routine_agents and openbot.disconnect_routine_agents add and remove links. Read the flow before a change, and keep the links that the user did not mention.",
       ].join("\n");
     case "list_workflows":
@@ -145,10 +147,10 @@ function openbotGuidance(namespace: string, tool: string): string {
     case "run_workflow":
     case "read_workflow_runs":
       return [
-        "Read a workflow, change it in one openbot.edit_workflow call: give each new node a ref; add with from also connects. To insert: disconnect, add with from, connect on. Send no at; move if asked; tidy cleans up. The result maps refs to ids; do not reread.",
-        "Fields by kind: trigger trigger (manual|schedule|webhook|github|discord|telegram|slack), schedule {kind:daily|weekdays|weekly|hourly|custom,time:HH:mm,weekday:0-6,minute,expression:cron}; agent agentId (openbot.list_agents), task; llm prompt, system; condition rule (yes/no) or check (priority = high and count > 2), edges branch yes|no; both: provider, model, effort only if asked; approval question; output target notify|chat-channel channelId|channel connectionId, placeId (openbot.messaging_list_places)|github|discord|telegram|slack, message (sent in place of the input); prompt text; image prompt, media image|video, model only if asked. text, note, shape have no edges. answer on agent, llm, webhook trigger: lines name: text|number|yes/no|list|a|b, name? optional. {{name}} gives an earlier field in task, prompt, system, question and output message, title, labels, person.",
+        "Read first. Use one openbot.edit_workflow call. New nodes need a ref. add with from connects. Insert: disconnect, add with from, reconnect. Omit at. move if asked. tidy for layout. Result maps refs to ids. Do not reread.",
+        "Fields by kind: trigger trigger (manual|schedule|webhook|github|discord|telegram|slack), schedule {kind:daily|weekdays|weekly|hourly|custom,time:HH:mm,weekday:0-6,minute,expression:cron}; agent agentId (openbot.list_agents), task (agent's saved model settings, no overrides); llm prompt, system; condition rule (yes/no) or check (priority = high and count > 2), edges branch yes|no. llm or condition rule only: provider, model, effort if asked; approval question; output target notify|chat-channel channelId|channel connectionId, placeId (openbot.messaging_list_places)|github|discord|telegram|slack, message (replaces input); prompt text; image prompt, media image|video, model only if asked. text, note, shape have no edges. answer on agent, llm, webhook trigger: lines name: text|number|yes/no|list|a|b, name? optional. {{name}} gives an earlier field in task, prompt, system, question and output message, title, labels, person.",
         TRIGGER_FIELD_RULE,
-        "Only a person-started turn can change, delete or run a workflow; OpenBot confirms deletes. Run one only if asked or to test a build, with a case as input. No tool waits for a run: read it once; report what ran and runs.",
+        "Only person-started turns may edit, delete or run workflows. OpenBot confirms deletes. Run only if asked or to test a build, with a case as input. Tools do not wait. Read once. Report what ran and runs.",
       ].join("\n");
     case "email_mailboxes":
     case "email_find":
@@ -167,7 +169,7 @@ function openbotGuidance(namespace: string, tool: string): string {
     case "html_preview":
       return [
         "OpenBot renders GitHub-flavored Markdown tables: a header row, a separator row with three or more dashes per column, and one or more data rows. A fenced ```mermaid block shows a diagram. A fenced ```html block shows a static page next to its code: inline CSS, inline SVG, and data: URLs only, with no scripts or network loads.",
-        "Draw a chart of data with a fenced ```chart block, not a page. When a custom chart, a table, a diagram, an image collage, or a mockup needs scripts or a CDN library, publish a self-contained page with openbot.html_render before your final answer. OpenBot shows it above the answer, so do not announce or repeat it; add only what it does not say.",
+        "Draw data with a fenced ```chart block (openbot-charts), not a page. When a custom chart, a table, a diagram, an image collage, or a mockup needs scripts, check it with openbot.html_preview, then publish it with openbot.html_render. OpenBot shows it above the answer; add only what it does not say.",
       ].join("\n");
     case "list_media_models":
     case "generate_image":
@@ -175,7 +177,7 @@ function openbotGuidance(namespace: string, tool: string): string {
       return "openbot.list_media_models (with tool_call) gives the model ids, options and prices; use them when the user names a model, an option or a price. Each call makes one file and spends credits: make no variants that the user did not ask for. To edit a picture, give its local path in images. When the user declines or skips, tell the user and do not try again. Use plain words, not field names.";
     case "dashboard":
     case "dashboard_page":
-      return "Use dashboard for recurring numbers, dashboard_page for reports. List first and update a match. Keep charts and reports short. Add change, trend or progress when available. Tone reflects user benefit: fewer errors is down and good.";
+      return "Use dashboard for recurring numbers, dashboard_page for reports. List first and update a match. chart takes bare lines; a refresh replaces them all. Add change, trend (with sparkline labels and unit) or progress. Fewer errors is down and good. Follow openbot-charts.";
     case "set_backdrop":
       return "Check the page with openbot.html_preview first when you can. Give matching bubbles colors unless the user wants the page only.";
     case "home_screen_widget":
@@ -220,7 +222,10 @@ function openbotGuidance(namespace: string, tool: string): string {
     case "remove_api_key":
       return "When a command or service needs an API key, token, or password, such as for IMAP, call openbot.list_api_keys; when the key is missing, call openbot.request_api_key with the variable name that the program reads, such as OPENAI_API_KEY. Never tell the user to connect to the server, edit a file, or set a variable for it. Save a pasted key with openbot.save_api_key, named as the program reads it. Read the saved key from its file in the command, and quote the path, which can hold spaces: OPENAI_API_KEY=\"$(cat '<path>')\" npm run deploy. Never print or log the key, and never copy it into the workspace, a commit, a message, another tool argument, or your memory. Ask the user before you write it into a .env file. Remove a key with openbot.remove_api_key only when the user asks.";
     case "send_gmail_draft":
-      return "Gmail search_threads costs 10 calls: use one precise search and reuse its results. Send email with openbot.send_gmail_draft after create_draft; it always shows a Send card, so do not ask to confirm in text.";
+    case "save_gmail_attachments":
+      return "Gmail search_threads costs 10 calls: use one precise search and reuse its results. Send email with openbot.send_gmail_draft after create_draft; it always shows a Send card, so do not ask to confirm in text. Read attachments after openbot.save_gmail_attachments.";
+    case "send_outlook_draft":
+      return "Send Outlook email with openbot.send_outlook_draft after Outlook Mail create_draft; it shows a Send card, so do not ask to confirm in text.";
     case "interrupt_agent":
       return "openbot.list_agents reports each agent's status, queuedMessages, turnStartedAt, and lastActivityAt. openbot.interrupt_agent takes the agent id and a short reason. It stops only a turn that works on your message, cancels your requests still queued for that agent, and sends the agent a notice. Do not interrupt work only because it is slow.";
     case "list_agents":

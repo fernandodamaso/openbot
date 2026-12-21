@@ -5,25 +5,21 @@ import { join, resolve } from "node:path";
 import { ClaudeAgentClient } from "../src/backend/claude-client";
 import { runInLoginShell } from "../src/backend/cli";
 import { runCauseEffect } from "../src/backend/effect-boundary";
+import { prepareLoginShell, stopClients, writeProviderReport } from "./provider-fakes/host";
 
 const OUT = resolve(import.meta.dirname, "../.openbot-build/claude-session-login-path-e2e");
 const report: { passed: boolean; sessionPath?: string; error?: string } = { passed: false };
 
 const root = await mkdtemp(join(tmpdir(), "openbot-claude-login-path-e2e-"));
 let client: ClaudeAgentClient | null = null;
-let passed = false;
 
 try {
   const home = join(root, "home");
   const tools = join(home, "tools");
   await mkdir(tools, { recursive: true });
-  const profile = `export PATH="${tools}:$PATH"\n`;
-  for (const name of [".zprofile", ".zshrc", ".bash_profile", ".profile"]) await writeFile(join(home, name), profile);
-  process.env.HOME = home;
-  delete process.env.ZDOTDIR;
-  if (process.platform !== "darwin") process.env.SHELL = "/bin/bash";
-
-  process.env.PATH = "/usr/bin:/bin:/usr/sbin:/sbin";
+  const initFile = join(home, "tools.sh");
+  await writeFile(initFile, `PATH=${JSON.stringify(tools)}:"$PATH"\nexport PATH\n`);
+  await prepareLoginShell(home, `. ${JSON.stringify(initFile)}\n`);
 
   const shellPath = await runCauseEffect(runInLoginShell('printf %s "$PATH"'));
   assert.ok(shellPath.includes(tools), "Precondition: the login shell puts the tool folder on PATH.");
@@ -62,16 +58,13 @@ try {
   });
   report.sessionPath = sessionPath;
   assert.ok(sessionPath.split(":").includes(tools), "The Claude session starts with the login-shell folder.");
-  passed = true;
+  report.passed = true;
 } catch (error) {
   report.error = error instanceof Error ? error.message : String(error);
 } finally {
-  if (client) await runCauseEffect(client.stop()).catch(() => undefined);
+  if (client) await stopClients([client]);
   await rm(root, { recursive: true, force: true });
 }
 
-report.passed = passed;
-await mkdir(OUT, { recursive: true });
-await writeFile(join(OUT, "report.json"), `${JSON.stringify(report, null, 2)}\n`);
-process.stdout.write(`${JSON.stringify(report, null, 2)}\n`);
-process.exit(passed ? 0 : 1);
+process.stdout.write(await writeProviderReport(OUT, report));
+process.exit(report.passed ? 0 : 1);

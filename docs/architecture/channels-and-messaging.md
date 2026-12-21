@@ -151,33 +151,46 @@ the user removes the activity, so until the app runs again such an event shows n
 The host sends it to `POST /v2/remote/hosts/:hostId/notification` with its machine credential and the
 account session of the phone. The Worker checks the credential and a per-host rate limit, and sends
 nothing for a session that has ended, a revoked membership, or a signed-out device, because the host
-does not learn about these. It makes the APNs alert itself, with "OpenBot" as the only text,
+does not learn about these. It makes the APNs alert itself, with "OpenBot" as the title,
 `mutable-content`, the sound, and the sealed bytes. It stores and logs nothing. A `410` answer, from
 the Worker or Apple, removes the registration.
+
+The host also sends `fallbackBody`: the sentence `mobile.app.notification.unreadable` in the locale
+that the phone registered. The Worker puts it in the alert body only when it is a string of at most
+`NOTIFICATION_FALLBACK_BODY_LIMIT` characters and the APNs payload stays within 4,096 bytes;
+otherwise it sends the title only, as for a host that does not send the field. The extension
+replaces the body when it opens the notification, or when it has its own copy of the sentence. So
+when the phone has lost its keys file and that copy too (#33895), the card shows this sentence and
+not "OpenBot" with an empty body.
 
 The same APNs relay sends the empty watch widget pushes (`POST /v2/remote/hosts/:hostId/widget-push`);
 see [Widget push](watch-relay.md#widget-push). The Firebase sender of the Android notifications sends
 the Wear OS watch pushes (`POST /v2/remote/hosts/:hostId/wear-push`); see
 [Wear OS push](watch-relay.md#wear-os-push).
 
-The Notification Service Extension of the app (`apps/mobile/plugins/with-notification-service.js`,
-`NotificationService.swift`) opens the seal with the keys that the app writes into the App Group
-file `push-notifications.json`, and shows the agent name and the text. For main-chat replies with
-previews on, the host also seals up to 1,500 characters of the redacted reply (shortened to fit
-`NOTIFICATION_SEALED_LIMIT`), its message ID, and its timestamp; the extension writes the sealed
-payload into `push-notification-inbox/` in the App Group (at most 20 files, protected until first
-unlock). It deletes the files older than 24 hours only when it stores a new one, so a file stays
-longer while no reply arrives and the app stays closed; the app skips such a file. When the app
-enters the foreground after unlock, it drains those files into an
-in-memory view in `MobileConversationStore` so the reply shows before WebRTC reconnects, and clears
-each preview once live messages arrive; sign-out, session expiry, and server removal delete the
-folder or the removed server's files. It refuses content that names another server than the one
-whose keys open it. A notification that it cannot open shows the app name and the fixed sentence
-`mobile.app.notification.unreadable` in the language of the app, not an empty body. The app writes
-this sentence into `push-notifications.json` with the keys. The extension keeps a copy without file
-protection in `push-notification-unreadable.txt`, because iOS does not let it read the keys file
-before the first unlock after a restart. Sign-out deletes both files. iOS groups the notifications
-that the extension cannot open into one stack (thread `openbot.unopened`).
+The iPhone app writes server keys to `push-notifications.json` in the App Group. Its Notification
+Service Extension (`apps/mobile/plugins/with-notification-service.js`, `NotificationService.swift`)
+uses these keys to open each notification. It rejects content if the server ID does not match
+the server whose keys opened the notification. On success, iOS shows the agent name and text.
+
+When previews are on, the host can include a main-chat reply in the sealed data. It includes
+the message ID, timestamp and up to 1,500 characters of redacted text. The host shortens the
+text as necessary to stay within `NOTIFICATION_SEALED_LIMIT`.
+
+The extension saves the sealed data in `push-notification-inbox/` in the App Group. iOS protects
+the files until the first unlock. Each write removes files older than 24 hours and retains at
+most 20 files. An older file can remain while the app stays closed and no new reply arrives.
+After unlock, the app reads and deletes the files when it enters the foreground. It ignores
+expired previews. `MobileConversationStore` keeps the remaining previews in memory so the user
+can see a reply before WebRTC reconnects. Live messages replace these previews. Sign-out and
+session expiry delete the folder. Removing a server deletes its files.
+
+If the extension cannot open a notification, iOS shows the app name and the fixed message
+`mobile.app.notification.unreadable` in the app language. iOS groups these notifications in
+the `openbot.unopened` thread. The app stores this message with the keys in `push-notifications.json`.
+Before the first unlock after a restart, iOS prevents access to that file. For this reason, the
+extension keeps a copy of the message without file protection in `push-notification-unreadable.txt`.
+Sign-out deletes both files.
 
 The app writes the keys file in one step (native module `OpenBotPushKeys`: `Data.write` with
 `.atomic` in `modules/push-keys` on iOS, a temporary file and a rename in `AtomicFiles` of
@@ -381,8 +394,11 @@ Channel tools retrieve history, assign a child task, transfer ownership, and rep
 runtime supplies channel and caller identity. A child keeps its parent owner; a transfer changes it.
 Only assignments and awaited results start turns. Completed child results are combined before the
 owner returns. `channel_assign` and `channel_transfer` refuse a member that answers the same request in a root
-task of its own: another task made it post the same answer again (#11082). The limit is eight automatic assignments per root request and two active assignments
-per channel (`CHANNEL_PARALLEL_LIMIT`).
+task of its own: another task made it post the same answer again (#11082). The limit is eight automatic assignments per root request and, by default, two active assignments
+per channel (`CHANNEL_PARALLEL_LIMIT`). A person who can chat with every member sets 1 to 8 for one
+channel in Channel settings > Agents at once (command `set-parallel-limit`, stored as
+`parallelLimit`). A higher limit starts queued work at once; a lower limit lets running work finish.
+A joined server has the setting with the optional `channel-parallel-limit-v1` capability.
 
 An agent can also give work to a channel from another conversation, such as its direct chat with
 the user. `list_channels` lists the open channels with their lead and members.

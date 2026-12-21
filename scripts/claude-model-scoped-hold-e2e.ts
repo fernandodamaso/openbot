@@ -54,6 +54,7 @@ async function waitFor(label: string, check: () => boolean): Promise<void> {
   }
 }
 
+const { claudeUsageQuery } = await import("./provider-fakes/host");
 const { ClaudeAgentClient } = await import("../src/backend/claude-client");
 const { runCauseEffect } = await import("../src/backend/effect-boundary");
 const { decodeAccountRateLimitsReadResult } = await import("../src/backend/protocol");
@@ -93,20 +94,9 @@ let answer: unknown = null;
 let reads = 0;
 const client = new ClaudeAgentClient(
   { executable: "claude", version: "2.1.346" },
-  () => ({
-    async *[Symbol.asyncIterator]() {
-      yield { type: "system", subtype: "init" };
-    },
-    interrupt: async () => undefined,
-    supportedModels: async () => [],
-    setModel: async () => undefined,
-    setPermissionMode: async () => undefined,
-    applyFlagSettings: async () => undefined,
-    close: () => undefined,
-    usage_EXPERIMENTAL_MAY_CHANGE_DO_NOT_RELY_ON_THIS_API_YET: async () => {
-      reads += 1;
-      return answer;
-    },
+  claudeUsageQuery(() => {
+    reads += 1;
+    return answer;
   }),
   undefined,
   5_000,

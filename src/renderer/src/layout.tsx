@@ -192,13 +192,6 @@ const Layout = createSimpleContext({
       } catch {}
     }
 
-    function railPinnedWithContent(pagesWithContent: readonly PageRailPinnablePage[]): readonly PageRailPinnablePage[] {
-      const pinned = railPinned();
-      const choices = railPinChoices();
-      const added = pagesWithContent.filter((page) => choices[page] !== false && !pinned.includes(page));
-      return added.length === 0 ? pinned : [...pinned, ...added];
-    }
-
     function setRailHidden(item: PageRailHideableItem, hidden: boolean): void {
       const choices = { ...railHiddenChoices(), ...readRailHiddenChoices(), [item]: hidden };
       setRailHiddenChoices(choices);
@@ -241,7 +234,6 @@ const Layout = createSimpleContext({
       sidebarChatOrder,
       setSidebarChatOrder,
       railPinned,
-      railPinnedWithContent,
       setRailPinned,
       railHidden,
       setRailHidden,

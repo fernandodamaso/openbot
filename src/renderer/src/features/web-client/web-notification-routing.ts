@@ -48,8 +48,9 @@ export function createWebNotificationRouting(options: {
   notifications: ReturnType<typeof createWebServerNotifications>;
   t: TextValue["t"];
   format: TextValue["format"];
-  onOpen: (hostId: string, agentId: string) => void;
+  onOpen: (hostId: string, agentId: string, taskId?: string | null) => void;
   onOpenFollowUps: (hostId: string) => void;
+  onFollowUpNotice: (hostId: string) => void;
   onOpenChannel: (hostId: string, channelId: string) => void;
   channelForThread: (hostId: string, threadId: string) => AgentNotificationChannel | null;
   readAgentLevels?: ((hostId: string) => Promise<AgentNotificationLevelsSnapshot>) | undefined;
@@ -166,7 +167,8 @@ export function createWebNotificationRouting(options: {
               : current.level !== "all"
           )
             return;
-          showWebFollowUpNotification(hostId, options.t, options.onOpenFollowUps);
+          if (document.hasFocus()) options.onFollowUpNotice(hostId);
+          else showWebFollowUpNotification(hostId, options.t, options.onOpenFollowUps);
         });
       return;
     }
@@ -211,7 +213,9 @@ export function createWebNotificationRouting(options: {
       format: options.format,
       channel: threadId === null ? null : options.channelForThread(hostId, threadId),
       onOpen: (agentId, channelId) =>
-        channelId ? options.onOpenChannel(hostId, channelId) : options.onOpen(hostId, agentId),
+        channelId
+          ? options.onOpenChannel(hostId, channelId)
+          : options.onOpen(hostId, agentId, event.type === "turn-completed" ? event.routineReport?.taskId : undefined),
     });
   }
   function notifyChannelReplies(hostId: string, previous: ChannelSummary[] | null, next: ChannelSummary[]): void {

@@ -7,6 +7,7 @@ import type { AgentClient } from "../src/backend/agent-client";
 import { type AntigravityCliInfo, resolveAntigravityCli } from "../src/backend/cli";
 import { runCauseEffect } from "../src/backend/effect-boundary";
 import { NO_PROVIDER_CREDENTIALS, requireProviderDriver } from "../src/backend/provider-drivers";
+import { writeProviderReport } from "./provider-fakes/host";
 
 const OUT = resolve(import.meta.dirname, "../.openbot-build/antigravity-login-path-e2e");
 const ROOT_VARIABLE = "OPENBOT_ANTIGRAVITY_LOGIN_PATH_E2E_ROOT";
@@ -43,7 +44,6 @@ interface Report {
 }
 const report: Report = { passed: false, cases: {} };
 const clients: AgentClient[] = [];
-let passed = false;
 
 async function mcpServerRun(cli: AntigravityCliInfo, recorded: string): Promise<string> {
   await rm(recorded, { force: true });
@@ -111,15 +111,12 @@ try {
   assert.ok(!userRun.startsWith("missing"), "The MCP command is found on the login shell's PATH.");
   assert.ok(userRun.split(":").includes(tools), "The MCP command starts with the login PATH.");
   assert.ok(userRun.split(":").includes(dirname(server)), "The user's server folder is on the PATH.");
-  passed = true;
+  report.passed = true;
 } catch (error) {
   report.error = error instanceof Error ? error.message : String(error);
 } finally {
   for (const client of clients) await runCauseEffect(client.stop()).catch(() => undefined);
 }
 
-report.passed = passed;
-await mkdir(OUT, { recursive: true });
-await writeFile(join(OUT, "report.json"), `${JSON.stringify(report, null, 2)}\n`);
-process.stdout.write(`${JSON.stringify(report, null, 2)}\n`);
-process.exit(passed ? 0 : 1);
+process.stdout.write(await writeProviderReport(OUT, report));
+process.exit(report.passed ? 0 : 1);

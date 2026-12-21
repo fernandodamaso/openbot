@@ -361,13 +361,11 @@ export async function routeAgents(
     const body = await readJson(request);
     const requestId = promptRequestId(body.requestId);
     requireRequestAgent(agents.agentIdForRequest(requestId));
+    const answers = promptAnswers(body.answers);
     const sender = memberSender(member);
-    await runCauseEffect(
-      agents.respondToPrompt(
-        { requestId, answers: promptAnswers(body.answers) },
-        { ...(sender ? { sender } : {}), privileged: member.role !== "member" },
-      ),
-    ).catch(refusedPromptAnswer);
+    const privileged = canAdministerServer(member.role);
+    const responder = sender ? { privileged, sender } : { privileged };
+    await runCauseEffect(agents.respondToPrompt({ requestId, answers }, responder)).catch(refusedPromptAnswer);
     return empty(204);
   }
   if (method === "POST" && url.pathname === TEAM_API_ROUTES.respond.approval) {

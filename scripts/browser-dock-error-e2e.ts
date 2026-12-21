@@ -3,12 +3,10 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { chromium, type Page } from "playwright-core";
 
+import { dockStoryOptions } from "./browser-fixture";
+
 const OUT = resolve(import.meta.dirname, "../.openbot-build/browser-dock-error-e2e");
-const storybook = process.argv.find((arg) => arg.startsWith("--storybook="))?.slice("--storybook=".length);
-const browserExecutable = process.argv
-  .find((arg) => arg.startsWith("--browser-executable="))
-  ?.slice("--browser-executable=".length);
-assert.ok(storybook, "Pass --storybook=<url> with the URL that `bun run storybook` reports.");
+const { storybook, browserExecutable } = dockStoryOptions();
 
 const STORY_ID = "conversation-browserdock--notes-not-sent";
 const HELD = "Chief cannot take messages now. Go back to the chat to see why.";

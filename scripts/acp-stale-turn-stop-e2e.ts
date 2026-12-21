@@ -10,6 +10,7 @@ import type { AgentBrowserHost } from "../src/backend/agent/turn-lifecycle";
 import type { AgentClient, DiagnosticOrigin } from "../src/backend/agent-client";
 import type { AgentCliInfo } from "../src/backend/cli";
 import type { AppServerNotification, AppServerRequest, RequestId, ResponseDecoder } from "../src/backend/protocol";
+import { waitForProvider } from "./provider-fakes/host";
 
 const OUT = resolve(import.meta.dirname, "../.openbot-build/acp-stale-turn-stop-e2e");
 const root = await mkdtemp(join(tmpdir(), "openbot-acp-stale-stop-"));
@@ -145,16 +146,6 @@ const browser: AgentBrowserHost = {
   agentTab: () => null,
 };
 
-async function waitFor<T>(label: string, read: () => T | null | undefined | false, timeoutMs = 20_000): Promise<T> {
-  const deadline = Date.now() + timeoutMs;
-  for (;;) {
-    const value = read();
-    if (value) return value;
-    if (Date.now() > deadline) throw new Error(`Timed out waiting for ${label}.`);
-    await new Promise((done) => setTimeout(done, 25));
-  }
-}
-
 const report: {
   staleTurnId?: string;
   droppedEvents?: string[];
@@ -196,11 +187,11 @@ try {
       initialMessage: "Start.",
     }),
   );
-  await waitFor("the first turn to end", () => idle(agent.id));
+  await waitForProvider("the first turn to end", () => idle(agent.id), 20_000);
 
   lostTurnEvents.active = true;
   await runCauseEffect(agents.sendMessage({ agentId: agent.id, text: "A turn whose events are lost." }));
-  await waitFor("Gemini to end the turn", () => lostTurnEvents.dropped.includes("turn/completed"));
+  await waitForProvider("Gemini to end the turn", () => lostTurnEvents.dropped.includes("turn/completed"), 20_000);
   lostTurnEvents.active = false;
   const conversation = await runCauseEffect(agents.readConversation(agent.id));
   const turnId = conversation.activeTurnId;
@@ -215,9 +206,11 @@ try {
   assert.equal(report.beforeStop.queued, "queued", "The new message waits behind the stale turn.");
 
   await runCauseEffect(agents.interrupt(agent.id, turnId));
-  await waitFor("the queued message to run after Stop", () => deliveryStatus(queuedId) === "completed", 10_000).catch(
-    () => null,
-  );
+  await waitForProvider(
+    "the queued message to run after Stop",
+    () => deliveryStatus(queuedId) === "completed",
+    10_000,
+  ).catch(() => null);
   const after = await runCauseEffect(agents.readConversation(agent.id));
   report.afterStop = { activeTurnId: after.activeTurnId, queued: deliveryStatus(queuedId) };
   assert.notEqual(report.afterStop.activeTurnId, turnId, "Stop ends the stale turn.");

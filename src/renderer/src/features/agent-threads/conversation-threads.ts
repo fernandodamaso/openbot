@@ -1,5 +1,5 @@
 import type { AgentApproval, AgentContextState, AgentEvent, AgentTask } from "@openbot/contracts/ipc";
-import { isAgentTaskActive, taskApproval } from "@openbot/team-client/agent-tasks";
+import { isAgentTaskActive, routineRunDetails, taskApproval } from "@openbot/team-client/agent-tasks";
 import type { AgentThreadOlderMessages } from "@openbot/ui/features/conversation/threads/AgentThreadView";
 import {
   activeThreadId,
@@ -31,6 +31,7 @@ type PromptEvent = Extract<AgentEvent, { type: "prompt" }>;
 const PREVIEW_READ_LIMIT = 20;
 
 export interface ConversationThreadsInput {
+  canChat: boolean;
   agent: { id: string; updatedAt: string };
   tasks: AgentTasks;
   tabs: AgentThreadTabsState;
@@ -53,6 +54,8 @@ export function conversationThreads(input: ConversationThreadsInput): Conversati
   const agentId = agent.id;
   const snapshot = tasks.snapshot(agentId);
   const list = snapshot?.tasks ?? [];
+  const loadRoutine = (routineId: string) => tasks.findThread(agentId, (task) => task.routineId === routineId);
+  const openRoutine = (task: AgentTask, messageId?: string) => tabs.openRoutine(task, input.canChat, messageId);
   const listInput: Omit<ThreadListsInput, "open" | "draft"> = {
     mainUpdatedAt: agent.updatedAt,
     tasks: list,
@@ -71,7 +74,8 @@ export function conversationThreads(input: ConversationThreadsInput): Conversati
         ? null
         : list.find((task) => task.id === activeId);
   const approval = open ? taskApproval(open, approvals) : undefined;
-  const editable = tasks.editable();
+  const readOnly = tasks.routineCards() && !input.canChat;
+  const editable = !readOnly && tasks.editable();
   // The strip position a tab had, so a reopened tab comes back where it was.
   const closedEntries = (ids: readonly string[]): ClosedTab[] => {
     const order = tabs.openIds(agentId);
@@ -106,7 +110,7 @@ export function conversationThreads(input: ConversationThreadsInput): Conversati
       get contextState() {
         return input.contextStates?.()[task.threadId];
       },
-      onCompactContext: onCompactContext ? () => onCompactContext(task.id) : undefined,
+      onCompactContext: !readOnly && onCompactContext ? () => onCompactContext(task.id) : undefined,
     };
   };
   const branchSource = (task: AgentTask): ConversationBranchSource | undefined => {
@@ -132,11 +136,12 @@ export function conversationThreads(input: ConversationThreadsInput): Conversati
     };
   };
   return {
+    readOnly,
     header: {
       ...lists,
       tabs: threadsWantingUserFirst(lists.tabs),
       activeId,
-      canStartNew: true,
+      canStartNew: !readOnly,
       onOpen: (id) => tabs.open(agentId, id),
       onNew: () => tabs.startNew(agentId),
       onClose: (id) => {
@@ -182,8 +187,13 @@ export function conversationThreads(input: ConversationThreadsInput): Conversati
         tabs.move(agentId, closed.id, closed.index);
       },
       onMove: (id, index) => tabs.move(agentId, id, index),
-      onArchive: (id) => void tabs.archive(agentId, id),
-      onRestore: (id) => void tabs.restore(agentId, id),
+      onArchive: readOnly ? undefined : (id) => void tabs.archive(agentId, id),
+      onRestore: (id) => {
+        const task = list.find((entry) => entry.id === id);
+        if (task?.routineId) void openRoutine(task);
+        else if (readOnly) void tabs.openArchived(agentId, id, () => true);
+        else void tabs.restore(agentId, id);
+      },
       olderArchived: tasks.olderArchived(agentId),
       onShowOlderArchived: () => tasks.loadArchivedPage(agentId),
       onRename: editable ? (id, title) => void tabs.rename(agentId, id, title) : undefined,
@@ -199,14 +209,15 @@ export function conversationThreads(input: ConversationThreadsInput): Conversati
     },
     open,
     tasks: list,
+    onOpenArchived: (taskId, selected) => tabs.openArchived(agentId, taskId, selected),
     limit: snapshot?.limit ?? 1,
     running: list.filter(isAgentTaskActive).length,
     conversation: open ? tasks.conversation(open.id) : undefined,
     olderMessages: open ? olderMessages(open.id) : undefined,
     newerMessages: open ? newerMessages(open.id) : undefined,
     approval,
-    acceptsFiles: tasks.filesAccepted(),
-    acceptsReplies: tasks.repliable(),
+    acceptsFiles: !readOnly && tasks.filesAccepted(),
+    acceptsReplies: !readOnly && tasks.repliable(),
     onSend: (text, attachmentDraftIds, replyToMessageId) =>
       open
         ? tabs.send(agentId, open.id, text, attachmentDraftIds, replyToMessageId)
@@ -220,35 +231,83 @@ export function conversationThreads(input: ConversationThreadsInput): Conversati
     get contextState() {
       return open ? input.contextStates?.()[open.threadId] : undefined;
     },
-    onCompactContext: open && onCompactContext ? () => onCompactContext(open.id) : undefined,
-    onRunQueuedMessage: tasks.queuedMessageMovable()
-      ? (deliveryId) => void tabs.runQueuedMessage(agentId, deliveryId)
-      : undefined,
-    queueActions: tasks.queueActions()
-      ? {
-          cancel: (deliveryId) => tasks.cancelQueuedMessage(agentId, deliveryId),
-          steer: (task, deliveryId) => {
-            if (task.activeTurnId) tasks.steerQueuedMessage(agentId, task.id, deliveryId, task.activeTurnId);
-          },
-          reorder: (taskId, deliveryIds) => tasks.reorderQueue(agentId, taskId, deliveryIds),
+    onCompactContext: !readOnly && open && onCompactContext ? () => onCompactContext(open.id) : undefined,
+    onRunQueuedMessage:
+      !readOnly && tasks.queuedMessageMovable()
+        ? (deliveryId) => void tabs.runQueuedMessage(agentId, deliveryId)
+        : undefined,
+    queueActions:
+      !readOnly && tasks.queueActions()
+        ? {
+            cancel: (deliveryId) => tasks.cancelQueuedMessage(agentId, deliveryId),
+            steer: (task, deliveryId) => {
+              if (task.activeTurnId) tasks.steerQueuedMessage(agentId, task.id, deliveryId, task.activeTurnId);
+            },
+            reorder: (taskId, deliveryIds) => tasks.reorderQueue(agentId, taskId, deliveryIds),
+          }
+        : undefined,
+    onBranch:
+      !readOnly && tasks.canBranch()
+        ? (sourceTaskId, messageId) => tabs.branch(agentId, sourceTaskId, messageId)
+        : undefined,
+    onDeleteMessage:
+      !readOnly && tasks.canDeleteMessage()
+        ? (taskId, messageId) => tasks.deleteTaskMessage(agentId, taskId, messageId)
+        : undefined,
+    branchSource,
+    loadThreadMessage: (taskId, messageId) => tasks.loadMessage(agentId, taskId, messageId).catch(() => false),
+    routineCard: tasks.routineCards()
+      ? (run) => {
+          const task = routineTask(list, run.routineId);
+          const active = run.status === "running" || run.status === "needs-attention";
+          const openCard = (thread: AgentTask) => {
+            if (active || run.status === "queued") return openRoutine(thread);
+            const request = tasks
+              .conversation(thread.id)
+              ?.messages.find((message) => message.routine?.runId === run.runId);
+            return tabs.openRoutine(thread, input.canChat, request?.id, run);
+          };
+          const stop =
+            input.canChat && (active || run.status === "queued")
+              ? () => tasks.stopRoutineRun(agentId, run.routineId, run.runId)
+              : undefined;
+          if (!task) {
+            if (!tasks.olderArchived(agentId)) return { onStop: stop };
+            return {
+              onExpand: async () => {
+                const archived = await loadRoutine(run.routineId);
+                if (archived) tasks.openTask(agentId, archived.id, false);
+              },
+              onOpenThread: async () => {
+                const archived = await loadRoutine(run.routineId);
+                if (archived) await openCard(archived);
+              },
+              onStop: stop,
+            };
+          }
+          const details = () => routineRunDetails(tasks.conversation(task.id)?.messages ?? [], run.runId);
+          const request = active && input.canChat ? taskWaitsFor(task, { approvals, prompts, takeovers }) : undefined;
+          const prompt = request === "question" ? ofTaskThread(task, prompts)?.questions[0] : undefined;
+          return {
+            progress: active ? task.progress?.trim() : undefined,
+            request,
+            question: prompt?.isSecret ? undefined : prompt?.question,
+            details,
+            onExpand: () => {
+              if (!tasks.conversation(task.id)) tasks.openTask(agentId, task.id, false);
+            },
+            onOpenThread: () => void openCard(task),
+            onStop: stop,
+          };
         }
       : undefined,
-    onBranch: tasks.canBranch()
-      ? (sourceTaskId, messageId) => tabs.branch(agentId, sourceTaskId, messageId)
-      : undefined,
-    onDeleteMessage: tasks.canDeleteMessage()
-      ? (taskId, messageId) => tasks.deleteTaskMessage(agentId, taskId, messageId)
-      : undefined,
-    branchSource,
     routineThread: (routineId) => {
       const task = routineTask(list, routineId);
-      return task ? () => tabs.open(agentId, task.id) : undefined;
+      return task ? () => void openRoutine(task) : undefined;
     },
     onOpenRoutineThread: async (routineId) => {
-      const listed = () => routineTask(tasks.snapshot(agentId)?.tasks ?? [], routineId);
-      if (!listed()) await tasks.loadTasks(agentId);
-      const task = listed();
-      if (task) tabs.open(agentId, task.id);
+      const task = await loadRoutine(routineId);
+      if (task) await openRoutine(task);
       return task !== undefined;
     },
     onOpenRoutineRun: async (routineId, messageId) => {
@@ -256,10 +315,10 @@ export function conversationThreads(input: ConversationThreadsInput): Conversati
         (tasks.snapshot(agentId)?.tasks ?? [])
           .filter((task) => task.routineId === routineId)
           .sort((left, right) => Number(left.state === "closed") - Number(right.state === "closed"));
-      if (listed().length === 0) await tasks.loadTasks(agentId);
+      if (listed().length === 0) await loadRoutine(routineId);
       for (const task of listed()) {
         if (!(await tasks.taskHasMessage(agentId, task.id, messageId))) continue;
-        await tabs.openAt(agentId, task.id, messageId);
+        await openRoutine(task, messageId);
         await tasks.loadMessage(agentId, task.id, messageId).catch(() => false);
         return true;
       }
@@ -280,7 +339,10 @@ export function conversationThreads(input: ConversationThreadsInput): Conversati
 }
 
 function routineTask(list: readonly AgentTask[], routineId: string): AgentTask | undefined {
-  return list.find((task) => task.routineId === routineId && task.state !== "closed");
+  return (
+    list.find((task) => task.routineId === routineId && task.state !== "closed") ??
+    list.find((task) => task.routineId === routineId)
+  );
 }
 
 type TaskThread = { agentId: string; threadId: string };

@@ -1,6 +1,7 @@
 import { AsyncLocalStorage } from "node:async_hooks";
 import { newerAccountBookmark } from "@openbot/contracts/account-bookmark";
 import type { AccountLiveTopic } from "@openbot/contracts/account-live";
+import { isAvatarColor } from "@openbot/contracts/avatar-color";
 import {
   BILLING_PLAN_IDS,
   GOOGLE_MCP_PLANS_RAISE_LIMIT,
@@ -16,7 +17,6 @@ import {
   hostKeyHandoverStatement,
 } from "@openbot/contracts/host-key-handover";
 import { DEFAULT_TEAM_MEMBER_LIMIT } from "@openbot/contracts/input-limits";
-import { isAvatarColor } from "@openbot/contracts/ipc";
 import { isSignalHomeId } from "@openbot/contracts/ipc-host-signal-home";
 import type { MobileConnectHostBinding } from "@openbot/contracts/mobile-connect";
 import {
@@ -86,7 +86,7 @@ import {
   type ServerAppearance,
   serverAppearanceOrNull,
 } from "@openbot/contracts/team-protocol/host-appearance-v1";
-import { sourceText } from "@openbot/i18n/source-english";
+import { sourceText } from "@openbot/i18n/source-account";
 import { Context, Deferred, Effect, Fiber, Layer, Option, Result, Schema } from "effect";
 import { importJWK, type JWK, type JWTPayload, SignJWT } from "jose";
 import {
@@ -96,7 +96,7 @@ import {
   hostListCopyOn,
   primaryBookmark,
 } from "./account-live";
-import { appsD1Mode } from "./apps-d1";
+import { appsD1Mode, HOST_APPS_CHANGE_PREFIX } from "./apps-d1";
 import {
   AUTH_EVENT_RETRY_MS,
   AUTH_EVENT_SEND_CONCURRENCY,
@@ -187,6 +187,7 @@ import {
   knownReservationFree,
   rememberReservationFree,
 } from "./hosted-absence-cache";
+import { CheckingLiveCredential, noteLiveCheck } from "./live-credential";
 import { type MembershipTruth, membershipTruth } from "./membership-truth";
 import {
   clientReplicaD1,
@@ -661,10 +662,15 @@ function listedHostDatabases(
 ): EntitlementDatabases {
   return {
     database: readsFrom(dependencies.database, reads),
-    hosts: dependencies.hostTruthDatabase
-      ? primaryD1(dependencies.hostTruthDatabase)
-      : readsFrom(dependencies.hosts, reads),
+    hosts: readsFrom(dependencies.hostTruthDatabase ?? dependencies.hosts, reads),
   };
+}
+
+function listedHostsShowClientWrites(dependencies: {
+  readonly hostTruthDatabase: D1Database | null;
+  readonly database: D1Database;
+}): boolean {
+  return replicaShowsClientWrites(dependencies.hostTruthDatabase ?? dependencies.database);
 }
 
 function readsFrom(database: D1Database, reads: RemoteReads): D1Database {
@@ -2720,7 +2726,7 @@ export class RemoteControlPlane {
       const dependencies = yield* RemoteDependencies;
       const replica = yield* memberHostRows(listedHostDatabases(dependencies, "replica"), userId);
       const rows =
-        replica.length > 0 || dependencies.hostTruthDatabase || replicaShowsClientWrites(dependencies.database)
+        replica.length > 0 || listedHostsShowClientWrites(dependencies)
           ? replica
           : yield* memberHostRows(listedHostDatabases(dependencies, "primary"), userId);
       return listedHosts(rows, dependencies.now());
@@ -2739,7 +2745,7 @@ export class RemoteControlPlane {
         now,
       );
       const hosts =
-        replica.hosts.length > 0 || dependencies.hostTruthDatabase || replicaShowsClientWrites(dependencies.database)
+        replica.hosts.length > 0 || listedHostsShowClientWrites(dependencies)
           ? yield* withHostListings(replicaD1(dependencies.database), replica.hosts)
           : yield* memberHostRows(listedHostDatabases(dependencies, "primary"), user.id);
       return {
@@ -5339,6 +5345,25 @@ export class RemoteControlPlane {
       if (!WEBHOOK_ROUTE_ID_PATTERN.test(validRouteId))
         return yield* new RemoteControlPlaneError(400, "invalid_webhook_route", "The webhook route is invalid.");
       const host = yield* this.authenticateHost(hostId, machineToken);
+      const readExisting = yield* remoteCall(() =>
+        hostTruthPrimary(dependencies, dependencies.database)
+          .prepare("SELECT host_id, account_id, revoked_at FROM webhook_routes WHERE route_id = ?")
+          .bind(validRouteId)
+          .first<{ host_id: string; account_id: string; revoked_at: number | null }>(),
+      );
+      if (readExisting) {
+        if (
+          readExisting.revoked_at !== null ||
+          readExisting.host_id !== hostId ||
+          readExisting.account_id !== host.owner_user_id
+        )
+          return yield* new RemoteControlPlaneError(
+            409,
+            "webhook_route_conflict",
+            "The webhook route is already registered to another host.",
+          );
+        return { routeId: validRouteId };
+      }
       const now = dependencies.now();
       const inserted = yield* remoteCall(() =>
         hostRowWrites(dependencies)
@@ -5451,17 +5476,21 @@ export class RemoteControlPlane {
     ): Effect.fn.Return<string[], RemoteFailure, RemoteDependencies> {
       const dependencies = yield* RemoteDependencies;
       if (input.routes.length === 0) return [];
-      const rows = yield* remoteCall(() =>
-        dependencies.hosts
-          .prepare(
-            `SELECT route.route_id, route.connected_at FROM webhook_routes route
+      const linkedIn = (database: D1Database) =>
+        remoteCall(() =>
+          database
+            .prepare(
+              `SELECT route.route_id, route.connected_at FROM webhook_routes route
              JOIN remote_hosts host ON host.host_id = route.host_id AND host.owner_user_id = route.account_id
              WHERE route.host_id = ? AND route.revoked_at IS NULL`,
-          )
-          .bind(input.hostId)
-          .all<{ route_id: string; connected_at: number }>(),
-      );
-      const linked = new Map(rows.results.map((row) => [row.route_id, row.connected_at]));
+            )
+            .bind(input.hostId)
+            .all<{ route_id: string; connected_at: number }>(),
+        ).pipe(Effect.map((rows) => new Map(rows.results.map((row) => [row.route_id, row.connected_at]))));
+      const replica = yield* linkedIn(replicaD1(dependencies.hosts));
+      const linked = input.routes.every((route) => replica.get(route.id) === route.linkedAt)
+        ? replica
+        : yield* linkedIn(primaryD1(dependencies.hosts));
       return input.routes.filter((route) => linked.get(route.id) === route.linkedAt).map((route) => route.id);
     },
     (operation) => operation.pipe(Effect.provide(this.#layer)),
@@ -6130,7 +6159,7 @@ export class RemoteControlPlane {
         yield* this.#assertHostHash(hostId, provided);
         return this.sessionOpen(hostId, sessionId);
       }
-      yield* this.#acceptObjectHost(hostId, provided, joined.host);
+      yield* this.#acceptObjectHost(hostId, provided, joined.host, now);
       const session = joined.sessions.get(sessionId) ?? { state: "unavailable" };
       return this.#objectSessionOpen(hostId, sessionId, session, now).pipe(Effect.provide(this.#layer));
     },
@@ -6142,19 +6171,40 @@ export class RemoteControlPlane {
     hostId: string,
     provided: string,
     answer: SourceHost,
+    checkedAt: number,
   ): Effect.fn.Return<void, RemoteFailure, RemoteDependencies> {
-    if (answer.state === "unavailable") return yield* hostTruthUnavailable();
+    const live = yield* CheckingLiveCredential;
+    if (answer.state === "unavailable") {
+      if (live) return yield* this.#liveStoredCredential(hostId, provided);
+      return yield* hostTruthUnavailable();
+    }
     if (answer.state !== "valid" || !machineTokenMatches(answer.host, provided)) {
+      if (answer.state === "valid" && answer.recalled && live)
+        return yield* this.#liveStoredCredential(hostId, provided);
       return yield* new RemoteControlPlaneError(401, "host_unauthorized", "The host credential is invalid.");
     }
+    if (answer.recalled) return;
+    this.#hostCredentials.remember(hostId, provided, checkedAt);
     const dependencies = yield* RemoteDependencies;
-    const now = dependencies.now();
-    this.#hostCredentials.remember(hostId, provided, now);
     const hostTruth = dependencies.hostTruth;
-    if (!hostTruth || answer.recalled) return;
-    const kept = hostTruth.keepCredential(hostId, provided, now);
+    if (!hostTruth) return;
+    const kept = hostTruth.keepCredential(hostId, provided, checkedAt);
     if (dependencies.schedule) dependencies.schedule(kept);
     else yield* kept;
+  });
+
+  readonly #liveStoredCredential = Effect.fn("RemoteControlPlane.liveStoredCredential")(function* (
+    this: RemoteControlPlane,
+    hostId: string,
+    provided: string,
+  ): Effect.fn.Return<void, RemoteFailure, RemoteDependencies> {
+    yield* noteLiveCheck("database");
+    const stored = (reads: RemoteReads) => this.#host(hostId, reads).pipe(Effect.orElseSucceed(() => undefined));
+    const replica = yield* stored("replica");
+    const host = replica && machineTokenMatches(replica, provided) ? replica : yield* stored("primary");
+    if (host && machineTokenMatches(host, provided)) return;
+    yield* noteLiveCheck(host === undefined ? "failed" : "unmatched");
+    return yield* hostTruthUnavailable();
   });
 
   readonly #assertHostHash = Effect.fn("RemoteControlPlane.assertHostHash")(
@@ -6858,7 +6908,7 @@ export class RemoteControlPlane {
       this.#hostCredentials.remember(hostId, providedHash, checkedAt);
       return;
     }
-    yield* this.#acceptObjectHost(hostId, providedHash, yield* source.host(hostId, now));
+    yield* this.#acceptObjectHost(hostId, providedHash, yield* source.host(hostId, now), now);
   });
 
   readonly #objectHost = Effect.fn("RemoteControlPlane.objectHost")(function* (
@@ -8223,7 +8273,27 @@ function deliverBothOutboxes(
   claimOnlyWhenReplicaShowsDue: boolean,
   sweepRevokedAccounts = false,
 ) {
-  const host = Effect.gen(function* () {
+  return Effect.all(
+    [
+      deliverRemoteAuthEvents({ ...delivery, claimOnlyWhenReplicaShowsDue }),
+      deliverHostOutbox(delivery, hostOutbox, claimOnlyWhenReplicaShowsDue, sweepRevokedAccounts),
+    ],
+    { concurrency: "unbounded", discard: true },
+  );
+}
+
+export function deliverRolledBackHostEvents(bindings: RemoteAuthEventBindings, hostOutbox: D1Database, now: number) {
+  const delivery = authEventDelivery(bindings, now, (input, init) => fetch(input, init));
+  return deliverHostOutbox(delivery, primaryD1(hostOutbox), true, false);
+}
+
+function deliverHostOutbox(
+  delivery: ReturnType<typeof authEventDelivery>,
+  hostOutbox: D1Database,
+  claimOnlyWhenReplicaShowsDue: boolean,
+  sweepRevokedAccounts: boolean,
+) {
+  return Effect.gen(function* () {
     const moved = yield* Effect.exit(moveHostAppsChanges(hostOutbox, delivery.database));
     const swept = yield* Effect.exit(
       sweepRevokedAccounts
@@ -8233,10 +8303,6 @@ function deliverBothOutboxes(
     yield* deliverRemoteAuthEvents({ ...delivery, database: hostOutbox, claimOnlyWhenReplicaShowsDue, outbox: "host" });
     yield* moved;
     yield* swept;
-  });
-  return Effect.all([deliverRemoteAuthEvents({ ...delivery, claimOnlyWhenReplicaShowsDue }), host], {
-    concurrency: "unbounded",
-    discard: true,
   });
 }
 
@@ -8337,7 +8403,7 @@ const moveHostAppsChanges = Effect.fn("RemoteControlPlane.moveHostAppsChanges")(
              VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT(change_id) DO NOTHING`,
           )
           .bind(
-            change.change_id,
+            HOST_APPS_CHANGE_PREFIX + change.change_id,
             change.kind,
             change.host_id,
             change.from_user_id,

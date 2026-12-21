@@ -12,7 +12,9 @@ const MODELS = [
 const hangs = () =>
   existsSync(process.env.FAKE_CONTROL ?? "") && readFileSync(process.env.FAKE_CONTROL ?? "", "utf8").includes("hang");
 let count = 0;
-const setup = (request: AcpRequest, peer: AcpPeer, sessionId: string) => {
+const setup = (request: AcpRequest, peer: AcpPeer) => {
+  const sessionId =
+    request.method === "session/new" ? `grok-${process.pid}-${++count}` : (request.params.sessionId ?? "");
   logEntry({ event: request.method, sessionId });
   peer.reply(request, { sessionId, models: { availableModels: MODELS, currentModelId: "grok-4.5" } });
 };
@@ -29,12 +31,9 @@ serveFakeAcpAgent({
       agentCapabilities: { loadSession: true },
       authMethods: [],
     }),
-  "session/new": (request, peer) => {
-    count += 1;
-    setup(request, peer, `grok-${process.pid}-${count}`);
-  },
-  "session/load": (request, peer) => setup(request, peer, request.params.sessionId ?? ""),
-  "session/resume": (request, peer) => setup(request, peer, request.params.sessionId ?? ""),
+  "session/new": setup,
+  "session/load": setup,
+  "session/resume": setup,
   "session/set_model": settings,
   "session/set_config_option": settings,
   "session/prompt": (request, peer) => {

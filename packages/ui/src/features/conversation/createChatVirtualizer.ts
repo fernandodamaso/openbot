@@ -109,15 +109,15 @@ export function createChatVirtualizer<TScrollElement extends Element, TItemEleme
     },
     scrollToFn: (offset, scroll, instance) => {
       const element = instance.scrollElement;
-      if (element && scroll.adjustments !== undefined && options.stickToLatest?.()) {
-        if (options.followLatest) {
-          options.followLatest(element);
-          return;
-        }
-        writeScroll(element.scrollHeight - element.clientHeight, { ...scroll, adjustments: 0 }, instance);
+      if (scroll.adjustments === undefined || !element || !options.stickToLatest?.()) {
+        writeScroll(offset, scroll, instance);
         return;
       }
-      writeScroll(offset, scroll, instance);
+      if (options.followLatest) options.followLatest(element);
+      else {
+        const bottom = element.scrollHeight - element.clientHeight;
+        writeScroll(bottom, { ...scroll, adjustments: 0 }, instance);
+      }
     },
     overscan: 5,
     anchorTo: "end",

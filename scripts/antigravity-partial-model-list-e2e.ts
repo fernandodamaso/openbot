@@ -6,7 +6,7 @@ import { join, resolve } from "node:path";
 import { AGENT_PROVIDERS } from "@openbot/contracts/ipc";
 import { Effect } from "effect";
 import type { AgentBrowserHost } from "../src/backend/agent/turn-lifecycle";
-import { installFakeAgent, readJsonl } from "./provider-fakes/host";
+import { installFakeAgent, readJsonl, waitForProvider, writeProviderReport } from "./provider-fakes/host";
 
 const OUT = resolve(import.meta.dirname, "../.openbot-build/antigravity-partial-model-list-e2e");
 const root = await mkdtemp(join(tmpdir(), "openbot-antigravity-partial-list-"));
@@ -67,16 +67,6 @@ const browser: AgentBrowserHost = {
   agentTab: () => null,
 };
 
-async function waitFor<T>(label: string, read: () => Promise<T | null | undefined | false>, timeoutMs = 30_000) {
-  const deadline = Date.now() + timeoutMs;
-  for (;;) {
-    const value = await read();
-    if (value) return value;
-    if (Date.now() > deadline) throw new Error(`Timed out waiting for ${label}.`);
-    await new Promise((done) => setTimeout(done, 25));
-  }
-}
-
 const report: {
   passed: boolean;
   oneStartWithoutModel?: Step;
@@ -114,11 +104,11 @@ async function startAntigravity(models: string[]): Promise<string[][]> {
   const before = new Set((await lists()).map((line) => line.pid));
   writeFileSync(controlPath, JSON.stringify({ models }));
   await runCauseEffect(agents.restartProvider("antigravity"));
-  await waitFor("the restart to end", async () => {
+  await waitForProvider("the restart to end", async () => {
     const row = agents.getStatus().providers?.find((provider) => provider.id === "antigravity");
     return row !== undefined && !row.restartPending;
   });
-  const fresh = await waitFor("OpenBot to read the list again after the start", async () => {
+  const fresh = await waitForProvider("OpenBot to read the list again after the start", async () => {
     const lines = (await lists()).filter((line) => !before.has(line.pid));
     if (store.list().some((agent) => agent.model !== MODEL)) return lines;
     for (const pid of new Set(lines.map((line) => line.pid))) {
@@ -150,7 +140,7 @@ try {
       model: MODEL,
     }),
   );
-  await waitFor("the first turn to end", async () => idle(agent.id));
+  await waitForProvider("the first turn to end", async () => idle(agent.id));
   assert.equal(modelOf(agent.id), MODEL, "The agent starts on the model it was created with.");
 
   const once = await startAntigravity(PARTIAL);
@@ -169,7 +159,7 @@ try {
 
   const first = await startAntigravity(PARTIAL);
   const second = await startAntigravity(PARTIAL);
-  await waitFor("the agent to move", async () => modelOf(agent.id) !== MODEL);
+  await waitForProvider("the agent to move", async () => modelOf(agent.id) !== MODEL);
   report.twoStartsWithoutModel = await step(agent.id, [first, second]);
   assert.equal(report.twoStartsWithoutModel.model, FALLBACK, "A model that two starts in a row lack still moves.");
   assert.equal(report.twoStartsWithoutModel.notes.length, 1, "The move shows one note.");
@@ -179,9 +169,8 @@ try {
 } finally {
   await runCauseEffect(agents.stop()).catch(() => {});
   database.close();
-  mkdirSync(OUT, { recursive: true });
-  writeFileSync(join(OUT, "report.json"), `${JSON.stringify(report, null, 2)}\n`);
+  const output = await writeProviderReport(OUT, report);
   await rm(root, { recursive: true, force: true });
-  process.stdout.write(`${JSON.stringify(report, null, 2)}\n`);
+  process.stdout.write(output);
   if (!report.passed) process.exitCode = 1;
 }

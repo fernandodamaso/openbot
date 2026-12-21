@@ -562,28 +562,30 @@ index 725bd171d1c95781d497718917d1dc3ebd363276..74cbce5385e62e9ec2f1c85b37bd8290
  	});
  	createEffect(() => ({
 diff --git a/dist/dropdown-menu/BMbSJJfZ.js b/dist/dropdown-menu/BMbSJJfZ.js
-index 0f905b0a3446a618865e0a4d52e64d0fedced517..eb8f47d0efddb4b5a7342d98ef8cb59bbaf737dc 100644
+index 0f905b0a3446a618865e0a4d52e64d0fedced517..fecc6024354d7ed553814e7443739883fa52513c 100644
 --- a/dist/dropdown-menu/BMbSJJfZ.js
 +++ b/dist/dropdown-menu/BMbSJJfZ.js
-@@ -15,7 +15,7 @@ function DropdownMenuContent(props) {
+@@ -15,7 +15,8 @@ function DropdownMenuContent(props) {
  	let hasInteractedOutside = false;
  	const onCloseAutoFocus = (e) => {
  		props.onCloseAutoFocus?.(e);
 -		if (!hasInteractedOutside) context.triggerRef()?.focus({ preventScroll: true });
-+		if (!e.defaultPrevented && !hasInteractedOutside) context.triggerRef()?.focus({ preventScroll: true });
++		const target = e.defaultPrevented || hasInteractedOutside ? null : context.triggerRef();
++		target?.focus({ preventScroll: true });
  		hasInteractedOutside = false;
  		e.preventDefault();
  	};
 diff --git a/dist/dropdown-menu/enw8HTeV.jsx b/dist/dropdown-menu/enw8HTeV.jsx
-index 1e4fe26c7a1a8e5d22a8468fe2f767725cc0a9f6..d99e70f802e536342cd63426945d2e9356c5f288 100644
+index 1e4fe26c7a1a8e5d22a8468fe2f767725cc0a9f6..a709505637a11a490c392109d32abfb31fe5d958 100644
 --- a/dist/dropdown-menu/enw8HTeV.jsx
 +++ b/dist/dropdown-menu/enw8HTeV.jsx
-@@ -14,7 +14,7 @@ function DropdownMenuContent(props) {
+@@ -14,7 +14,8 @@ function DropdownMenuContent(props) {
  	let hasInteractedOutside = false;
  	const onCloseAutoFocus = (e) => {
  		props.onCloseAutoFocus?.(e);
 -		if (!hasInteractedOutside) context.triggerRef()?.focus({ preventScroll: true });
-+		if (!e.defaultPrevented && !hasInteractedOutside) context.triggerRef()?.focus({ preventScroll: true });
++		const target = e.defaultPrevented || hasInteractedOutside ? null : context.triggerRef();
++		target?.focus({ preventScroll: true });
  		hasInteractedOutside = false;
  		e.preventDefault();
  	};

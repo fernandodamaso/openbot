@@ -1367,6 +1367,10 @@ export const messages = defineMessages("mobile.server", {
   "mobile.server.connectors.whatsapp.statusReactions": "Status reactions",
   "mobile.server.connectors.whatsapp.statusReactionsDescription":
     "OpenBot reacts with 👀 when a message arrives and with ✅ when the answer is ready. Turn off to send no reactions.",
+  "mobile.server.connectors.whatsapp.privateGroupFailures": "Send group failure notices privately",
+  "mobile.server.connectors.whatsapp.privateGroupFailuresDescription":
+    "OpenBot sends the notice, group name and time to “Message yourself”. The group gets no notice or ❌ reaction.",
+  "mobile.server.connectors.whatsapp.failureLanguage": "Notice language",
   "mobile.server.connectors.whatsapp.orchestratorTitle": "WhatsApp Orchestrator",
   "mobile.server.connectors.whatsapp.orchestratorDescription":
     "This agent receives the messages for OpenBot from all your linked numbers. It answers short ones itself, gives other work to the right agent, and answers in WhatsApp.",
@@ -1886,6 +1890,8 @@ export const messages = defineMessages("mobile.server", {
   "mobile.server.mcp.gone": "This MCP server is no longer on this server.",
   "mobile.server.mcp.addTitle": "Add MCP server",
   "mobile.server.mcp.addConfirm": "Add",
+  "mobile.server.mcp.fromLink":
+    "These values come from an external link. Check the name and the address before you add the server.",
   "mobile.server.mcp.name": "Name",
   "mobile.server.mcp.namePlaceholder": "MCP server name",
   "mobile.server.mcp.nameReserved": "OpenBot already uses the name {name}.",
@@ -2401,6 +2407,11 @@ export const messages = defineMessages("mobile.server", {
   "mobile.server.dashboard.autoUpdate": "Updates automatically",
   "mobile.server.dashboard.autoUpdateFailed": "The last automatic update failed",
   "mobile.server.dashboard.source": "{agent} · “{request}”",
+  "mobile.server.dashboard.updatedNow": "Updated just now",
+  "mobile.server.dashboard.updatedMinutes": { one: "Updated {count} minute ago", other: "Updated {count} minutes ago" },
+  "mobile.server.dashboard.updatedHours": { one: "Updated {count} hour ago", other: "Updated {count} hours ago" },
+  "mobile.server.dashboard.updatedDays": { one: "Updated {count} day ago", other: "Updated {count} days ago" },
+  "mobile.server.dashboard.updatedOn": "Updated {date}",
   "mobile.server.dashboard.askUpdatePrompt": "Update the Dashboard card “{title}” (ID {id}) with current data.",
   "mobile.server.dashboard.changeFailed": "The Dashboard change was not saved.",
   "mobile.server.dashboard.tryAgain": "Try again.",
