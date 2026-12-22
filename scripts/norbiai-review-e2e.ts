@@ -214,7 +214,7 @@ import { readFileSync, writeFileSync } from "node:fs";
 const args = process.argv.slice(2);
 const arg = (flag) => args[args.indexOf(flag) + 1];
 const settings = JSON.parse(readFileSync(arg("--settings"), "utf8"));
-assert.equal(arg("--model"), "claude-opus-5-5");
+assert.equal(arg("--model"), "claude-opus-5-6");
 assert.equal(arg("--tools"), "Read,Grep,Glob,Bash");
 assert.equal(arg("--permission-mode"), "dontAsk");
 assert.equal(arg("--permission-prompts"), "none");
@@ -414,7 +414,7 @@ function runRunner(repoDir: string, binDir: string, stepPath: string, envOverrid
       GITHUB_RUN_ID: "555",
       GH_TOKEN: "test-token",
       PR_NUMBER: "42",
-      MODEL: "claude-opus-5-5",
+      MODEL: "claude-opus-5-6",
       TRIGGER_COMMENT_ID: "",
       FULL_REVIEW: "false",
       REVIEW_TIMEOUT_MS: "10000",

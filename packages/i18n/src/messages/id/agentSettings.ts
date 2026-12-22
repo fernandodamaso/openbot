@@ -44,6 +44,7 @@ export const messages = {
   "agentSettings.folders.inFolder": "{folder} ada di {parent} yang sudah ditambahkan",
   "agentSettings.folders.protected":
     "Anda tidak dapat menambahkan {folder} karena berisi data OpenBot atau file agen lain",
+  "agentSettings.folders.wholeDrive": "{folder} adalah seluruh drive. Tambahkan folder di dalamnya",
   "agentSettings.folders.missing": "{folder} bukan folder di komputer ini",
   "agentSettings.folders.limit": { other: "Anda dapat menambahkan maksimal {count} folder" },
   "agentSettings.folders.browse.places": "Buka",
@@ -182,11 +183,11 @@ export const messages = {
     "Pilihan ini hanya untuk Anda dan berlaku di semua perangkat Anda. Jika server dibisukan atau diatur ke Tidak ada, agen ini juga senyap.",
   "agentSettings.newChat.title": "Obrolan baru",
   "agentSettings.newChat.description":
-    "Agen mulai dari awal dan masih dapat mencari informasi di obrolan ini jika perlu. Konfigurasinya tetap sama.",
+    "Agen mulai dari awal di obrolan utama dan masih dapat mencari pesan lama jika perlu. Utas samping dan konfigurasinya tetap sama.",
   "agentSettings.newChat.button": "Mulai",
   "agentSettings.newChat.confirmTitle": "Mulai obrolan baru dengan {name}?",
   "agentSettings.newChat.confirmDescription":
-    "Agen mulai dari awal dan masih dapat mencari informasi di obrolan ini jika perlu. Pesan tetap terlihat di atas garis pemisah. Instruksi, model, alat, memori, ruang kerja, dan browser tidak berubah.",
+    "Agen mulai dari awal di obrolan utama dan masih dapat mencari pesan lama jika perlu. Pesan tetap terlihat di atas garis pemisah. Utas samping, instruksi, model, alat, memori, ruang kerja, dan browser tidak berubah.",
   "agentSettings.newChat.confirm": "Mulai obrolan baru",
   "agentSettings.newChat.failed": "Gagal memulai obrolan baru.",
   "agentSettings.newChat.busy":

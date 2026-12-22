@@ -1,5 +1,39 @@
 [
   {
+    "version": "0.94.0",
+    "date": "2026-12-21",
+    "notices": [
+      "Aktualisiere deinen verbundenen Server auf 0.94.0, um die neuen Serverfunktionen und Korrekturen zu nutzen."
+    ],
+    "groups": [
+      {
+        "type": "added",
+        "items": [
+          "Verwende OpenBot auf Bahasa Indonesia. Wähle es unter Einstellungen › Sprache.",
+          "Ein Agent kann für einen anderen Agenten einen neuen Chat starten. Schalte in den Einstellungen des anderen Agenten „Agent startet neue Chats“ ein."
+        ]
+      },
+      {
+        "type": "changed",
+        "items": [
+          "Routinen-Läufe in einem Chat sind kompakter. Jeder Lauf zeigt eine Zeile. Nur ein fehlgeschlagener Lauf zeigt den Grund darunter.",
+          "Eine Seite in einem Chat wird nicht mehr mit einem Klick zum Fensterhintergrund. Klicke auf der Seite auf „Weitere Aktionen“ und dann auf „Als Fensterhintergrund verwenden“."
+        ]
+      },
+      {
+        "type": "fixed",
+        "items": [
+          "OpenBot lässt sich auch mit einem sehr großen Nachrichtenverlauf wieder starten. Die Datenbankprüfung beim Start ist außerdem auf einer langsamen Festplatte viel schneller.",
+          "Große Zeitpläne verlangsamen den Server nicht mehr.",
+          "Ein Chat bleibt nicht mehr bei „Wird durchdacht…“ hängen, nachdem der Agent seine Arbeit beendet hat.",
+          "Claude komprimiert einen Chat bei der Größe, die du unter „Chats komprimieren bei“ eingestellt hast. Eine Umgebungsvariable ersetzt diese Größe nicht mehr.",
+          "Die Nutzung zählt die Arbeit der Codex- und Claude-Subagenten mit.",
+          "Die Übertragung stoppt und zeigt einen Fehler, wenn der Server nicht antwortet. Vorher konnte die Fortschrittsanzeige bis zu 40 Minuten bei derselben Prozentzahl stehen bleiben."
+        ]
+      }
+    ]
+  },
+  {
     "version": "0.93.0",
     "date": "2026-12-21",
     "notices": ["Aktualisiere deinen verbundenen Server auf 0.93.0, um die neuen Serverfunktionen zu nutzen."],

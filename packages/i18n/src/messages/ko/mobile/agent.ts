@@ -753,6 +753,7 @@ export const messages = {
   "mobile.agent.folders.inFolder": "{folder}은(는) 이미 추가된 {parent} 안에 있어요",
   "mobile.agent.folders.protected":
     "{folder}은(는) 추가할 수 없어요. OpenBot 데이터나 다른 에이전트의 파일이 들어 있어요",
+  "mobile.agent.folders.wholeDrive": "{folder}은(는) 드라이브 전체예요. 그 안의 폴더를 추가하세요",
   "mobile.agent.folders.missing": "{folder}은(는) 호스트 컴퓨터의 폴더가 아니에요",
   "mobile.agent.folders.limit": { other: "폴더는 최대 {count}개까지 추가할 수 있어요" },
   "mobile.agent.folders.failed": "폴더를 변경하지 못했어요",

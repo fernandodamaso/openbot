@@ -45,6 +45,7 @@ export const messages = {
   "agentSettings.folders.inFolder": "{folder} klasörü, zaten eklenmiş olan {parent} klasörünün içinde",
   "agentSettings.folders.protected":
     "{folder} klasörü eklenemez: OpenBot verilerini veya diğer ajanların dosyalarını içeriyor",
+  "agentSettings.folders.wholeDrive": "{folder} bir sürücünün tamamı. İçindeki bir klasörü ekle",
   "agentSettings.folders.missing": "{folder} bu bilgisayarda bir klasör değil",
   "agentSettings.folders.limit": {
     one: "En fazla {count} klasör ekleyebilirsiniz",
@@ -191,11 +192,11 @@ export const messages = {
     "Bu seçim yalnızca sizin için geçerlidir ve tüm cihazlarınızda uygulanır. Sunucu sessize alınmışsa veya “Hiçbir şey” seçiliyse bu ajan da sessiz kalır.",
   "agentSettings.newChat.title": "Yeni sohbet",
   "agentSettings.newChat.description":
-    "Ajan sıfırdan başlar ve gerektiğinde bu sohbette arama yapabilir. Yapılandırması kalır.",
+    "Ajan ana sohbette sıfırdan başlar ve gerektiğinde eski mesajlarda arama yapabilir. Yan konular ve yapılandırması kalır.",
   "agentSettings.newChat.button": "Başla",
   "agentSettings.newChat.confirmTitle": "{name} ile yeni sohbet başlatılsın mı?",
   "agentSettings.newChat.confirmDescription":
-    "Ajan sıfırdan başlar ve gerektiğinde bu sohbete yine bakabilir. Mesajlar bir ayırıcının üstünde görünmeye devam eder. Talimatlar, model, araçlar, anılar, çalışma alanı ve tarayıcı değişmez.",
+    "Ajan ana sohbette sıfırdan başlar ve gerektiğinde eski mesajlara yine bakabilir. Mesajlar bir ayırıcının üstünde görünmeye devam eder. Yan konular, talimatlar, model, araçlar, anılar, çalışma alanı ve tarayıcı değişmez.",
   "agentSettings.newChat.confirm": "Yeni sohbete başla",
   "agentSettings.newChat.failed": "Yeni sohbet başlatılamadı.",
   "agentSettings.newChat.busy":

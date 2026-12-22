@@ -281,7 +281,14 @@ try {
   const four = record(client, fourth);
   assert.equal((await runTurn(client, fourth, { text: "child" })).status, "completed");
   await four.until("the running background subagent", (event) => event.subagents?.[0] === "running");
-  await four.until("the background subagent's end", (event) => event.subagents?.[0] === "completed");
+  const childTurn = lastTurnId(four.events);
+  const cards = () => four.events.filter((event) => event.turnId === childTurn && event.subagents);
+  assert.deepEqual(cards().at(-1)?.subagents, ["running", "running"]);
+  await four.until(
+    "both background subagents to finish",
+    (event) => event.turnId === childTurn && event.subagents?.[0] === "completed" && event.subagents[1] === "completed",
+  );
+  assert.ok(cards().some((event) => event.subagents?.[0] === "completed" && event.subagents[1] === "running"));
   assert.equal(
     client.canReleaseProcess?.(),
     false,

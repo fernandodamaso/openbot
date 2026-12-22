@@ -795,6 +795,7 @@ export const messages = {
   "mobile.agent.folders.inShared": "{folder} è nella cartella condivisa, quindi {agent} può già modificarla",
   "mobile.agent.folders.inFolder": "{folder} è in {parent}, che è già aggiunta",
   "mobile.agent.folders.protected": "Non puoi aggiungere {folder}: contiene dati di OpenBot o i file di altri agenti",
+  "mobile.agent.folders.wholeDrive": "{folder} è un’intera unità. Aggiungi una cartella al suo interno",
   "mobile.agent.folders.missing": "{folder} non è una cartella del computer host",
   "mobile.agent.folders.limit": {
     one: "Puoi aggiungere al massimo {count} cartella",

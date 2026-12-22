@@ -785,6 +785,7 @@ export const messages = {
   "mobile.agent.folders.inFolder": "{folder} est dans {parent}, qui est déjà ajouté",
   "mobile.agent.folders.protected":
     "Vous ne pouvez pas ajouter {folder}, car il contient des données OpenBot ou les fichiers d’autres agents",
+  "mobile.agent.folders.wholeDrive": "{folder} est un disque entier. Ajoutez un dossier qu’il contient",
   "mobile.agent.folders.missing": "{folder} n’est pas un dossier de l’ordinateur hôte",
   "mobile.agent.folders.limit": {
     one: "Vous pouvez ajouter {count} dossier au maximum",

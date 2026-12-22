@@ -119,10 +119,10 @@ export const messages = {
   "dashboard.doc.prompt.ask": "Tentang halaman Dasbor “{title}” (ID halaman {id}): {request}",
   "dashboard.doc.prompt.comments":
     "Ubah halaman Dasbor “{title}” (ID halaman {id}) sesuai komentar berikut:\n\n{comments}",
-  "dashboard.doc.prompt.comment": "Di bagian ini:\n\n{block}\n\nKomentar: {comment}",
-  "dashboard.doc.prompt.commentQuote":
-    "Di bagian ini:\n\n{block}\n\nTentang teks ini: “{quote}”\n\nKomentar: {comment}",
-  "dashboard.doc.prompt.choice": "Di bagian ini:\n\n{block}\n\nPilihan: {choice} (tindakan {action})",
+  "dashboard.doc.prompt.part": "Di bagian ini:\n\n{block}\n\n{notes}",
+  "dashboard.doc.prompt.comment": "Komentar: {comment}",
+  "dashboard.doc.prompt.commentQuote": "Tentang teks ini: “{quote}”\n\nKomentar: {comment}",
+  "dashboard.doc.prompt.choice": "Pilihan: {choice} (tindakan {action})",
   "dashboard.doc.prompt.notes":
     "Di halaman Dasbor “{title}” (ID halaman {id}), ikuti pilihan dan komentar berikut. Lalu tulis ulang halaman untuk menampilkan hasilnya:\n\n{notes}",
   "dashboard.doc.prompt.request": "Tentang seluruh halaman: {request}",

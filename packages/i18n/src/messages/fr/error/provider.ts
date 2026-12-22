@@ -483,7 +483,7 @@ export const messages = {
   "error.provider.hermesRequestInvalid":
     "Le modèle a refusé le format de la demande d’Hermes. Démarrez une nouvelle discussion ou sélectionnez un autre modèle.",
   "error.provider.hermesTurnFailed":
-    "Hermes n’a pas pu terminer ce tour. Si sa réponse donne une raison, suivez-la. Sinon, un serveur MCP de cet agent est peut-être indisponible : vérifiez-le dans Marketplace, Apps, puis renvoyez votre message.",
+    "Hermes n’a pas pu terminer ce tour. Si sa réponse ci-dessus donne une raison, suivez-la. Sinon, renvoyez votre message ou choisissez un autre modèle pour cet agent.",
   "error.provider.hermesProviderFailed":
     "Hermes n’a pas pu terminer ce tour, car son fournisseur de modèle a renvoyé une erreur. Suivez le message du fournisseur ci-dessous, ou choisissez un autre modèle pour cet agent, puis renvoyez votre message.\n{detail}",
   "error.provider.hermesRefused":
@@ -517,6 +517,8 @@ export const messages = {
     "{provider} n’a pas accepté le raisonnement précédent de cette conversation, car un autre compte ou une autre clé API l’a reçu. OpenBot a ouvert une nouvelle session {provider} avec l’historique de la conversation. Réessayez.",
   "error.provider.blankHistoryText":
     "Le modèle n’a pas accepté cette conversation, car son historique enregistré contient un message vide. OpenBot a ouvert une nouvelle session {provider} avec l’historique de la conversation. Réessayez.",
+  "error.provider.duplicateToolResult":
+    "Le modèle n’a pas accepté cette conversation, car son historique enregistré contient deux résultats pour un seul appel d’outil. OpenBot a ouvert une nouvelle session {provider} avec l’historique de la conversation. Réessayez.",
   "error.provider.codexHistoryItemMissing":
     "Codex n’a pas pu continuer cette conversation, car un élément manque dans son historique enregistré. OpenBot a ouvert une nouvelle session Codex avec l’historique de la conversation. Réessayez.",
   "error.provider.codexRequestRefused":

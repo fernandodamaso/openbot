@@ -466,7 +466,7 @@ export const messages = {
   "error.provider.hermesRequestInvalid":
     "O modelo recusou o formato da solicitação do Hermes. Inicie uma nova conversa ou selecione outro modelo.",
   "error.provider.hermesTurnFailed":
-    "O Hermes não conseguiu terminar este turno. Se a resposta dele der um motivo, siga o que ela diz. Se não, um servidor MCP deste agente pode estar indisponível: verifique-o na Loja, Apps, e envie sua mensagem de novo.",
+    "O Hermes não conseguiu terminar este turno. Se a resposta dele acima der um motivo, siga o que ela diz. Se não, envie sua mensagem de novo ou escolha outro modelo para este agente.",
   "error.provider.hermesProviderFailed":
     "O Hermes não conseguiu terminar este turno porque o provedor do modelo retornou um erro. Siga a mensagem do provedor abaixo, ou escolha outro modelo para este agente, e envie sua mensagem de novo.\n{detail}",
   "error.provider.hermesRefused":
@@ -500,6 +500,8 @@ export const messages = {
     "{provider} não aceitou o raciocínio anterior neste chat, porque uma conta ou chave de API diferente o recebeu. O OpenBot iniciou uma nova sessão de {provider} com o histórico do chat. Tente novamente.",
   "error.provider.blankHistoryText":
     "O modelo não aceitou este chat porque o histórico salvo tem uma mensagem vazia. O OpenBot iniciou uma nova sessão de {provider} com o histórico do chat. Tente novamente.",
+  "error.provider.duplicateToolResult":
+    "O modelo não aceitou este chat porque o histórico salvo tem dois resultados para uma chamada de ferramenta. O OpenBot iniciou uma nova sessão de {provider} com o histórico do chat. Tente novamente.",
   "error.provider.codexHistoryItemMissing":
     "O Codex não pôde continuar este chat porque falta um item no histórico salvo. O OpenBot iniciou uma nova sessão do Codex com o histórico do chat. Tente novamente.",
   "error.provider.codexRequestRefused":

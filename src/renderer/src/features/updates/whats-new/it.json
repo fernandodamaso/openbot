@@ -1,5 +1,39 @@
 [
   {
+    "version": "0.94.0",
+    "date": "2026-12-21",
+    "notices": [
+      "Aggiorna alla versione 0.94.0 il server a cui ti sei unito per usare le nuove funzioni del server e le correzioni."
+    ],
+    "groups": [
+      {
+        "type": "added",
+        "items": [
+          "Usa OpenBot in Bahasa Indonesia. Selezionala in Impostazioni › Lingua.",
+          "Un agente può avviare una nuova chat per un altro agente. Attiva “L'agente avvia nuove chat” nelle impostazioni dell'altro agente."
+        ]
+      },
+      {
+        "type": "changed",
+        "items": [
+          "Le esecuzioni delle routine in una chat sono più compatte. Ogni esecuzione mostra una riga, e solo un'esecuzione non riuscita mostra il motivo sotto.",
+          "Una pagina in una chat non diventa più lo sfondo con un clic. Clicca su “Altre azioni” sulla pagina, poi su “Usa come sfondo”."
+        ]
+      },
+      {
+        "type": "fixed",
+        "items": [
+          "OpenBot ora si avvia anche quando la cronologia dei messaggi è molto grande. Anche il controllo del database all’avvio è molto più veloce su un disco lento.",
+          "Le pianificazioni grandi non rallentano più il server.",
+          "Una chat non resta più su “Ci sto riflettendo…” dopo che l’agente ha finito il suo lavoro.",
+          "Claude compatta una chat alla dimensione che imposti in “Compatta le chat a”. Una variabile d’ambiente non sostituisce più questa dimensione.",
+          "L’utilizzo conteggia il lavoro dei subagenti di Codex e Claude.",
+          "Il trasferimento si ferma e mostra un errore quando il server non risponde. Prima, la barra di avanzamento poteva restare ferma alla stessa percentuale fino a 40 minuti."
+        ]
+      }
+    ]
+  },
+  {
     "version": "0.93.0",
     "date": "2026-12-21",
     "notices": ["Aggiorna alla versione 0.93.0 il server a cui ti sei unito per usare le nuove funzioni del server."],

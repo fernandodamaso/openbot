@@ -834,6 +834,7 @@ export const messages = {
   "mobile.agent.folders.inShared": "Папка {folder} находится в общей папке, поэтому {agent} уже может её изменять",
   "mobile.agent.folders.inFolder": "Папка {folder} находится в уже добавленной папке {parent}",
   "mobile.agent.folders.protected": "Нельзя добавить папку {folder}: в ней данные OpenBot или файлы других агентов",
+  "mobile.agent.folders.wholeDrive": "{folder} — это весь диск. Добавьте папку внутри него",
   "mobile.agent.folders.missing": "{folder} не является папкой на компьютере хоста",
   "mobile.agent.folders.limit": {
     one: "Можно добавить не больше {count} папки",

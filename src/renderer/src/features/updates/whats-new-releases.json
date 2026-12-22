@@ -1,5 +1,37 @@
 [
   {
+    "version": "0.94.0",
+    "date": "2026-12-21",
+    "notices": ["Update your joined server to 0.94.0 to use the new server features and fixes."],
+    "groups": [
+      {
+        "type": "added",
+        "items": [
+          "Use OpenBot in Bahasa Indonesia. Select it under Language in Settings.",
+          "An agent can start a new chat for another agent. Turn on \"Agent starts new chats\" in the settings of the other agent."
+        ]
+      },
+      {
+        "type": "changed",
+        "items": [
+          "Routine runs in a chat are more compact. Each run shows one line, and only a failed run shows the reason below it.",
+          "A page in a chat no longer becomes the backdrop with one click. Click \"More actions\" on the page, then \"Use as backdrop\"."
+        ]
+      },
+      {
+        "type": "fixed",
+        "items": [
+          "OpenBot starts again when it has a very large message history. The database check at the start is also much faster on a slow disk.",
+          "Large schedules no longer slow down the server.",
+          "A chat no longer stays on \"Thinking it through…\" after the agent finished its work.",
+          "Claude compacts a chat at the size that you set in \"Compact chats at\". An environment variable no longer replaces that size.",
+          "Usage counts the work of Codex and Claude subagents.",
+          "Transfer stops and shows an error when the server does not answer. Before, the progress bar could stay at the same percent for up to 40 minutes."
+        ]
+      }
+    ]
+  },
+  {
     "version": "0.93.0",
     "date": "2026-12-21",
     "notices": ["Update your joined server to 0.93.0 to use the new server features."],

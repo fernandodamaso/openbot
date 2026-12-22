@@ -3254,6 +3254,7 @@ export async function createApplicationServices({
     agentDefaults: () => agentDefaults.get(),
     agentModels: (choice) => service.agentModels(choice),
     poolModel: (provider, model) => service.poolModel(provider, model),
+    hiddenModels: (provider) => modelVisibility.hiddenIn(provider),
     providerStatuses: () => service.getStatus().providers ?? [],
     listRoutines: (agentId) => service.listRoutines(agentId),
     createRoutine: (input) => service.createRoutine(input),

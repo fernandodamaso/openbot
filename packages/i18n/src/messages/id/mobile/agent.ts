@@ -761,6 +761,7 @@ export const messages = {
   "mobile.agent.folders.inFolder": "{folder} ada di {parent} yang sudah ditambahkan",
   "mobile.agent.folders.protected":
     "Anda tidak dapat menambahkan {folder} karena berisi data OpenBot atau file agen lain",
+  "mobile.agent.folders.wholeDrive": "{folder} adalah seluruh drive. Tambahkan folder di dalamnya",
   "mobile.agent.folders.missing": "{folder} bukan folder di komputer host",
   "mobile.agent.folders.limit": { other: "Anda dapat menambahkan maksimal {count} folder" },
   "mobile.agent.folders.failed": "Gagal mengubah folder",

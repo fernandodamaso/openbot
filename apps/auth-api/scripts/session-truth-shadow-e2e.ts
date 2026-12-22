@@ -330,10 +330,25 @@ type Stage = Mode | "object" | "rollback";
 
 function stageVars(stage: Stage): Record<string, string> {
   if (stage === "object")
-    return { SESSION_TRUTH_MODE: "read", SESSION_TRUTH_SOURCE: "object", SESSION_DIRECTORY_FILL: "on" };
+    return {
+      SESSION_TRUTH_MODE: "read",
+      SESSION_TRUTH_SOURCE: "object",
+      ACTIVITY_TRUTH_MODE: "object",
+      SESSION_DIRECTORY_FILL: "on",
+    };
   if (stage === "rollback")
-    return { SESSION_TRUTH_MODE: "read", SESSION_TRUTH_SOURCE: "d1", SESSION_DIRECTORY_FILL: "on" };
-  return { SESSION_TRUTH_MODE: stage, SESSION_TRUTH_SOURCE: "d1", SESSION_DIRECTORY_FILL: "on" };
+    return {
+      SESSION_TRUTH_MODE: "read",
+      SESSION_TRUTH_SOURCE: "d1",
+      ACTIVITY_TRUTH_MODE: "object",
+      SESSION_DIRECTORY_FILL: "on",
+    };
+  return {
+    SESSION_TRUTH_MODE: stage,
+    SESSION_TRUTH_SOURCE: "d1",
+    ACTIVITY_TRUTH_MODE: "off",
+    SESSION_DIRECTORY_FILL: "on",
+  };
 }
 
 interface Worker {
@@ -1605,8 +1620,10 @@ async function phaseObject(start: (stage: Stage, keepCache?: boolean) => Promise
 
   const healthy = await flushedCounters(worker);
   check(
-    "object: the object answered the reads, with no failed object call",
-    added(healthy, "object.valid") >= 4 && Object.keys(healthy).every((kind) => !kind.startsWith("object.failed")),
+    "object: the object answered the reads, with no failed object call, and each auth read counts its path",
+    added(healthy, "object.valid") >= 4 &&
+      Object.keys(healthy).every((kind) => !kind.startsWith("object.failed")) &&
+      Object.keys(healthy).some((kind) => kind.startsWith("answer.auth.") && added(healthy, kind) > 0),
     healthy,
   );
 

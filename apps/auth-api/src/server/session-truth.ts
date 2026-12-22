@@ -19,11 +19,10 @@ import {
   type SessionTruthWatchRow,
 } from "./session-truth-store";
 import {
-  sendTruthCounts,
-  TRUTH_COUNTER_SEND_MS,
+  countTruthLater,
+  flushTruthCounts,
   type TruthCounterBindings,
   truthCounterDay,
-  truthCounterSink,
   truthCounterStatement,
 } from "./truth-counters";
 import {
@@ -140,7 +139,6 @@ const SESSION_TRUTH_OUTBOX_BATCH = 100;
 const SESSION_TRUTH_OUTBOX_TRIES = 8;
 const SESSION_TRUTH_RETRY_BASE_MS = 60_000;
 const SESSION_TRUTH_RETRY_MAX_MS = 60 * 60_000;
-const SESSION_TRUTH_COUNT_FLUSH_MS = 300_000;
 const SESSION_TRUTH_SWEEP_RESTART_MS = 7 * 24 * 60 * 60_000;
 const SESSION_TRUTH_USER_CHANGES_BATCH = 100;
 const SESSION_TRUTH_USER_CHANGES_ROUNDS = 5;
@@ -256,11 +254,6 @@ interface ProgressRow {
   started_at: number;
   completed_at: number | null;
 }
-
-const pendingCounts: { readonly counts: Map<string, number>; flushedAt: number | null } = {
-  counts: new Map<string, number>(),
-  flushedAt: null,
-};
 
 const repairs = new Map<string, number>();
 const activityUses = new Map<string, number>();
@@ -449,22 +442,8 @@ function countNow(database: D1Database, now: number, kind: string, count = 1): E
   return addCounts(database, now, new Map([[kind, count]]));
 }
 
-function countFlushMs(bindings: SessionTruthBindings) {
-  return truthCounterSink(bindings) ? TRUTH_COUNTER_SEND_MS : SESSION_TRUTH_COUNT_FLUSH_MS;
-}
-
 function countLater(bindings: SessionTruthBindings, now: number, kind: string): Effect.Effect<void> {
-  pendingCounts.flushedAt ??= now;
-  pendingCounts.counts.set(kind, (pendingCounts.counts.get(kind) ?? 0) + 1);
-  return now - pendingCounts.flushedAt >= countFlushMs(bindings) ? flushSessionTruthCounts(bindings, now) : Effect.void;
-}
-
-function flushSessionTruthCounts(bindings: SessionTruthBindings, now: number): Effect.Effect<void> {
-  if (pendingCounts.counts.size === 0) return Effect.void;
-  const counts = Object.fromEntries(pendingCounts.counts);
-  pendingCounts.counts.clear();
-  pendingCounts.flushedAt = now;
-  return sendTruthCounts(bindings, bindings.DB, "session", now, counts).pipe(Effect.asVoid);
+  return countTruthLater(bindings, bindings.DB, "session", now, [kind]);
 }
 
 function enqueueUsers(database: D1Database, userIds: readonly string[], now: number): Effect.Effect<void> {
@@ -966,7 +945,7 @@ const deliverSessionTruthOutbox = Effect.fn("SessionTruth.deliverOutbox")(functi
   const namespace = truthNamespace(bindings);
   if (!namespace) return;
   const database = bindings.DB;
-  yield* flushSessionTruthCounts(bindings, now);
+  yield* flushTruthCounts(bindings, bindings.DB, now);
   const due = yield* truthCall(() =>
     database.prepare(OUTBOX_DUE_SQL).bind(now, SESSION_TRUTH_OUTBOX_BATCH).all<{ user_id: string; attempts: number }>(),
   ).pipe(Effect.map((result) => result.results));

@@ -1,10 +1,10 @@
 {
-  "version": "0.93.0",
+  "version": "0.94.0",
   "highlights": [
-    "Update your joined server to 0.93.0 to use the new server features.",
-    "Agents can join Google Meet calls, answer spoken questions and save a transcript and a summary.",
-    "Read selected text aloud from any app, and edit Excel cells in the chat side panel.",
-    "Keep chatting while routines run in their own threads, and give a routine an end time.",
-    "Agent memories have an archive, and Outlook Mail and Outlook Calendar are in Marketplace."
+    "Update your joined server to 0.94.0 to use the new server features and fixes.",
+    "OpenBot starts again when it has a very large message history, and starts faster on a slow disk.",
+    "Use OpenBot in Bahasa Indonesia.",
+    "Let an agent start a new chat for another agent. You turn this on in the settings of the other agent.",
+    "Chats no longer stay on \"Thinking it through…\" after the agent finished its work."
   ]
 }

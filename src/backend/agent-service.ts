@@ -116,6 +116,7 @@ import type {
   RespondToBrowserTakeoverInput,
   RespondToPromptInput,
   Routine,
+  RoutineCalendarOwner,
   RoutineRun,
   RunQueuedMessageAsTaskInput,
   SaveAgentProfileInput,
@@ -507,7 +508,12 @@ import { providerHistoryPersistence } from "./provider-history-persistence";
 import { recordAgentRestartActivity } from "./restart-activity";
 import type { RoutineFlowTools } from "./routine-flows/routine-flow-tools";
 import { RoutineRecords } from "./routine-records";
-import { type ImportedRoutineRun, type RoutineHoldWindow, routineHoldUntilStart } from "./routine-store";
+import {
+  type ImportedRoutineRun,
+  type RoutineHoldWindow,
+  readRoutineCalendarRows,
+  routineHoldUntilStart,
+} from "./routine-store";
 import { type RoutineDueSource, RoutineTimer } from "./routine-timer";
 import type { SidebarLayoutStore } from "./sidebar-layout-store";
 import { shortenDiagnostic } from "./stderr-diagnostics";
@@ -2519,6 +2525,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       send: (agentId, relayed, sender, privileged) => this.#sendLiveVoiceRequest(agentId, relayed, sender, privileged),
       reply: (agentId, deliveryId) => this.#liveVoiceReply(agentId, deliveryId),
       turn: (deliveryId) => this.#mailbox.getDelivery(deliveryId)?.delivery.turnId ?? null,
+      questions: (agentId, turnId, requestId) => this.#attention.speakableQuestions(agentId, turnId, requestId),
       busy: (agentId) => this.#drain.busyWithOtherWork(agentId, null),
       answer: (agentId, threadId, turnId) =>
         this.#store.get(agentId)?.threadId === threadId ? this.#turnAnswer(agentId, turnId) : null,
@@ -2610,6 +2617,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         ...(options.finishCheck === true
           ? {
               checkFinish: (agentId: string, input: FinishCheckInput) => this.#checkFinish(agentId, input),
+              skipsFinishCheck: (agentId: string) => this.#sideRequestsShareEndpointCache(agentId),
               requestTimezone: (deliveryId: string) => this.#routines.deliveryTimezone(deliveryId),
             }
           : {}),
@@ -3302,7 +3310,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     }
     if (this.#routines.hasActiveRuns(queuedWorkWaits) || this.#channelRoutines.hasActiveRuns())
       reasons.push("routine-run");
-    if (this.channels.hasActiveWork()) reasons.push("channel-work");
+    if (this.channels.hasActiveWork(queuedWorkWaits)) reasons.push("channel-work");
     if (this.#providers.activeProcessCount() > 0) reasons.push("provider-process");
     return reasons;
   }
@@ -3438,8 +3446,8 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     this.#routineTimer.resume();
   }
 
-  recheckProviderSignInsAfterWake(): void {
-    this.#providers.recheckSignInsAfterWake();
+  recheckProvidersAfterWake(): void {
+    this.#providers.recheckAfterWake();
   }
 
   holdRoutines(): void {
@@ -3448,6 +3456,10 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
 
   releaseRoutines(): void {
     this.#routineTimer.release();
+  }
+
+  routineCalendarRows(owners: RoutineCalendarOwner[], range: { from: Date; to: Date } | null) {
+    return readRoutineCalendarRows(this.#store.database, owners, range);
   }
 
   listRoutines(agentId: string): Routine[] {
@@ -4029,7 +4041,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     if (!agent || this.#stopping) return null;
     yield* this.#providers.ensureProvider(agent.provider);
     const model = backgroundModel(agent, this.#agentModels(agent));
-    if (!model) return null;
+    if (!model || this.#sharesAgentEndpointCache(agent, model)) return null;
     yield* Effect.sync(() => this.#stopping || this.#profileClients.hasSpare()).pipe(
       Effect.repeat({ until: (ready) => ready, schedule: Schedule.spaced(FINISH_CHECK_ABORT_POLL) }),
     );
@@ -4049,6 +4061,16 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     const json = yield* Effect.try(() => extractJsonObject(answer));
     return { json, modelId: model.id };
   }).bind(this);
+
+  #sharesAgentEndpointCache(agent: AgentSummary, model: AgentModelOption): boolean {
+    return model.id === agent.model && this.#endpoints.isEndpointModel(model.id, model.provider);
+  }
+
+  #sideRequestsShareEndpointCache(agentId: string): boolean {
+    const agent = this.listAgents().find((candidate) => candidate.id === agentId);
+    const model = agent && backgroundModel(agent, this.#agentModels(agent));
+    return agent !== undefined && !!model && this.#sharesAgentEndpointCache(agent, model);
+  }
 
   readonly saveSkillSuggestion = Effect.fn("AgentService.saveSkillSuggestion")(function* (
     this: AgentService,
@@ -9666,7 +9688,10 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     };
     const response = yield* client.request("turn/interrupt", stopParams, decodeRecordResponse).pipe(
       Effect.catchIf(
-        (failure) => !mayStop && isCodexTurnNotRunning(failure.cause) && this.#turnRunsOnlyInSnapshot(agentId, turnId),
+        (failure) =>
+          !mayStop &&
+          ((isCodexTurnNotRunning(failure.cause) && this.#turnRunsOnlyInSnapshot(agentId, turnId)) ||
+            this.#startedTurnLostItsThread(client, session, turnId, agentId)),
         () => Effect.succeed({ turnActive: false }),
       ),
       Effect.mapError((failure) => new AgentLifecycleFailed({ operation: "interrupt turn", cause: failure.cause })),
@@ -9744,6 +9769,14 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       !this.#turn.isCompleting(turnId) &&
       !this.#turn.hasEnded(turnId) &&
       this.#conversation.snapshotWithTurn(agentId, turnId) !== undefined
+    );
+  }
+
+  #startedTurnLostItsThread(client: AgentClient, threadId: string, turnId: string, agentId: string): boolean {
+    return (
+      client.threadOpen?.(threadId) === false &&
+      this.#turn.turnStartedAt(turnId) !== null &&
+      this.#turnOpenOnlyInOpenBot(agentId, turnId)
     );
   }
 

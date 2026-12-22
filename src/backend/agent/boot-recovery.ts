@@ -378,7 +378,7 @@ export class BootRecovery {
         this.#mailbox.getDelivery(delivery.id)?.delivery.turnId ??
         this.#store.database.readConversationRuntime(agent.id, threadId).activeTurnId;
       const streaming = this.#store.database
-        .readConversationRecoveryMessages(agent.id, threadId, recoveryTurnId)
+        .readConversationRecoveryMessages(agent.id, threadId)
         .filter((message) => message.turnId === recoveryTurnId && message.status === "streaming");
       return { agent, threadId, turnId: recoveryTurnId, streaming };
     });
@@ -555,7 +555,11 @@ export class BootRecovery {
   });
 
   recoverPersistedTurns(): void {
-    for (const { delivery } of this.#mailbox.unresolvedDeliveries()) this.#orphanedDeliveryIds.add(delivery.id);
+    const deliveryTurnIds = new Set<string>();
+    for (const { delivery } of this.#mailbox.unresolvedDeliveries()) {
+      this.#orphanedDeliveryIds.add(delivery.id);
+      if (delivery.turnId) deliveryTurnIds.add(delivery.turnId);
+    }
     const runningTurns = this.#store.database.readRunningTurnIds();
     for (const agent of this.threads()) {
       if (!agent.threadId) continue;
@@ -563,7 +567,7 @@ export class BootRecovery {
       const staleTurns = (runningTurns.get(agent.threadId) ?? []).filter((candidate) => candidate !== turnId);
       const closedQuestions: string[] = [];
       const changedMessages = this.#store.database
-        .readConversationRecoveryMessages(agent.id, agent.threadId, turnId)
+        .readConversationRecoveryMessages(agent.id, agent.threadId)
         .flatMap((message) => {
           const changed = structuredClone(message);
           const title = expireUnansweredPrompt(changed);
@@ -574,7 +578,9 @@ export class BootRecovery {
             changed.nearPayment.detail = sourceText("error.connector.nearUncertain");
             changed.text = nearPaymentText(changed.nearPayment);
           }
-          if (turnId && changed.turnId === turnId && changed.status === "streaming") {
+          const settledByDelivery =
+            changed.turnId !== undefined && changed.turnId !== turnId && deliveryTurnIds.has(changed.turnId);
+          if (changed.status === "streaming" && !settledByDelivery) {
             changed.status = "interrupted";
             markIncompleteMediaGeneration(changed, "interrupted");
           }

@@ -478,7 +478,7 @@ export const messages = {
   "error.provider.hermesRequestInvalid":
     "モデルが Hermes のリクエスト形式を拒否しました。新しいチャットを開始するか、別のモデルを選択してください。",
   "error.provider.hermesTurnFailed":
-    "Hermes はこのターンを完了できませんでした。返信に理由が書かれている場合は、その指示に従ってください。書かれていない場合は、このエージェントの MCP サーバーが利用できない可能性があります。マーケットプレイス、アプリで確認してから、メッセージをもう一度送信してください。",
+    "Hermes はこのターンを完了できませんでした。上の返信に理由が書かれている場合は、その指示に従ってください。書かれていない場合は、メッセージをもう一度送信するか、このエージェントに別のモデルを選んでください。",
   "error.provider.hermesProviderFailed":
     "モデルプロバイダーがエラーを返したため、Hermes はこのターンを完了できませんでした。下のプロバイダーのメッセージに従うか、このエージェントに別のモデルを選んでから、メッセージをもう一度送信してください。\n{detail}",
   "error.provider.hermesRefused":
@@ -512,6 +512,8 @@ export const messages = {
     "別のアカウントまたは API キーが受け取ったため、{provider} はこのチャットの以前の推論を受け付けませんでした。OpenBot はチャット履歴を引き継いだ新しい {provider} セッションを開始しました。もう一度お試しください。",
   "error.provider.blankHistoryText":
     "保存された履歴に空のメッセージがあるため、モデルはこのチャットを受け付けませんでした。OpenBot はチャット履歴を引き継いだ新しい {provider} セッションを開始しました。もう一度お試しください。",
+  "error.provider.duplicateToolResult":
+    "保存された履歴に 1 回のツール呼び出しに対する結果が 2 つあるため、モデルはこのチャットを受け付けませんでした。OpenBot はチャット履歴を引き継いだ新しい {provider} セッションを開始しました。もう一度お試しください。",
   "error.provider.codexHistoryItemMissing":
     "保存された履歴の項目が見つからないため、Codex はこのチャットを続行できませんでした。OpenBot はチャット履歴を引き継いだ新しい Codex セッションを開始しました。もう一度お試しください。",
   "error.provider.codexRequestRefused":

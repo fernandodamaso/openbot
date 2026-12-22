@@ -1,5 +1,39 @@
 [
   {
+    "version": "0.94.0",
+    "date": "2026-12-21",
+    "notices": [
+      "Mettez à jour le serveur que vous avez rejoint en version 0.94.0 pour utiliser les nouvelles fonctions du serveur et les corrections."
+    ],
+    "groups": [
+      {
+        "type": "added",
+        "items": [
+          "Utilisez OpenBot en Bahasa Indonesia. Sélectionnez-la dans Réglages › Langue.",
+          "Un agent peut démarrer une nouvelle discussion pour un autre agent. Activez « L’agent démarre de nouvelles discussions » dans les réglages de l’autre agent."
+        ]
+      },
+      {
+        "type": "changed",
+        "items": [
+          "Les exécutions de routines dans une discussion sont plus compactes. Chaque exécution affiche une ligne, et seule une exécution en échec affiche la raison en dessous.",
+          "Une page d’une discussion ne devient plus l’arrière-plan en un clic. Cliquez sur « Plus d’actions » sur la page, puis sur « Utiliser comme arrière-plan »."
+        ]
+      },
+      {
+        "type": "fixed",
+        "items": [
+          "OpenBot peut de nouveau démarrer, même avec un historique de messages très volumineux. La vérification de la base de données au démarrage est aussi bien plus rapide sur un disque lent.",
+          "Les grandes planifications ne ralentissent plus le serveur.",
+          "Une discussion ne reste plus sur « Réflexion en cours… » après la fin du travail de l’agent.",
+          "Claude compacte une discussion à la taille que vous réglez dans « Compacter les chats à ». Une variable d’environnement ne remplace plus cette taille.",
+          "L’utilisation comptabilise le travail des sous-agents de Codex et de Claude.",
+          "Le transfert s’arrête et affiche une erreur quand le serveur ne répond pas. Avant, la barre de progression pouvait rester jusqu’à 40 minutes au même pourcentage."
+        ]
+      }
+    ]
+  },
+  {
     "version": "0.93.0",
     "date": "2026-12-21",
     "notices": [

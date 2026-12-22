@@ -212,35 +212,37 @@ serveFakeAcpAgent({
       ]);
     } else if (prompt.includes("child")) {
       const childId = `ses_child_${turn}`;
-      const rawInput = {
-        description: "Index the repository",
-        prompt: "Index every file.",
-        agent: "explore",
-        background: true,
-      };
-      send(peer, session, [
-        text(`${turn}_a`, "Starting a subagent."),
-        {
-          sessionUpdate: "tool_call",
-          toolCallId: `${turn}_subagent`,
-          title: "subagent",
-          kind: "other",
-          status: "pending",
-          rawInput,
-        },
-      ]);
-      childStatus(session, childId, "created");
-      send(peer, session, [
-        {
-          sessionUpdate: "tool_call_update",
-          toolCallId: `${turn}_subagent`,
-          status: "completed",
-          rawOutput: { output: "Started.", metadata: { status: "running", sessionID: childId } },
-        },
-        text(`${turn}_b`, "I started it."),
-      ]);
+      const earlyId = `ses_early_${turn}`;
+      send(peer, session, [text(`${turn}_a`, "Starting two subagents.")]);
+      for (const id of [childId, earlyId]) {
+        const toolCallId = `${id}_subagent`;
+        send(peer, session, [
+          {
+            sessionUpdate: "tool_call",
+            toolCallId,
+            title: "subagent",
+            kind: "other",
+            status: "in_progress",
+            rawInput: { description: "Index the repository", prompt: "Index every file.", agent: "explore" },
+          },
+        ]);
+        if (id === childId) childStatus(session, id, "created");
+      }
+      for (const id of [earlyId, childId]) {
+        send(peer, session, [
+          {
+            sessionUpdate: "tool_call_update",
+            toolCallId: `${id}_subagent`,
+            status: "completed",
+            rawOutput: { output: "Started.", metadata: { status: "running", sessionID: id } },
+          },
+        ]);
+      }
+      childStatus(session, earlyId, "created");
+      send(peer, session, [text(`${turn}_b`, "I started them.")]);
       setTimeout(() => {
         childStatus(session, childId, "completed");
+        childStatus(session, earlyId, "completed");
         logEntry({ event: "child-ended", session: session.id, sent: session.followsChildren });
         session.pending = 1;
       }, CHILD_MS);

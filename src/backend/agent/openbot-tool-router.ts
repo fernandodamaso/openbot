@@ -989,11 +989,20 @@ export class OpenBotToolRouter {
             const delegated =
               call && this.#mcpServers && !fromSubagent
                 ? yield* delegateMcpTask(this.#store, this.#mailbox, this.#mcpServers, caller, mcpSender, call).pipe(
-                    Effect.orElseSucceed(() => null),
+                    Effect.orElseSucceed(() => openBotToolFailure(sourceText("error.agent.toolRequestInvalid"))),
                   )
                 : null;
             if (!request.signal?.aborted && client.running)
-              client.respond(request.id, delegated ?? openBotToolFailure(sourceText("error.agent.toolRequestInvalid")));
+              client.respond(
+                request.id,
+                delegated ??
+                  openBotToolFailure(
+                    call
+                      ? sourceText("error.agent.mcpTaskToolsOff")
+                      : (deferredCallArgumentsError(params, client.provider) ??
+                          sourceText("error.agent.toolRequestInvalid")),
+                  ),
+              );
             return;
           }
           if (params.namespace === "openbot") {
@@ -4342,12 +4351,13 @@ export class OpenBotToolRouter {
     return [...ids];
   }
 
-  #computerRequesters(agentId: string, turnId: string): string[] {
+  #computerRequesters(agentId: string, turnId: string): string[] | null {
     const deliveries = this.#mailbox.findDeliveriesByTurn(agentId, turnId);
-    if (!deliveries.length || deliveries.some(({ delivery }) => delivery.sender.kind !== "user")) return [];
+    if (deliveries.some(({ delivery }) => delivery.sender.kind !== "user")) return null;
     const members = new Set(deliveries.map(({ delivery }) => this.#mailbox.senderMember(delivery.messageId)?.id));
-    const [memberId, ...others] = [...members];
-    return memberId === undefined || others.length ? [] : [memberId];
+    if (members.size > 1) return null;
+    const [memberId] = [...members];
+    return memberId === undefined ? [] : [memberId];
   }
 
   #chromeRequesters(agentId: string, turnId: string): string[] {
@@ -4655,7 +4665,7 @@ export class OpenBotToolRouter {
       const caller = this.#requireAgent(senderAgentId);
       const listed = this.#hooks.listModels();
       const statuses = this.#hooks.providerStatuses();
-      const named = requestedToolModel(args, listed, statuses);
+      const named = requestedToolModel(args, listed, statuses, (provider) => this.#hooks.hiddenModels?.(provider));
       if (named) requireRunnableProvider(named, statuses);
       const inherited =
         named === null
@@ -4725,7 +4735,7 @@ export class OpenBotToolRouter {
                   throw new Error(
                     sourceText("error.agent.modelNotListed", {
                       model: agent.model,
-                      models: modelList(models, agent.provider),
+                      models: modelList(models, agent.provider, (provider) => this.#hooks.hiddenModels?.(provider)),
                     }),
                   );
                 }
@@ -4831,6 +4841,7 @@ export class OpenBotToolRouter {
         runtimeRequest,
         requestModels(target, { provider, model, providerAccountId }, this.#hooks),
         statuses,
+        (ownProvider) => this.#hooks.hiddenModels?.(ownProvider),
       );
       requireRunnableChange(target, runtime, statuses);
       const ownProvider = runtime.provider ?? target.provider;

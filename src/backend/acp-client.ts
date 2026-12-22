@@ -61,8 +61,7 @@ import {
 import {
   foldAcpSubagentTool,
   foldOpenCodeChildUpdate,
-  markOpenCodeBackground,
-  noteOpenCodeLaunch,
+  foldOpenCodeLaunch,
   OPENCODE_CHILD_SESSION_UPDATES,
   OPENCODE_CHILD_UPDATE_METHOD,
   type OpenCodeLaunches,
@@ -805,7 +804,7 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
   #mainSignInCheck: Deferred.Deferred<boolean> | null = null;
   readonly #subagents = newSubagentState();
   readonly #subagentThreads = new Map<string, string>();
-  readonly #openCodeLaunches: OpenCodeLaunches = new Map();
+  readonly #openCodeLaunches = new Map<string, OpenCodeLaunches>();
   readonly #selfWakes = new WeakMap<AcpThread, { left: number; until: number; commands: string }>();
 
   constructor(
@@ -832,6 +831,7 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
       setsConfigOnlyOnChange: options.flavor.setsConfigOnlyOnChange === true,
       modelSetUnsaved: options.flavor.modelSetUnsaved,
       modelNotOffered: options.flavor.modelNotOffered,
+      loadingRefusalMs: options.flavor.loadingRefusalMs,
       listedModelRefused: options.flavor.listedModelRefused,
       modelConfigId: options.flavor.modelConfigId,
       configSetUnsaved: options.flavor.configSetUnsaved,
@@ -5253,8 +5253,9 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
       this.#emitSubagents(foldAcpSubagentTool(this.#subagents, turn.id, subagentTools, call, new Date().toISOString()));
     }
     if (this.#flavor.childSessionUpdates) {
-      noteOpenCodeLaunch(this.#openCodeLaunches, call);
-      if (call.status === "completed") this.#emitSubagents(markOpenCodeBackground(this.#subagents, call.rawOutput));
+      const launches = this.#openCodeLaunches.get(thread.id) ?? new Map();
+      this.#openCodeLaunches.set(thread.id, launches);
+      this.#emitSubagents(foldOpenCodeLaunch(this.#subagents, launches, call));
     }
   }
 
@@ -5320,7 +5321,7 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
     this.#emitSubagents(
       foldOpenCodeChildUpdate(
         this.#subagents,
-        this.#openCodeLaunches,
+        thread && this.#openCodeLaunches.get(thread.id),
         turn?.id ?? null,
         params,
         new Date().toISOString(),
@@ -5345,6 +5346,7 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
   }
 
   #stopThreadSubagents(threadId: string): void {
+    this.#openCodeLaunches.delete(threadId);
     const turnIds = new Set<string>();
     for (const [turnId, owner] of this.#subagentThreads) if (owner === threadId) turnIds.add(turnId);
     if (turnIds.size === 0) return;
@@ -5446,6 +5448,7 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
       this.#flavor.wakesAfterPromptEnds === true && this.#steersByPrompt && status === "completed" && !turn.stopped
         ? this.#selfWakesStarted(turn) + (commandWake ? 1 : 0)
         : 0;
+    this.#openCodeLaunches.delete(thread.id);
     this.#emitSubagents(endSubagentTurn(this.#subagents, turn.id, new Date().toISOString()));
     if (!this.#subagents.turns.has(turn.id)) this.#subagentThreads.delete(turn.id);
     this.#dropStreamedCopy(turn);

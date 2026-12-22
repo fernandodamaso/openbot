@@ -41,6 +41,7 @@ export const messages = defineMessages("agentSettings", {
   "agentSettings.folders.inShared": "{folder} is in the shared folder, so {agent} can already change it",
   "agentSettings.folders.inFolder": "{folder} is in {parent}, which is already added",
   "agentSettings.folders.protected": "You cannot add {folder}: it holds OpenBot data or the files of other agents",
+  "agentSettings.folders.wholeDrive": "{folder} is a whole drive. Add a folder in it",
   "agentSettings.folders.missing": "{folder} is not a folder on this computer",
   "agentSettings.folders.limit": {
     one: "You can add at most {count} folder",
@@ -209,11 +210,11 @@ export const messages = defineMessages("agentSettings", {
 
   "agentSettings.newChat.title": "New chat",
   "agentSettings.newChat.description":
-    "The agent starts fresh and can still look up this chat when it needs to. Its setup stays.",
+    "The agent starts fresh in the main chat and can still look up the old messages when it needs to. Side threads and its setup stay.",
   "agentSettings.newChat.button": "Start",
   "agentSettings.newChat.confirmTitle": "Start a new chat with {name}?",
   "agentSettings.newChat.confirmDescription":
-    "The agent starts fresh and can still look up this chat when it needs to. The messages stay visible above a divider. The instructions, model, tools, memories, workspace, and browser do not change.",
+    "The agent starts fresh in the main chat and can still look up the old messages when it needs to. The messages stay visible above a divider. Side threads, instructions, model, tools, memories, workspace, and browser do not change.",
   "agentSettings.newChat.confirm": "Start new chat",
   "agentSettings.newChat.failed": "Could not start a new chat.",
   "agentSettings.newChat.busy": "The agent is working. To start a new chat, wait until it finishes or stop it.",

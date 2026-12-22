@@ -731,6 +731,7 @@ export const messages = {
   "mobile.agent.folders.inShared": "{folder} อยู่ในโฟลเดอร์ที่แชร์ {agent} จึงเปลี่ยนได้อยู่แล้ว",
   "mobile.agent.folders.inFolder": "{folder} อยู่ใน {parent} ซึ่งเพิ่มไว้แล้ว",
   "mobile.agent.folders.protected": "เพิ่ม {folder} ไม่ได้: โฟลเดอร์นี้มีข้อมูล OpenBot หรือไฟล์ของเอเจนต์อื่น",
+  "mobile.agent.folders.wholeDrive": "{folder} คือทั้งไดรฟ์ ให้เพิ่มโฟลเดอร์ที่อยู่ข้างใน",
   "mobile.agent.folders.missing": "{folder} ไม่ใช่โฟลเดอร์บนคอมพิวเตอร์โฮสต์",
   "mobile.agent.folders.limit": { other: "เพิ่มได้สูงสุด {count} โฟลเดอร์" },
   "mobile.agent.folders.failed": "เปลี่ยนโฟลเดอร์ไม่สำเร็จ",

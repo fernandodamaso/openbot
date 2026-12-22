@@ -1,4 +1,15 @@
-import { accessSync, chmodSync, existsSync, constants as fileAccess, statSync } from "node:fs";
+import {
+  accessSync,
+  chmodSync,
+  closeSync,
+  existsSync,
+  constants as fileAccess,
+  fstatSync,
+  openSync,
+  readSync,
+  statSync,
+} from "node:fs";
+import { freemem } from "node:os";
 import { basename, dirname } from "node:path";
 import { createInterface } from "node:readline";
 import { constants, DatabaseSync, type StatementSync } from "node:sqlite";
@@ -25,6 +36,9 @@ const MAX_OPEN_DATABASES = 8;
 const ALLOWED_VTABLE_MODULES = new Set(["fts5", "fts5vocab", "rtree", "rtreecheck"]);
 
 const MODULE_PRAGMAS = new Set(["data_version", "page_size"]);
+
+const READ_AHEAD_CHUNK_BYTES = 8 * 1024 * 1024;
+const READ_AHEAD_MEMORY_SHARE = 0.8;
 
 const SQLITE_BUSY = 5;
 const SQLITE_FULL = 13;
@@ -314,9 +328,24 @@ function redactFailure(failure: AgentDatabaseFailure, databasePath: string): Age
   return { ...failure, message: failure.message.replaceAll(databasePath, basename(databasePath)) };
 }
 
+function loadFileIntoSystemCache(path: string): void {
+  try {
+    const file = openSync(path, "r");
+    try {
+      const memory = Math.min(freemem(), process.constrainedMemory() || Number.POSITIVE_INFINITY);
+      if (fstatSync(file).size > memory * READ_AHEAD_MEMORY_SHARE) return;
+      const chunk = Buffer.allocUnsafe(READ_AHEAD_CHUNK_BYTES);
+      while (readSync(file, chunk, 0, chunk.length, null) > 0);
+    } finally {
+      closeSync(file);
+    }
+  } catch {}
+}
+
 function checkIntegrity(databasePath: string): Effect.Effect<AgentDatabaseRows, HostFailure> {
   return Effect.try({
     try: () => {
+      loadFileIntoSystemCache(databasePath);
       const database = new DatabaseSync(databasePath, { readOnly: true, timeout: 5_000 });
       try {
         const rows = database

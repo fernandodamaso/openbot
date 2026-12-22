@@ -339,4 +339,5 @@ export const messages = {
     "Saya sudah selesai mengambil alih browser di tab {tabId}. Ambil snapshot baru dan lanjutkan.",
   "status.agent.takeoverLateCancelled":
     "Saya membatalkan pengambilalihan browser di tab {tabId}. Jangan coba lagi hingga saya memintanya.",
+  "status.agent.questionLateSkipped": "Saya melewati pertanyaan ini.",
 } as const satisfies PartialTranslation<typeof source>;

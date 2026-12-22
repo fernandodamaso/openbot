@@ -746,6 +746,7 @@ export const messages = {
   "mobile.agent.folders.inShared": "{folder} 位于共享文件夹中，{agent} 已可更改它",
   "mobile.agent.folders.inFolder": "{folder} 位于已添加的 {parent} 中",
   "mobile.agent.folders.protected": "无法添加 {folder}：其中包含 OpenBot 数据或其他助手的文件",
+  "mobile.agent.folders.wholeDrive": "{folder} 是整个磁盘。请添加其中的文件夹",
   "mobile.agent.folders.missing": "{folder} 不是主机电脑上的文件夹",
   "mobile.agent.folders.limit": { one: "最多可添加 {count} 个文件夹", other: "最多可添加 {count} 个文件夹" },
   "mobile.agent.folders.failed": "无法更改文件夹",

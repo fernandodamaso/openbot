@@ -1,5 +1,37 @@
 [
   {
+    "version": "0.94.0",
+    "date": "2026-12-21",
+    "notices": ["Zaktualizuj dołączony serwer do wersji 0.94.0, aby korzystać z nowych funkcji serwera i poprawek."],
+    "groups": [
+      {
+        "type": "added",
+        "items": [
+          "Używaj OpenBot w języku Bahasa Indonesia. Wybierz go w Ustawieniach › Język.",
+          "Agent może rozpocząć nowy czat dla innego agenta. Włącz „Agent rozpoczyna nowe czaty” w ustawieniach tamtego agenta."
+        ]
+      },
+      {
+        "type": "changed",
+        "items": [
+          "Uruchomienia rutyn w czacie są bardziej zwarte. Każde uruchomienie pokazuje jedną linię, a tylko nieudane uruchomienie pokazuje pod nią powód.",
+          "Strona w czacie nie staje się już tłem jednym kliknięciem. Kliknij na stronie „Więcej akcji”, a potem „Użyj jako tła”."
+        ]
+      },
+      {
+        "type": "fixed",
+        "items": [
+          "OpenBot znów da się uruchomić nawet przy bardzo dużej historii wiadomości. Sprawdzenie bazy danych przy starcie jest też dużo szybsze na wolnym dysku.",
+          "Duże harmonogramy już nie spowalniają serwera.",
+          "Czat nie zostaje już na „Analizowanie…” po zakończeniu pracy przez agenta.",
+          "Claude kompaktuje czat przy rozmiarze, który ustawisz w „Kompaktuj czaty przy”. Zmienna środowiskowa już nie zastępuje tego rozmiaru.",
+          "Użycie uwzględnia pracę subagentów Codex i Claude.",
+          "Przenoszenie zatrzymuje się i pokazuje błąd, gdy serwer nie odpowiada. Wcześniej pasek postępu mógł pokazywać ten sam procent nawet do 40 minut."
+        ]
+      }
+    ]
+  },
+  {
     "version": "0.93.0",
     "date": "2026-12-21",
     "notices": ["Zaktualizuj dołączony serwer do wersji 0.93.0, aby korzystać z nowych funkcji serwera."],

@@ -1,5 +1,37 @@
 [
   {
+    "version": "0.94.0",
+    "date": "2026-12-21",
+    "notices": ["Perbarui server yang Anda ikuti ke versi 0.94.0 untuk menggunakan fitur dan perbaikan server baru."],
+    "groups": [
+      {
+        "type": "added",
+        "items": [
+          "Gunakan OpenBot dalam Bahasa Indonesia. Pilih di Pengaturan > Bahasa.",
+          "Agen dapat memulai obrolan baru untuk agen lain. Aktifkan “Agen memulai obrolan baru” di pengaturan agen lain tersebut."
+        ]
+      },
+      {
+        "type": "changed",
+        "items": [
+          "Proses rutinitas dalam obrolan kini lebih ringkas. Setiap proses menampilkan satu baris, dan hanya proses yang gagal menampilkan alasannya di bawahnya.",
+          "Halaman dalam obrolan tidak lagi menjadi latar jendela hanya dengan satu klik. Klik “Tindakan lainnya” pada halaman, lalu klik “Gunakan sebagai latar jendela”."
+        ]
+      },
+      {
+        "type": "fixed",
+        "items": [
+          "OpenBot kini bisa dijalankan lagi meskipun riwayat pesannya sangat besar. Pemeriksaan basis data saat dimulai juga jauh lebih cepat pada disk yang lambat.",
+          "Jadwal besar tidak lagi memperlambat server.",
+          "Obrolan tidak lagi tertahan di “Sedang dipikirkan…” setelah agen selesai bekerja.",
+          "Claude memadatkan obrolan pada ukuran yang Anda atur di “Padatkan obrolan saat mencapai”. Variabel lingkungan tidak lagi menggantikan ukuran tersebut.",
+          "Penggunaan menghitung pekerjaan subagen Codex dan Claude.",
+          "Transfer berhenti dan menampilkan galat saat server tidak merespons. Sebelumnya, bilah kemajuan bisa tetap pada persen yang sama hingga 40 menit."
+        ]
+      }
+    ]
+  },
+  {
     "version": "0.93.0",
     "date": "2026-12-21",
     "notices": ["Perbarui server yang Anda ikuti ke versi 0.93.0 untuk menggunakan fitur server baru."],

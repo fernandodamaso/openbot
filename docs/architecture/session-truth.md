@@ -447,6 +447,11 @@ same object (see [host truth counter sink](host-truth-shadow.md#counter-sink)).
 | `d1` (`preview`) | Each isolate writes its counts to D1 with one upsert. This is the earlier behaviour. |
 | `object` (production since 2026-12-05, and `test`) | Each isolate sends its counts to the sink after 300 s, or by the `*/1` cron. The sink adds them and writes all of them to D1 with one batch about once a minute (alarm). |
 
+- Each isolate has one buffer for all counters of the main Worker that wait: the host, ticket and
+  membership truth reads go to `host_truth_differences`, and the session truth and billing copy
+  counts go to `session_truth_counters`. One flush sends both tables, so an isolate makes at most
+  one sink call for each table in 300 s, plus the `*/1` cron. The objects Worker has its own buffer
+  for the `object.*` counts.
 - The sink uses the same upsert SQL and the same tables (`session_truth_counters`,
   `host_truth_differences`), so the gate queries do not change.
 - The sink removes a count only after the D1 batch succeeds. When the batch fails, it tries again

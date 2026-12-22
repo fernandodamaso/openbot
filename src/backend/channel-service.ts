@@ -67,6 +67,7 @@ import {
   isEmptyHistoryScope,
   resolveHistoryScope,
   runHistoryFilter,
+  runHistoryScope,
   scanHistory,
 } from "./channel-history-scope";
 import type { ChannelImages } from "./channel-images";
@@ -1245,7 +1246,7 @@ export class ChannelService {
     assignments: readonly ChannelAssignment[],
   ): boolean {
     const root = tasks.get(task.rootTaskId);
-    if (root && (root.state === "paused" || root.state === "failed" || root.state === "cancelled")) return true;
+    if (stopped(root)) return true;
     return (
       assignments.some(
         (assignment) =>
@@ -1529,7 +1530,7 @@ export class ChannelService {
       let task = candidateTask;
       const rootId = task.rootTaskId;
       const root = yield* channelSync(() => this.store.task(channelId, rootId));
-      if (root && (root.state === "paused" || root.state === "failed" || root.state === "cancelled")) continue;
+      if (stopped(root)) continue;
       if (!task.ownerAgentId) {
         const [onlyMember, ...otherMembers] = this.eligibleMembers(channel);
         if (onlyMember && otherMembers.length === 0) {
@@ -2046,10 +2047,28 @@ export class ChannelService {
     return !this.store.hasAgentAssignmentInState(agentId, ACTIVE_ASSIGNMENT_STATES);
   }
 
-  hasActiveWork(): boolean {
-    return (
-      this.store.hasAssignmentInState(ACTIVE_ASSIGNMENT_STATES) || this.store.hasTaskInState(["queued", "running"])
-    );
+  hasActiveWork(waitsForLimitReset: (agentId: string) => boolean = () => false): boolean {
+    if (this.store.hasAssignmentInState(ACTIVE_ASSIGNMENT_STATES)) return true;
+    const archived = this.store.archivedIds();
+    return this.store
+      .channelIdsWithTaskInState(["queued"])
+      .filter((id) => !archived.has(id) && !this.#deletedChannels.has(id))
+      .some((channelId) => {
+        const tasks = this.store.tasks(channelId);
+        const progresses = progressesWithoutLiveWork(tasks, (task) =>
+          this.#startWaitsForLimit(task, waitsForLimitReset),
+        );
+        return tasks.some((task) => task.state === "queued" && progresses(task));
+      });
+  }
+
+  #startWaitsForLimit(task: ChannelTask, waitsForLimitReset: (agentId: string) => boolean): boolean {
+    if (task.ownerAgentId) return waitsForLimitReset(task.ownerAgentId);
+    const channel = this.store.get(task.channelId);
+    const [onlyMember, ...otherMembers] = this.eligibleMembers(channel);
+    if (onlyMember && otherMembers.length === 0) return waitsForLimitReset(onlyMember);
+    const lead = channel.leadAgentId;
+    return lead !== null && (waitsForLimitReset(lead) || this.hooks.failedOver?.(lead) === true);
   }
 
   queueHold(agentId: string): QueueHold | null {
@@ -2112,7 +2131,7 @@ export class ChannelService {
       const agentId = task.ownerAgentId;
       if (task.state !== "queued" || !agentId || this.hooks.usageLimited?.(agentId)) return [];
       const root = byId.get(task.rootTaskId);
-      if (root && (root.state === "paused" || root.state === "failed" || root.state === "cancelled")) return [];
+      if (stopped(root)) return [];
       if (assignments.some((assignment) => assignment.taskId === task.id)) return [];
       if (task.dependencies.some((id) => !dependencySettled(id))) return [];
       if (assignments.some((assignment) => assignment.agentId === agentId)) {
@@ -3734,7 +3753,38 @@ export class ChannelService {
           accepted: false,
           reason: `A channel memory has at most ${INPUT_LIMITS.agentMemoryText} characters, and this text has ${text.length}. Save each fact as its own shorter memory.`,
         };
-      yield* channelSync(() => this.memories.saveFromTool(channelId, text, turnId, `channel-memory:${operationId}`));
+      const memoryCommandId = `channel-memory:${operationId}`;
+      if ((yield* channelSync(() => this.store.database.commandResult(memoryCommandId))) !== undefined)
+        return { accepted: true };
+      const forgetMemoryIds = [
+        ...new Set(
+          (Array.isArray(args.forgetMemoryIds) ? args.forgetMemoryIds : [])
+            .filter(isString)
+            .map((id) => /^\[?([^\]\s]+)/u.exec(id.trim())?.[1] ?? ""),
+        ),
+      ];
+      const memoriesHidden = runHistoryScope(tasks, task) !== undefined;
+      if (memoriesHidden && forgetMemoryIds.length > 0)
+        return {
+          accepted: false,
+          reason: "This request leaves out the saved channel memories, so it cannot forget any. Nothing was saved.",
+        };
+      const memories = yield* channelSync(() => this.memories.list(channelId));
+      const agentSaved = new Set(memories.filter((memory) => memory.origin === "automatic").map((memory) => memory.id));
+      if (forgetMemoryIds.some((memoryId) => !agentSaved.has(memoryId)))
+        return {
+          accepted: false,
+          reason: "forgetMemoryIds can name only memories that agents saved. Nothing was forgotten or saved.",
+        };
+      const fullMemories = yield* channelSync(() =>
+        this.memories.memoriesWhenFullFor(channelId, text, forgetMemoryIds.length),
+      );
+      if (fullMemories)
+        return {
+          accepted: false,
+          reason: channelMemoryFullReason(fullMemories, this.memories.limit(), memoriesHidden),
+        };
+      yield* channelSync(() => this.memories.saveFromTool(channelId, text, turnId, memoryCommandId, forgetMemoryIds));
       this.hooks.memoriesChanged?.(channelId);
       return { accepted: true };
     }
@@ -4430,6 +4480,36 @@ function resolveRetry(task: ChannelTask, now: boolean): ChannelTask {
   };
 }
 
+function stopped(task: ChannelTask | null | undefined): boolean {
+  return task != null && STOPPED_TASK_STATES.includes(task.state);
+}
+
+function progressesWithoutLiveWork(
+  tasks: readonly ChannelTask[],
+  startWaitsForLimit: (task: ChannelTask) => boolean,
+): (task: ChannelTask) => boolean {
+  const byId = new Map(tasks.map((task) => [task.id, task]));
+  const known = new Map<string, boolean>();
+  const progresses = (task: ChannelTask): boolean => {
+    const cached = known.get(task.id);
+    if (cached !== undefined) return cached;
+    known.set(task.id, false);
+    const result = mayProgress(task);
+    known.set(task.id, result);
+    return result;
+  };
+  const mayProgress = (task: ChannelTask): boolean => {
+    if (settled(task)) return true;
+    if (stopped(byId.get(task.rootTaskId))) return false;
+    if (task.state !== "queued" && task.state !== "waiting") return false;
+    const dependencies = task.dependencies.map((id) => byId.get(id));
+    if (dependencies.some((dependency) => !dependency || !progresses(dependency))) return false;
+    if (task.state === "queued") return !startWaitsForLimit(task);
+    return dependencies.some((dependency) => dependency && !settled(dependency));
+  };
+  return progresses;
+}
+
 function releasedParent(tasks: readonly ChannelTask[], task: ChannelTask, state: string): ChannelTask[] {
   const parent = task.parentTaskId ? tasks.find((item) => item.id === task.parentTaskId) : undefined;
   if (
@@ -4490,6 +4570,14 @@ export function descendants(tasks: readonly ChannelTask[], id: string): ChannelT
   }
   return tasks.filter((task) => selected.has(task.id) && !terminal(task));
 }
+function channelMemoryFullReason(memories: readonly ChannelMemory[], limit: number, memoriesHidden: boolean): string {
+  const full = `This channel has ${memories.length} of ${limit} memories.`;
+  const agentSaved = memories.filter((memory) => memory.origin === "automatic").map((memory) => memory.id);
+  if (memoriesHidden || agentSaved.length === 0)
+    return `${full} ${memoriesHidden ? "This request leaves out the saved memories" : "People saved all of them"}, so do not forget any. Tell the user that this fact was not saved, and that they can delete old memories in the Memories panel of this channel.`;
+  return `${full} To make room, call channel_remember again with forgetMemoryIds: the ids of memories that are no longer true, or of two related memories when you save their combined text. Only these memories, which agents saved, can be forgotten: ${agentSaved.join(", ")}. Tell the user which memories you forgot.`;
+}
+
 function resourcesConflict(left: string[], right: string[]): boolean {
   return conflictingResource(left, right) !== undefined;
 }

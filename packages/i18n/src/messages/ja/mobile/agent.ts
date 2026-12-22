@@ -765,6 +765,7 @@ export const messages = {
   "mobile.agent.folders.inFolder": "{folder} は追加済みの {parent} 内にあります",
   "mobile.agent.folders.protected":
     "{folder} は追加できません。OpenBot のデータか他のエージェントのファイルが含まれています",
+  "mobile.agent.folders.wholeDrive": "{folder} はドライブ全体です。その中のフォルダを追加してください",
   "mobile.agent.folders.missing": "{folder} はホストのコンピューター上のフォルダではありません",
   "mobile.agent.folders.limit": { other: "追加できるフォルダーは最大 {count} 個です" },
   "mobile.agent.folders.failed": "フォルダーを変更できませんでした",

@@ -459,7 +459,7 @@ export const messages = {
   "error.provider.hermesRequestInvalid":
     "모델이 Hermes의 요청 형식을 거부했습니다. 새 채팅을 시작하거나 다른 모델을 선택하세요.",
   "error.provider.hermesTurnFailed":
-    "Hermes가 이번 턴을 완료하지 못했습니다. 응답에 이유가 있으면 그 안내를 따르세요. 없으면 이 에이전트의 MCP 서버를 사용할 수 없는 상태일 수 있습니다. 마켓플레이스, 앱에서 확인한 다음 메시지를 다시 보내세요.",
+    "Hermes가 이번 턴을 완료하지 못했습니다. 위의 응답에 이유가 있으면 그 안내를 따르세요. 없으면 메시지를 다시 보내거나 이 에이전트에 다른 모델을 선택하세요.",
   "error.provider.hermesProviderFailed":
     "모델 제공자가 오류를 반환해서 Hermes가 이번 턴을 완료하지 못했습니다. 아래 제공자 메시지의 안내를 따르거나 이 에이전트에 다른 모델을 선택한 다음 메시지를 다시 보내세요.\n{detail}",
   "error.provider.hermesRefused":
@@ -493,6 +493,8 @@ export const messages = {
     "다른 계정이나 API 키가 받은 추론이라서 {provider}이(가) 이 채팅의 이전 추론을 수락하지 않았어요. OpenBot이 채팅 기록으로 새 {provider} 세션을 시작했어요. 다시 시도해 주세요.",
   "error.provider.blankHistoryText":
     "저장된 기록에 빈 메시지가 있어서 모델이 이 채팅을 수락하지 않았어요. OpenBot이 채팅 기록으로 새 {provider} 세션을 시작했어요. 다시 시도해 주세요.",
+  "error.provider.duplicateToolResult":
+    "저장된 기록에 한 도구 호출의 결과가 두 개 있어서 모델이 이 채팅을 수락하지 않았어요. OpenBot이 채팅 기록으로 새 {provider} 세션을 시작했어요. 다시 시도해 주세요.",
   "error.provider.codexHistoryItemMissing":
     "저장된 기록의 항목이 없어서 Codex가 이 채팅을 계속할 수 없었어요. OpenBot이 채팅 기록으로 새 Codex 세션을 시작했어요. 다시 시도해 주세요.",
   "error.provider.codexRequestRefused":

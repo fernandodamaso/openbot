@@ -1,5 +1,39 @@
 [
   {
+    "version": "0.94.0",
+    "date": "2026-12-21",
+    "notices": [
+      "Yeni sunucu özelliklerini ve düzeltmelerini kullanmak için katıldığınız sunucuyu 0.94.0 sürümüne güncelleyin."
+    ],
+    "groups": [
+      {
+        "type": "added",
+        "items": [
+          "OpenBot’u Bahasa Indonesia dilinde kullanın. Bu dili Ayarlar › Dil seçimi bölümünden seçin.",
+          "Bir ajan, başka bir ajan için yeni sohbet başlatabilir. Diğer ajanın ayarlarında “Ajan yeni sohbetler başlatır” seçeneğini açın."
+        ]
+      },
+      {
+        "type": "changed",
+        "items": [
+          "Sohbetteki rutin çalıştırmaları daha kompakt. Her çalıştırma tek satır gösterir; yalnızca başarısız bir çalıştırma nedenini altında gösterir.",
+          "Sohbetteki bir sayfa artık tek tıklamayla arka plan olmaz. Sayfada “Daha fazla işlem”e tıklayın, ardından “Arka plan olarak kullan”ı seçin."
+        ]
+      },
+      {
+        "type": "fixed",
+        "items": [
+          "OpenBot, mesaj geçmişi çok büyük olduğunda da artık açılabiliyor. Başlangıçtaki veritabanı denetimi de yavaş bir diskte çok daha hızlı.",
+          "Büyük rutin takvimleri artık sunucuyu yavaşlatmaz.",
+          "Ajan işini bitirdikten sonra sohbet artık “Üzerinde düşünülüyor…” durumunda kalmaz.",
+          "Claude, sohbetleri “Sohbetleri sıkıştırma boyutu” ayarında belirlediğiniz boyutta sıkıştırır. Bir ortam değişkeni artık bu boyutun yerini almaz.",
+          "Kullanım, Codex ve Claude alt ajanlarının çalışmalarını da sayar.",
+          "Sunucu yanıt vermediğinde “Aktarım” durur ve bir hata gösterir. Önceden ilerleme çubuğu 40 dakikaya kadar aynı yüzdede kalabiliyordu."
+        ]
+      }
+    ]
+  },
+  {
     "version": "0.93.0",
     "date": "2026-12-21",
     "notices": ["Yeni sunucu özelliklerini kullanmak için katıldığınız sunucuyu 0.93.0 sürümüne güncelleyin."],

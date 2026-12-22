@@ -45,6 +45,7 @@ export const messages = {
   "agentSettings.folders.inFolder": "{folder} は追加済みの {parent} 内にあります",
   "agentSettings.folders.protected":
     "{folder} は追加できません。OpenBot のデータか他のエージェントのファイルが含まれています",
+  "agentSettings.folders.wholeDrive": "{folder} はドライブ全体です。その中のフォルダを追加してください",
   "agentSettings.folders.missing": "{folder} はこのコンピューター上のフォルダーではありません",
   "agentSettings.folders.limit": { other: "追加できるフォルダーは最大 {count} 個です" },
   "agentSettings.folders.browse.places": "移動",
@@ -191,11 +192,11 @@ export const messages = {
 
   "agentSettings.newChat.title": "新しいチャット",
   "agentSettings.newChat.description":
-    "エージェントは新しく始めますが、必要なときはこのチャットを検索できます。設定はそのままです。",
+    "エージェントはメインチャットで新しく始めますが、必要なときは以前のメッセージを検索できます。サイドスレッドと設定はそのままです。",
   "agentSettings.newChat.button": "開始",
   "agentSettings.newChat.confirmTitle": "{name} と新しいチャットを始めますか？",
   "agentSettings.newChat.confirmDescription":
-    "エージェントは新しく始めますが、必要なときはこのチャットを検索できます。メッセージは区切り線の上に表示されたままです。指示、モデル、ツール、メモリー、ワークスペース、ブラウザーは変わりません。",
+    "エージェントはメインチャットで新しく始めますが、必要なときは以前のメッセージを検索できます。メッセージは区切り線の上に表示されたままです。サイドスレッド、指示、モデル、ツール、メモリー、ワークスペース、ブラウザーは変わりません。",
   "agentSettings.newChat.confirm": "新しいチャットを開始",
   "agentSettings.newChat.failed": "新しいチャットを始められませんでした。",
   "agentSettings.newChat.busy":

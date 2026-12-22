@@ -751,6 +751,7 @@ export const messages = defineMessages("mobile.agent", {
   "mobile.agent.folders.inShared": "{folder} is in the shared folder, so {agent} can already change it",
   "mobile.agent.folders.inFolder": "{folder} is in {parent}, which is already added",
   "mobile.agent.folders.protected": "You cannot add {folder}: it holds OpenBot data or the files of other agents",
+  "mobile.agent.folders.wholeDrive": "{folder} is a whole drive. Add a folder in it",
   "mobile.agent.folders.missing": "{folder} is not a folder on the host computer",
   "mobile.agent.folders.limit": {
     one: "You can add at most {count} folder",

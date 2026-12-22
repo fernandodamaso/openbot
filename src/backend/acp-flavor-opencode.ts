@@ -107,6 +107,8 @@ function isOpenCodeServiceFailure(error: unknown): boolean {
 
 const OPENCODE_PROMPT_MEDIA_BASE64_BYTES = 8 * 1024 * 1024;
 
+const OPENCODE_LOADING_REFUSAL_MS = 4_000;
+
 export const OPENCODE_INTERNAL_FAILURE = "Internal error: Internal service failure";
 
 export function isOpenCodeInternalFailure(error: unknown): boolean {
@@ -396,6 +398,7 @@ export const OPENCODE_ACP_FLAVOR: AcpFlavor = {
   },
   keepModelsOnRefreshFailure: true,
   partialModelsAtStart: true,
+  loadingRefusalMs: OPENCODE_LOADING_REFUSAL_MS,
   modelNotOffered: (error) => error.code === -32602 && isRecord(error.data) && typeof error.data.modelId === "string",
   streamAnswerBeforePromptReturns: true,
   thoughtsInsideAnswer: true,

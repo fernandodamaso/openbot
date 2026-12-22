@@ -213,6 +213,13 @@ when a server is idle or boat stops a sandbox; and `error` and `deleted`. The Wo
    file, and after a migration, the check runs in a separate database host process, so the main
    thread stays free. When that process cannot start or run the check, a worker thread of the main
    process runs it. Only when the worker thread also cannot run it does the main thread run it.
+
+   The check reads one 4 KB page at a time, in tree order. On a busy network disk this is very slow:
+   a 24.8 GB file kept one server offline for 34 minutes. Thus the host process first reads the file
+   in order into the system cache, when the file fits in 80% of the free memory. On a test disk with
+   1,500 reads a second and 443 MB/s, the check of a 422 MB file took 1 second and not 55 seconds. A
+   larger file gets the same check without this step. The worker and main threads never do this step:
+   when a process closes a second descriptor of the database, it loses its SQLite locks.
 6. **Start after a failure.** A client that cannot reach the host first calls
    `GET /v2/hosting/servers/:id/status` (owner or member; 404 for a host that is not a hosted
    server). It returns `{serverId, state, error, sleeping}` and writes nothing, so it does not count

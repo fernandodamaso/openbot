@@ -465,7 +465,7 @@ export const messages = {
   "error.provider.hermesRequestInvalid":
     "Model menolak format permintaan Hermes. Mulai obrolan baru atau pilih model lain.",
   "error.provider.hermesTurnFailed":
-    "Hermes gagal menyelesaikan giliran ini. Jika balasannya menyebutkan alasan, ikuti petunjuknya. Jika tidak, salah satu server MCP agen ini mungkin tidak tersedia. Periksa di Marketplace > Aplikasi, lalu kirim ulang pesan Anda.",
+    "Hermes gagal menyelesaikan giliran ini. Jika balasan di atas menyebutkan alasannya, ikuti petunjuknya. Jika tidak, kirim ulang pesan Anda atau pilih model lain untuk agen ini.",
   "error.provider.hermesProviderFailed":
     "Hermes gagal menyelesaikan giliran ini karena penyedia modelnya mengembalikan kesalahan. Ikuti petunjuk dalam pesan penyedia di bawah atau pilih model lain untuk agen ini, lalu kirim ulang pesan Anda.\n{detail}",
   "error.provider.hermesRefused":
@@ -499,6 +499,8 @@ export const messages = {
     "{provider} tidak menerima penalaran sebelumnya dalam obrolan ini karena penalaran itu diterima oleh akun atau kunci API lain. OpenBot memulai sesi {provider} baru dengan riwayat obrolan. Coba lagi.",
   "error.provider.blankHistoryText":
     "Model tidak menerima obrolan ini karena riwayat tersimpannya memuat pesan kosong. OpenBot memulai sesi {provider} baru dengan riwayat obrolan. Coba lagi.",
+  "error.provider.duplicateToolResult":
+    "Model tidak menerima obrolan ini karena riwayat tersimpannya memuat dua hasil untuk satu panggilan alat. OpenBot memulai sesi {provider} baru dengan riwayat obrolan. Coba lagi.",
   "error.provider.codexHistoryItemMissing":
     "Codex gagal melanjutkan obrolan ini karena ada item yang hilang dari riwayat tersimpan. OpenBot memulai sesi Codex baru dengan riwayat obrolan. Coba lagi.",
   "error.provider.codexRequestRefused":

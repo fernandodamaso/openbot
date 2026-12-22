@@ -540,6 +540,45 @@ try {
       ),
     [extraBackupField, extraEntryField, extraToolField].map((call) => call.text).join("\n"),
   );
+  const hueChoices =
+    "avatarHue: Invalid avatar hue. Use the nearest of 0 red, 30 orange, 55 yellow, 100 lime, 150 green, 185 cyan, 215 blue, 245 indigo, 280 violet, 320 magenta, or null for automatic. Correct the arguments and retry.";
+  const agentsBeforeHues = JSON.stringify(store.list().map(({ id, name, avatarHue }) => ({ id, name, avatarHue })));
+  const painter = { name: "Painter", description: "Painter", initialMessage: "Hello." };
+  const refusedHues = [];
+  for (const avatarHue of [120, 210]) {
+    refusedHues.push(
+      await callTool(`create with hue ${avatarHue}`, coordinator.id, "create_agent", { ...painter, avatarHue }),
+      await callTool(`update with hue ${avatarHue}`, coordinator.id, "update_profile", {
+        agentId: worker.id,
+        name: "Renamed",
+        avatarHue,
+      }),
+    );
+  }
+  pass(
+    "create_agent and update_profile refuse a color that is not in the list, and name the accepted colors",
+    refusedHues.every((call) => refused(call, hueChoices)),
+    refusedHues.map((call) => call.text).join("\n"),
+  );
+  pass(
+    "A refused color creates no agent and changes no agent",
+    JSON.stringify(store.list().map(({ id, name, avatarHue }) => ({ id, name, avatarHue }))) === agentsBeforeHues,
+  );
+  const painted = await callTool("create with a listed hue", coordinator.id, "create_agent", {
+    ...painter,
+    avatarHue: 215,
+  });
+  const unpainted = await callTool("create with the automatic hue", coordinator.id, "create_agent", {
+    ...painter,
+    name: "Automatic",
+    avatarHue: null,
+  });
+  const hueOf = (name: string) => store.list().find((agent) => agent.name === name)?.avatarHue;
+  pass(
+    "create_agent accepts a listed color and null",
+    painted.success && unpainted.success && hueOf("Painter") === 215 && hueOf("Automatic") === null,
+    `${painted.text}\n${unpainted.text}`,
+  );
   const afterFailures = storedAgent(worker.id);
   pass(
     "A refused request changes nothing, the name in the same call included",

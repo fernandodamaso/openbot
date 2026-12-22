@@ -764,6 +764,7 @@ export const messages = {
   "mobile.agent.folders.inShared": "{folder} נמצאת בתיקייה המשותפת, ולכן {agent} כבר יכול לשנות אותה",
   "mobile.agent.folders.inFolder": "{folder} נמצאת ב-{parent}, שכבר נוספה",
   "mobile.agent.folders.protected": "אי אפשר להוסיף את {folder}: היא מכילה נתונים של OpenBot או קבצים של סוכנים אחרים",
+  "mobile.agent.folders.wholeDrive": "{folder} הוא כונן שלם. אפשר להוסיף תיקייה שבתוכו",
   "mobile.agent.folders.missing": "{folder} אינה תיקייה במחשב המארח",
   "mobile.agent.folders.limit": {
     one: "אפשר להוסיף לכל היותר תיקייה אחת",

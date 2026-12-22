@@ -845,6 +845,7 @@ export const messages = {
   "mobile.agent.folders.inShared": "{folder} في المجلد المشترك، لذا يمكن لـ {agent} تغييره بالفعل",
   "mobile.agent.folders.inFolder": "{folder} في {parent}، وهو مضاف بالفعل",
   "mobile.agent.folders.protected": "لا يمكنك إضافة {folder}: يحتوي على بيانات OpenBot أو ملفات وكلاء آخرين",
+  "mobile.agent.folders.wholeDrive": "{folder} قرص كامل. أضف مجلدًا بداخله",
   "mobile.agent.folders.missing": "{folder} ليس مجلدًا على حاسوب المضيف",
   "mobile.agent.folders.limit": {
     zero: "لا يمكنك إضافة مجلدات",

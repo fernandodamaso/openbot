@@ -325,7 +325,7 @@ function readConfig(): Config {
     eventHeadSha: process.env.EVENT_HEAD_SHA?.trim() ?? "",
     triggerCommentId: DIGITS_ONLY.test(rawTrigger) ? rawTrigger : "",
     fullReview: process.env.FULL_REVIEW === "true",
-    model: process.env.MODEL?.trim() || "claude-opus-5-5",
+    model: process.env.MODEL?.trim() || "claude-opus-5-6",
     statusContext: process.env.STATUS_CONTEXT?.trim() || "NorbiAI review",
     timeoutMs: parseMs("REVIEW_TIMEOUT_MS", 900_000),
   };
@@ -784,9 +784,7 @@ function prepareReview(
         `Review section ${index + 1} of ${sections.length} and its direct effects. Other sections are reviewed separately. Large files can continue across sections. Copy the final section code to receipt in the review.`,
       );
     } else if (!active.length) {
-      parts.push(
-        "All changes in scope are inline. No findings are open. Use zero tools by default. If evidence is missing, combine the checks in one read-only command. Stop when you can decide.",
-      );
+      parts.push("All changes in scope are inline. No findings are open.");
     }
     if (!index && active.length)
       parts.push(

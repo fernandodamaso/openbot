@@ -772,6 +772,7 @@ export const messages = {
   "mobile.agent.folders.inFolder": "{folder} staat in {parent}, en die map is al toegevoegd",
   "mobile.agent.folders.protected":
     "Je kunt {folder} niet toevoegen: de map bevat OpenBot-gegevens of bestanden van andere agents",
+  "mobile.agent.folders.wholeDrive": "{folder} is een hele schijf. Voeg een map erin toe",
   "mobile.agent.folders.missing": "{folder} is geen map op de hostcomputer",
   "mobile.agent.folders.limit": {
     one: "Je kunt maximaal {count} map toevoegen",
