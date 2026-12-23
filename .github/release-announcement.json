@@ -1,10 +1,10 @@
 {
-  "version": "0.94.0",
+  "version": "0.95.0",
   "highlights": [
-    "Update your joined server to 0.94.0 to use the new server features and fixes.",
-    "OpenBot starts again when it has a very large message history, and starts faster on a slow disk.",
-    "Use OpenBot in Bahasa Indonesia.",
-    "Let an agent start a new chat for another agent. You turn this on in the settings of the other agent.",
-    "Chats no longer stay on \"Thinking it through…\" after the agent finished its work."
+    "Update your joined server to 0.95.0 to use the new server features and fixes.",
+    "Set the model and effort of all your agents on one page in Server settings > Agent defaults.",
+    "Set up OpenBot on a new computer in a short chat, with your AI plan or a free model.",
+    "OpenBot no longer closes soon after each start when a Codex or Claude chat has a very large turn.",
+    "Hosted servers no longer restart again and again when agents leave large temporary files."
   ]
 }

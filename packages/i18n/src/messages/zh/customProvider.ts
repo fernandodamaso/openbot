@@ -27,7 +27,7 @@ export const messages = {
   "customProvider.error.modelsLimit": "最多只能添加 {max} 个模型。",
   "customProvider.error.modelIdRequired": "输入模型 ID。",
   "customProvider.error.modelIdDuplicate": "该服务商已列出 {id}。",
-  "customProvider.error.modelIdInvalid": "无法使用此模型 ID。请删除空格、引号和其他标点。",
+  "customProvider.error.modelIdInvalid": "无法使用此模型 ID。请删除引号和其他标点。",
   "customProvider.error.contextWindowInvalid": "请输入 {min} 到 {max} 之间的整数个 token。",
   "customProvider.error.maxOutputInvalid": "请输入 {min} 到 {max} 之间的整数个 token。",
   "customProvider.error.maxOutputNeedsWindow": "最大输出需要上下文窗口。",

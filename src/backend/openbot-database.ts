@@ -47,6 +47,7 @@ import {
 import {
   type ProviderHistoryCompactionBatch,
   type ProviderHistoryImportState,
+  type ProviderHistoryItemCursor,
   type ProviderHistorySessionInput,
   type ProviderHistoryStagedItem,
   type ProviderHistoryStagedTurn,
@@ -550,7 +551,6 @@ export class OpenBotDatabase {
     messages: readonly ConversationMessage[];
     throughItemIndex?: number;
     complete: boolean;
-    compact?: boolean;
     detail?: unknown;
   }): void {
     withTransaction(this.connection, () => {
@@ -566,10 +566,7 @@ export class OpenBotDatabase {
       if (input.throughItemIndex !== undefined) {
         this.#providerHistory.markItemsImportedThrough(input.sessionId, input.turnId, input.throughItemIndex);
       }
-      if (input.complete) {
-        this.#providerHistory.markTurnImported(input.sessionId, input.turnId);
-        if (input.compact) this.#providerHistory.compactImportedTurn(input.sessionId, input.turnId);
-      }
+      if (input.complete) this.#providerHistory.markTurnImported(input.sessionId, input.turnId);
     });
   }
 
@@ -723,6 +720,14 @@ export class OpenBotDatabase {
     pendingOnly?: boolean;
   }): ProviderHistoryStagedItem[] {
     return this.#providerHistory.readStagedItems(input);
+  }
+
+  compactImportedProviderHistoryTurn(
+    sessionId: string,
+    turnId: string,
+    after?: ProviderHistoryItemCursor,
+  ): ProviderHistoryItemCursor | null {
+    return this.#providerHistory.compactImportedTurn(sessionId, turnId, after);
   }
 
   compactImportedProviderHistory(afterRowId: number): ProviderHistoryCompactionBatch {

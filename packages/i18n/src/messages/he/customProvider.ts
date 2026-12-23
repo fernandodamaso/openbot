@@ -29,7 +29,7 @@ export const messages = {
   "customProvider.error.modelsLimit": "אפשר להוסיף עד {max} מודלים.",
   "customProvider.error.modelIdRequired": "יש להזין מזהה מודל.",
   "customProvider.error.modelIdDuplicate": "הספק הזה כבר כולל את {id}.",
-  "customProvider.error.modelIdInvalid": "לא ניתן להשתמש במזהה המודל הזה. יש להסיר רווחים, מרכאות וסימני פיסוק אחרים.",
+  "customProvider.error.modelIdInvalid": "לא ניתן להשתמש במזהה המודל הזה. יש להסיר מרכאות וסימני פיסוק אחרים.",
   "customProvider.error.contextWindowInvalid": "יש להזין מספר שלם של אסימונים בין {min} ל-{max}.",
   "customProvider.error.maxOutputInvalid": "יש להזין מספר שלם של אסימונים בין {min} ל-{max}.",
   "customProvider.error.maxOutputNeedsWindow": "פלט מרבי דורש חלון הקשר.",

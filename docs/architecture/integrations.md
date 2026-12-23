@@ -20,7 +20,7 @@ computer of the user who signs in. A sign-in uses one of these kinds:
 
 | Kind | Example | On this computer | On a joined server |
 | --- | --- | --- | --- |
-| Loopback callback | URL MCP servers (`McpOAuth`), Codex browser sign-in, a page that an agent's CLI prints | The page sends the browser to `http://127.0.0.1:<port>/...`. The MCP listener uses port 28417 and takes the paths `/mcp-auth` and `/callback` ([`mcp-oauth-redirect-server.ts`](../../src/main/mcp-oauth-redirect-server.ts)). A sign-in on this computer registers `/callback` first: New Relic accepts a loopback page only on a common path such as `/callback` (#13216). A client that never finished a sign-in at `/mcp-auth` registers again. A sign-in that another computer opens (relay or live view) keeps `/mcp-auth`, because clients older than 0.70.0 take only that path. A server that refuses one path at registration gets the other. | The [callback relay](#remote-sign-in-the-callback-relay) (`sign-in-relay-v1`). MCP on an older host: the host's live view (`mcp-sign-in-v1`). |
+| Loopback callback | URL MCP servers (`McpOAuth`), Codex browser sign-in, a page that an agent's CLI prints | The page sends the browser to `http://127.0.0.1:<port>/...`. The MCP listener uses port 28417 and takes the paths `/mcp-auth` and `/callback` ([`mcp-oauth-redirect-server.ts`](../../src/main/mcp-oauth-redirect-server.ts)). A sign-in on this computer registers `/callback` first: New Relic accepts a loopback page only on a common path such as `/callback` (#13216). A client that never finished a sign-in at `/mcp-auth` registers again. A sign-in that another computer opens (relay or live view) keeps `/mcp-auth`, because clients older than 0.70.0 take only that path. The exception is the servers in `CALLBACK_PATH_MCP_SERVERS` (New Relic, #17755), matched by resource and issuer: their sign-in page refuses `/mcp-auth`, so OpenBot registers `/callback` for them on every sign-in and does not use the hosted return address or the deep link, which that page also refuses. The web client, the phone app and a desktop client older than 0.70.0 then ask the user to paste the address. A server that refuses one path at registration gets the other. | The [callback relay](#remote-sign-in-the-callback-relay) (`sign-in-relay-v1`). MCP on an older host: the host's live view (`mcp-sign-in-v1`). |
 | Device code | Codex (`codex-device`), Grok, Cline, Kimi, Muse, the GitHub connector | The user types a short code on the provider's page. Nothing comes back to OpenBot. | The host starts it and the client shows the code (`providers-v1` to `providers-v5`; Kimi `providers-v8` only). Muse: the relay opens its device page with no callback. GitHub: `connectors-v1`. |
 | Pasted code | Claude on Linux (`cli` / `paste`), Cursor (`cli` / `link`) | The page shows a code, and the user pastes it into OpenBot. | The host starts it and the client takes the code (`providers-v3` to `providers-v5`). |
 | CLI-owned browser login | Claude (`auth login`), Codex, Gemini (`acp-authenticate`) | The provider's CLI opens the browser and takes its own callback. | The relay (`provider/start`): the host captures the page, and the client sends the callback query to the CLI's listener on the host. Grok, Cursor and Cline: a code kind. Mistral: the host takes the page from Vibe (`acp-delegated`) and the client shows it as a link (`providers-v8` with `mistral-code-sign-in-v1`). |
@@ -63,6 +63,14 @@ registration and revocation endpoints) must also resolve only to public addresse
 fails with `error.backend.mcpOAuthPrivateEndpoint` before it connects. A failed lookup also stops
 the request. A LAN or localhost MCP URL has no such check. The check does not pin the address, so
 DNS can change between the check and the connection; this residual risk is accepted.
+
+Node tries the addresses of a host one after the other and drops each address, except the last, that
+does not connect in 250 ms. On a slow network, such as a phone hotspot, this dropped the working
+addresses, and the connection failed when the last address had no route. `allowSlowConnectionAttempts`
+(`src/main/connection-attempt-timeout.ts`) sets 1 second at the start of the main process, and keeps a
+larger value. The limit applies to each `fetch` of Node in the main process, not to `net.fetch`. A
+longer limit makes each new connection wait longer when IPv6 comes first and does not answer.
+
 Run `bun run test:mcp-oauth` to check the sign-in paths against a local authorization server.
 
 ### More than one account of one MCP server
@@ -433,8 +441,12 @@ A server with no `registration_endpoint` that sets `client_id_metadata_document_
 OpenBot's client metadata document (CIMD, SEP-991) as the `client_id`:
 `https://openbot.run/oauth/mcp-client.json`, which `apps/auth-api` serves
 ([`mcp-client[.]json.ts`](../../apps/auth-api/src/routes/oauth/mcp-client%5B.%5Djson.ts)). Its
-`redirect_uris` holds only `http://127.0.0.1:28417/mcp-auth`: ElevenLabs refuses a document that
-also lists a custom scheme such as `openbot://mcp-auth` (#5748). A server that
+`redirect_uris` holds `http://127.0.0.1:28417/mcp-auth` and the two hosted return addresses
+(`/mcp-sign-in/app` and `/mcp-sign-in/web`). ElevenLabs refuses a document that also lists a custom
+scheme such as `openbot://mcp-auth` (#5748). For a sign-in from the phone app or the web client, the
+host reads the document first. It uses the hosted address only when the document lists it. If the
+read fails or takes more than 3 seconds, it uses the loopback address and the client shows the paste
+field (#36330). `scripts/mcp-sign-in-hosted-return-e2e.ts` checks these cases. A server that
 offers registration keeps it. ElevenLabs accepts only the document. When port 28417 is in use, the
 loopback address has another port, and a server that compares ports refuses it.
 
@@ -468,7 +480,12 @@ Google's answer. The tokens stay on the host, and the MCP traffic goes to Google
 the Google page opens, the host must have a registered host identity. A desktop that is signed in to
 an OpenBot account but was never published gets one then, through `host.register()`, as for
 webhooks. A host with no OpenBot account gets the "sign in to your OpenBot account" text and no
-Google page; it can still save its own sign-in app. To add a
+Google page; it can still save its own sign-in app. The host also
+asks for a ticket before the page opens, so a refusal shows before the user gives consent. When the
+account service refuses the stored credential (`host_unauthorized`), before the page or at a later
+code exchange or refresh, the host registers once and asks for the ticket once more
+([`google-host.ts`](../../src/main/google-host.ts)). Any other ticket failure keeps the credential,
+writes a log line and gets the "try again later" text. To add a
 Google server, add its URL and scopes to `GOOGLE_MCP_SCOPES` and its scopes to the OAuth consent
 screen of the OpenBot Google Cloud project. `bun run test:mcp-google-broker` checks the sign-in.
 
@@ -1126,7 +1143,7 @@ The extension is a remote client, so no new data channel is necessary:
 - **Presence.** The extension sends `POST /v1/client-browser/presence` (`{ sharing, tabs }`, at most 50
   tabs) when sharing starts or changes, and every 30 s. `ClientBrowserHub` (`src/main/client-browser-hub.ts`)
   keeps it per member and logical session. It ends at `sharing: false`, when the last event connection
-  of the session closes (`team-api-server.ts`), or after 75 s with no presence. The newest session of a
+  of the session closes (`team-api-server.ts`) and does not come back in 15 s, or after 75 s with no presence. The newest session of a
   member that started to share gets the commands.
 - **Commands.** The hub sends each command as the `client-browser-command` event to the event
   connections of that session that read the capability, and to no other member. The extension answers
@@ -1134,6 +1151,16 @@ The extension is a remote client, so no new data channel is necessary:
   session, waits at most 120 s (the person's approval included), and stops waiting when the tool call
   is cancelled. A command that the contract decoder refuses never leaves the host, because the client
   closes its event stream on a malformed event.
+- **Connection drops.** When the event connection or the WebRTC peer of the extension drops, the hub
+  keeps the shared tabs for 15 s, and a command that did not leave the host waits up to 10 s for the
+  connection. A tab list that comes back starts the 15 s again until the event connection is back. A
+  command that was sent is never sent again. After the wait, the tabs end and the agent learns that
+  the connection dropped. For the presence time after that, a message from the same session still
+  counts as from Chrome, so its turn gets the tabs when the extension shares them again. A WebRTC drop
+  keeps only the shared tabs, not a shared computer. Sharing off, a session that the host revokes and a
+  changed role end the tabs at once. The extension turns sharing off on the host before it signs out or
+  changes the server. An extension without this step, and a session that only the account service ends,
+  look like a drop: the tab list stays for 15 s, only for turns of that person, and no command can run.
 - **Tools** (`src/backend/agent/client-browser-tools.ts`). A shared tab has the id
   `chrome:<member key>:<Chrome key>:<tab id>`; the member key is a short hash of the member id, and the
   Chrome key a short hash of the session that shares the tab, so a command reaches only the Chrome that
@@ -1298,7 +1325,7 @@ data channel is necessary. The model is the same as for the member's Chrome (abo
 - **Presence.** `ClientComputerClient` (`src/main/client-computer-client.ts`) sends
   `POST /v1/client-computer/presence` (`{ sharing, computer: { id, name, platform, home, shell, access } }`)
   when the setting changes, and every 30 s. `ClientComputerHub` (`src/main/client-computer-hub.ts`) keeps
-  it per member and logical session, with the same end rules as `ClientBrowserHub`: `sharing: false`, the
+  it per member and logical session, with these end rules: `sharing: false`, the
   last event connection of the session closes and does not come back in 10 s, or 75 s with no presence.
   A member can share more than one computer. The hub lists them newest first, one per computer id, and
   sends each command to the session of the computer that the tool chose.
@@ -1317,7 +1344,9 @@ data channel is necessary. The model is the same as for the member's Chrome (abo
   `rename_machine` sends the `rename` command, which needs the same approval as the other actions. A
   rename to the current name answers on the host, and a name that another shared computer has fails
   there. A turn of many people, a routine run or a message from another agent reaches no
-  computer. A failure text that the computer sends is redacted before the model sees it.
+  computer. A channel turn reaches no computer either, because all members read the channel: the
+  tool tells the agent to ask the person to send the request in its direct chat, as `request_location`
+  and `read_health` do. A failure text that the computer sends is redacted before the model sees it.
 - **Approval.** In "Ask each time" mode, the desktop shows one native question at a time (Deny / Allow /
   "Always allow this agent") with the agent, the server and the full command, target or written text. The question never cuts
   the text: a `run` command, an `open` target or a `write_file` text longer than 1,500 characters, or a

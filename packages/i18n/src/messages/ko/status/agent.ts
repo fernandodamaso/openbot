@@ -5,14 +5,29 @@ export const messages = {
   "status.agent.followUpsFailedTitle": "{pull} 검사 수정",
   "status.agent.followUpsFailedReason": "최근 커밋의 GitHub 검사가 실패했어요.",
   "status.agent.mcpToolApproval": "{app} 앱 사용: {tool}",
+  "status.agent.mcpConsentAllowOnce": "한 번만 허용",
+  "status.agent.mcpConsentAllowOnceDetail": "이 {name} 요청을 허용해요.",
+  "status.agent.mcpConsentAllowAlways": "항상 허용",
+  "status.agent.mcpConsentAllowAlwaysDetail": "앞으로의 {name} 요청에도 이 액세스를 기억해요.",
+  "status.agent.mcpConsentDecline": "허용 안 함",
+  "status.agent.mcpConsentDeclineDetail": "액세스는 계속 차단돼요.",
   "status.agent.claudeWriteOutside": "에이전트의 워크스페이스, 공유 폴더, 임시 폴더 밖에 있는 {path}에 써요.",
   "status.agent.contextCleared": "컨텍스트를 지웠어요. 여기서 새 채팅이 시작돼요.",
   "status.agent.instructionsChanged": "지침을 업데이트했어요",
   "status.agent.modelSwitchedForLimit": "사용 한도에 도달했어요. {model}(으)로 전환했어요.",
+  "status.agent.modelSwitchedForLimitStartedWork":
+    "작업을 시작한 뒤 사용 한도에 도달해서, 백업 모델 순서에서 처음으로 사용할 수 있는 {model}(으)로 작업을 이어 갔어요.",
   "status.agent.modelReturnedAfterLimit": "사용 한도가 끝났어요. {model}(으)로 다시 전환했어요.",
   "status.agent.modelTriedAfterLimit":
     "다시 시도하려고 {model}(으)로 전환했어요. 사용 한도가 끝났는지 제공자가 알려주지 않았어요.",
   "status.agent.routineSkippedRunOpen": "건너뜀: 이전 실행이 아직 끝나지 않았음",
+  "status.agent.routineSkippedRunQueued": "건너뜀: 이전 실행이 아직 대기열에서 기다리는 중",
+  "status.agent.routineSkippedRunWaitsOtherWork": "건너뜀: 이전 실행이 에이전트의 다른 작업이 끝나기를 기다리는 중",
+  "status.agent.routineSkippedRunWaitsUsageLimit": "건너뜀: 이전 실행이 사용 한도가 끝나기를 기다리는 중",
+  "status.agent.routineSkippedRunWaitsSignIn": "건너뜀: 이전 실행이 제공자 로그인을 기다리는 중",
+  "status.agent.routineSkippedRunWaitsComputer":
+    "건너뜀: 이전 실행이 OpenBot을 실행하는 컴퓨터의 여유 용량을 기다리는 중",
+  "status.agent.routineSkippedRunWaitsProvider": "건너뜀: 이전 실행이 제공자 시작을 기다리는 중",
   "status.agent.routineSkippedUsageLimit": "건너뜀: 사용 한도에 도달함",
   "status.agent.modelSwitchedForError": "제공자 오류가 발생했어요. {model}(으)로 전환했어요.",
   "status.agent.modelSwitchedForSpentBalance":
@@ -47,6 +62,8 @@ export const messages = {
   "status.agent.screenCaptureWindow": "창 {name}을(를) 캡처해서 이미지를 에이전트의 모델에 보내요.",
   "status.agent.screenCaptureRegion":
     "화면의 {x}, {y} 위치에서 {width} × {height} 포인트 영역을 캡처해서 이미지를 에이전트의 모델에 보내요.",
+  "status.agent.solveSecurityCheck":
+    "이 에이전트가 {site}의 보안 확인(CAPTCHA)을 풀도록 허용해요. 승인하면 이후 작업과 루틴에서도 풀어요. 중지하려면 에이전트 설정에서 {site} 메모리를 삭제하세요. 직접 풀려면 거부하세요.",
   "status.agent.reportProblem": "앱 버전과 시스템 정보가 포함된 공개 GitHub 이슈가 돼요. 이름은 표시되지 않아요.",
   "status.agent.reportPhoneProblem":
     "앱 버전과 시스템 정보, 그리고 휴대폰의 앱 버전, 시스템 정보, 지원 로그가 포함된 공개 GitHub 이슈가 돼요. 이름은 표시되지 않아요.",
@@ -191,10 +208,14 @@ export const messages = {
   "status.agent.gmailSend.noSubject": "(제목 없음)",
   "status.agent.gmailSend.bodyCut": "이메일이 더 깁니다. 전체 내용은 Gmail에서 초안을 열어 확인하세요.",
   "status.agent.outlookSend.bodyCut": "이메일이 더 깁니다. 전체 내용은 Outlook에서 초안을 열어 확인하세요.",
+  "status.agent.gmailSend.redirectedLinks":
+    "Gmail이 아래 링크를 Google 리디렉션 링크로 바꿨어요. 받는 사람은 리디렉션 링크를 받아요. 원래 링크를 보내려면 이 이메일을 보내지 말고 Gmail에서 초안을 수정하세요.",
   "status.agent.gmailSend.textVersion": "일반 텍스트만 표시하는 메일 앱에서는 이 버전이 표시됩니다:",
   "status.agent.gmailSend.send": "이메일 보내기",
   "status.agent.gmailSend.cancel": "보내지 않음",
   "status.agent.gmailSend.sendAlways": "보내고 다시 묻지 않기",
   "status.agent.gmailSend.automaticTitle": "이 이메일을 보내는 중",
   "status.agent.questionLateSkipped": "이 질문은 건너뛰었어요.",
+  "status.agent.channelAssignedTo": "{name}에게 맡겼어요.",
+  "status.agent.channelContinuedWith": "{name}이(가) 기존 작업을 이어가요.",
 } as const satisfies PartialTranslation<typeof source>;

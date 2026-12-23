@@ -41,6 +41,7 @@ import { useAgents } from "../agents/agents-context";
 import { useChannels } from "../channels/channels-context";
 import { useConversation } from "../conversation/conversation-context";
 import { useDirectMessages } from "../conversation/direct-messages-context";
+import { useSetup } from "../onboarding/onboarding-context";
 import { useServerActions } from "../servers/server-actions";
 import { serverCanAdminister, serverRoleCanAdminister } from "../servers/server-capabilities";
 import { useServerScope } from "../servers/server-scope";
@@ -216,6 +217,7 @@ export function WorkspaceSidebar(props: { peopleEnabled: boolean }) {
     ),
   };
   const wrapped = useWrapped();
+  const setup = useSetup();
   const wrappedPromoCard: SidebarPromoCard = {
     id: "wrapped",
     get label() {
@@ -237,6 +239,14 @@ export function WorkspaceSidebar(props: { peopleEnabled: boolean }) {
   const chromeExtensionCardShown = createMemo(
     () => centralAuth().status === "signed_in" && !chromeExtensionDismissed(),
   );
+  const firstChatOpen = () => {
+    const target = setup.firstChat();
+    const auth = centralAuth();
+    if (target?.serverId !== activeServerId() || auth.status !== "signed_in" || auth.user.id !== target.accountId)
+      return false;
+    return !agentListSettled() || agentList().some((agent) => agent.id === target.agentId);
+  };
+  const promoted = () => !platform.landingPreview && !alertCards.shown() && !firstChatOpen();
   const promoCards = createMemo(() => [
     ...(wrapped.promoShown() ? [wrappedPromoCard] : []),
     ...(chromeExtensionCardShown() ? [chromeExtensionCard] : []),
@@ -447,17 +457,10 @@ export function WorkspaceSidebar(props: { peopleEnabled: boolean }) {
               members={teamPresence().members}
               onOpenStorage={(serverId) => openServerSettings(serverId, null, "storage")}
             />
-            <Show when={!platform.landingPreview && !alertCards.shown()}>
+            <Show when={promoted()}>
               <SidebarPromoDeck cards={promoCards()} />
             </Show>
-            <Show
-              when={
-                !platform.landingPreview &&
-                !alertCards.shown() &&
-                promoCards().length === 0 &&
-                !communityCard.dismissed()
-              }
-            >
+            <Show when={promoted() && promoCards().length === 0 && !communityCard.dismissed()}>
               <SidebarCommunityCard
                 onJoinDiscord={() => void appPort().openExternal("discord")}
                 onFollowX={() => void appPort().openExternal("x")}

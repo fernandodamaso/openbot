@@ -422,6 +422,10 @@ export const messages = {
   "mobile.workflow.telegram.event.mention": "OpenBot disebut",
   "mobile.workflow.telegram.text": "Teks berisi",
   "mobile.workflow.telegram.anyText": "Teks apa pun",
+  "mobile.workflow.telegram.directChatText":
+    "Di obrolan langsung dengan bot, pesan dengan teks ini memulai alur kerja.",
+  "mobile.workflow.telegram.directChatNoText":
+    "Untuk memulai alur kerja dari obrolan langsung dengan bot, tambahkan teks di atas.",
   "mobile.workflow.telegram.on": "Aktif",
   "mobile.workflow.telegram.sameMessage": "Pesan yang sama",
   "mobile.workflow.telegram.action": "Tindakan",

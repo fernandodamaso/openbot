@@ -220,6 +220,7 @@ type TeamApiAgentMethods = Pick<
   | "reorderQueue"
   | "interrupt"
   | "retryTurn"
+  | "stopBackgroundWork"
   | "clearAgentContext"
   | "deleteAgentHistory"
   | "clearChannelContext"
@@ -790,7 +791,14 @@ export interface TeamApiVoiceTranscription {
 
 export type TeamApiClientBrowser = Pick<
   ClientBrowserHub,
-  "setPresence" | "resolve" | "sessionEnded" | "connectionLost" | "connectionBack" | "subscribe" | "shares"
+  | "setPresence"
+  | "resolve"
+  | "sessionEnded"
+  | "connectionLost"
+  | "connectionBack"
+  | "subscribe"
+  | "shares"
+  | "sentFromChrome"
 >;
 
 export type TeamApiClientComputer = Pick<

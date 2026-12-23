@@ -3,6 +3,7 @@ import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { sourceText } from "@openbot/i18n/source";
+import { Effect } from "effect";
 import { AcpAgentClient } from "../src/backend/acp-client";
 import {
   type AcpCustomEndpoint,
@@ -29,6 +30,7 @@ const FIRST_UPDATE_MS = 1_000;
 const RETRY_STALL_MS = 4_000;
 const RETRY_MS = RETRY_STALL_MS * 1.1;
 const RATE_RETRY_MS = RETRY_STALL_MS * 0.75;
+const LONG_HEADER_QUIET_MS = STALL_MS * 1.8;
 
 interface LogEntry {
   event: string;
@@ -49,6 +51,14 @@ interface Report {
   vibeRetry?: { status: string | null; reply: string; elapsedMs: number; progress: string[] };
   endpointStall?: { status: string | null; error: string | null };
   slowEndpoint?: { status: string | null; reply: string; elapsedMs: number };
+  longHeaderModels?: {
+    modelId: string;
+    quietStatus: string | null;
+    quietCancels: number;
+    hangStatus: string | null;
+    hangError: string | null;
+    hangElapsedMs: number;
+  }[];
   slowFlavor?: { quietStatus: string | null; hangStatus: string | null; hangElapsedMs: number };
   grokCompaction?: {
     slowStatus: string | null;
@@ -94,6 +104,7 @@ interface Report {
 interface ActiveSessionReport {
   stalledStatus: string | null;
   busyWhileOpen?: boolean;
+  historyBusy?: boolean;
   nextStatus: string | null;
   nextReply: string;
   refusedRestores: number;
@@ -399,6 +410,39 @@ try {
   const hermesLimit = HERMES_ACP_FLAVOR.turnStallMs;
   assert.ok(hermesLimit && hermesLimit > 10 * 60_000, "Hermes can finish ten minutes of silent compression.");
   assert.equal(customAgentFlavor("hermes").turnStallMs, hermesLimit, "A custom Hermes agent has the same limit.");
+
+  report.longHeaderModels = [];
+  for (const modelId of ["opencode-go/deepseek-v4.1-flash", "openrouter/google/gemini-4-argon/high"]) {
+    const longLog = join(root, `long-header-${report.longHeaderModels.length}.jsonl`);
+    const longClient = await open("opencode", OPENCODE_ACP_FLAVOR, longLog, {
+      FAKE_MODEL_ID: modelId,
+      FAKE_QUIET_MS: String(LONG_HEADER_QUIET_MS),
+    });
+    const longThread = await startThread(longClient, { cwd: workspace });
+    const quiet = await runTurn(longClient, longThread, { text: "quiet", timeoutMs: STALL_MS * 10 });
+    const cancels = (await readJsonl<LogEntry>(longLog)).filter((entry) => entry.event === "cancel").length;
+    const hung = await timed(() =>
+      runTurn(longClient, longThread, { text: "confirm-cancel", timeoutMs: STALL_MS * 10 }),
+    );
+    report.longHeaderModels.push({
+      modelId,
+      quietStatus: quiet.status,
+      quietCancels: cancels,
+      hangStatus: hung.value.status,
+      hangError: hung.value.error,
+      hangElapsedMs: hung.elapsedMs,
+    });
+    assert.equal(quiet.status, "completed", `A ${modelId} turn is not ended at the plain limit.`);
+    assert.equal(cancels, 0, `OpenBot does not cancel a ${modelId} turn that is silent past the plain limit.`);
+    assert.equal(hung.value.status, "failed", `A silent ${modelId} turn still fails.`);
+    assert.equal(
+      hung.value.error,
+      sourceText("error.agent.turnStalled", { provider: "OpenCode" }),
+      `A silent ${modelId} turn names the stall.`,
+    );
+    assert.ok(hung.elapsedMs >= STALL_MS * 2 * 1.2, `A silent ${modelId} turn gets OpenCode's long header wait.`);
+  }
+
   const slowFlavor = await open(
     "hermes",
     { ...HERMES_ACP_FLAVOR, turnStallMs: STALL_MS * 3 },
@@ -814,7 +858,7 @@ try {
   assert.ok(silentStart.elapsedMs >= STALL_MS, "The session start waits for the stall limit first.");
 
   report.heldSession = {};
-  for (const refusal of ["active", "reason", "busy"]) {
+  for (const refusal of ["active", "reason", "busy", "internal-busy"]) {
     const heldLog = join(root, `${refusal}-held-session.jsonl`);
     const release = join(root, `${refusal}-release`);
     const held = await openStrict(`${refusal}-held-session`, {
@@ -827,11 +871,25 @@ try {
       () => false,
       (error: unknown) => error instanceof ProviderSessionBusyError,
     );
+    let historyBusy: boolean | undefined;
+    if (refusal === "internal-busy") {
+      assert.ok(held.readHistory, "The strict agent client reads history.");
+      historyBusy = await runCauseEffect(
+        held.readHistory({ threadId: heldThread, cwd: workspace, items: "full", providerOnly: true }, () =>
+          Effect.succeed(true),
+        ),
+      ).then(
+        () => false,
+        (error: unknown) => error instanceof ProviderSessionBusyError,
+      );
+    }
     await writeFile(release, "");
     await waitForEntry(heldLog, (entry) => entry.event === "prompt-ended", 15_000);
     const heldNext = await runTurn(held, heldThread, { timeoutMs: 10_000 });
     const heldReport = await activeSessionReport(heldLog, heldStall, heldNext, heldBusy);
-    report.heldSession[refusal] = heldReport;
+    report.heldSession[refusal] = historyBusy === undefined ? heldReport : { ...heldReport, historyBusy };
+    if (historyBusy !== undefined)
+      assert.equal(historyBusy, true, "A history read while the stopped prompt still runs is refused as busy.");
     assert.equal(heldStall.status, "failed", "A silent turn of a strict agent fails at the stall limit.");
     assert.equal(heldBusy, true, `While the stopped prompt still runs (${refusal}), the message waits as busy.`);
     assert.equal(heldNext.status, "completed", "The next message uses the session that the agent still holds.");

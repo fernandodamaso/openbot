@@ -159,6 +159,7 @@ export class MemoryReview {
   }).bind(this);
 
   readonly cancel = Effect.fn("MemoryReview.cancel")(function* (this: MemoryReview, agentId: string) {
+    yield* this.#forgetAgentData(agentId);
     for (const conversation of [...this.#conversations.values()]) {
       if (conversation.agentId !== agentId) continue;
       this.#conversations.delete(conversation.key);
@@ -166,9 +167,15 @@ export class MemoryReview {
     }
     const running = this.#running;
     if (running?.agentId === agentId) yield* Fiber.interrupt(running.fiber);
-    yield* this.#options.cursors?.forgetAgent(agentId) ?? Effect.void;
-    yield* this.#options.browsing?.forgetAgent(agentId) ?? Effect.void;
+    yield* this.#forgetAgentData(agentId);
   }).bind(this);
+
+  #forgetAgentData(agentId: string): Effect.Effect<void> {
+    return Effect.andThen(
+      this.#options.cursors?.forgetAgent(agentId) ?? Effect.void,
+      this.#options.browsing?.forgetAgent(agentId) ?? Effect.void,
+    );
+  }
 
   readonly saveSuggestion = Effect.fn("MemoryReview.saveSuggestion")(function* (
     this: MemoryReview,
@@ -468,6 +475,7 @@ export class MemoryReview {
             skillId: skill.skillId,
             name: redact(skill.name),
             description: skill.description === undefined ? undefined : redact(skill.description),
+            updatable: skill.updatable,
           })),
           earlierSuggestions: earlierSkillLines(messages).map(redact),
           automatic: mode === "automatic" && skillLearner !== undefined,
@@ -549,7 +557,7 @@ export class MemoryReview {
               description: options.redact(written.description),
               instructions: options.redact(written.instructions),
             };
-      const event = yield* learner.save(agent.id, draft);
+      const event = yield* learner.save(agent.id, draft, userAsked ? "manual" : "automatic");
       const line: ConversationMessage = {
         id: `${turnId}:skill-${event.action}`,
         turnId,
@@ -613,6 +621,7 @@ function redactedMessage(message: ConversationMessage, redact: (text: string) =>
             steps: trace.steps.map((step) => ({
               ...step,
               ...(step.text === undefined ? {} : { text: redact(step.text) }),
+              ...(step.toolName === undefined ? {} : { toolName: redact(step.toolName) }),
               ...(step.command === undefined ? {} : { command: redact(step.command) }),
               ...(step.error === undefined ? {} : { error: redact(step.error) }),
             })),

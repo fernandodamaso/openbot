@@ -164,7 +164,7 @@ function emptyCatalogMessage(provider: AgentProvider): string {
 const SHORT_LIST_LENGTH = 8;
 const QUERY_RESULT_LIMIT = 20;
 const OPENROUTER_NO_MATCH_REASON =
-  "OpenRouter lists only the models that the privacy, provider and guardrail settings of the key's account on openrouter.ai allow. The user changes them on openrouter.ai.";
+  "OpenRouter lists only the models that are in Pi's model catalog and that the key's account on openrouter.ai allows. A model that is new on OpenRouter shows only after Pi adds it to its catalog, often after a few days; a change on openrouter.ai does not add it sooner. The privacy, provider and guardrail settings of the account on openrouter.ai can also hide a model; the user changes them on openrouter.ai. To use a missing model now, the user adds it with Add custom provider in the Providers settings, with the base URL https://openrouter.ai/api/v1, the OpenRouter key and the model ID.";
 
 export interface ListModelsRequest {
   provider?: AgentProvider | undefined;
@@ -182,10 +182,13 @@ interface TurnedOffModels {
 
 function turnedOffModels(provider: AgentProvider, off: readonly AgentModelOption[]): TurnedOffModels {
   const listed = off.slice(0, SHORT_LIST_LENGTH).map((model) => model.id);
+  const omitted = off.length - listed.length;
+  const reason = `These models are turned off, so the model picker does not show them. An admin turns them on in ${FIX_IN} > ${providerLabel(provider)} > Models.`;
+  if (omitted === 0) return { models: listed, reason };
   return {
     models: listed,
-    ...(off.length > listed.length ? { omittedModels: off.length - listed.length } : {}),
-    reason: `These models are turned off, so the model picker does not show them. An admin turns them on in ${FIX_IN} > ${providerLabel(provider)} > Models.`,
+    omittedModels: omitted,
+    reason: `${reason} The omittedModels in turnedOffModels (${omitted}) counts other models that are turned off too. A list_models query with part of a model's id or name finds them.`,
   };
 }
 

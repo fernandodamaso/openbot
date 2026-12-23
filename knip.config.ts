@@ -16,6 +16,7 @@ const config: KnipConfig = {
     "apps/auth-api/src/lib/plugin-catalog.generated.ts": ["exports", "types"],
   },
   ignoreBinaries: [
+    "adb",
     "age",
     "agy",
     "java",
@@ -67,6 +68,7 @@ const config: KnipConfig = {
         "scripts/**/*.ts",
         "tools/**/*.ts",
         "src/renderer/stories/agent-template-card-e2e-page.ts",
+        "src/renderer/stories/browser-address-profiles-e2e-page.tsx",
         "src/renderer/stories/prototype-support.tsx",
       ],
       project: ["apps/web/*.{ts,tsx}", "src/**/*.{ts,tsx,css}", "scripts/**/*.ts", "tools/**/*.ts"],
@@ -140,7 +142,12 @@ const config: KnipConfig = {
       project: ["src/**/*.ts"],
     },
     "packages/i18n": {
-      entry: ["src/lazy-catalogs.ts", "src/mobile-catalogs.native.ts", "src/source-catalogs.native.ts"],
+      entry: [
+        "src/disk-catalogs.ts",
+        "src/lazy-catalogs.ts",
+        "src/mobile-catalogs.native.ts",
+        "src/source-catalogs.native.ts",
+      ],
       project: ["src/**/*.{ts,tsx,css}"],
     },
     "packages/whatsapp": {

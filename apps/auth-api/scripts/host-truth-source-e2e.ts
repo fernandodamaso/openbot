@@ -46,6 +46,7 @@ interface ProbeResult {
   open?: boolean;
   revoked?: boolean | null;
   valid?: boolean[];
+  authEpoch?: number;
   objectCalls: string[];
   accountCalls: string[];
   background: number;
@@ -84,6 +85,8 @@ const HOSTS = [
   "h-colo-ticket",
   "h-colo-session",
   "h-colo-open",
+  "h-peer",
+  "h-peer-target",
 ] as const;
 const OPEN_ONLY_USER = "e";
 const OPEN_ONLY_HOST = "h-colo-open";
@@ -308,7 +311,48 @@ async function measured(hostId: string, action: () => Promise<ProbeResult[]>) {
 
 const refused = (result: ProbeResult) => !result.ok && result.status === 401 && result.code === "host_unauthorized";
 
+const primarySession = (session: string) => session === "primary" || session === "first-primary";
+const hostRowSessions = (result: ProbeResult) =>
+  result.d1.filter((entry) => entry.sql.includes("FROM remote_hosts")).map((entry) => entry.session);
+
 try {
+  const peer = (options: ProbeOptions, targetHostId: string, bookmark = false) =>
+    call(options, { op: "peer-ticket", hostId: "h-peer", token: "token-h-peer", targetHostId, bookmark });
+  const coldPeer = await peer(OBJECT, "h-peer-target");
+  const peerTicket = await peer(OBJECT, "h-peer-target");
+  check(
+    "object source: a peer ticket reads both host rows from a replica",
+    coldPeer.ok &&
+      peerTicket.ok &&
+      hostRowSessions(peerTicket).length === 2 &&
+      hostRowSessions(peerTicket).every((session) => !primarySession(session)),
+    { ticket: summary(peerTicket), sessions: hostRowSessions(peerTicket) },
+  );
+  const LAGGING: ProbeOptions = { ...OBJECT, laggingReplica: "on" };
+  const laggingPeer = await peer(LAGGING, "h-peer-target", true);
+  check(
+    "object source: a peer ticket reads the primary when the replica does not have the host row",
+    laggingPeer.ok && hostRowSessions(laggingPeer).filter(primarySession).length === 2,
+    { ticket: summary(laggingPeer), sessions: hostRowSessions(laggingPeer) },
+  );
+  await call(OBJECT, {
+    op: "d1",
+    sql: "UPDATE remote_hosts SET auth_epoch = 7 WHERE host_id = ?",
+    binds: ["h-peer-target"],
+  });
+  const overlaid = await peer(OBJECT, "h-peer-target");
+  check(
+    "object source: a peer ticket gets the auth epoch of the object, not of the D1 row",
+    overlaid.ok && overlaid.authEpoch === 1,
+    { ticket: summary(overlaid), authEpoch: overlaid.authEpoch },
+  );
+  const unknownPeer = await peer(OBJECT, "h-absent");
+  check(
+    "object source: a peer ticket for an unknown host is refused",
+    !unknownPeer.ok && unknownPeer.status === 404,
+    summary(unknownPeer),
+  );
+
   const warm = await start(OBJECT, "a", "h-quiet");
   const objectBefore = await objectState(OBJECT, "h-quiet");
   const startB = await start(OBJECT, "b", "h-quiet");

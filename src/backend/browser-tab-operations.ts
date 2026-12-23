@@ -11,7 +11,7 @@ import {
   httpSignInChallenge,
   TURNSTILE_SELF_PASS_MS,
 } from "./browser-challenge";
-import { type BrowserOperationError, browserFailure, browserSync } from "./browser-effects";
+import { BrowserInputHold, type BrowserOperationError, browserFailure, browserSync } from "./browser-effects";
 import {
   type BrowserFieldInput,
   BrowserFillFieldsFailure,
@@ -111,7 +111,16 @@ export const enqueueTabOperation = Effect.fn("BrowserTab.enqueue")(function* <A>
           }
           tab.operations = (tab.operations ?? 0) + 1;
           active = yield* Effect.forkIn(
-            browserSync(() => operation(tab, (work) => drains.push(work))).pipe(Effect.flatten, Effect.interruptible),
+            browserSync(() => operation(tab, (work) => drains.push(work))).pipe(
+              Effect.flatten,
+              Effect.provideService(BrowserInputHold, () =>
+                heldByUser(tab.id) ? new BrowserUserControlHeld(tab.id) : null,
+              ),
+              Effect.mapError((failure) =>
+                heldByUser(tab.id) ? browserFailure(new BrowserUserControlHeld(tab.id)) : failure,
+              ),
+              Effect.interruptible,
+            ),
             tab.scope,
             { startImmediately: true },
           );
@@ -285,6 +294,8 @@ export const readTabSnapshot = Effect.fn("BrowserTab.readTabSnapshot")(function*
       clickOnce,
       afterTakeover,
     );
+    if (!detected) tab.triedCheckOrigin = undefined;
+    tab.untriedCheckOrigin = challenge?.status === "needs-user" && tab.triedCheckOrigin !== origin ? origin : undefined;
     if (challenge) result.snapshot.challenge = challenge;
     else if (tab.httpSignIn) result.snapshot.challenge = httpSignInChallenge();
   }

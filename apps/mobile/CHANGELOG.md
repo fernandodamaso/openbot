@@ -7,7 +7,140 @@ the [root changelog](../../CHANGELOG.md).
 
 ## [Unreleased]
 
-## [1.4.18] - In review
+## [1.4.18.1] - 2026-12-22
+
+### Added
+
+- Create an MCP access key with a public HTTPS address on an OpenBot Cloud server, for an app on another
+  computer. The server must also be on this version.
+- Connect Paper Cloud in the Marketplace to use Paper with a browser sign-in and without Paper Desktop,
+  for example when your agents run on a server.
+- Settings > Language now shows a calm moving scene of a modern place where people speak the selected
+  language: the metro below the Burj Khalifa in Dubai, the Shinkansen in front of Mount Fuji, a tram
+  in Warsaw. A new language brings a new scene. With reduced motion, the scene stands still.
+- Marketplace: the skills that your server keeps in its own library now show in the skill list and in
+  the search, in "Skills on this server". Tap one to choose the agents that get it. You must be an
+  owner or an admin, and the server must be on OpenBot 0.83.0 or later.
+
+### Changed
+
+- Settings > Proactivity now has the same tabs and pictures as the desktop app: Topics, Follow-ups,
+  Alerts and Sources. Your follow-ups and suggestions are one tap away, and each follow-up shows its
+  source, its draft, Done and Snooze in one place.
+- Primary agent is now one row that shows the agent you chose, also when you have several servers.
+
+### Removed
+
+- Remove Excalidraw from the Marketplace. Its diagrams did not show in the chat.
+- Remove HeyReach from the Marketplace. HeyReach lets only the apps that it accepted in advance
+  sign in, and OpenBot is not one of them. Before, the HeyReach sign-in page said "This app is not
+  allowed to connect to HeyReach", and the app never connected.
+
+### Fixed
+
+- When you add a whole drive, such as `D:\`, as a folder of an agent or a channel, OpenBot now says
+  that it is a whole drive and that you can add a folder in it. Before, the message said that the
+  drive held OpenBot data or the files of other agents, also on a drive with no such files.
+- Agent Access no longer shows Workspace only when the server cannot use it for the agent's provider,
+  such as Antigravity or Pi on a Windows or Linux server. Before, the choice showed, but saving it
+  failed. An agent that already has Workspace only still shows it.
+- Show the choices of a plugin or app tool request ("Allow once", "Always allow" and "Don't allow")
+  in the app language. Before, they were always in English.
+- The Claude page of a server's providers now says that a Claude sign-in needs a Claude plan that
+  includes Claude Code, and that an Anthropic API key works without a Claude plan. Before, an account
+  without such a plan waited on "Connecting" with no reason.
+- The file size on the Transfer export and import screens now says that it is the size of the
+  workspace files. The Shared folder and the chat files are not in that number.
+- The routine editor now shows a routine that runs at a fixed interval, such as every 90 minutes,
+  with its interval and the time of its first run. Before, it showed a "Custom" cron text that did
+  not show the start time and was not always the real schedule.
+- The Telegram trigger of a workflow now says that, in a direct chat with the bot, only a message with
+  the trigger text starts the workflow. The note shows when the server has this behavior.
+- When the live view of a server page cannot start, the phone no longer shows "The host stream socket
+  failed.". It shows "The live view of this page failed." Tap **Reconnect** to open it again.
+- A channel no longer shows an agent as "Thinking" while your message only waits in that agent's
+  queue. The channel now says why the agent has not started, or that it has not started yet. The
+  server must be on the new OpenBot version.
+- A provider sign-in with a code in Server settings > Providers that stops with an error now says
+  "The sign-in did not finish. Start the sign-in again." Before, it always said that the provider did
+  not accept the code, also when the code was correct. The server must also be on the new version.
+- On Android, the message box is higher above the bottom of the screen, as on iPhone, and no longer
+  touches the buttons of 3-button navigation.
+- When an agent in a channel suggests a Marketplace app, the channel now shows the app card. The card does not count as a new message, so the "new messages" line stays on the agent's answer. The server must also be on the new version.
+- Voice now works when OpenBot is the default assistant on Android. Before, the assistant panel
+  showed "Starting" for a moment and then ended the voice conversation, because it asked for
+  microphone access again each time.
+- "Remove server" now says that the server goes away on all your devices and for all members, and
+  how to use it again: in the OpenBot app on its computer, turn on "Publish this server" in Server
+  settings > Members. Before, the text named a step that the app does not have.
+- A chat with many short messages no longer jumps or goes empty for a moment when you open it.
+- With "Show full visual previews" on, an HTML preview or a Mermaid diagram from a code block in an
+  agent reply now shows at its full height in the chat. Before, a tall one was cut and you had to tap
+  it to see all of it.
+- A WhatsApp number that lost its connection shows "Needs attention" on the server's connectors page,
+  with a note that OpenBot connects again by itself and a Reconnect button. Before, WhatsApp showed
+  "Connected" with no Reconnect button, while agent posts to that number waited and then failed.
+- You can now remove a downloaded voice model or speech model from the phone while it is in use, in
+  Settings > Voice. Before, Remove did not show for the model in use, so there was no way to delete
+  Supertonic 3 without a different reply voice.
+- The + button of a chat no longer shows an orange dot when the chat compacts its context
+  automatically. The dot now shows only when the context is almost full and nothing compacts it, or
+  when the last compaction failed or did not make the chat much smaller.
+- The Context ring in the + menu now turns orange only near the point where the chat compacts.
+  Before, with a large-context model, it could turn orange at less than half of that point.
+- In a voice conversation, the phone no longer reads an answer again from its first sentence when the
+  agent does a last step after it, such as saving a memory. The speech pauses during the step and then
+  goes on from the same place.
+- Times in the app and in the Home Screen widgets now follow the 24-hour time setting of your phone.
+  Before, they used the default clock of your language and region, so a widget could show
+  "8:13 PM" while the status bar showed "20:13".
+- On a slow connection, a large message from the server can now pause for more than 30 seconds and
+  still arrive. Before, the app dropped the message and had to connect again.
+- When the Claude plan sign-in of your server expires and an Anthropic API key is saved, you can now
+  select Disconnect on the signed-out Claude account to let its agents use the key. The server must
+  also be on the new version.
+- The Disconnect question for a Claude account now says when its agents will use the saved API key.
+  Before, it said that they wait until you connect Claude again.
+- When a model change of an agent waits for the agent's current work, the model page of the agent
+  now says so, and "Keep the current model" cancels the change. Before, new messages stayed queued
+  with no reason until the agent's side threads finished.
+- A Proactivity switch no longer jumps back after you tap it, and a second tap no longer says that
+  Proactivity changed on another device.
+- You can now control a computer that has a tall display, such as a monitor in portrait. Before, the
+  remote desktop did not open and the phone showed "Failed to establish the required WebRTC
+  connection."
+- On Android, a tap on a video in a chat opens the video player again. Before, the app could close when the player opened. On iPhone and Android, the app also no longer closes when you turn the phone while a video is open.
+- Sending a large file, such as a video, no longer breaks the connection to the server. Before, the app
+  showed "Reconnecting" and sent the file again from the start.
+- Control computer now tells you at once when Lockdown Mode on the iPhone blocks the computer's screen,
+  and where to turn it off for OpenBot. Before, it stayed on "Connecting to the computer…" for a minute
+  and then said that the computer did not send its screen.
+- When you create an agent on a server whose AI provider is not connected, the app now says so and
+  opens the server's Providers page from the message. Before, it showed only "Request failed.". The
+  server must also be on the new version.
+- On Android, pinned agents and channels show on Home when animations are turned off in the phone
+  settings, and a chat that you unpin shows in the list at once. Before, Home kept an empty space in
+  their place.
+- In a channel with more than one agent, the list that opens when you type `@` now shows
+  **Everyone**. Tap it to ask every agent in the channel. Before, you had to type `@everyone`
+  yourself.
+- Add your own sign-in app to an MCP server on the phone. Some services cannot register OpenBot by
+  themselves. Before, the phone told you to add a sign-in app but had no place for it. Now **Sign-in
+  app** appears on the page of the server after **Test connection** or **Sign in** finds this.
+- On Android, a chat no longer jumps or goes empty for a moment when you open it or when a reply starts.
+- The arrow to the latest message no longer flashes or stays on the screen when you open a chat that already shows the latest message.
+- Marketplace: a search with no result asks you to clear a filter only when a filter is set.
+- The note on an agent's Skills page now says that you can add skills from the Marketplace on the phone.
+- The skill list in a chat now shows the skills of the server's `~/.agents/skills` folder to server
+  owners and admins too, as the desktop app does. Before, the phone showed them only to members.
+- When you type in the skill list, skills whose name matches come first. Many skills no longer push the
+  apps out of the list.
+- With a larger text size, a left swipe in a chat shows the full time of each message. Before, a long
+  time such as "中午12:35" lost its minutes.
+- A custom provider now accepts a model ID that has spaces, such as `OpenAI GPT OSS 120B`. Before, the
+  form refused it, so you could not use that model. The server must also be on the new version.
+
+## [1.4.18] - 2026-12-22
 
 ### Added
 

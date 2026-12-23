@@ -1,5 +1,82 @@
 [
   {
+    "version": "0.95.0",
+    "date": "2026-12-22",
+    "notices": [
+      "Update your joined server to 0.95.0 to use the new server features and fixes.",
+      "Your Claude agents can stop after this update if your Claude sign-in expired and they used your saved API key. To continue, open Server settings > Providers > Claude and select \"Sign in again\"."
+    ],
+    "groups": [
+      {
+        "type": "added",
+        "items": [
+          "Set the model and effort of all agents on one page. Open Server settings > Agent defaults > Model and effort. \"Undo\" puts the old models back.",
+          "Set up OpenBot on a new computer in a short chat. Use your AI plan or a free model, select your tasks, and get three agents that fit them.",
+          "Let an agent solve the CAPTCHAs of a site itself. OpenBot asks you first, and you can stop it in the agent's settings.",
+          "See how full the disk of your server is in the page rail. Click the disk to open Server settings > Storage.",
+          "Connect Paper Cloud in the Marketplace. You sign in with the browser and do not need Paper Desktop."
+        ]
+      },
+      {
+        "type": "changed",
+        "items": [
+          "New Claude agents use Claude Sonnet 5.6. The agents that you have keep their model.",
+          "Claude Opus 5.6 and Claude Sonnet 5.6 start on Medium effort. An agent that already has an effort keeps it.",
+          "OpenBot uses less CPU when you do not use it, and about 70 MB less memory."
+        ]
+      },
+      {
+        "type": "fixed",
+        "items": [
+          "OpenBot no longer closes soon after each start when a Codex or Claude chat has a very large turn.",
+          "A channel opens again when the app cannot read one of its messages. Before, one such message could also stop all agents after a restart.",
+          "Agents no longer use your Anthropic API key without a warning when your Claude sign-in expires.",
+          "A video or audio file in a chat keeps playing while the agent works.",
+          "A paused routine no longer starts runs that waited in the queue.",
+          "/compact and your skill commands work again in Claude Code chats.",
+          "Dictation no longer loses a recording when the transcription fails. Click \"Try again\" to use the same recording.",
+          "The Chrome extension shows the card when an agent asks for your approval. You can allow or deny it in the side panel."
+        ]
+      }
+    ]
+  },
+  {
+    "version": "0.94.1",
+    "date": "2026-12-22",
+    "notices": [],
+    "groups": [
+      {
+        "type": "added",
+        "items": [
+          "Stop the background work of a Claude agent. Click \"Stop background work\" on the line that says the agent waits for it. The agent keeps its chat.",
+          "See the progress and the time left when you export a joined server in Server settings > Transfer.",
+          "Write and send a message while the voice model downloads. You can also cancel the voice input."
+        ]
+      },
+      {
+        "type": "changed",
+        "items": [
+          "Agents show the cost and wait for your yes before they use your credits in a connected app, such as Higgsfield. This is not a spending limit.",
+          "Excalidraw is no longer in the Apps catalog. Agents now draw diagrams that you can see in the chat. An installed Excalidraw app stays in your apps.",
+          "A Telegram workflow with text in \"Text contains\" now also starts from a direct chat with the bot."
+        ]
+      },
+      {
+        "type": "fixed",
+        "items": [
+          "The Schedule page no longer stops the app when a server has many routine runs.",
+          "Files in a draft no longer disappear when the window reloads or the app starts again.",
+          "A hosted server no longer restarts again and again when agents leave large temporary files.",
+          "Transfers and large attachments to a joined server continue where they stopped when the connection comes back.",
+          "Connected apps such as Gmail, Google Drive and Linear now work on a slow network.",
+          "A login, card or contact form from an agent stays open when you write a new message.",
+          "Messages in a chat no longer jump when older messages load.",
+          "OpenBot uses much less CPU and GPU while it is idle."
+        ]
+      }
+    ]
+  },
+  {
     "version": "0.94.0",
     "date": "2026-12-21",
     "notices": ["Update your joined server to 0.94.0 to use the new server features and fixes."],

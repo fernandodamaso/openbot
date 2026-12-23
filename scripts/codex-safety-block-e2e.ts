@@ -70,7 +70,7 @@ const answer = (message) => {
       return write({ id: message.id, error: { code: -32601, message: "Method not found: thread/revert" } });
     case "turn/start": {
       const turnId = "turn-" + process.pid + "-" + (++turns);
-      const { block = null, tool = false, onlyCompleted = false, retryFirst = false } = control();
+      const { block = null, info = "cyberPolicy", tool = false, onlyCompleted = false, retryFirst = false } = control();
       write({ id: message.id, result: { turn: { id: turnId, status: "inProgress", items: [] } } });
       write({ method: "turn/started", params: { threadId: params.threadId, turn: { id: turnId } } });
       setTimeout(() => {
@@ -80,7 +80,7 @@ const answer = (message) => {
             write({ method: "item/started", params: { threadId: params.threadId, turnId, item: { ...item, status: "inProgress" } } });
             write({ method: "item/completed", params: { threadId: params.threadId, turnId, item } });
           }
-          const error = { message: block, codexErrorInfo: "cyberPolicy", additionalDetails: null };
+          const error = { message: block, codexErrorInfo: info, additionalDetails: null };
           if (retryFirst) write({ method: "error", params: { threadId: params.threadId, turnId, error, willRetry: true } });
           if (!onlyCompleted) write({ method: "error", params: { threadId: params.threadId, turnId, error, willRetry: false } });
           write({ method: "turn/completed", params: { threadId: params.threadId, turn: { id: turnId, status: "failed", error } } });
@@ -118,6 +118,7 @@ process.stdin.on("data", (chunk) => {
 
 interface Control {
   block?: string;
+  info?: string;
   tool?: boolean;
   onlyCompleted?: boolean;
   retryFirst?: boolean;
@@ -190,7 +191,10 @@ const agents = new AgentService({
   preferredProvider: "codex",
   offProviders: AGENT_PROVIDERS.filter((provider) => provider !== "codex"),
 });
-agents.on("event", (_event: AgentEvent) => {});
+const errors: string[] = [];
+agents.on("event", (event: AgentEvent) => {
+  if (event.type === "error") errors.push(event.message);
+});
 
 const SHORT = "This content was flagged for possible cybersecurity risk.";
 const LONG =
@@ -198,6 +202,16 @@ const LONG =
 const PHONE_FALLBACK = "The phone shows its generic failure text.";
 const HISTORY_FALLBACK = sourceText("error.provider.acpRefusedNoReason", { provider: "ChatGPT" });
 const SAFETY = "blocked this message because of its safety rules";
+const UNINTENDED = "This request was blocked by our safety systems. Reason: Potentially unintended activity.";
+const STOPPED_CHAT = sourceText("error.provider.codexChatStopped", { provider: "ChatGPT", reason: UNINTENDED });
+const STOPPED_SIDE_THREAD = sourceText("error.provider.codexConversationStopped", {
+  provider: "ChatGPT",
+  reason: UNINTENDED,
+});
+const STOPPED_LINKED_CHAT = sourceText("error.provider.codexLinkedChatStopped", {
+  provider: "ChatGPT",
+  reason: UNINTENDED,
+});
 
 try {
   await runCauseEffect(agents.initialize());
@@ -217,9 +231,11 @@ try {
     return turnStartCount() > 0 && !busy;
   });
 
-  const step = async (name: string, text: string, control: Control) => {
+  const step = async (name: string, text: string, control: Control, taskId?: string) => {
     await writeFile(controlPath, JSON.stringify(control));
-    const receipt = await runCauseEffect(agents.sendMessage({ agentId: agent.id, text }));
+    const receipt = await runCauseEffect(
+      agents.sendMessage({ agentId: agent.id, text, ...(taskId ? { taskId } : {}) }),
+    );
     const deliveryId = receipt.deliveries[0]?.id;
     assert.ok(deliveryId, `${name}: no delivery`);
     const deliveryStatus = await waitFor(`${name} to end`, () => {
@@ -227,7 +243,9 @@ try {
       return status === "completed" || status === "failed" || status === "interrupted" ? status : null;
     });
     const deliveryError = mailbox.getDelivery(deliveryId)?.delivery.error ?? null;
-    const conversation = await runCauseEffect(agents.readConversation(agent.id));
+    const conversation = taskId
+      ? agents.readTask(agent.id, taskId)
+      : await runCauseEffect(agents.readConversation(agent.id));
     const historyText =
       conversation.messages.filter((message) => message.id.endsWith(":turn-failure")).at(-1)?.text ?? null;
     const result: StepReport = {
@@ -242,12 +260,16 @@ try {
     return result;
   };
 
-  const expectSafetyText = (result: StepReport) => {
+  const expectDeliveryText = (result: StepReport, expected: string) => {
     assert.ok((result.deliveryError?.length ?? 0) <= 400, `${result.name}: the failure text is too long to show`);
     assert.equal(result.deliveryStatus, "failed", `${result.name}: the turn did not fail`);
-    assert.ok(result.phoneText.includes(SAFETY), `${result.name}: the phone shows ${result.phoneText}`);
+    assert.ok(result.phoneText.includes(expected), `${result.name}: the phone shows ${result.phoneText}`);
     assert.notEqual(result.phoneText, PHONE_FALLBACK, `${result.name}: the phone shows the generic text`);
-    assert.ok(result.historyText?.includes(SAFETY), `${result.name}: the history shows ${result.historyText}`);
+  };
+
+  const expectSafetyText = (result: StepReport, expected = SAFETY) => {
+    expectDeliveryText(result, expected);
+    assert.ok(result.historyText?.includes(expected), `${result.name}: the history shows ${result.historyText}`);
     assert.notEqual(result.historyText, HISTORY_FALLBACK, `${result.name}: the history shows the generic text`);
     result.passed = true;
   };
@@ -270,6 +292,47 @@ try {
       failures.push(error instanceof Error ? error.message : String(error));
     }
   }
+  const stopped = { block: UNINTENDED, info: "misalignmentPolicyViolation" };
+  const stoppedChats: Array<[string, Control]> = [
+    ["a stopped chat after OpenBot removed the message", { ...stopped, revert: true }],
+    ["a stopped chat that kept the message", stopped],
+    ["a stopped chat after a step", { ...stopped, tool: true, revert: true }],
+    ["a stopped chat reported only when the turn ends", { ...stopped, onlyCompleted: true, revert: true }],
+  ];
+  for (const [name, control] of stoppedChats) expectSafetyText(await step(name, "Hello.", control), STOPPED_CHAT);
+
+  await writeFile(controlPath, JSON.stringify({}));
+  const task = await runCauseEffect(agents.startTask({ agentId: agent.id, text: "Look at this on the side." }));
+  await waitFor("the side thread to answer", () =>
+    agents.readTask(agent.id, task.id).messages.some((message) => message.text === "Done."),
+  );
+  const sideThread = await step("a stopped side thread", "Hello.", { ...stopped, revert: true }, task.id);
+  expectDeliveryText(sideThread, STOPPED_SIDE_THREAD);
+  sideThread.passed = true;
+
+  await writeFile(controlPath, JSON.stringify(stopped));
+  const connection = agents.messaging.store.ensureConnection("whatsapp", "48100000000", "Phone");
+  agents.messaging.store.updateConnection(connection.connectionId, { enabled: true });
+  const received = await runCauseEffect(
+    agents.messaging.receive({
+      connectionId: connection.connectionId,
+      agentId: agent.id,
+      platformChannelId: "client@s.whatsapp.net",
+      threadKey: "client",
+      isDirect: true,
+      title: "Client",
+      text: "Hello.",
+      sourcePaths: [],
+      origin: { authorId: "48200000000", authorName: "Client", platformMessageId: "client-message" },
+      idempotencyKey: "whatsapp:client",
+    }),
+  );
+  assert.equal(received.status, "queued");
+  const linkedError = await waitFor("the linked chat to fail", () =>
+    errors.find((text) => text.includes("linked chat")),
+  );
+  assert.equal(linkedError, STOPPED_LINKED_CHAT);
+
   const after = await step("the chat continues after that", "Something else.", {});
   assert.equal(after.deliveryStatus, "completed", `${after.name}: ${after.deliveryError}`);
   after.passed = true;

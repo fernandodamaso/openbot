@@ -121,7 +121,8 @@ function keyDescription(row: ProviderRow, key: ProviderApiKeyStatus | undefined,
   const saved = key === "saved";
   if (row.id === "opencode") return t("mobile.server.providers.keyOptional");
   if (row.id === "antigravity" && saved) return t("mobile.server.providers.geminiKeyInUse");
-  if (row.id === "claude" && saved) return t("mobile.server.providers.claudeKeyInUse");
+  if (row.id === "claude")
+    return t(saved ? "mobile.server.providers.claudeKeyInUse" : "mobile.server.providers.claudeKeyAlternative");
   if (row.id === "muse" && saved) return t("mobile.server.providers.museKeyInUse");
   if (row.id === "codex")
     return t(saved ? "mobile.server.providers.codexKeyInUse" : "mobile.server.providers.codexKeyAlternative");
@@ -235,6 +236,10 @@ export function ServerProviderScreen() {
   const connectKey = admin.accounts?.connectKey ?? null;
   const providerUse = provider !== "acp" ? admin.providerUse : null;
   const addWithKey = connectable && apiKeyAccountsOffered(provider, admin.accounts);
+  const claudePlanHint =
+    provider === "claude" && state === "sign-in-required" && !keySaved
+      ? t("mobile.server.providers.claudePlanHint")
+      : null;
   const signInShown = hasAccounts
     ? keyAccounts && connectable && Boolean(connect)
     : Boolean(row.status?.email) || (connectable && Boolean(connect)) || disconnectable;
@@ -310,13 +315,18 @@ export function ServerProviderScreen() {
         <SettingsSection
           title={t("mobile.server.providers.sectionSignIn")}
           footer={
-            message
-              ? sourceText(message)
-              : connectable && connect
-                ? t(connect === "relay" ? "mobile.server.providers.relayHint" : "mobile.server.providers.connectHint")
-                : connectOnComputer
-                  ? t("mobile.server.providers.connectOnComputer")
-                  : undefined
+            [
+              message
+                ? sourceText(message)
+                : connectable && connect
+                  ? t(connect === "relay" ? "mobile.server.providers.relayHint" : "mobile.server.providers.connectHint")
+                  : connectOnComputer
+                    ? t("mobile.server.providers.connectOnComputer")
+                    : null,
+              claudePlanHint,
+            ]
+              .filter((text): text is string => Boolean(text))
+              .join(" ") || undefined
           }
         >
           {row.status?.email && !hasAccounts ? (

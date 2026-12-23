@@ -3,6 +3,8 @@ import { Effect, Semaphore } from "effect";
 const USAGE_READ_INTERVAL_MS = 4 * 60_000;
 const USAGE_RETRY_MS = 5 * 60_000;
 const USAGE_RETRY_MAX_MS = 60 * 60_000;
+const USAGE_SOON_RETRY_MS = 60_000;
+const USAGE_SOON_RETRY_MAX_MS = USAGE_READ_INTERVAL_MS;
 
 export class UsageReadGate {
   #nextReadAt = 0;
@@ -30,6 +32,7 @@ export class UsageReadGate {
     read: Effect.Effect<A, E, R>;
     kept: () => A;
     stale?: (readAt: number) => boolean;
+    retriesSoon?: (error: E) => boolean;
   }): Effect.Effect<A, E, R> {
     return this.#lock.withPermit(
       Effect.suspend(() => {
@@ -44,13 +47,19 @@ export class UsageReadGate {
               if (generation === this.#generation) this.succeeded(startedAt);
             }),
           ),
-          Effect.tapError(() => Effect.sync(() => this.#failed(generation, failureGeneration))),
+          Effect.tapError((error) =>
+            Effect.sync(() => this.#failed(generation, failureGeneration, options.retriesSoon?.(error) === true)),
+          ),
         );
       }),
     );
   }
 
-  unlessWaiting<A, E, R>(options: { read: Effect.Effect<A, E, R>; waiting: () => A }): Effect.Effect<A, E, R> {
+  unlessWaiting<A, E, R>(options: {
+    read: Effect.Effect<A, E, R>;
+    waiting: () => A;
+    retriesSoon?: (error: E) => boolean;
+  }): Effect.Effect<A, E, R> {
     return Effect.suspend(() => {
       if (this.#failures > 0 && Date.now() < this.#nextReadAt) return Effect.succeed(options.waiting());
       const generation = this.#generation;
@@ -61,7 +70,9 @@ export class UsageReadGate {
             if (generation === this.#generation) this.#failures = 0;
           }),
         ),
-        Effect.tapError(() => Effect.sync(() => this.#failed(generation, failureGeneration))),
+        Effect.tapError((error) =>
+          Effect.sync(() => this.#failed(generation, failureGeneration, options.retriesSoon?.(error) === true)),
+        ),
       );
     });
   }
@@ -73,10 +84,11 @@ export class UsageReadGate {
     this.#nextReadAt = 0;
   }
 
-  #failed(generation: number, failureGeneration: number): void {
+  #failed(generation: number, failureGeneration: number, soon: boolean): void {
     if (generation !== this.#generation || failureGeneration !== this.#failureGeneration) return;
     this.#failures += 1;
-    this.#nextReadAt = Date.now() + Math.min(USAGE_RETRY_MS * 2 ** (this.#failures - 1), USAGE_RETRY_MAX_MS);
+    const [first, max] = soon ? [USAGE_SOON_RETRY_MS, USAGE_SOON_RETRY_MAX_MS] : [USAGE_RETRY_MS, USAGE_RETRY_MAX_MS];
+    this.#nextReadAt = Date.now() + Math.min(first * 2 ** (this.#failures - 1), max);
   }
 
   succeeded(startedAt = Date.now()): void {

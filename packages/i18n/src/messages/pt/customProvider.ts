@@ -31,8 +31,7 @@ export const messages = {
   "customProvider.error.modelsLimit": "Inclua no máximo {max} modelos.",
   "customProvider.error.modelIdRequired": "Insira um ID de modelo.",
   "customProvider.error.modelIdDuplicate": "Este provedor já inclui {id}.",
-  "customProvider.error.modelIdInvalid":
-    "Este ID de modelo não pode ser usado. Remova espaços, aspas e outras pontuações.",
+  "customProvider.error.modelIdInvalid": "Este ID de modelo não pode ser usado. Remova aspas e outras pontuações.",
   "customProvider.error.contextWindowInvalid": "Digite um número inteiro de tokens entre {min} e {max}.",
   "customProvider.error.maxOutputInvalid": "Digite um número inteiro de tokens entre {min} e {max}.",
   "customProvider.error.maxOutputNeedsWindow": "A saída máxima precisa de uma janela de contexto.",

@@ -31,8 +31,10 @@ const home = join(root, "home");
 const providerState = join(root, "provider-state");
 const CLAUDE_MODEL = defaultProviderModel("claude");
 const CLAUDE = agentProviderDescriptor("claude").displayName;
-const DROPPED = sourceText("error.provider.claudeSafetyBlocked", { provider: CLAUDE });
-const KEPT = sourceText("error.provider.claudeSafetyBlockedKept", { provider: CLAUDE });
+const DROPPED = sourceText("error.provider.claudeSafetyBlockedDroppedAdvice", { provider: CLAUDE });
+const KEPT = sourceText("error.provider.claudeSafetyBlockedKeptAdvice", { provider: CLAUDE });
+const THREAD = sourceText("error.provider.claudeSafetyBlockedThreadAdvice", { provider: CLAUDE });
+const LINKED_CHAT = sourceText("error.provider.claudeSafetyBlockedLinkedChatAdvice", { provider: CLAUDE });
 
 const requests: string[][] = [];
 const userTexts = (body: unknown): string[] =>
@@ -276,25 +278,29 @@ const startService = async () => {
 let agents = await startService();
 const idle = (agentId: string) =>
   !agents.listQueue(agentId).deliveries.some((delivery) => ["queued", "starting", "running"].includes(delivery.status));
-const settled = (agentId: string, text: string) =>
+const settled = (agentId: string, text: string, deliveryId: string) =>
   waitFor(`"${text}" to settle`, () => {
-    const found = agents.listQueue(agentId).deliveries.find((item) => item.text === text);
+    const found = mailbox.getDelivery(deliveryId)?.delivery;
     return found && ["completed", "failed", "interrupted", "cancelled"].includes(found.status) && idle(agentId)
       ? found
       : null;
   });
-const send = async (label: string, agentId: string, text: string): Promise<Step> => {
+const send = async (label: string, agentId: string, text: string, taskId?: string): Promise<Step> => {
   const errorsBefore = errors.length;
   const requestsBefore = requests.length;
-  await runCauseEffect(agents.sendMessage({ agentId, text }));
-  const delivery = await settled(agentId, text);
+  const receipt = await runCauseEffect(agents.sendMessage({ agentId, text, ...(taskId ? { taskId } : {}) }));
+  const deliveryId = receipt.deliveries[0]?.id;
+  if (!deliveryId) throw new Error(`"${text}" has no delivery.`);
+  const delivery = await settled(agentId, text, deliveryId);
   const step: Step = {
     text,
     status: delivery.status,
-    errors: errors
-      .slice(errorsBefore)
-      .filter((error) => error.agentId === agentId)
-      .map((error) => error.message),
+    errors: taskId
+      ? [delivery.error ?? ""]
+      : errors
+          .slice(errorsBefore)
+          .filter((error) => error.agentId === agentId)
+          .map((error) => error.message),
     sentToClaude: requests.slice(requestsBefore).findLast((sent) => sent.some((item) => item.startsWith(text))) ?? null,
   };
   report.steps[label] = step;
@@ -372,6 +378,50 @@ try {
     [KEPT],
     false,
   );
+  const followUp = await send("short follow-up", first.id, "E2E-hi");
+  if (followUp.sentToClaude?.some((text) => text.includes(BLOCKED))) {
+    expect("short follow-up", followUp, "failed", [DROPPED], false);
+  } else {
+    expect("short follow-up", followUp, "completed", [], true);
+  }
+  expect("repeat block", await send("repeat block", first.id, `E2E-${BLOCKED} again`), "failed", [DROPPED], false);
+  await runCauseEffect(agents.clearAgentContext(first.id));
+  expect("new chat", await send("new chat", first.id, "E2E-new chat"), "completed", [], true);
+
+  const task = await runCauseEffect(agents.startTask({ agentId: first.id, text: "E2E-side thread" }));
+  await waitFor("the side thread to answer", () =>
+    agents.readTask(first.id, task.id).messages.some((message) => message.text === "Done."),
+  );
+  expect(
+    "side thread",
+    await send("side thread", first.id, `E2E-${BLOCKED} on the side`, task.id),
+    "failed",
+    [THREAD],
+    false,
+  );
+
+  const linkedErrors = errors.length;
+  const connection = agents.messaging.store.ensureConnection("whatsapp", "48100000000", "Phone");
+  agents.messaging.store.updateConnection(connection.connectionId, { enabled: true });
+  await runCauseEffect(
+    agents.messaging.receive({
+      connectionId: connection.connectionId,
+      agentId: first.id,
+      platformChannelId: "client@s.whatsapp.net",
+      threadKey: "client",
+      isDirect: true,
+      title: "Client",
+      text: `E2E-${BLOCKED} from a linked chat`,
+      sourcePaths: [],
+      origin: { authorId: "48200000000", authorName: "Client", platformMessageId: "client-message" },
+      idempotencyKey: "whatsapp:client",
+    }),
+  );
+  const linkedError = await waitFor("the linked chat to fail", () => errors[linkedErrors]);
+  if (linkedError.message !== LINKED_CHAT)
+    report.failures.push(
+      `linked chat: the chat showed ${JSON.stringify(linkedError.message)}, not the linked chat text.`,
+    );
 
   report.passed = report.failures.length === 0;
 } catch (error) {

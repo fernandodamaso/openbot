@@ -11,6 +11,7 @@ interface ProviderOptions {
 const config: {
   provider?: Record<string, ProviderOptions | undefined>;
   experimental?: { image_generate?: boolean; video_generate?: boolean };
+  plugins?: string[];
 } = process.env.OPENCODE_CONFIG_CONTENT ? JSON.parse(process.env.OPENCODE_CONFIG_CONTENT) : {};
 const configKey = config.provider?.["opencode-go"]?.options?.apiKey ?? null;
 const key = configKey ?? process.env.FAKE_AUTH_KEY ?? process.env.OPENCODE_API_KEY ?? null;
@@ -29,6 +30,7 @@ logEntry({
   envKey: process.env.OPENCODE_API_KEY ?? null,
   imageTool: config.experimental?.image_generate ?? null,
   videoTool: config.experimental?.video_generate ?? null,
+  plugins: config.plugins ?? [],
 });
 
 let count = 0;

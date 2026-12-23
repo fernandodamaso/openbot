@@ -31,8 +31,7 @@ export const messages = {
   "customProvider.error.modelsLimit": "追加できるモデルは {max} 個までです。",
   "customProvider.error.modelIdRequired": "モデル ID を入力してください。",
   "customProvider.error.modelIdDuplicate": "このプロバイダーにはすでに {id} があります。",
-  "customProvider.error.modelIdInvalid":
-    "このモデル ID は使えません。スペース、引用符、その他の記号を削除してください。",
+  "customProvider.error.modelIdInvalid": "このモデル ID は使えません。引用符やその他の記号を削除してください。",
   "customProvider.error.contextWindowInvalid": "{min} から {max} までの整数のトークン数を入力してください。",
   "customProvider.error.maxOutputInvalid": "{min} から {max} までの整数のトークン数を入力してください。",
   "customProvider.error.maxOutputNeedsWindow": "最大出力にはコンテキストウィンドウが必要です。",

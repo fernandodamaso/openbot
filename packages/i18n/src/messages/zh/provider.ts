@@ -345,6 +345,9 @@ export const messages = {
   "provider.settings.geminiKeyInUse": "Gemini 使用此密钥，而不是你的 Google AI 套餐。不会显示该套餐的用量。",
   "provider.settings.geminiKeyReplacesAccount":
     "已保存的 Gemini API 密钥代替 Google 登录使用。要使用 Google 套餐及其模型，请删除该密钥。",
+  "provider.settings.claudeKeyAlternative":
+    "或使用 Anthropic API 密钥。没有 Claude 套餐也能用，Anthropic 按密钥对每个请求计费。",
+  "provider.settings.claudePlanHint": "登录 Claude 需要包含 Claude Code 的 Claude 套餐。",
   "provider.settings.museKeyInUse": "Muse 使用此密钥，而不是你的登录。要使用你的登录，请移除该密钥。",
   "provider.settings.addKey": "新增密钥",
   "provider.settings.changeKey": "更改密钥",

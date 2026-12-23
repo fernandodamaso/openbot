@@ -202,7 +202,7 @@ export const messages = {
   "provider.geminiKey.label": "Gemini API キー",
   "provider.claudeKey.title": "Anthropic API キー",
   "provider.claudeKey.description":
-    "ホストに Anthropic API キーを保存します。Anthropic は各リクエストをキーの API クレジットに請求し、Claude のプランには請求しません。エージェントで使うには、エージェントのモデルメニューで「APIキー」アカウントを選択します。Claude にサインインしていない場合、すべてのエージェントがキーを使います。",
+    "ホストに Anthropic API キーを保存します。Anthropic は各リクエストをキーの API クレジットに請求し、Claude のプランには請求しません。エージェントで使うには、エージェントのモデルメニューで「APIキー」アカウントを選択します。Claude に一度もサインインしていない場合や、Claude を切断した場合は、すべてのエージェントがキーを使います。Claude のサインインの有効期限が切れると、そのアカウントのエージェントは、もう一度サインインするまで停止します。",
   "provider.claudeKey.label": "Anthropic API キー",
   "provider.codexAccountKey.description":
     "Codex はこのアカウント専用としてキーをこのコンピュータに保存します。OpenAI は各リクエストを ChatGPT プランではなくキーに請求します。ほかのアカウントは変わりません。",
@@ -316,6 +316,9 @@ export const messages = {
   "provider.settings.disconnectHost": "OpenBot はサーバーで {provider} からサインアウトします。",
   "provider.settings.geminiKeyReplacesAccount":
     "保存された Gemini API キーが Google のサインインの代わりに使われます。Google のプランとそのモデルを使うには、キーを削除してください。",
+  "provider.settings.claudeKeyAlternative":
+    "または Anthropic API キーを使います。Claude プランがなくても使えます。各リクエストはキーに請求されます。",
+  "provider.settings.claudePlanHint": "Claude へのサインインには、Claude Code を含む Claude プランが必要です。",
   "provider.settings.museKeyInUse":
     "Muse はサインインではなく、このキーを使います。サインインを使うには、キーを削除してください。",
   "provider.settings.versionInstalledByUser": "{version} · 自分でインストール",

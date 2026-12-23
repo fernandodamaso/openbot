@@ -32,7 +32,7 @@ export const messages = {
   "customProvider.error.modelIdRequired": "Gib eine Modell-ID ein.",
   "customProvider.error.modelIdDuplicate": "Dieser Anbieter führt {id} bereits auf.",
   "customProvider.error.modelIdInvalid":
-    "Diese Modell-ID kann nicht verwendet werden. Entferne Leerzeichen, Anführungszeichen und andere Satzzeichen.",
+    "Diese Modell-ID kann nicht verwendet werden. Entferne Anführungszeichen und andere Satzzeichen.",
   "customProvider.error.contextWindowInvalid": "Gib eine ganze Zahl von Tokens zwischen {min} und {max} ein.",
   "customProvider.error.maxOutputInvalid": "Gib eine ganze Zahl von Tokens zwischen {min} und {max} ein.",
   "customProvider.error.maxOutputNeedsWindow": "Die maximale Ausgabe braucht ein Kontextfenster.",

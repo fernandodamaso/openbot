@@ -30,8 +30,7 @@ export const messages = {
   "customProvider.error.modelsLimit": "{max} modelden fazlasını eklemeyin.",
   "customProvider.error.modelIdRequired": "Model kimliğini girin.",
   "customProvider.error.modelIdDuplicate": "Bu sağlayıcı {id} modelini zaten listeliyor.",
-  "customProvider.error.modelIdInvalid":
-    "Bu model kimliği geçersiz. Boşlukları, tırnak işaretlerini ve diğer noktalamaları silin.",
+  "customProvider.error.modelIdInvalid": "Bu model kimliği geçersiz. Tırnak işaretlerini ve diğer noktalamaları silin.",
   "customProvider.error.contextWindowInvalid": "{min} ile {max} arasında tam sayı bir token sayısı girin.",
   "customProvider.error.maxOutputInvalid": "{min} ile {max} arasında tam sayı bir token sayısı girin.",
   "customProvider.error.maxOutputNeedsWindow": "En fazla çıktı için bir bağlam penceresi gerekir.",

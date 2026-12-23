@@ -149,8 +149,8 @@ export const messages = {
   "mobile.agent.info.skillsUnsupported": "이 호스트는 스킬을 지원하지 않아요. 호스트의 OpenBot을 업데이트해 주세요.",
   "mobile.agent.info.noSkills": "아직 스킬이 없어요.",
   "mobile.agent.info.skillsManaged": "이 에이전트의 스킬은 호스트에서 관리해요.",
-  "mobile.agent.info.skillsAddOnComputer":
-    "+를 눌러 이 에이전트와 함께 스킬을 만들 수 있어요. 마켓플레이스 스킬은 컴퓨터의 OpenBot 또는 웹 앱에서 추가해 주세요.",
+  "mobile.agent.info.skillsAddInMarketplace":
+    "+를 눌러 이 에이전트와 함께 스킬을 만들 수 있어요. 다른 스킬은 마켓플레이스에서 추가해 주세요.",
   "mobile.agent.info.filesUnsupported":
     "이 호스트는 파일 관리를 지원하지 않아요. 호스트의 OpenBot을 업데이트해 주세요.",
   "mobile.agent.info.memoryGone": "이 메모리는 더 이상 사용할 수 없어요.",
@@ -206,6 +206,8 @@ export const messages = {
   "mobile.agent.trigger.monthlyDescription": "선택한 날짜에 매월",
   "mobile.agent.trigger.yearlyDescription": "선택한 날짜에 매년",
   "mobile.agent.trigger.customDescription": "cron 일정에 따라",
+  "mobile.agent.trigger.interval": "일정 간격",
+  "mobile.agent.trigger.intervalDescription": "정해진 간격으로",
   "mobile.agent.trigger.webhookDescription": "이 웹훅이 요청을 받을 때",
   "mobile.agent.record.eventType": "이벤트 유형",
   "mobile.agent.record.eventTypePlaceholder": "build.completed",
@@ -283,6 +285,11 @@ export const messages = {
   "mobile.agent.record.month": "월",
   "mobile.agent.record.lateMonthDay": "{day}일이 없는 달은 건너뛰어요.",
   "mobile.agent.record.cronHint": "필드 다섯 개: 분, 시, 일, 월, 요일. 예를 들어 0 9 * * 1-5는 평일 9:00에 실행돼요.",
+  "mobile.agent.record.intervalMinutes": "{amount}분마다",
+  "mobile.agent.record.intervalHours": "{amount}시간마다",
+  "mobile.agent.record.intervalDays": "{amount}일마다",
+  "mobile.agent.record.intervalFirstRun": "첫 실행: {start}",
+  "mobile.agent.record.intervalStarted": "시작: {start}",
   "mobile.agent.record.problem.invalidDate": "이 달에는 이 날짜가 없어요.",
   "mobile.agent.record.problem.cronRequired": "cron 표현식을 입력해 주세요.",
   "mobile.agent.record.problem.cronTooLong": "cron 표현식이 너무 길어요.",
@@ -367,6 +374,9 @@ export const messages = {
   "mobile.agent.runtime.usageLimit": "사용 한도에 도달했어요",
   "mobile.agent.runtime.usageLimitWindow": "{window} 한도",
   "mobile.agent.runtime.usageLimitResets": "{limit} · {time} 초기화",
+  "mobile.agent.runtime.pendingWait":
+    "이 모델은 사이드 스레드를 포함해 에이전트의 현재 작업이 끝나면 시작돼요. 그때까지 새 메시지는 기다려요.",
+  "mobile.agent.runtime.keepCurrent": "현재 모델 유지",
   "mobile.agent.access.title": "접근 권한",
   "mobile.agent.access.label": "에이전트 접근 권한",
   "mobile.agent.access.workspace": "워크스페이스만",

@@ -94,6 +94,7 @@ export interface McpOAuthProxyOptions {
     scope: string | null,
   ) => Effect.Effect<McpScopeRefusal, McpOperationError>;
   signInEnded: (url: string) => boolean;
+  signInNeeded: (url: string) => boolean;
   googleAppsStopped?: (agentKey: string, stop: GoogleAppsStopEvent) => void;
   hidesElicitation?: (agentKey: string) => boolean;
   approve?: McpApprovalHandler;
@@ -341,9 +342,11 @@ export class McpOAuthProxy {
         signInActive: !ended,
       });
       const message =
-        ended || !upstream.renewed
+        ended || (!upstream.renewed && this.#options.signInNeeded(target.url))
           ? sourceText("error.backend.mcpOAuthSignInNeeded")
-          : sourceText("error.backend.mcpOAuthRequestRefused");
+          : !upstream.renewed
+            ? sourceText("error.backend.mcpOAuthRenewalFailed")
+            : sourceText("error.backend.mcpOAuthRequestRefused");
       return refuseRequests(response, method, body, message);
     }
     const refused = upstream.status === 400 && method === "POST" ? notificationMethods(body) : null;
@@ -351,6 +354,13 @@ export class McpOAuthProxy {
       yield* discard(upstream);
       logger.warn("The MCP server refused a notification. The sign-in proxy accepted it.", { methods: refused });
       response.writeHead(202);
+      response.end();
+      return;
+    }
+    if (upstream.status === 200 && method === "POST" && isInitializedNotification(body)) {
+      yield* discard(upstream);
+      const { "content-type": _contentType, ...headers } = forwardedHeaders(upstream);
+      response.writeHead(204, headers);
       response.end();
       return;
     }
@@ -931,6 +941,17 @@ function notificationMethods(body: Buffer | null): string[] | null {
     methods.push(item.method);
   }
   return methods.length > 0 ? methods : null;
+}
+
+function isInitializedNotification(body: Buffer | null): boolean {
+  if (!body || body.length > MAX_INITIALIZE_BYTES || !body.includes("initialized")) return false;
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(body.toString("utf8"));
+  } catch {
+    return false;
+  }
+  return isDynamicRecord(parsed) && parsed.method === "notifications/initialized" && !("id" in parsed);
 }
 
 function answersInBody(status: number): boolean {

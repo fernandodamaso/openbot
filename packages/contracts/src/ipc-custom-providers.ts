@@ -215,8 +215,8 @@ export function isCustomProviderResult(value: unknown): value is CustomProviderR
   );
 }
 
-const ESCAPED_MODEL_CHARACTERS = /[!#$%&()*+;<>?@^{|}~=]/g;
-const ESCAPABLE_MODEL_ID = /^[A-Za-z0-9._:/[\],!#$%&()*+;<>?@^{|}~=-]*$/;
+const ESCAPED_MODEL_CHARACTERS = /[ !#$%&()*+;<>?@^{|}~=]/g;
+const ESCAPABLE_MODEL_ID = /^[A-Za-z0-9._:/[\], !#$%&()*+;<>?@^{|}~=-]*$/;
 
 function escapedModelCharacter(character: string): string {
   return `=${character.charCodeAt(0).toString(16).toUpperCase()}`;

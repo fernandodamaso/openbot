@@ -296,8 +296,8 @@ export function ConversationSideThread(props: { threadId: string; resizer: JSX.E
             onSend={(text) => sendSide(current().thread, text)}
             onStop={() => current().thread.onStop()}
             onOpenLink={(url) => void openExternalMessageUrl(url, { fromThread: true })}
-            onOpenFile={(kind, agentId, path, asWritten) =>
-              fromThread(() => openThreadFile(kind, agentId, path, asWritten))
+            onOpenFile={(kind, agentId, path, asWritten, cutPath) =>
+              fromThread(() => openThreadFile(kind, agentId, path, asWritten, cutPath))
             }
             onOpenFileExternally={openFileExternally}
             onRevealFileExternally={revealFileExternally}

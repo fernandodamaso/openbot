@@ -50,8 +50,8 @@ export interface QueueControlsHooks {
   closedQuestions(deliveryId: string): readonly string[];
   chatGuidance: ChatGuidance;
   routineRunsTurn(agent: AgentSummary, threadId: string | null, turnId: string): boolean;
-  runningSession(agent: AgentSummary, threadId: string | null): string | undefined;
-  asksUserInTurn(agentId: string, threadId: string, turnId: string): boolean;
+  runningSession(agent: AgentSummary, threadId: string | null, turnId: string): string | undefined;
+  asksUserInTurn(agentId: string, threadId: string, turnId: string, messageId: string): boolean;
 }
 
 export interface QueueControlsOptions {
@@ -271,8 +271,9 @@ export class QueueControls {
         const taskThreadId = this.#hooks.taskThreadId(input.deliveryId);
         const publicThreadId = taskThreadId ?? agent.threadId;
         const snapshot = this.#conversation.ensureSnapshot(agent.id, taskThreadId ?? agent.threadId);
-        const session = this.#hooks.runningSession(agent, publicThreadId);
-        if (!session || !snapshot.activeTurnId || snapshot.activeTurnId !== input.expectedTurnId)
+        const turnId = snapshot.activeTurnId;
+        const session = turnId ? this.#hooks.runningSession(agent, publicThreadId, turnId) : undefined;
+        if (!session || !turnId || turnId !== input.expectedTurnId)
           throw new Error(sourceText("error.backend.steerTurnChanged"));
         if (this.#hooks.channelAssignment(input.deliveryId))
           throw new Error(sourceText("error.backend.useChannelTaskControls"));
@@ -284,7 +285,6 @@ export class QueueControls {
           this.#mailbox.isReminderDelivery(input.deliveryId)
         )
           throw new Error(sourceText("error.backend.steerQueuedOnly"));
-        const turnId = snapshot.activeTurnId;
         const routineRun =
           context.delivery.sender.kind === "routine" ? this.#routines.runForDelivery(input.deliveryId) : null;
         const routineTurn =
@@ -323,9 +323,16 @@ export class QueueControls {
         ),
       );
     const pastedTexts = yield* readPastedTexts([context]);
+    const separatesCommand =
+      context.delivery.sender.kind === "user" &&
+      client.runsTypedCommand !== undefined &&
+      (yield* client.runsTypedCommand(session, context.delivery.text));
     const userSteer =
       context.delivery.sender.kind === "user" &&
-      !(publicThreadId !== null && this.#hooks.asksUserInTurn(agent.id, publicThreadId, turnId));
+      !(
+        publicThreadId !== null &&
+        this.#hooks.asksUserInTurn(agent.id, publicThreadId, turnId, context.delivery.messageId)
+      );
     yield* client
       .request(
         "turn/steer",
@@ -346,6 +353,7 @@ export class QueueControls {
                   : undefined,
               agentNames: agentNamesById(this.#store.list()),
               snapshot,
+              referencedMessage: this.#conversation.messageRepliedToByUser(snapshot, context.delivery),
               routineRun: routineRun ?? this.#routines.linkedRunForDelivery(input.deliveryId),
               skippedRoutineRuns: routineRun ? this.#routines.skippedBefore(routineRun) : null,
               workflowRunSource:
@@ -368,6 +376,7 @@ export class QueueControls {
               repeatsHandledResult: this.#mailbox.answersHandledRequest(input.deliveryId),
               taskReport: this.#drain.taskReport(context),
               taskReportWaiting: this.#drain.taskReportWaiting(context),
+              shownTaskReport: this.#mailbox.isShownTaskReport(input.deliveryId),
               tags: this.#hooks.tagReferences(agent.id, publicThreadId),
               liveVoice: this.#hooks.liveVoiceRelayed(input.deliveryId),
               fromChrome: this.#hooks.fromChrome(input.deliveryId),
@@ -380,6 +389,7 @@ export class QueueControls {
               steerFramedAsUser: provider === "claude",
               steersQuietTurn,
               pastedTexts,
+              separatesCommand,
             }),
           ],
         },

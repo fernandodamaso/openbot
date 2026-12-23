@@ -284,6 +284,8 @@ export const messages = {
     "このエージェントのターンは、あなたのメッセージに加えて、ユーザーまたは別のエージェントからのメッセージも処理しています。停止できるのはユーザーだけで、そのエージェントのチャットの「エージェントを停止」を使います。",
   "error.backend.interruptStarting":
     "このエージェントはまだターンを開始中です。ターンが始まってからもう一度お試しください。",
+  "error.backend.interruptStartingCancelled":
+    "待機中のリクエストをキャンセルしました。ターンはまだ開始処理中です。停止するには、ターンの開始後にもう一度お試しください。",
   "error.backend.interruptNoSession":
     "プロバイダーのセッションを使用できないため、OpenBot はこのエージェントを中断できません。",
   "error.backend.memoryTextRequired": "メモリーのテキストが必要です。",
@@ -354,6 +356,8 @@ export const messages = {
   "error.backend.mcpSignInAppSecretMissing":
     "サインインサーバーにはクライアントシークレットが必要です。このサーバーのサインインアプリにクライアントシークレットを入力してから、もう一度サインインしてください。",
   "error.backend.mcpCommandNotFound": "コマンドが見つかりません: {command}",
+  "error.backend.mcpPaperDesktopMissing":
+    "OpenBot が Paper を見つけられませんでした。OpenBot を実行しているコンピューターに Paper Desktop をインストールしてください。Paper Desktop を起動してファイルを開き、もう一度接続してください。または、Paper Desktop なしで使える Paper Cloud アプリを接続してください。",
   "error.backend.mcpProviderLimit":
     "このエージェントが使える MCP サーバーの数には上限があります。このサーバーを使うには、エージェントに不要な MCP サーバーをオフにしてください。",
   "error.backend.mcpRegistrationRefused":
@@ -371,6 +375,8 @@ export const messages = {
     "このサーバーはサインインを求めています。「サインイン」を選んでブラウザーで続けてください。",
   "error.backend.mcpSignInOnHost":
     "このサーバーはサインインを求めています。ホストコンピューターの OpenBot でサインインしてください。",
+  "error.backend.mcpSignInRenewalUnreached":
+    "このサーバーのサインインサービスが応答しなかったため、OpenBot は今サインインを更新できませんでした。サインインは引き続き有効です。数分後にもう一度お試しください。",
   "error.backend.mcpSignInNeedsHttps":
     "このサーバーはサインインを求めていますが、OpenBot は https でのみサインインします。URL を {url} に変更してください。",
   "error.backend.mcpSignInOtherAddress":
@@ -424,6 +430,8 @@ export const messages = {
     "OpenBot はこのサーバーのローカルサインイン接続を開始できませんでした。OpenBot を再起動してから、もう一度お試しください。",
   "error.backend.mcpOAuthSignInNeeded":
     "この MCP サーバーへのサインインは終了しました。ユーザーは OpenBot でもう一度サインインする必要があります。",
+  "error.backend.mcpOAuthRenewalFailed":
+    "OpenBot は今この MCP サーバーのサインインを更新できませんでした。サインインは保持され、次のリクエストで再試行します。このエラーが続く場合、ユーザーは OpenBot でこのサーバーからサインアウトし、もう一度サインインできます。",
   "error.backend.mcpOAuthScopeUnavailable":
     "このリクエストには、OpenBot の Google サインインで付与できる範囲を超えるアクセスが MCP サーバーに必要です。サインインはほかのツールのために維持されます。新しくサインインしても、このアクセスは付与できません。ユーザーはこの操作をアプリ自体（たとえばその Web ページ）で行うか、OpenBot でこのサーバー用の独自のサインインアプリを保存できます。",
   "error.backend.mcpServerUnreachable":
@@ -585,6 +593,8 @@ export const messages = {
   "error.backend.browserViewProtected": "認証中はブラウザービューが保護されています。",
   "error.backend.browserPreviewPageChanged": "プレビュー中にブラウザーのページが変わりました。もう一度お試しください。",
   "error.backend.browserInputProtected": "認証中はブラウザーへの入力が保護されています。",
+  "error.backend.browserScreenshotViewportCut":
+    "キャプチャ中にブラウザービューのサイズが変わったため、スクリーンショットにエミュレートしたビューポート全体を表示できませんでした。もう一度スクリーンショットを撮ってください。",
   "error.backend.mcpServerHttpCredentials":
     "サーバーは {status} を返しました。API キーまたはその他の認証情報を確認してください。",
   "error.backend.mcpServerHttpUrl":

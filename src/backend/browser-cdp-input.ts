@@ -104,6 +104,21 @@ export const dispatchMouseClick = Effect.fn("Browser.dispatchMouseClick")(functi
   }
 });
 
+type CommandParams = NonNullable<Parameters<SendCommand>[1]>;
+
+export function pressesMouse(method: string, params: CommandParams): boolean {
+  return method === "Input.dispatchMouseEvent" && params.type === "mousePressed";
+}
+
+export function startsInput(method: string, params: CommandParams): boolean {
+  return (
+    method === "DOM.focus" ||
+    method === "Input.insertText" ||
+    pressesMouse(method, params) ||
+    (method === "Input.dispatchKeyEvent" && (params.type === "rawKeyDown" || params.type === "keyDown"))
+  );
+}
+
 export const dispatchShortcut = Effect.fn("Browser.dispatchShortcut")(function* (
   send: SendCommand,
   shortcut: string,

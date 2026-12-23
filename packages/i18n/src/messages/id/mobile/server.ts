@@ -68,6 +68,7 @@ export const messages = {
   "mobile.server.incomingMcp.resourceIdsHint": "Pisahkan ID dengan koma.",
   "mobile.server.incomingMcp.address": "Alamat",
   "mobile.server.incomingMcp.publicKey": "Gunakan alamat HTTPS publik untuk kunci ini",
+  "mobile.server.incomingMcp.relayHint": "Permintaan dan balasan melewati OpenBot. OpenBot tidak menyimpannya.",
   "mobile.server.incomingMcp.redirect": "URI pengalihan OAuth",
   "mobile.server.incomingMcp.redirectPlaceholder": "https://app.example.com/oauth/callback",
   "mobile.server.incomingMcp.create": "Buat koneksi",
@@ -488,7 +489,7 @@ export const messages = {
   "mobile.server.settings.leave": "Keluar dari server",
   "mobile.server.settings.removeTitle": "Cabut pendaftaran {name}?",
   "mobile.server.settings.removeBody":
-    "Server akan dihapus dari layanan akun untuk semua anggota. File dan obrolan di komputernya tetap ada. Untuk menggunakannya lagi, daftarkan dari komputer tersebut.",
+    "Server akan dihapus dari akun Anda di semua perangkat Anda dan untuk semua anggota. File dan obrolan di komputernya tetap ada. Untuk menggunakannya lagi, aktifkan Publikasikan server ini di Pengaturan server > Anggota pada aplikasi OpenBot di komputer tersebut. Jika komputer tersebut tidak memiliki jendela OpenBot, jalankan openbot mobile-connect di sana. Anggota lain memerlukan undangan baru.",
   "mobile.server.settings.remove": "Cabut pendaftaran server",
   "mobile.server.settings.hide": "Sembunyikan server",
   "mobile.server.settings.show": "Tampilkan server",
@@ -1358,6 +1359,8 @@ export const messages = {
     "WhatsApp menghapus server ini dari perangkat tertaut. Tautkan kembali nomornya.",
   "mobile.server.connectors.whatsapp.helpError":
     "OpenBot tidak dapat mengakses WhatsApp di nomor ini. Hubungkan kembali atau putuskan koneksi nomor.",
+  "mobile.server.connectors.whatsapp.helpReconnecting":
+    "OpenBot kehilangan koneksi ke WhatsApp dan menghubungkan kembali secara otomatis. Postingan agen menunggu beberapa menit.",
   "mobile.server.connectors.whatsapp.helpKeysUnreadable":
     "OpenBot tidak dapat membaca kunci tersimpan untuk nomor ini. Tautkan kembali nomornya.",
   "mobile.server.connectors.whatsapp.retryAt": "WhatsApp meminta OpenBot menunggu. OpenBot mencoba lagi pukul {time}.",
@@ -1689,6 +1692,8 @@ export const messages = {
   "mobile.server.providers.disconnectTitle": "Putuskan koneksi {name}?",
   "mobile.server.providers.disconnectBody":
     "OpenBot mengeluarkan Anda dari {provider} di server. Agen menunggu hingga Anda menghubungkan {provider} kembali.",
+  "mobile.server.providers.disconnectUsesKeyBody":
+    "OpenBot mengeluarkan Anda dari {provider} di server. Setelah itu, agennya menggunakan kunci API yang tersimpan, dan Anthropic membebankan biaya ke kredit API kunci tersebut.",
   "mobile.server.providers.resetUsage": "Reset penggunaan",
   "mobile.server.providers.resettingUsage": "Mereset…",
   "mobile.server.providers.resetUsageTitle": "Reset penggunaan {name}?",
@@ -1714,11 +1719,14 @@ export const messages = {
   "mobile.server.providers.geminiKeyInUse":
     "Gemini menggunakan kunci ini, bukan paket Google AI Anda. Penggunaan paket tidak ditampilkan.",
   "mobile.server.providers.claudeKeyInUse":
-    "Anthropic membebankan biaya ke kredit API kunci tersebut, bukan ke paket Claude Anda. Pilih akun kunci API di menu model agen. Jika Anda belum masuk ke Claude, semua agen menggunakan kunci tersebut.",
+    "Anthropic membebankan biaya ke kredit API kunci tersebut, bukan ke paket Claude Anda. Pilih akun kunci API di menu model agen. Jika Anda belum pernah masuk ke Claude, atau memutuskan koneksinya, semua agen menggunakan kunci tersebut. Jika sesi masuk Claude Anda kedaluwarsa, agen di akun itu berhenti sampai Anda masuk lagi.",
   "mobile.server.providers.codexKeyInUse":
     "ChatGPT menggunakan kunci ini, bukan paket ChatGPT Anda. OpenAI membebankan biaya setiap permintaan ke kunci tersebut. Penggunaan paket tidak ditampilkan.",
   "mobile.server.providers.codexKeyAlternative":
     "Atau masuk dengan kunci API OpenAI. OpenAI membebankan biaya setiap permintaan ke kunci tersebut.",
+  "mobile.server.providers.claudeKeyAlternative":
+    "Atau gunakan kunci API Anthropic. Kunci ini berfungsi tanpa paket Claude. Anthropic membebankan biaya setiap permintaan ke kunci tersebut.",
+  "mobile.server.providers.claudePlanHint": "Masuk ke Claude memerlukan paket Claude yang mencakup Claude Code.",
   "mobile.server.providers.museKeyInUse":
     "Muse menggunakan kunci ini, bukan data masuk Anda. Untuk menggunakan data masuk Anda, hapus kunci.",
   "mobile.server.providers.sectionUse": "Gunakan",
@@ -1879,7 +1887,7 @@ export const messages = {
   "mobile.server.customProviders.modelIdRequired": "Masukkan ID model.",
   "mobile.server.customProviders.modelIdDuplicate": "Penyedia ini sudah mencantumkan {id}.",
   "mobile.server.customProviders.modelIdInvalid":
-    "ID model ini tidak dapat digunakan. Hapus spasi, tanda kutip, dan tanda baca lainnya.",
+    "ID model ini tidak dapat digunakan. Hapus tanda kutip dan tanda baca lainnya.",
   "mobile.server.customProviders.headers": "Header",
   "mobile.server.customProviders.headersHint": "Opsional. Server mengirimnya bersama setiap permintaan ke endpoint.",
   "mobile.server.customProviders.headersKeptHint":
@@ -1969,6 +1977,33 @@ export const messages = {
   "mobile.server.mcp.signInHere": "Server MCP ini meminta Anda masuk. Ketuk Masuk, lalu uji lagi.",
   "mobile.server.mcp.signInNotOffered":
     "Server ini tidak mengizinkan OpenBot masuk. Anda tidak perlu masuk jika server menerima kunci di alamat atau header. Ketuk Uji koneksi untuk memeriksa apakah alat ditemukan. Jika tidak ada alat, gunakan cara lain untuk terhubung, seperti server MCP lokal.",
+  "mobile.server.mcp.signInApp.needed":
+    "Server masuk tidak dapat mendaftarkan OpenBot sebagai aplikasi. Penyebabnya bukan akun Anda. Buka Aplikasi untuk masuk di halaman ini, tambahkan aplikasi Anda sendiri, lalu ketuk Masuk.",
+  "mobile.server.mcp.signInApp.neededSaveFirst":
+    "Server masuk tidak dapat mendaftarkan OpenBot sebagai aplikasi. Penyebabnya bukan akun Anda. Simpan server ini terlebih dahulu. Lalu buka lagi, ketuk Uji koneksi, dan tambahkan aplikasi untuk masuk.",
+  "mobile.server.mcp.signInApp.neededOnComputer":
+    "Server masuk tidak dapat mendaftarkan OpenBot sebagai aplikasi. Penyebabnya bukan akun Anda. Di OpenBot pada komputer, buka server ini di Marketplace > Aplikasi, klik Uji koneksi, lalu tambahkan aplikasi untuk masuk. Setelah itu, masuk di sini.",
+  "mobile.server.mcp.signInApp.title": "Aplikasi untuk masuk",
+  "mobile.server.mcp.signInApp.description":
+    "Gunakan aplikasi OAuth yang Anda daftarkan ke penyedia server. OpenBot menggunakannya jika server tidak dapat mendaftarkan OpenBot secara otomatis. Kosongkan agar OpenBot dapat mendaftar sendiri.",
+  "mobile.server.mcp.signInApp.loadFailed": "Gagal membaca aplikasi untuk masuk.",
+  "mobile.server.mcp.signInApp.callbackUrl": "URL callback",
+  "mobile.server.mcp.signInApp.callbackUrlHint":
+    "Tambahkan URL persis seperti ini ke daftar URL pengalihan yang diizinkan aplikasi.",
+  "mobile.server.mcp.signInApp.callbackUrlUnavailable": "URL callback tidak tersedia.",
+  "mobile.server.mcp.signInApp.copyCallbackUrl": "Salin URL callback",
+  "mobile.server.mcp.signInApp.clientId": "ID klien",
+  "mobile.server.mcp.signInApp.clientSecret": "Rahasia klien",
+  "mobile.server.mcp.signInApp.clientSecretHint": "Opsional. Hanya untuk aplikasi yang memiliki rahasia.",
+  "mobile.server.mcp.signInApp.clientSecretSaved": "Rahasia tersimpan. Masukkan rahasia baru untuk menggantinya.",
+  "mobile.server.mcp.signInApp.clientSecretRemoved": "Rahasia akan dihapus saat Anda menyimpan aplikasi.",
+  "mobile.server.mcp.signInApp.removeClientSecret": "Hapus rahasia",
+  "mobile.server.mcp.signInApp.scopes": "Cakupan",
+  "mobile.server.mcp.signInApp.scopesHint": "Opsional. Pisahkan setiap cakupan dengan spasi.",
+  "mobile.server.mcp.signInApp.save": "Simpan aplikasi",
+  "mobile.server.mcp.signInApp.remove": "Hapus aplikasi",
+  "mobile.server.mcp.signInApp.removeTitle": "Hapus aplikasi untuk masuk?",
+  "mobile.server.mcp.signInApp.removeBody": "Tindakan ini juga mengeluarkan OpenBot dari server MCP ini.",
   "mobile.server.mcp.signedInDescription": "{server} sudah masuk ke server MCP ini.",
   "mobile.server.mcp.signOut": "Keluar",
   "mobile.server.mcp.saveFailed": "Gagal menyimpan perubahan. Coba lagi.",
@@ -2315,7 +2350,7 @@ export const messages = {
   "mobile.server.transfer.loading": "Membaca agen…",
   "mobile.server.transfer.loadFailed": "Gagal membaca agen server ini.",
   "mobile.server.transfer.contains": "Isi file",
-  "mobile.server.transfer.filesSize": "File sebesar {size}",
+  "mobile.server.transfer.filesSize": "File ruang kerja sebesar {size}",
   "mobile.server.transfer.noFiles": "Tidak ada file",
   "mobile.server.transfer.settings": "Pengaturan server",
   "mobile.server.transfer.noSettings": "Tidak ada pengaturan server",

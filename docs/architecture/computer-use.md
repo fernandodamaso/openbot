@@ -305,6 +305,17 @@ The driver can enable remote debugging in Chrome. It checks which process owns t
 The agent must stop on refusal. Turning the switch off closes the connection and prevents a new
 attachment. It does not sign the user out.
 
+To turn remote debugging on, the driver opens a setup tab and must recognize the tab strip and the
+address field. It refuses with `browser_wrong_target_refused` when it cannot, for example with side
+tabs on Windows (trycua/cua#8860) or a large side panel on macOS (#36100). The driver's own hint then
+points to another window, which does not help. `withBrowserSetupHint`
+(`src/main/cua-driver-browser-setup.ts`) replaces that hint in the answer: the agent asks the person
+to turn on remote debugging at `chrome://inspect/#remote-debugging`, then tries one more time. The
+driver opens no setup tab when remote debugging is already on, so the tab layout has no effect. The
+driver also does not turn it off at the end, so the hint says how the person can. The tap runs on the
+computer that has the browser, so an agent on a joined server gets the same hint. Check it with
+`bun run test:computer-use-browser-setup`.
+
 On macOS, run `bun run prepare:cua-driver` and `bun scripts/computer-use-chrome-e2e.ts`.
 The check opens a temporary Chrome profile with a local test sign-in. It checks refusal, access,
 persistence and revocation. Add `--allow-mutations` to let the driver enable remote debugging
@@ -381,18 +392,27 @@ submenu. "Stop all Computer Use" shows when 2 or more agents work. The tray stay
 active, also when the app does not keep running in the background.
 
 A stop (`stopAgentComputerUse`) does not stop the turn and does not reset the agent or its thread.
-The tap sends `session_end` for the agent's driver sessions on a separate connection, and keeps the
-proxy's sockets open: when the tap closes them, the proxy stops and the provider gets
-"Not connected". Each later tool call of that agent gets a local refusal
+The tap calls the driver's `end_session` tool for each driver session that the agent used, the unnamed
+one and each `session` name, on a separate connection. This runs the driver's cleanup: it releases a
+held mouse button and ends the agent's own recording, but not the recording of another agent. The tap
+does not send `session_end`: the driver reads it as "the proxy has closed" and then refuses each name
+from that proxy, also in `start_session` (#25276). The tap keeps the proxy's sockets open: when it
+closes them, the proxy stops and the provider gets "Not connected". Each later tool call of that agent gets a local refusal
 (`error.computerUse.stoppedByUser`) in answer order, and does not reach the driver. The agent
 reads the refusal and continues without Computer Use. The tap follows the agent's running threads
 from the `turn-started` and `turn-completed` events. A stop applies to the threads that run at the
 time of the stop, and ends when the last of them completes without a continuation. A driver restart keeps the stop in effect.
 Another thread of the same agent that ends does not end the stop. When the agent runs no turn, a stop does nothing,
-so a late menu click cannot refuse the next turn. When the stop ends, at the
-agent's next tool call, the tap first sends `start_session` with the old session ID on the proxy's
-connection, which revives the session, and drops that answer. A `session_begin` from another
-connection does not revive it.
+so a late menu click cannot refuse the next turn. When the stop ends, the
+tap sends `start_session` on the proxy's connection before the agent's next call in each session that
+the stop ended, and drops that answer. It does this until one succeeds, because the driver refuses it
+while a call from before the stop still runs. The driver keeps a name that `end_session` ended after
+its proxy closes, so the tap keeps the names for each agent: a new provider process, or the next
+session on a shared computer, can use the old name. A session that the agent ended itself stays ended.
+The driver lets one connection end the session of another. So the tap ends only sessions that the
+agent's own live proxies use: it forgets a name when the driver refuses it, because another agent can
+hold it, and when the proxy that used it closes, because another agent can take it over.
+A `session_begin` from another connection does not revive a session.
 
 When the user turns off Computer Use in the agent's settings, `AgentService` sends the same stop
 (`stopComputerUse`), so a running turn loses Computer Use at once. The next turn starts without
@@ -403,7 +423,15 @@ A stop stays on the host. A joined server's agent uses the server's display, whi
 does not see. The chat Stop of the client already stops that turn through the Team API. A client
 tray item would need a new Team API capability for a display that the client does not show.
 
-On macOS, drivers 0.52.9 to 0.73.7 keep no screenshot frame after a read that ends in
+The pinned driver is 0.78.0. On Windows, drivers before 0.76.1 wait with no limit for the app to answer
+a click on an element. An app that does not answer holds the driver's one input lane, so each later
+click or key also times out after 150 s (#35846). Since trycua/cua#9434 the click waits at most 4 s.
+`invoke_menu` still has no limit (#19136). Do not pin 0.79.3 to 0.84.0 as they are: with them,
+`scripts/computer-use-stop-e2e.ts` finds no "Stop" item for a working agent in the tray, and from
+0.81.1 `scripts/cua-driver-foreground-input-e2e.ts` cannot type into an Electron window on Linux X11
+(`foreground_unavailable`). Run both scripts before you pin a newer driver.
+
+On macOS, drivers 0.52.9 to 0.78.0 keep no screenshot frame after a read that ends in
 `ax_window_unresolved`: the window exists, but no accessibility window claims it, as with Premiere
 Pro. Every pixel action on that window is then refused as `window_never_read`, also in the
 foreground, and a new full read does the same again (#14480, upstream trycua/cua#6755). A
@@ -411,7 +439,7 @@ screenshot-only read (`include_accessibility_tree: false`, `include_screenshot: 
 accessibility result to fail, so the driver keeps its frame. The agent instructions name that read
 on macOS. When a driver release with trycua/cua#8117 is pinned, the rule can go.
 
-Drivers 0.52.9 to 0.73.7 read an empty `screenshot_out_file` as a file path: `get_window_state` then takes a
+Drivers 0.52.9 to 0.78.0 read an empty `screenshot_out_file` as a file path: `get_window_state` then takes a
 screenshot also with `include_screenshot: false`, fails to write the PNG to `""`, and fails the
 whole read, accessibility tree included (#18369). Some models send `""` for each optional string. So
 the tap reads every request line on every platform and removes `screenshot_out_file` when it is
@@ -422,7 +450,7 @@ is. When a driver release reads an empty path as no path, the rewrite can go.
 On a Linux desktop where the driver uses its X11 routes (an X11 session, or XWayland without
 `CUA_DRIVER_RS_ENABLE_WAYLAND`) and no separate agent display is set, the tap sends every input
 call in the foreground. Background input on X11 adds an XInput2 master pointer and keyboard that
-drivers 0.52.9 to 0.73.7 keep until the X server exits, and while it exists Chromium and Electron windows,
+drivers 0.52.9 to 0.78.0 keep until the X server exits, and while it exists Chromium and Electron windows,
 OpenBot included, get no keys from the user's keyboard (#15359, upstream trycua/cua#7930). The tap
 reads which tools take `delivery_mode` from the tool list, sets `delivery_mode: "foreground"` on
 calls to those tools and on each `run_steps` step that names a mode, and leaves a request line that
@@ -433,7 +461,39 @@ runs the real driver behind the tap on Xvfb and checks that typed text reaches a
 and that no extra master device appears. When a driver release fixes trycua/cua#7930, the rewrite
 can go.
 
-iPhone Mirroring (`com.apple.ScreenContinuity`) drops the window routes of drivers 0.52.9 to 0.73.7 on macOS 26,
+On a Linux desktop where the driver uses its Wayland routes (`cuaDriverDrivesWayland`), drivers
+0.41.3 to 0.82.1 start one libei worker for each process and hold its Remote Desktop portal session
+for the life of the process. When the compositor closes that session, the worker drops the EIS
+connection and does not open a new one, so each later click, key or scroll times out with
+`foreground_timeout` until the process ends (#10082). When the portal refuses a new session, for
+example while GNOME locks the screen, the worker exits and each later input fails with
+`libei worker channel closed` or `libei worker reply channel closed`. The tap marks each input call,
+also a `run_steps` call with an input step, and reports its answer to the runtime as worked, failed,
+lost (`foreground_timeout`, or a libei or EIS error) or dead (a closed worker channel).
+
+The runtime restarts the driver 1 s after the answer goes to the agent, in two cases:
+
+- A lost input after an input worked in this process, when the driver's portal restore token
+  (`cua-driver/libei-persistent.token` in the config folder) was written after this process
+  started. The driver writes a new token after each start that the user or a saved grant allows,
+  so this process has a live session and no consent dialog can be open. A token from before the
+  process can be revoked, and then a click can time out while the dialog is open: a restart would
+  close it. After a restart, the runtime waits for a working input before it restarts again.
+- A dead worker, when a token exists. The portal request has ended, so no dialog is open. A
+  dead-worker restart can come 60 s after the last restart, and each one doubles that gap, up to
+  30 min. Only a token that the driver wrote again after the last dead-worker restart, which proves
+  that a new portal session started, sets the gap back to 60 s. A working input does not: an
+  element click works through accessibility also while the worker is dead. Thus a locked screen
+  does not restart the driver on each click, and input comes back after the unlock. When the user
+  cancels the dialog of a revoked grant, the dialog comes back less and less often.
+
+The new process reads the saved token, so no consent dialog shows while that grant is valid. The
+restart closes active Computer Use connections, as above, so the agent gets Computer Use back after
+the tool refresh, usually in its next turn. The driver does not resend the failed action.
+`scripts/computer-use-wayland-input-restart-e2e.ts` checks these rules with a fake driver. When a
+driver release opens a new portal session after a lost one, the restart can go.
+
+iPhone Mirroring (`com.apple.ScreenContinuity`) drops the window routes of drivers 0.52.9 to 0.78.0 on macOS 26,
 and the driver answers `unverifiable` (#14837). A background click stamps the screen point, which
 the mirror does not map to the phone (upstream trycua/cua#4920; #5492 changes this only on macOS 27).
 A foreground window click is posted to the pid, and the mirror takes no pid-posted tap. Only the

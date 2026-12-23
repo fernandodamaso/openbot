@@ -122,10 +122,12 @@ import type {
   InstanceTransferSummary,
   LibraryFolderAction,
   LibraryFoldersSnapshot,
+  LibrarySkill,
   MachineMetrics,
   MarkAgentTaskReadInput,
   McpAccessSnapshot,
   McpServerConfig,
+  McpSignInAppState,
   McpSignInState,
   McpTestResult,
   MediaApprovalCreditsSetting,
@@ -164,6 +166,7 @@ import type {
   RoutineResultRoutineInput,
   SaveAgentInstructionsInput,
   SaveBrowserProxyInput,
+  SaveMcpSignInAppInput,
   SaveSkillSuggestionInput,
   SaveSkillSuggestionResult,
   SaveWorkflowGraphInput,
@@ -342,6 +345,7 @@ export interface MobileServer {
 }
 
 export interface MobileAgent {
+  setupGuide?: true;
   provider?: AgentProviderId;
   foreignProvider?: ForeignProviderId | undefined;
   model?: AgentModelId;
@@ -709,6 +713,7 @@ export interface MobileWorkspaceContextValue {
   setMcpServerEnabled: (mcpServerId: string, enabled: boolean, serverId: string) => Promise<McpServerConfig[]>;
   testMcpServer: (config: McpServerConfig, serverId: string) => Promise<McpTestResult>;
   canRelayMcpSignIn: (serverId: string) => boolean;
+  canSetMcpSignInApp: (serverId: string) => boolean;
   canReturnMcpSignInToApp: (serverId: string) => boolean;
   macAppsUnavailable: (serverId: string) => boolean;
   hostLoadsPluginCatalog: (serverId: string) => boolean;
@@ -717,6 +722,9 @@ export interface MobileWorkspaceContextValue {
   mcpSignInRelay: (serverId: string) => McpSignInRelay;
   listMcpSignIns: (serverId: string) => Promise<McpSignInState[]>;
   signOutMcpServer: (mcpServerId: string, serverId: string) => Promise<McpSignInState[]>;
+  loadMcpSignInApp: (mcpServerId: string, serverId: string) => Promise<McpSignInAppState>;
+  saveMcpSignInApp: (input: SaveMcpSignInAppInput, serverId: string) => Promise<McpSignInAppState>;
+  removeMcpSignInApp: (mcpServerId: string, serverId: string) => Promise<McpSignInAppState>;
   canManageMcpAccess: (serverId: string) => boolean;
   loadMcpAccess: (serverId: string) => Promise<McpAccessSnapshot>;
   setMcpAccess: (input: SetMcpAccessInput, serverId: string) => Promise<McpAccessSnapshot>;
@@ -790,6 +798,8 @@ export interface MobileWorkspaceContextValue {
   loadHostAnalytics: (input: HostAnalyticsInput, serverId: string) => Promise<HostAnalytics | null>;
   loadAgentSkills: (agentId: string, serverId: string, manage?: boolean) => Promise<InstalledSkill[] | null>;
   canManageAgentSkills: (serverId: string) => boolean;
+  canInstallLibrarySkills: (serverId: string) => boolean;
+  loadSkillLibrary: (serverId: string) => Promise<LibrarySkill[]>;
   installAgentSkill: (input: InstallSkillInput, serverId: string) => Promise<InstalledSkill>;
   setAgentSkillEnabled: (input: SetEnabledSkillInput, serverId: string) => Promise<InstalledSkill>;
   uninstallAgentSkill: (input: UninstallSkillInput, serverId: string) => Promise<void>;
@@ -961,6 +971,7 @@ export interface MobileWorkspaceContextValue {
   restoreWorkflowVersion: (input: WorkflowVersionInput, serverId: string) => Promise<WorkflowDetail>;
   canUseWorkflowGitHub: (serverId: string) => boolean;
   canUseWorkflowChats: (serverId: string) => boolean;
+  canUseWorkflowTelegramDirect: (serverId: string) => boolean;
   canUseWorkflowMedia: (serverId: string) => boolean;
   canUseWorkflowMediaSize: (serverId: string) => boolean;
   canUseWorkflowAssets: (serverId: string) => boolean;
@@ -1120,6 +1131,7 @@ export type MobileWorkspaceCapabilityCheck =
   | "canUseWorkflows"
   | "canUseWorkflowGitHub"
   | "canUseWorkflowChats"
+  | "canUseWorkflowTelegramDirect"
   | "canUseWorkflowMedia"
   | "canUseWorkflowMediaSize"
   | "canUseWorkflowAssets"
@@ -1205,6 +1217,7 @@ type ServerCheckKey =
   | "canManageOpenBotMcp"
   | "canManageMcpServers"
   | "canRelayMcpSignIn"
+  | "canSetMcpSignInApp"
   | "canReturnMcpSignInToApp"
   | "macAppsUnavailable"
   | "hostLoadsPluginCatalog"
@@ -1220,6 +1233,7 @@ type ServerCheckKey =
   | "canManageRoutineCheckScripts"
   | "canGiveWebhookSecretToAgent"
   | "canManageAgentSkills"
+  | "canInstallLibrarySkills"
   | "canManageSharedTables"
   | "canManageAgentFolders"
   | "canManageChannelFolders"

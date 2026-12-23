@@ -267,6 +267,7 @@ export function toAgentMessages(
 export function agentProfilesEqual(left: AgentProfile, right: AgentProfile): boolean {
   return (
     left.id === right.id &&
+    left.setupGuide === right.setupGuide &&
     left.name === right.name &&
     left.title === right.title &&
     left.description === right.description &&

@@ -54,6 +54,7 @@ export interface SidebarProps {
   onDeleteChannel?: ((channelId: string) => Promise<void>) | undefined;
   onRestoreChannel?: ((channelId: string) => void) | undefined;
   serverName: string;
+  serverId?: string | undefined;
   onOpenServerSettings?: ((trigger: HTMLElement) => void) | undefined;
   serverMenu?: Omit<ServerMenuProps, "serverName" | "compact"> | undefined;
   chatHistory?: SidebarChatHistory | undefined;

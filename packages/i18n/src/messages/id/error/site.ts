@@ -27,6 +27,12 @@ export const messages = {
   "error.site.fileType": "Jenis file ini tidak diizinkan: {path}",
   "error.site.fileOutsideRoot": "File situs harus tetap berada di dalam direktori utama sumber: {path}",
   "error.site.fileTooLarge": "Ukuran file melebihi batas 1 MB: {path}",
+  "error.site.uploadReleased":
+    "OpenBot telah membebaskan slot situs. Saat Anda menerbitkan lagi, unggahan akan dimulai dari awal. {reason}",
+  "error.site.uploadUnconfirmed":
+    "Periksa daftar situs. Jika situs tidak ada, biarkan OpenBot tetap berjalan dan coba lagi di komputer atau server yang sama dengan file dan pengaturan yang sama. Unggahan dapat dilanjutkan. Unggahan yang belum selesai dapat memakai slot hingga {minutes} menit tanpa muncul di daftar. Situs lain dapat memakai slot itu lebih cepat. {reason}",
+  "error.site.hiddenUploadLimit":
+    "Unggahan yang belum selesai memakai slot hingga {minutes} menit dan tidak ada di daftar situs. Untuk menyelesaikannya, terbitkan lagi file yang sama. {reason}",
   "error.site.serverLimit": {
     other:
       "Server ini telah mencapai batas {count} situs aktif. Untuk memublikasikan situs lain, hapus satu situs atau gunakan server cloud dengan paket yang menyediakan lebih banyak situs.",

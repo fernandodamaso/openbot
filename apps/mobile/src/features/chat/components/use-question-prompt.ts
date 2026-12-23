@@ -8,6 +8,7 @@ import {
   questionOpens,
   secretQuestionsLast,
 } from "@/features/chat/model/question-prompt";
+import { RefusedActionError } from "@/features/workspace/model/pending-approvals";
 import { haptics } from "@/shared/lib/haptics";
 import { currentText } from "@/shared/lib/text";
 
@@ -19,6 +20,7 @@ interface PromptState {
   picks: Record<string, string[]>;
   pending: boolean;
   failedAnswers: Record<string, string[]> | null;
+  refusal: string | null;
   resolution: AgentPromptResolution | null;
   replyInChat: boolean;
 }
@@ -32,6 +34,7 @@ function initialState(scope: string): PromptState {
     picks: {},
     pending: false,
     failedAnswers: null,
+    refusal: null,
     resolution: null,
     replyInChat: false,
   };
@@ -87,7 +90,7 @@ export function useQuestionPrompt(
       if (disabled || !prompt || submitting.current.has(scope))
         throw new Error(currentText().t("mobile.chat.question.sendFailed"));
       submitting.current.add(scope);
-      update({ pending: true, failedAnswers: null });
+      update({ pending: true, failedAnswers: null, refusal: null });
       const unsent = unsentPreview.current;
       unsentPreview.current = undefined;
       try {
@@ -109,9 +112,9 @@ export function useQuestionPrompt(
           void haptics.notification("success");
           return true;
         },
-        () => {
+        (error: unknown) => {
           void haptics.notification("error");
-          update({ failedAnswers: answers });
+          update(error instanceof RefusedActionError ? { refusal: error.message } : { failedAnswers: answers });
           return false;
         },
       );
@@ -125,6 +128,7 @@ export function useQuestionPrompt(
         answers,
         drafts: { ...state.drafts, [question.id]: "" },
         failedAnswers: null,
+        refusal: null,
         index: next ?? state.index,
         replyInChat: false,
       });
@@ -136,7 +140,7 @@ export function useQuestionPrompt(
       void haptics.selection();
       const current = state.picks[question.id] ?? [];
       const picks = current.includes(label) ? current.filter((item) => item !== label) : [...current, label];
-      update({ picks: { ...state.picks, [question.id]: picks }, failedAnswers: null });
+      update({ picks: { ...state.picks, [question.id]: picks }, failedAnswers: null, refusal: null });
     }
 
     function answerText(text: string): Promise<boolean> {
@@ -155,6 +159,7 @@ export function useQuestionPrompt(
       disabled,
       pending: state.pending,
       failedAnswers: state.failedAnswers,
+      refusal: state.refusal,
       draft: question ? (state.drafts[question.id] ?? "") : "",
       setDraft: (text: string) => {
         if (question && !locked) update({ drafts: { ...state.drafts, [question.id]: text } });

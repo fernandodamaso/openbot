@@ -266,6 +266,8 @@ export const messages = {
   "error.backend.interruptSharedWork":
     "Bu ajanın turu mesajınız ve ayrıca kullanıcıdan ya da başka bir ajandan gelen bir mesaj üzerinde çalışıyor. Onu yalnızca kullanıcı, o ajanın sohbetindeki Ajanı durdur ile durdurabilir.",
   "error.backend.interruptStarting": "Bu ajan bir tura başlamak üzere. Tur başladıktan sonra yeniden deneyin.",
+  "error.backend.interruptStartingCancelled":
+    "Sıradaki istekleriniz iptal edildi. Tur hâlâ başlatılıyor. Durdurmak için tur başladıktan sonra tekrar deneyin.",
   "error.backend.interruptNoSession": "OpenBot, sağlayıcı oturumu kullanılamadığı için bu ajanı kesemiyor.",
   "error.backend.memoryTextRequired": "Anı metni gerekli.",
   "error.backend.memoryTextTooLong": "Anı metni çok uzun.",
@@ -332,6 +334,8 @@ export const messages = {
   "error.backend.mcpSignInAppSecretMissing":
     "Oturum açma sunucusu bir istemci gizli anahtarı istiyor. Bu sunucunun oturum açma uygulamasına istemci gizli anahtarını girip yeniden oturum açın.",
   "error.backend.mcpCommandNotFound": "Böyle bir komut yok: {command}",
+  "error.backend.mcpPaperDesktopMissing":
+    "OpenBot, Paper uygulamasını bulamadı. OpenBot’un çalıştığı bilgisayara Paper Desktop’ı yükleyin. Paper Desktop’ı başlatın, bir dosya açın ve yeniden bağlanın. Ya da Paper Desktop olmadan çalışan Paper Cloud uygulamasını bağlayın.",
   "error.backend.mcpProviderLimit":
     "Bu ajan yalnızca sınırlı sayıda MCP sunucusu kullanabilir. Bu sunucuyu kullanmak için ajanın ihtiyaç duymadığı bir MCP sunucusunu kapatın.",
   "error.backend.mcpRegistrationRefused":
@@ -348,6 +352,8 @@ export const messages = {
   "error.backend.mcpSignInRequired":
     "Bu sunucu oturum açmanızı istiyor. Tarayıcınızda devam etmek için Oturum aç'ı seçin.",
   "error.backend.mcpSignInOnHost": "Bu sunucu oturum açılmasını istiyor. Ana makinedeki OpenBot'ta oturum açın.",
+  "error.backend.mcpSignInRenewalUnreached":
+    "OpenBot bu sunucudaki oturumu şu anda yenileyemedi, çünkü sunucunun oturum açma hizmeti yanıt vermedi. Oturumun hâlâ açık. Birkaç dakika sonra yeniden dene.",
   "error.backend.mcpSignInNeedsHttps":
     "Bu sunucu oturum açılmasını istiyor ve OpenBot yalnızca https üzerinden oturum açar. URL'yi {url} olarak değiştirin.",
   "error.backend.mcpSignInOtherAddress":
@@ -401,6 +407,8 @@ export const messages = {
     "OpenBot bu sunucu için yerel oturum açma bağlantısını başlatamadı. OpenBot'u yeniden başlatın ve tekrar deneyin.",
   "error.backend.mcpOAuthSignInNeeded":
     "Bu MCP sunucusundaki oturum sona erdi. Kullanıcının OpenBot'ta yeniden oturum açması gerekiyor.",
+  "error.backend.mcpOAuthRenewalFailed":
+    "OpenBot bu MCP sunucusundaki oturumu şu anda yenileyemedi. Oturum korunuyor ve sonraki istek yeniden deneyecek. Bu hata sürerse kullanıcı OpenBot'ta sunucudan çıkış yapıp yeniden giriş yapabilir.",
   "error.backend.mcpOAuthScopeUnavailable":
     "MCP sunucusu bu istek için OpenBot Google oturum açmasının verebileceğinden daha fazla erişime ihtiyaç duyuyor. Oturum diğer araçlar için korunur ve yeni bir oturum açma bu erişimi veremez. Kullanıcı bu işlemi uygulamanın kendisinde, örneğin web sayfasında yapabilir veya OpenBot'ta bu sunucu için kendi oturum açma uygulamasını kaydedebilir.",
   "error.backend.mcpServerUnreachable": "OpenBot sunucuya ulaşamadı. URL'yi ve ağınızı kontrol edin.",
@@ -558,6 +566,8 @@ export const messages = {
   "error.backend.browserViewProtected": "Kimlik doğrulama sürerken tarayıcı görünümü korumada.",
   "error.backend.browserPreviewPageChanged": "Tarayıcı sayfası önizleme sırasında değişti. Tekrar deneyin.",
   "error.backend.browserInputProtected": "Kimlik doğrulama sürerken tarayıcı girdisi korumada.",
+  "error.backend.browserScreenshotViewportCut":
+    "Yakalama sırasında tarayıcı görünümünün boyutu değiştiği için ekran görüntüsü öykünülen görünüm alanının tamamını gösteremedi. Ekran görüntüsünü yeniden al.",
   "error.backend.mcpServerHttpCredentials":
     "Sunucu {status} yanıtı verdi. API anahtarını veya diğer kimlik bilgilerini kontrol edin.",
   "error.backend.mcpServerHttpUrl":

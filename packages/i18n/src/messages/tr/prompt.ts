@@ -74,6 +74,8 @@ export const messages = {
   "prompt.inputRequiredAnnouncement": "Sizden bilgi bekleniyor. {question}",
   "prompt.mediaApproval.imageTitle": "Görsel oluştur",
   "prompt.mediaApproval.videoTitle": "Video oluştur",
+  "prompt.mediaApproval.titleProgress": "{title} · {position}/{total}",
+  "prompt.mediaApproval.titleProgressAtLeast": "{title} · {position}/{total}+",
   "prompt.mediaApproval.allowed": "İzin verildi",
   "prompt.mediaApproval.denied": "Reddedildi",
   "prompt.mediaApproval.imageModel": "Görsel modeli",

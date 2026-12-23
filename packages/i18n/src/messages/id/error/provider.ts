@@ -21,6 +21,8 @@ export const messages = {
     "{provider} tidak memuat alat OpenBot sehingga agen ini tidak dapat menggunakannya atau menghubungi rekan timnya. Kebijakan tim {provider} dapat memblokir server MCP lokal. Minta admin tim mengizinkannya, lalu coba lagi.",
   "error.provider.acpToolsNotLoaded":
     "{provider} memproses pesan ini tanpa alat OpenBot sehingga agen tidak dapat menghubungi rekan tim, menggunakan browser, atau melampirkan file. Coba lagi.",
+  "error.provider.acpToolsMissingInChat":
+    "{provider} tidak memuat alat OpenBot di obrolan ini sehingga agen tidak dapat menghubungi rekan tim, menggunakan browser, atau melampirkan file di sini. Mulai obrolan baru untuk memuatnya lagi.",
   "error.provider.acpOwnMcpServerFailed":
     "{provider} gagal memulai server MCP {name} sehingga balasan terhenti. Server ini ada di pengaturan {provider} Anda sendiri, bukan di OpenBot. Hapus atau perbaiki server di sana, lalu mulai obrolan baru.",
   "error.provider.endpointsReadOnly":
@@ -216,6 +218,7 @@ export const messages = {
   "error.provider.codeLoginNotWaiting": "Tidak ada proses masuk yang menunggu kode. Mulai lagi proses masuk.",
   "error.provider.codeLoginBadCode": "Tempelkan kode yang ditampilkan halaman masuk.",
   "error.provider.codeLoginRefused": "Penyedia tidak menerima kode. Mulai lagi proses masuk.",
+  "error.provider.codeLoginNotFinished": "Proses masuk tidak selesai. Mulai lagi proses masuk.",
   "error.provider.codeLoginUnsupported":
     "Server ini tidak dapat menggunakan kode yang ditempel untuk masuk. Masuk melalui browser di komputer server.",
   "error.provider.claudeLoginNotSaved":
@@ -252,6 +255,8 @@ export const messages = {
     "Endpoint “{provider}” menolak kunci API atau headernya. Masukkan kembali di Pengaturan server → Penyedia, lalu coba lagi.",
   "error.provider.customEndpointAccessRefused":
     "Endpoint “{provider}” menolak permintaan. Kunci API atau headernya mungkin salah, atau akunnya tidak dapat menggunakan model ini. Periksa di Pengaturan server → Penyedia atau pilih model lain. Lalu coba lagi.",
+  "error.provider.customEndpointRefusalReason":
+    "Endpoint “{provider}” menolak permintaan. Coba lagi nanti, periksa di Pengaturan server → Penyedia, atau pilih model lain. Alasan:\n{detail}",
   "error.provider.customEndpointKeyMissing":
     "Endpoint “{provider}” memerlukan kunci API. Tambahkan kunci di Pengaturan server → Penyedia, lalu coba lagi.",
   "error.provider.customEndpointEffortRefused":
@@ -279,6 +284,8 @@ export const messages = {
   "error.provider.opencodeEventTooLarge":
     "OpenCode berhenti karena agen membuka file yang terlalu besar. Akibatnya, pekerjaan semua agen OpenCode terhenti bersamaan. Kirim ulang pesan Anda. Minta agen Anda untuk tidak membuka file yang ukurannya melebihi sekitar 7 MB.",
   "error.provider.opencodeStillStarting": "OpenCode tidak selesai dimuat tepat waktu. OpenBot akan mencoba lagi.",
+  "error.provider.opencodeLocalServiceBlocked":
+    "OpenCode tidak dapat terhubung ke layanan lokalnya sendiri di komputer yang menjalankannya. Firewall, aplikasi keamanan, atau aplikasi proksi atau VPN dapat memblokirnya. Izinkan OpenCode di aplikasi tersebut, lalu coba lagi.",
   "error.provider.opencodeRateLimited":
     "Penyedia model menolak permintaan karena batas laju permintaan tercapai. Tunggu beberapa menit atau pilih model lain, lalu coba lagi.\n{detail}",
   "error.provider.opencodeBilling":
@@ -305,6 +312,8 @@ export const messages = {
     "Balasan model tiga kali melebihi batas keluaran sehingga giliran terhenti. Pilih tingkat upaya lebih rendah atau model lain, lalu kirim ulang pesan Anda.",
   "error.provider.opencodeOutputLimitEndpoint":
     "Balasan model tiga kali melebihi batas keluaran sehingga giliran terhenti. Di Pengaturan, buka Penyedia khusus, klik Edit pada endpoint ini, lalu naikkan Output maksimum model ini. Anda juga dapat memilih tingkat upaya lebih rendah atau model lain.",
+  "error.provider.opencodeContextFull":
+    "Obrolan ini memenuhi jendela konteks model, sehingga model tidak punya ruang untuk menjawab. Padatkan konteks atau mulai obrolan baru, lalu kirim ulang pesan Anda.",
   "error.provider.opencodeReasoningOverlap":
     "OpenCode gagal membaca penalaran model ini pada tingkat upaya ini. Pilih tingkat upaya lebih rendah atau model lain, lalu kirim ulang pesan Anda.",
   "error.provider.opencodeModelNotServed":
@@ -328,6 +337,8 @@ export const messages = {
     "Penyedia ini memerlukan IPv6, tetapi IPv6 nonaktif di komputer ini. Aktifkan IPv6, lalu coba lagi. Di WSL, hapus ipv6.disable=1 dari .wslconfig dan jalankan wsl --shutdown.",
   "error.provider.windowsBlocked":
     "Pengaturan keamanan Windows seperti Smart App Control mencegah penyedia ini dimulai. Gunakan penyedia lain.",
+  "error.provider.windowsBlockedUpdate":
+    "Windows atau program keamanan di komputer ini, seperti Smart App Control atau program antivirus, memblokir sebuah file dari versi baru {provider}. OpenBot tetap menggunakan versi saat ini.",
   "error.provider.opencodeDatabaseNewer":
     "OpenCode gagal membuka database karena telah diubah oleh versi OpenCode yang lebih baru. Perbarui OpenCode ke versi 2 atau yang lebih baru, lalu coba lagi.",
   "error.provider.grokDefaultModelNotAllowed":
@@ -390,9 +401,9 @@ export const messages = {
     "Gemini tidak dapat membaca format masukan alat dari salah satu aplikasi Anda sehingga agen ini tidak menjawab. Di Marketplace > Aplikasi, nonaktifkan aplikasi satu per satu dan kirim ulang pesan Anda, atau pilih model dari penyedia lain.",
   "error.provider.antigravityRequestRejected":
     "Gemini menolak permintaan ini. Pilih model lain, lalu kirim ulang pesan Anda. Jika gagal lagi, mulai obrolan baru.\n{detail}",
-  "error.provider.antigravityNetwork": "Koneksi Gemini ke Google terputus. Kirim ulang pesan Anda. ({cause})",
+  "error.provider.antigravityNetwork": "Koneksi Gemini terputus. Kirim ulang pesan Anda. ({cause})",
   "error.provider.antigravitySessionRejected":
-    "Gemini menolak permintaan ini tanpa memberikan alasan. Penyebabnya mungkin item dalam riwayat obrolan seperti gambar yang dibuka agen. OpenBot memulai sesi Gemini baru dengan riwayat obrolan. Coba lagi. Jika kesalahan berlanjut, pilih model lain.",
+    "Gemini menolak permintaan ini tanpa memberikan alasan. OpenBot memulai sesi Gemini baru dengan riwayat obrolan. Coba lagi. Jika kesalahan berlanjut, pilih model lain.",
   "error.provider.antigravityHistoryUnreadable":
     "Gemini gagal membaca riwayat tersimpan obrolan ini. OpenBot memulai sesi Gemini baru dengan riwayat obrolan. Kirim ulang pesan Anda.",
   "error.provider.acpTurnStuck":
@@ -489,6 +500,10 @@ export const messages = {
     "Saldo kredit kunci API Anthropic terlalu rendah. Paket Claude tidak menanggung biaya permintaan dengan kunci API. Tambahkan kredit di Anthropic Console atau masuk ke Claude di Pengaturan dan pilih akun Claude di menu model agen.",
   "error.provider.claudeAccountNoCredit":
     "Saldo kredit akun Claude Anda terlalu rendah. Beberapa permintaan, seperti mode cepat, menggunakan kredit pemakaian meskipun kuota paket Claude Anda masih tersisa. Tambahkan kredit pemakaian di akun Claude atau pilih model lain di menu model agen.",
+  "error.provider.claudeEnvTokenRefused":
+    "Claude menolak token masuk di CLAUDE_CODE_OAUTH_TOKEN. Masuk lagi tidak menggantikannya. Hapus atau ganti variabel itu di lingkungan atau pengaturan Claude Code pada komputer yang menjalankan OpenBot, lalu mulai ulang OpenBot.",
+  "error.provider.claudeEnvTokenRefusedSetting":
+    "Claude menolak token masuk di CLAUDE_CODE_OAUTH_TOKEN, di bagian Lingkungan pada pengaturan Claude. Masuk lagi tidak menggantikannya. Hapus atau ganti variabel itu di sana, lalu kirim pesan Anda lagi.",
   "error.provider.claudeExternalApiKeyRefused":
     "Claude Code menggunakan kunci API Anthropic yang tidak valid sebagai pengganti paket Claude Anda. Hapus kunci dari pengaturan Claude Code atau variabel lingkungan, lalu mulai ulang OpenBot.",
   "error.provider.claudeCustomEndpointBilling":
@@ -509,10 +524,24 @@ export const messages = {
     "{provider} memblokir pesan ini karena aturan keamanannya: {reason} Agen kini tidak melihat pesan ini sehingga pesan berikutnya tidak terhambat. Kirim ulang permintaan dengan kata-kata lain.",
   "error.provider.codexSafetyBlockedKept":
     "{provider} memblokir pesan ini karena aturan keamanannya: {reason} Jika {provider} juga memblokir pesan berikutnya, mulai obrolan baru.",
+  "error.provider.codexChatStopped":
+    "{provider} menghentikan obrolan ini sebagai tindakan pencegahan: {reason} Kata-kata lain atau model lain mungkin tidak membantu. Untuk melanjutkan dengan agen yang sama, mulai obrolan baru.",
+  "error.provider.codexConversationStopped":
+    "{provider} menghentikan percakapan ini sebagai tindakan pencegahan: {reason} Kata-kata lain atau model lain mungkin tidak membantu. Untuk melanjutkan, gunakan utas samping baru, atau mulai percakapan baru di pengaturan saluran.",
+  "error.provider.codexLinkedChatStopped":
+    "{provider} menghentikan obrolan tertaut ini sebagai tindakan pencegahan: {reason} Kata-kata lain atau model lain mungkin tidak membantu. Untuk melanjutkan di sini, pilih penyedia lain untuk agen.",
   "error.provider.claudeSafetyBlocked":
     "{provider} memblokir pesan ini karena aturan keamanannya. Agen kini tidak melihat pesan ini sehingga pesan berikutnya tidak terhambat. Kirim ulang permintaan dengan kata-kata lain.",
   "error.provider.claudeSafetyBlockedKept":
     "{provider} memblokir pesan ini karena aturan keamanannya. Jika {provider} juga memblokir pesan berikutnya, mulai obrolan baru.",
+  "error.provider.claudeSafetyBlockedDroppedAdvice":
+    "{provider} memblokir pesan ini karena aturan keamanannya. Agen kini tidak melihat pesan ini. Kirim ulang permintaan dengan kata-kata lain. Jika {provider} juga memblokir pesan berikutnya, mulai obrolan baru.",
+  "error.provider.claudeSafetyBlockedKeptAdvice":
+    "{provider} memblokir pesan ini karena aturan keamanannya. Kirim ulang permintaan dengan kata-kata lain. Jika {provider} juga memblokir pesan berikutnya, mulai obrolan baru.",
+  "error.provider.claudeSafetyBlockedThreadAdvice":
+    "{provider} memblokir pesan ini karena aturan keamanannya. Kirim ulang permintaan dengan kata-kata lain. Jika {provider} juga memblokir pesan berikutnya, gunakan utas samping baru, atau mulai percakapan baru di pengaturan saluran.",
+  "error.provider.claudeSafetyBlockedLinkedChatAdvice":
+    "{provider} memblokir pesan ini karena aturan keamanannya. Kirim ulang permintaan dengan kata-kata lain. Jika {provider} juga memblokir pesan berikutnya, pilih penyedia lain untuk agen.",
   "error.provider.codexAudioRefused":
     "Model ini tidak dapat mendengarkan audio sehingga tidak menerima suara dalam obrolan ini. OpenBot memulai sesi Codex baru dengan riwayat obrolan. Untuk melanjutkan, kirim ulang permintaan dan minta agen bekerja tanpa suara tersebut. Untuk memeriksa suara, pilih model yang dapat mendengarkan audio di menu model agen.",
   "error.provider.codexAudioUnreadable":
@@ -529,6 +558,8 @@ export const messages = {
     "Model kembali menolak obrolan ini karena terlalu banyak gambar. Satu tugas membuka lebih banyak gambar daripada yang diterima model ini sehingga sesi baru tidak akan membantu. Pilih Obrolan baru dan minta agen membuka lebih sedikit gambar di setiap langkah, atau pilih model yang menerima lebih banyak gambar.",
   "error.provider.imageUnreadable":
     "Model gagal membaca gambar di obrolan ini. OpenBot memulai sesi {provider} baru dengan riwayat obrolan. Coba lagi. Jika Anda mengirim gambar, kirim gambar lain.",
+  "error.provider.mediaUnreadable":
+    "Model gagal membaca file di obrolan ini. OpenBot memulai sesi {provider} baru dengan riwayat obrolan. Coba lagi. Jika Anda mengirim gambar atau file, kirim file lain. Jika kesalahan berlanjut, pilih model lain.",
   "error.provider.requestTooLarge":
     "Ukuran obrolan ini terlalu besar untuk dikirim ke model. Penyebabnya sering kali gambar di obrolan. OpenBot memulai sesi {provider} baru dengan riwayat obrolan. Coba lagi.",
   "error.provider.opencodeSessionRejected":
@@ -583,6 +614,14 @@ export const messages = {
     "Gemini tidak dapat membuka file pengaturannya di komputer ini sehingga tidak dapat masuk. Tutup aplikasi lain yang menggunakan Gemini, lalu tutup dan buka kembali OpenBot.",
   "error.provider.geminiVerificationRequired":
     "Google harus memverifikasi akun Anda sebelum Gemini dapat menjawab. Verifikasi akun Google di browser, lalu kirim ulang pesan Anda.",
+  "error.provider.geminiSignInVerifyAccount":
+    "Google harus memverifikasi akun Google ini sebelum Gemini dapat menggunakannya. Di tab Antigravity pertama di browser Anda, klik “Verify” dan selesaikan langkah-langkah Google. Lalu coba lagi.",
+  "error.provider.geminiSignInAccountRefused":
+    "Google tidak mengizinkan akun Google ini menggunakan Gemini. Tab Antigravity pertama di browser Anda menunjukkan alasannya. Perbaiki masalah di halaman itu, atau gunakan akun Google lain. Lalu coba lagi.",
+  "error.provider.geminiSignInGoogleUnreachable":
+    "Google menerima proses masuk, tetapi setelah itu Gemini tidak dapat menghubungi Google. Periksa koneksi jaringan komputer yang menjalankan OpenBot, dan proksinya jika digunakan. Lalu coba lagi.",
+  "error.provider.geminiSignInSetupFailed":
+    "Google menerima proses masuk, tetapi tidak dapat menyiapkan Gemini untuk akun ini. Coba lagi nanti.",
   "error.provider.keyProviderRefused":
     "{provider} menolak kunci API yang tersimpan. Ganti atau hapus kunci di Pengaturan, lalu coba lagi.",
   "error.provider.keyProviderNoBalance":
@@ -607,6 +646,8 @@ export const messages = {
   "error.provider.customAgentWindowsScript":
     "Argumen perintah .cmd atau .bat hanya boleh berisi huruf, angka, dan - _ . , : = @ + / \\.",
   "error.provider.customAgentNotFound": "OpenBot tidak dapat menemukan {command}. Masukkan jalur lengkap perintah.",
+  "error.provider.customAgentProgramMissing":
+    "OpenBot tidak dapat menemukan program {agent}. Di Pengaturan server → Penyedia, instal lagi dari Registri ACP, atau ubah perintahnya di Agen khusus.",
   "error.provider.customAgentCheckTimedOut": "Agen tidak menjawab dalam 20 detik.",
   "error.provider.customAgentCheckStopped": "Agen berhenti sebelum menjawab.",
   "error.provider.customAgentProtocolVersion": "Agen menggunakan ACP versi {version}. OpenBot menggunakan versi 1.",
@@ -686,6 +727,8 @@ export const messages = {
   "error.provider.piSessionIdentity": "Pi mengembalikan sesi yang berbeda. Sesi yang tersimpan tidak diganti.",
   "error.provider.piExtensionFailed":
     "Pi berhenti karena gagal memuat ekstensi. Hapus atau perbarui ekstensi ini, lalu coba lagi. {detail}",
+  "error.provider.piWorkspaceOnlyBlocked":
+    "Pi berhenti karena izin Hanya ruang kerja memblokir file yang digunakannya. Coba Akses penuh.",
   "error.provider.piThreadStopped":
     "Pi berhenti tiba-tiba sebelum menyelesaikan giliran ini. Kirim pesan untuk melanjutkan.",
   "error.provider.piModelInvalid": "Pilih model Pi yang mencantumkan penyedianya.",

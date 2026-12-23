@@ -16,7 +16,7 @@ export interface MarkdownFilePreviewProps {
   selectionQuoteId?: string | undefined;
   onSelectAgent: (agentId: string) => void;
   onOpenLink: (url: string) => void;
-  onOpenSharedFile: (path: string) => void;
+  onOpenSharedFile: (path: string, asWritten?: string, cutPath?: string) => void;
   onOpenWorkspaceFile?: ((path: string) => void) | undefined;
   remoteContent?: boolean | undefined;
 }

@@ -2,6 +2,7 @@ import type { PartialTranslation } from "../../../message";
 import type { messages as source } from "../../en/mobile/server";
 
 export const messages = {
+  "mobile.server.incomingMcp.relayHint": "تمر الطلبات والردود عبر OpenBot. لا يخزّنها OpenBot.",
   "mobile.server.drawer.local": "محلي",
   "mobile.server.remoteDesktop.title": "التحكم في الحاسوب",
   "mobile.server.remoteDesktop.unlockPrompt": "ألغِ القفل للتحكم في الحاسوب",
@@ -467,7 +468,7 @@ export const messages = {
   "mobile.server.settings.leave": "مغادرة الخادم",
   "mobile.server.settings.removeTitle": "هل تريد إزالة {name}؟",
   "mobile.server.settings.removeBody":
-    "يزيل هذا الخادم من خدمة الحسابات لكل الأعضاء. تبقى الملفات والدردشات على حاسوبه. لاستخدامه مجددًا، سجّله من ذلك الحاسوب.",
+    "يزيل هذا الخادم من حسابك على كل أجهزتك ولكل الأعضاء. تبقى الملفات والدردشات على حاسوبه. لاستخدامه مجددًا، فعّل نشر هذا الخادم في إعدادات الخادم > الأعضاء في تطبيق OpenBot على ذلك الحاسوب. إذا لم يكن على ذلك الحاسوب نافذة OpenBot، فشغّل openbot mobile-connect عليه. يحتاج الأعضاء الآخرون إلى دعوة جديدة.",
   "mobile.server.settings.remove": "إزالة الخادم",
   "mobile.server.settings.hide": "إخفاء الخادم",
   "mobile.server.settings.show": "إظهار الخادم",
@@ -1441,6 +1442,8 @@ export const messages = {
     "أزال WhatsApp هذا الخادم من الأجهزة المرتبطة. اربط الرقم مرة أخرى.",
   "mobile.server.connectors.whatsapp.helpError":
     "لا يستطيع OpenBot الوصول إلى WhatsApp على هذا الرقم. أعد الربط، أو اقطع اتصال الرقم.",
+  "mobile.server.connectors.whatsapp.helpReconnecting":
+    "فقد OpenBot الاتصال بـ WhatsApp ويعيد الاتصال تلقائيًا. تنتظر منشورات الوكلاء بضع دقائق.",
   "mobile.server.connectors.whatsapp.helpKeysUnreadable":
     "لا يستطيع OpenBot قراءة المفاتيح المحفوظة لهذا الرقم. اربط الرقم مرة أخرى.",
   "mobile.server.connectors.whatsapp.retryAt": "طلب WhatsApp من OpenBot الانتظار. سيحاول مرة أخرى في {time}.",
@@ -1764,6 +1767,8 @@ export const messages = {
   "mobile.server.providers.disconnectTitle": "هل تريد قطع اتصال {name}؟",
   "mobile.server.providers.disconnectBody":
     "يسجّل OpenBot الخروج من {provider} على الخادم. ينتظر الوكلاء حتى تعيد الاتصال بـ {provider}.",
+  "mobile.server.providers.disconnectUsesKeyBody":
+    "يسجّل OpenBot الخروج من {provider} على الخادم. بعد ذلك يستخدم وكلاؤه مفتاح API المحفوظ، وتحتسب Anthropic رصيد API للمفتاح.",
   "mobile.server.providers.resetUsage": "إعادة تعيين الاستخدام",
   "mobile.server.providers.resettingUsage": "جارٍ إعادة التعيين…",
   "mobile.server.providers.resetUsageTitle": "هل تريد إعادة تعيين استخدام {name}؟",
@@ -1787,10 +1792,13 @@ export const messages = {
   "mobile.server.providers.keyOptional": "اختياري. يضيف المفتاح نماذج مدفوعة.",
   "mobile.server.providers.geminiKeyInUse": "يستخدم Gemini هذا المفتاح، لا خطة Google AI. لا يُعرض استخدام الخطة.",
   "mobile.server.providers.claudeKeyInUse":
-    "تحتسب Anthropic رصيد API للمفتاح، وليس خطة Claude. اختر حساب مفتاح API في قائمة نموذج الوكيل. عندما لا يكون Claude مسجّل الدخول، يستخدم كل الوكلاء المفتاح.",
+    "تحتسب Anthropic رصيد API للمفتاح، وليس خطة Claude. اختر حساب مفتاح API في قائمة نموذج الوكيل. إذا لم تسجّل الدخول إلى Claude من قبل، أو قطعت اتصاله، يستخدم كل الوكلاء المفتاح. إذا انتهت صلاحية تسجيل دخولك إلى Claude، يتوقف الوكلاء على هذا الحساب حتى تسجّل الدخول مرة أخرى.",
   "mobile.server.providers.codexKeyInUse":
     "يستخدم ChatGPT هذا المفتاح، لا خطة ChatGPT. تحتسب OpenAI كل طلب على المفتاح. لا يُعرض استخدام الخطة.",
   "mobile.server.providers.codexKeyAlternative": "أو سجّل الدخول بمفتاح OpenAI API. تحتسب OpenAI كل طلب على المفتاح.",
+  "mobile.server.providers.claudeKeyAlternative":
+    "أو استخدم مفتاح Anthropic API. يعمل بدون خطة Claude، وتحتسب Anthropic كل طلب على المفتاح.",
+  "mobile.server.providers.claudePlanHint": "يحتاج تسجيل الدخول إلى Claude إلى خطة Claude تتضمن Claude Code.",
   "mobile.server.providers.museKeyInUse":
     "يستخدم Muse هذا المفتاح، لا تسجيل دخولك. لاستخدام تسجيل الدخول، أزل المفتاح.",
   "mobile.server.providers.sectionUse": "الاستخدام",
@@ -1955,7 +1963,7 @@ export const messages = {
   "mobile.server.customProviders.modelIdRequired": "أدخل معرّف نموذج.",
   "mobile.server.customProviders.modelIdDuplicate": "يدرج هذا المزوّد {id} مسبقًا.",
   "mobile.server.customProviders.modelIdInvalid":
-    "لا يمكن استخدام معرّف النموذج هذا. أزل المسافات وعلامات الاقتباس وعلامات الترقيم الأخرى.",
+    "لا يمكن استخدام معرّف النموذج هذا. أزل علامات الاقتباس وعلامات الترقيم الأخرى.",
   "mobile.server.customProviders.headers": "الترويسات",
   "mobile.server.customProviders.headersHint": "اختياري. يرسلها الخادم مع كل طلب إلى نقطة النهاية.",
   "mobile.server.customProviders.headersKeptHint":
@@ -2047,6 +2055,33 @@ export const messages = {
   "mobile.server.mcp.signInHere": "يطلب خادم MCP هذا تسجيل الدخول. اضغط تسجيل الدخول، ثم اختبر مرة أخرى.",
   "mobile.server.mcp.signInNotOffered":
     "لا يسمح هذا الخادم لـ OpenBot بتسجيل الدخول. لا يحتاج الخادم الذي يقبل مفتاحًا في عنوانه أو في الرؤوس إلى تسجيل الدخول: اضغط اختبار الاتصال لمعرفة ما إذا كان يجد الأدوات. إذا لم يجد أي أدوات، فاستخدم طريقة أخرى للاتصال، مثل خادم MCP محلي.",
+  "mobile.server.mcp.signInApp.needed":
+    "لا يستطيع خادم تسجيل الدخول تسجيل OpenBot كتطبيق. حسابك ليس السبب. افتح تطبيق تسجيل الدخول في هذه الصفحة، وأضف تطبيقك، ثم اضغط تسجيل الدخول.",
+  "mobile.server.mcp.signInApp.neededSaveFirst":
+    "لا يستطيع خادم تسجيل الدخول تسجيل OpenBot كتطبيق. حسابك ليس السبب. احفظ هذا الخادم أولًا. ثم افتحه مجددًا، واضغط اختبار الاتصال، وأضف تطبيق تسجيل دخول.",
+  "mobile.server.mcp.signInApp.neededOnComputer":
+    "لا يستطيع خادم تسجيل الدخول تسجيل OpenBot كتطبيق. حسابك ليس السبب. في OpenBot على حاسوب، افتح هذا الخادم في المتجر، التطبيقات، وانقر على اختبار الاتصال، وأضف تطبيق تسجيل دخول. ثم سجّل الدخول هنا.",
+  "mobile.server.mcp.signInApp.title": "تطبيق تسجيل الدخول",
+  "mobile.server.mcp.signInApp.description":
+    "استخدم تطبيق OAuth سجّلته لدى مزوّد الخادم. يستخدمه OpenBot عندما لا يستطيع الخادم تسجيل OpenBot بنفسه. اتركه فارغًا ليسجّل OpenBot بنفسه.",
+  "mobile.server.mcp.signInApp.loadFailed": "تعذّرت قراءة تطبيق تسجيل الدخول.",
+  "mobile.server.mcp.signInApp.callbackUrl": "URL رد الاتصال",
+  "mobile.server.mcp.signInApp.callbackUrlHint":
+    "أضف هذا URL بالضبط إلى عناوين URL المسموح بإعادة التوجيه إليها في التطبيق.",
+  "mobile.server.mcp.signInApp.callbackUrlUnavailable": "لا يتوفر URL لرد الاتصال.",
+  "mobile.server.mcp.signInApp.copyCallbackUrl": "نسخ URL رد الاتصال",
+  "mobile.server.mcp.signInApp.clientId": "Client ID",
+  "mobile.server.mcp.signInApp.clientSecret": "Client secret",
+  "mobile.server.mcp.signInApp.clientSecretHint": "اختياري. فقط للتطبيق الذي له سر.",
+  "mobile.server.mcp.signInApp.clientSecretSaved": "تم حفظ السر. أدخل سرًا جديدًا لاستبداله.",
+  "mobile.server.mcp.signInApp.clientSecretRemoved": "تتم إزالة السر عند حفظ التطبيق.",
+  "mobile.server.mcp.signInApp.removeClientSecret": "إزالة السر",
+  "mobile.server.mcp.signInApp.scopes": "النطاقات",
+  "mobile.server.mcp.signInApp.scopesHint": "اختياري. افصل بين النطاقات بمسافات.",
+  "mobile.server.mcp.signInApp.save": "حفظ التطبيق",
+  "mobile.server.mcp.signInApp.remove": "إزالة التطبيق",
+  "mobile.server.mcp.signInApp.removeTitle": "هل تريد إزالة تطبيق تسجيل الدخول؟",
+  "mobile.server.mcp.signInApp.removeBody": "يؤدي هذا أيضًا إلى تسجيل خروج OpenBot من خادم MCP هذا.",
   "mobile.server.mcp.signedInDescription": "{server} مسجّل الدخول إلى خادم MCP هذا.",
   "mobile.server.mcp.signOut": "تسجيل الخروج",
   "mobile.server.mcp.saveFailed": "تعذّر حفظ التغيير. أعد المحاولة.",
@@ -2490,7 +2525,7 @@ export const messages = {
   "mobile.server.transfer.loading": "جارٍ قراءة الوكلاء…",
   "mobile.server.transfer.loadFailed": "تعذّرت قراءة وكلاء هذا الخادم.",
   "mobile.server.transfer.contains": "محتويات الملف",
-  "mobile.server.transfer.filesSize": "{size} من الملفات",
+  "mobile.server.transfer.filesSize": "{size} من ملفات مساحة العمل",
   "mobile.server.transfer.noFiles": "لا ملفات",
   "mobile.server.transfer.settings": "إعدادات الخادم",
   "mobile.server.transfer.noSettings": "لا إعدادات للخادم",

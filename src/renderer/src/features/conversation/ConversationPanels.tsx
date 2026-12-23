@@ -252,6 +252,7 @@ export function ConversationPanels(panelProps: { onOpenUsage?: ((trigger: HTMLBu
     openRoutineRunMessage,
     openSharedFile,
     openWorkspaceFile,
+    openFileFromThread,
     previewAttachment,
     openSidebarFileExternally,
     openWorkspaceFolder,
@@ -500,7 +501,9 @@ export function ConversationPanels(panelProps: { onOpenUsage?: ((trigger: HTMLBu
     Boolean(props.agent) && !channel && props.server?.kind === "local" && !props.runtime && !platform.chatWindow;
   const filesSource = (): ChatFilesSource | undefined => {
     if (channel) return { scope: "channel", channelId: channel.id };
-    const threadId = props.agent?.threadId;
+    const openThread = props.threads?.open;
+    if (openThread === null) return { scope: "draft" };
+    const threadId = openThread ? openThread.threadId : props.agent?.threadId;
     return threadId ? { scope: "conversation", conversationId: threadId } : undefined;
   };
   const filesServer = () => {
@@ -509,7 +512,7 @@ export function ConversationPanels(panelProps: { onOpenUsage?: ((trigger: HTMLBu
     if (channel) return serverHasChannelStorage(server) ? server : undefined;
     return serverHasStorage(server) ? server : undefined;
   };
-  const filesTitle = () => channel?.name() ?? props.agent?.name ?? "this chat";
+  const filesTitle = () => channel?.name() ?? props.threads?.open?.title ?? props.agent?.name ?? "this chat";
   const workspaceAgents = createMemo(() => {
     if (!serverSupportsCapability(props.server, WORKSPACE_DIRECTORY_CAPABILITY)) return [];
     if (!channel) return props.agent ? [props.agent] : [];
@@ -525,13 +528,15 @@ export function ConversationPanels(panelProps: { onOpenUsage?: ((trigger: HTMLBu
     return messages ? toAgentMessages(messages, agentId) : undefined;
   });
   function showFileMessage(messageId: string) {
-    if (channel) return void replyJump.reveal(messageId, undefined, undefined);
-    const threads = props.threads;
-    if (threads?.open) return void threads.onOpenMessage(threads.open.id, messageId);
-    void props.onOpenSearchMessage?.(messageId);
+    const openThread = props.threads?.open;
+    if (channel) void replyJump.reveal(messageId, undefined, undefined);
+    else if (openThread) void props.threads?.onOpenMessage(openThread.id, messageId);
+    else void props.onOpenSearchMessage?.(messageId);
   }
   const artifactImageFiles = createMessageImageFiles(conversationRuntime(props).agent);
-  const openThreadArtifact = (artifact: ThreadArtifact) => {
+  const openThreadArtifact = (artifact: ThreadArtifact) =>
+    openFileFromThread(props.threads?.open?.id, () => openArtifactTarget(artifact));
+  const openArtifactTarget = (artifact: ThreadArtifact) => {
     const target = artifact.target;
     if (target.kind === "attachment") {
       void previewAttachment(target.attachment);
@@ -821,7 +826,9 @@ export function ConversationPanels(panelProps: { onOpenUsage?: ((trigger: HTMLBu
                 messages={props.threads?.open !== undefined ? panelThreadMessages() : props.messages}
                 canManage={canManageStorage(server())}
                 onClose={() => closeSidePanelPane("files")}
-                onPreviewFile={(file) => void previewAttachment(file)}
+                onPreviewFile={(file) =>
+                  openFileFromThread(props.threads?.open?.id, () => void previewAttachment(file))
+                }
                 onShowMessage={showFileMessage}
                 onOpenArtifact={openThreadArtifact}
                 loadArtifactImage={loadThreadArtifactImage}
@@ -1440,7 +1447,7 @@ export function ConversationPanels(panelProps: { onOpenUsage?: ((trigger: HTMLBu
                 maxWidth={sidePanelMaxWidth}
                 onWidthChange={setSidePanelWidth}
                 onOpenLink={(url) => void openExternalMessageUrl(url)}
-                onOpenSharedFile={(path) => openSharedFile(path, "here")}
+                onOpenSharedFile={(path, _asWritten, cutPath) => openSharedFile(path, "here", undefined, cutPath)}
                 onOpenWorkspaceFile={previewWorkspaceAgentId() ? openWorkspaceFolderEntry : undefined}
                 onOpenWorkspaceFolder={openWorkspaceFolder}
                 onBack={sidebarFileBack() === null ? undefined : openSidebarFileBack}

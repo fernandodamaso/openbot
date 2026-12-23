@@ -490,6 +490,12 @@ keeps the end of the answer in the input to the summary. The full answer stays i
 host removes secrets before it requests a summary and before it sends text for speech. If the
 request fails, the voice reads a short error instead of a summary.
 
+The last update of a turn can become its final answer ([agents.md](agents.md)). The host keeps the
+updates that it sent for each request, and does not send a final answer that sounds the same
+(#30572). An update that waits in the queue, or that the voice refuses, does not count. The host
+still sends a failure, an answer that is too long for one update, and a long answer with a table,
+code, a picture or HTML, because an update leaves these out.
+
 Each member has at most one session; a new start ends the earlier one of that member, and the local
 user's session stays. The host sends the `live-voice` event (transcript parts and the end) only to the
 connections of that member. `POST /v1/live-voice/stop` with `{ sessionId }` stops a session of the
@@ -621,6 +627,15 @@ upload or export with no request for 30 minutes is removed. The desktop client r
 part at a time, checks each part it gets, and sends or reads a part again up to three times when the
 connection fails; it does not send a part again when the host refuses it. A download appears only
 when it is complete.
+
+When the WebRTC connection is replaced, the host keeps each upload that it has only in part
+(`src/main/team-webrtc-held-uploads.ts`). The next connection of the same session gets it back when it
+opens the same transfer id with the same size and SHA-256: the first `file-ack` gives the bytes that the
+host has, and the client sends the rest. The host removes the file after 10 minutes, when the session is
+revoked and when the server stops. It keeps at most one file set (`TEAM_PROTOCOL_V2_MAX_FILE_SET_BYTES`)
+for each session. Held files do not block an update or a restart. This applies to every upload from the
+desktop app. The wire protocol is the same: a host without it answers 0, and the client sends the part
+again from the start.
 
 `instance-transfer-large-v1` raises the limit of a file that crosses the connection from 2 GB and
 50,000 files (`INSTANCE_TRANSFER_CHUNKS_V1_LIMITS`) to 64 GB and 500,000 files
@@ -1112,6 +1127,14 @@ app shows the countdown with it. The desktop transports do not copy it yet.
 the item and the last four digits of a card; it never holds a secret value. The mobile app shows the
 Vault card with it and answers through the released prompt route. A client without it gets the form
 as questions. The desktop transports do not copy it yet.
+
+`ui-block-admin-actions-v1` (`team-protocol/ui-block-admin-actions-v1.ts`, protocol 10 only) adds
+`adminActionIds` to a confirm block in the same way (`withUiBlockAdminActions`,
+`addUiBlockAdminActions`). It lists the actions that the host refuses to a member (`adminActionIds` in
+`attention-registry.ts`), so it leaves out Send of a team mailbox card, which a member may press. The
+desktop, the web client and the mobile app turn these buttons off for a member and say why. Every
+transport copies the list. A client that gets no list, such as from an older host, keeps all buttons
+on; the host refuses the answer, and the card shows the reason.
 
 `ui-block-preview-edit-v1` (`team-protocol/ui-block-preview-edit-v1.ts`, protocol 9 only) adds
 nothing to the wire of a block. A host with it reads one more key, `_preview`
@@ -2033,9 +2056,17 @@ its Settings show the change at once.
 fixed id `CLAUDE_API_KEY_ACCOUNT_ID`, which `provider-accounts-v1` lists as any other account, so an
 older client can select it too. The agents on it start with `ANTHROPIC_API_KEY` and their own
 `CLAUDE_CONFIG_DIR`, and Anthropic bills each request to the key. The provider's own sign-in first
-checks its claude.ai login without the key. Only when it has no login does it use the key; it then
-reports the account type `claude-api-key`, and the host hides the key account row, because each
-agent already uses the key. A removed key removes its account and moves its agents to the own sign-in.
+checks its claude.ai login without the key. Only when Claude was never signed in, or was signed out on
+purpose, does it use the key; it then reports the account type `claude-api-key`, and the host hides the
+key account row, because each agent already uses the key. When a plan sign-in ends by itself, Claude
+Code empties its tokens but keeps `oauthAccount` in `.claude.json` (`claude auth logout` deletes it).
+`claudeRemembersSignIn` reads that trace, and the own sign-in then reports no account in place of the
+key: its agents stop with "Your Claude sign-in expired", and the key account and the added accounts
+continue (issue #30232). **Sign in again** or **Disconnect** on the own account row ends this state;
+Disconnect gives the key back to its agents. The first key that a user saves while Claude is signed out
+also runs `claude auth logout`, because the user chose the key. OpenBot reads the sign-in again just
+before that logout and keeps a sign-in that works, for example one made in a terminal.
+A removed key removes its account and moves its agents to the own sign-in.
 A removed account with a saved key comes back at the next account check. An added account never gets
 the key. An older host saved the key but did not use it, so a client shows the Claude key only when
 the host advertises the capability.
@@ -2653,6 +2684,16 @@ the server as a joined server with `thisComputer: true`. `kind` stays `"remote"`
   failed). After the desktop app changes or removes a member, it writes `members` without a request,
   and the child syncs it and closes the sessions that the directory no longer allows. The sync keeps
   the child's owner row (`passwordOwner`), because the desktop app logs in with its username.
+- **Account requests.** Marketplace installs, Slack and Discord connections, and feedback
+  (`send_feedback`, its similar-issue search, its follow-up question, and Withdraw) use the desktop
+  app's session through `LocalServerMarketplace`: the child writes
+  `OPENBOT_LOCAL_SERVER_REQUEST marketplace` and one JSON request to stdout. `LocalServers` sends
+  only the paths in its allow list, and decodes and encodes each POST body again (`parseFeedback`
+  for a report, with its `commentOnly` choice), so the child cannot add fields. A refused or
+  failed request answers with the error text and, for an account service error, its status, code and
+  wait, so a limit or a "not yours" withdrawal keeps its meaning. The desktop app writes
+  `{ "type": "account", "signedIn": … }` when the child is ready and at each account change, so the
+  feedback tool shows its approval card only while the desktop app is signed in (#19151).
 - **Directory.** The account then lists the server. `reconcileWebRtcHosts` leaves out every server
   that `setThisComputerServers` names, so the desktop app keeps its loopback entry. Other computers
   and phones of the account list it as a WebRTC server.

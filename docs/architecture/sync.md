@@ -126,7 +126,9 @@ interface SyncHostLog<Viewer> {
    window with the `limit` of the subscribe, not the maximum window. The subscribers with the same
    viewer key and limit share one `latest` read in a flush or in one turn of subscribes.
 4. Reads can be asynchronous. The hub runs the work of one connection in order, and a barrier
-   answers only after the work that came before it.
+   answers only after the work that came before it. A push that waits for earlier work of its
+   connection uses the reads of the newest flush that changed its collection or log, not the reads
+   of the flush that queued it. Thus the last change also reaches a busy client.
 5. A read error sends `sync-unavailable` and drops the ledger.
 6. A slow client cannot make the host keep an unlimited queue. The transport gives the bytes that
    wait to be sent (`bufferedAmount`). The hub reads it when a queued task of the connection starts,
@@ -626,13 +628,18 @@ invalid host message.
 `scripts/sync-hub-cases.ts` (run by `bun run test:sync`) drives `SyncHub` with test collections and logs. It checks
 the `limit` of a live reset, the shared `latest` read, the shared subscribe read and its end after a
 change, the upserts and deletes of `readKeys`, a large response above the hard mark, the close of a
-stalled client, a drain check after a subscribe adds data to the buffer, and the held live pushes of a slow
-client.
+stalled client, a drain check after a subscribe adds data to the buffer, the held live pushes of a slow
+client, and a log or collection change that arrives while a client is busy with another read.
+
+`scripts/sync-convergence-case.ts` (the same command) connects `SyncHub` to 1-4 team clients and
+runs 1,000 seeded random sequences of changes, slow reads, drops, slow buffers, older pages and log
+resets. After a barrier, each client must have the rows and the page meta of the host. A failure
+gives the seed. It does not make reads fail.
 
 `bun run test:sync` (`scripts/sync-e2e.ts`) starts a host and checks the subscribe diff, the push
 before each reload event, an update, a visibility change, the barrier, a reconnect with `have` and
-with a log cursor, older log pages, the team-client store with `mutate`, `sync-unavailable`, and
-the refusals. The report is `.openbot-build/sync/report.json`.
+with a log cursor, older log pages, the team-client store with `mutate`, `sync-unavailable`,
+the refusals, and that a final answer and the turn end reach a client that is busy with another read. The report is `.openbot-build/sync/report.json`.
 
 For each collection, the check also compares the subscribe rows with the HTTP route, pushes a
 change through a Team API route, and sends a change that must reach only the right viewer or scope.

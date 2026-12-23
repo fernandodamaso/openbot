@@ -267,6 +267,15 @@ function readTextOrNull(file: string): string | null {
   }
 }
 
+export function writeWhenChanged(folder: string, name: string, content: string): void {
+  const file = join(folder, name);
+  if (readTextOrNull(file) === content) return;
+  mkdirSync(folder, { recursive: true });
+  const temporary = `${file}.${process.pid}.tmp`;
+  writeFileSync(temporary, content);
+  renameSync(temporary, file);
+}
+
 function hasWebSearchAnswer(env: NodeJS.ProcessEnv, home: string): boolean | null {
   const path = openCodeDatabasePath(env, home);
   if (!path || !existsSync(path)) return false;
@@ -350,18 +359,13 @@ export function openCodeAgentDefaultsEnv(
       : ruleLayer;
   if (!layer) return {};
   const folder = join(stateDirectory, "opencode");
-  const file = join(folder, asksBeforeChanges ? APPROVAL_DEFAULTS_FILE : DEFAULTS_FILE);
+  const name = asksBeforeChanges ? APPROVAL_DEFAULTS_FILE : DEFAULTS_FILE;
   const content = `${JSON.stringify(layer, null, 2)}\n`;
   try {
-    if (readTextOrNull(file) !== content) {
-      mkdirSync(folder, { recursive: true });
-      const temporary = `${file}.${process.pid}.tmp`;
-      writeFileSync(temporary, content);
-      renameSync(temporary, file);
-    }
+    writeWhenChanged(folder, name, content);
   } catch (cause) {
     logger.warn("OpenBot could not write its OpenCode prompt rules.", toLogValue(cause));
     return {};
   }
-  return { OPENCODE_CONFIG: file };
+  return { OPENCODE_CONFIG: join(folder, name) };
 }

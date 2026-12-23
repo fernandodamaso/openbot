@@ -1,12 +1,16 @@
 import { contextBridge } from "electron";
 
-function matchChromePageValues(hostArch: string): void {
+const PAGE_PROMPT_REFUSED_MARKER = "openbot:page-prompt-refused";
+
+function matchChromePageValues(hostArch: string, promptRefusedMarker: string): void {
   const nativesRequest = "matchChromePageValues:natives";
   const onWindows = navigator.userAgent.includes("Windows");
   const onMac = navigator.userAgent.includes("Macintosh");
   const onLinux = navigator.userAgent.includes("Linux");
   const frameWidth = onWindows ? 16 : 0;
   const toolbarHeight = onWindows ? 87 : 85;
+  const promptRefusalsPerInput = 3;
+  const electronPromptError = "prompt() is not supported.";
 
   const isGlobal = (value: Window | null): value is Window & typeof globalThis => {
     try {
@@ -155,6 +159,38 @@ function matchChromePageValues(hostArch: string): void {
     }
   };
 
+  const refusePromptDialogs = (target: typeof globalThis): void => {
+    const descriptor = Object.getOwnPropertyDescriptor(target, "prompt");
+    if (!descriptor || typeof descriptor.value !== "function") return;
+    const warn = target.console.warn.bind(target.console);
+    const functionSource = target.Function.prototype.toString;
+    let refusalsLeft = 0;
+    const allowRefusalsAfterInput = (event: Event): void => {
+      if (event.isTrusted) refusalsLeft = promptRefusalsPerInput;
+    };
+    target.addEventListener("pointerdown", allowRefusalsAfterInput, { capture: true });
+    target.addEventListener("keydown", allowRefusalsAfterInput, { capture: true });
+    const prompt = nativeProxy(target, descriptor.value, () => {
+      if (refusalsLeft > 0) {
+        refusalsLeft -= 1;
+        warn(promptRefusedMarker);
+        return null;
+      }
+      const error = new target.Error(electronPromptError);
+      removeTrapFrame(error);
+      throw error;
+    });
+    natives.set(prompt, "prompt");
+    Object.defineProperty(target, "prompt", { ...descriptor, value: prompt });
+    const restoreAfterFrameSetup = (): void => {
+      const current = Object.getOwnPropertyDescriptor(target, "prompt");
+      if (!current || current.value === prompt || typeof current.value !== "function") return;
+      if (functionSource.call(current.value) !== "function prompt() { [native code] }") return;
+      Object.defineProperty(target, "prompt", { ...current, value: prompt });
+    };
+    target.addEventListener("DOMContentLoaded", restoreAfterFrameSetup, { capture: true, once: true });
+  };
+
   const debugVendor = 0x9245; // WEBGL_debug_renderer_info.UNMASKED_VENDOR_WEBGL
   const debugRenderer = 0x9246; // WEBGL_debug_renderer_info.UNMASKED_RENDERER_WEBGL
   const laptopGpu = {
@@ -279,6 +315,7 @@ function matchChromePageValues(hostArch: string): void {
     if (onMac || onLinux) refusePasskeyDialogs(target);
     refusePrintDialogs(target);
     silenceAppBadge(target);
+    refusePromptDialogs(target);
     if (onLinux) replaceSoftwareGpuName(target);
 
     const chrome = existing ?? {};
@@ -327,4 +364,4 @@ function matchChromePageValues(hostArch: string): void {
   install(globalThis);
 }
 
-contextBridge.executeInMainWorld({ func: matchChromePageValues, args: [process.arch] });
+contextBridge.executeInMainWorld({ func: matchChromePageValues, args: [process.arch, PAGE_PROMPT_REFUSED_MARKER] });

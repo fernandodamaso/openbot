@@ -39,6 +39,7 @@ const { projectChatMessages } = await import("../apps/mobile/src/features/chat/m
 
 const CALL_MARK = "FEEDBACK-CALL";
 const PERSON = { id: "local", name: "Alex" };
+const MEMBER = { id: "member", name: "Sam" };
 const REFUSAL = "Only a person's message";
 const TURN_MS = 20_000;
 
@@ -53,14 +54,41 @@ const config = { config: { mcp_servers: {} }, layers: [{ name: { type: "user", f
 let buffer = "";
 let threads = 0;
 let turns = 0;
+let toolCalls = 0;
+let activeTurn = null;
 const waiting = new Map();
+const steered = [];
 process.stdout.on("error", (error) => {
   if (error.code === "EPIPE") process.exit(0);
   throw error;
 });
 const log = (entry) => appendFileSync(LOG, JSON.stringify(entry) + "\\n");
 const write = (message) => process.stdout.write(JSON.stringify(message) + "\\n");
+const callsIn = (text) =>
+  text.includes(${JSON.stringify(CALL_MARK)}) ? [...text.matchAll(/<<ARGS([\\s\\S]*?)ARGS>>/g)] : [];
+const inputText = (params) => (params.input || []).map((item) => item.text || "").join("\\n");
+const runCalls = (threadId, turnId, calls, index = 0) => {
+  if (index >= calls.length) return finish(threadId, turnId);
+  const id = "tool-" + ++toolCalls;
+  const { __tool, ...args } = JSON.parse(calls[index][1].replace(/\\\\"/g, '"'));
+  waiting.set(id, { turnId, next: () => runCalls(threadId, turnId, calls, index + 1) });
+  return write({
+    id,
+    method: "item/tool/call",
+    params: {
+      threadId,
+      turnId,
+      callId: "call-" + id,
+      namespace: "openbot",
+      tool: "tool_call",
+      arguments: { name: "openbot." + __tool, arguments: args },
+    },
+  });
+};
 const finish = (threadId, turnId) => {
+  const more = steered.splice(0).flatMap(callsIn);
+  if (more.length > 0) return runCalls(threadId, turnId, more);
+  activeTurn = null;
   const item = { type: "agentMessage", id: "message-" + turnId, text: "Done.", phase: "final_answer" };
   write({ method: "item/completed", params: { threadId, turnId, item } });
   write({ method: "turn/completed", params: { threadId, turn: { id: turnId, status: "completed" } } });
@@ -83,31 +111,19 @@ const answer = (message) => {
     case "thread/read": return write({ id: message.id, result: { thread: { id: params.threadId, turns: [] } } });
     case "turn/start": {
       const turnId = "turn-" + (++turns);
-      const text = (params.input || []).map((item) => item.text || "").join("\\n");
+      const text = inputText(params);
+      activeTurn = turnId;
       write({ id: message.id, result: { turn: { id: turnId, status: "inProgress", items: [] } } });
       write({ method: "turn/started", params: { threadId: params.threadId, turn: { id: turnId } } });
-      const calls = text.includes(${JSON.stringify(CALL_MARK)}) ? [...text.matchAll(/<<ARGS([\\s\\S]*?)ARGS>>/g)] : [];
+      const calls = callsIn(text);
       if (!calls.length) return setTimeout(() => finish(params.threadId, turnId), 20);
-      const call = (index) => {
-        if (index >= calls.length) return finish(params.threadId, turnId);
-        const match = calls[index];
-        const id = "tool-" + turnId + "-" + index;
-        const { __tool, ...args } = JSON.parse(match[1].replace(/\\\\"/g, '"'));
-        waiting.set(id, { turnId, next: () => call(index + 1) });
-        return write({
-          id,
-          method: "item/tool/call",
-          params: {
-            threadId: params.threadId,
-            turnId,
-            callId: "call-" + id,
-            namespace: "openbot",
-            tool: "tool_call",
-            arguments: { name: "openbot." + __tool, arguments: args },
-          },
-        });
-      };
-      return call(0);
+      return runCalls(params.threadId, turnId, calls);
+    }
+    case "turn/steer": {
+      if (activeTurn !== params.expectedTurnId)
+        return write({ id: message.id, error: { code: -32600, message: "no active turn to steer" } });
+      steered.push(inputText(params));
+      return write({ id: message.id, result: { turnId: params.expectedTurnId } });
     }
     case "turn/interrupt": {
       write({ id: message.id, result: {} });
@@ -215,6 +231,7 @@ const agents = new AgentService({
   preferredProvider: "codex",
   offProviders: AGENT_PROVIDERS.filter((provider) => provider !== "codex"),
   timezone: () => "UTC",
+  channelRemotePerson: (personId) => personId === MEMBER.id,
   feedbackFacts: { platform: bugReportPlatform(process.platform), version: "0.0.0-e2e", os: "e2e (arm64)" },
   feedback: {
     signedIn: () => true,
@@ -576,6 +593,96 @@ try {
     "The phone offers the same settings link",
     mobile.some((row) => row.id === cards[0]?.id && row.kind === "proactivity-setting"),
   );
+  const idle = () =>
+    waitFor("the turn to end", () =>
+      agents
+        .listQueue(agent.id)
+        .deliveries.every((delivery) => !["queued", "starting", "running"].includes(delivery.status)),
+    );
+  const say = (text: string, person = PERSON) =>
+    runCauseEffect(agents.sendMessage({ agentId: agent.id, text }, person));
+  const nextCard = async (label: string, send: () => Promise<unknown>) => {
+    const shownBefore = approvals.length;
+    await send();
+    return waitFor(label, () => approvals[shownBefore]);
+  };
+  const steerDelivered = (text: string) =>
+    waitFor(`${text} to reach the running turn`, () =>
+      agents.listQueue(agent.id).deliveries.some((item) => item.text === text && item.status === "running"),
+    );
+  await idle();
+  const sentBefore = sent.length;
+  for (const [name, surface] of [
+    ["feedback card", "Desktop app"],
+    ["phone feedback card", "Phone app"],
+  ] as const) {
+    const bug = (title: string) =>
+      `${CALL_MARK} <<ARGS${JSON.stringify({ __tool: "send_feedback", kind: "bug", title, text: "It fails.", surface })}ARGS>>`;
+    const index = toolLogs().length;
+    const old = await nextCard(`the ${name}`, () => say(bug(`Old ${name}`)));
+    const memberText = `A member asks about the ${name}.`;
+    await say(memberText, MEMBER);
+    await steerDelivered(memberText);
+    pass(
+      `A message from another member keeps the owner's ${name}`,
+      agents.pendingApproval(old.requestId) !== undefined && toolLogs().length === index,
+    );
+    const answered = database
+      .readConversation(agent.id, original.threadId)
+      .messages.findLast((row) => row.author === "assistant" && row.status === "completed");
+    assert.ok(answered, "The chat has an earlier answer.");
+    await runCauseEffect(
+      agents.setMessageReaction(
+        { agentId: agent.id, messageId: answered.id, emoji: surface === "Phone app" ? "👍" : "❤️" },
+        PERSON,
+      ),
+    );
+    pass(
+      `A reaction from the owner keeps the ${name}`,
+      agents.pendingApproval(old.requestId) !== undefined && toolLogs().length === index,
+    );
+    await runCauseEffect(agents.respondToApproval({ requestId: old.requestId, decision: "decline" }));
+    await logged(`declined ${name}`, index);
+    await idle();
+
+    const again = await nextCard(`the second ${name}`, () => say(bug(`Old ${name}`)));
+    const changed = await nextCard(`the changed ${name}`, () => say(bug(`New ${name}`)));
+    const closed = await logged(`${name} closed by a message`, index + 1);
+    pass(
+      `A message closes the ${name}, sends nothing and tells the agent to follow it`,
+      closed.success &&
+        closed.text.includes('"not_sent"') &&
+        agents.pendingApproval(again.requestId) === undefined &&
+        sent.length === sentBefore,
+      closed.text,
+    );
+    pass(
+      `The agent shows a new ${name} with the changes in the same turn`,
+      changed.command?.includes(`New ${name}`) === true,
+    );
+    await runCauseEffect(agents.respondToApproval({ requestId: changed.requestId, decision: "decline" }));
+    const declined = await logged(`declined changed ${name}`, index + 2);
+    pass(
+      `After Not now on the ${name}, the user can ask for it again`,
+      declined.text.includes("When the user later asks to send it, call send_feedback again"),
+      declined.text,
+    );
+    await idle();
+  }
+
+  const otherIndex = toolLogs().length;
+  const removal = `${CALL_MARK} <<ARGS${JSON.stringify({ __tool: "withdraw_feedback", issue: 9001 })}ARGS>>`;
+  const other = await nextCard("the card of another action", () => say(removal));
+  const unrelatedText = "What does this card do?";
+  await say(unrelatedText);
+  await steerDelivered(unrelatedText);
+  pass(
+    "A message does not close the card of another action",
+    agents.pendingApproval(other.requestId) !== undefined && toolLogs().length === otherIndex,
+  );
+  await runCauseEffect(agents.respondToApproval({ requestId: other.requestId, decision: "decline" }));
+  await logged("declined removal", otherIndex);
+  pass("The messages sent no report", sent.length === sentBefore);
   report.passed = true;
 } catch (error) {
   report.error = error instanceof Error ? (error.stack ?? error.message) : String(error);
@@ -589,3 +696,4 @@ try {
   process.stdout.write(`${report.passed ? "PASS" : "FAIL"} ${join(OUT, "report.json")}\n`);
   if (report.error) process.stdout.write(`${report.error}\n`);
 }
+process.exit(report.passed ? 0 : 1);

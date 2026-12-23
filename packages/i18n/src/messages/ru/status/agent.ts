@@ -5,15 +5,31 @@ export const messages = {
   "status.agent.followUpsFailedTitle": "Исправить проверки {pull}",
   "status.agent.followUpsFailedReason": "Проверка GitHub для последнего коммита завершилась ошибкой.",
   "status.agent.mcpToolApproval": "Использовать приложение {app}: {tool}",
+  "status.agent.mcpConsentAllowOnce": "Разрешить один раз",
+  "status.agent.mcpConsentAllowOnceDetail": "Разрешить этот запрос {name}.",
+  "status.agent.mcpConsentAllowAlways": "Всегда разрешать",
+  "status.agent.mcpConsentAllowAlwaysDetail": "Запомнить этот доступ для будущих запросов {name}.",
+  "status.agent.mcpConsentDecline": "Не разрешать",
+  "status.agent.mcpConsentDeclineDetail": "Доступ останется заблокированным.",
   "status.agent.claudeWriteOutside":
     "Запись в {path}: это вне рабочего пространства агента, общей папки и временных папок.",
   "status.agent.contextCleared": "Контекст сброшен. С этого места начинается новый чат.",
   "status.agent.instructionsChanged": "Обновил свои инструкции",
   "status.agent.modelSwitchedForLimit": "Лимит использования исчерпан. Переключено на {model}.",
+  "status.agent.modelSwitchedForLimitStartedWork":
+    "Лимит использования исчерпан после начала работы. Работа продолжена на {model} — первой доступной модели в порядке резервных моделей.",
   "status.agent.modelReturnedAfterLimit": "Лимит использования обновился. Снова используется {model}.",
   "status.agent.modelTriedAfterLimit":
     "Снова используется {model}, чтобы попробовать ещё раз. Провайдер не показал, обновился ли лимит использования.",
   "status.agent.routineSkippedRunOpen": "Пропущено: предыдущий запуск ещё не завершился",
+  "status.agent.routineSkippedRunQueued": "Пропущено: предыдущий запуск всё ещё ждёт в очереди",
+  "status.agent.routineSkippedRunWaitsOtherWork":
+    "Пропущено: предыдущий запуск ждёт, пока агент закончит другую работу",
+  "status.agent.routineSkippedRunWaitsUsageLimit": "Пропущено: предыдущий запуск ждёт окончания лимита использования",
+  "status.agent.routineSkippedRunWaitsSignIn": "Пропущено: предыдущий запуск ждёт входа у провайдера",
+  "status.agent.routineSkippedRunWaitsComputer":
+    "Пропущено: предыдущий запуск ждёт свободных ресурсов на компьютере, где работает OpenBot",
+  "status.agent.routineSkippedRunWaitsProvider": "Пропущено: предыдущий запуск ждёт запуска провайдера",
   "status.agent.routineSkippedUsageLimit": "Пропущено: достигнут лимит использования",
   "status.agent.modelSwitchedForError": "Ошибка провайдера. Переключено на {model}.",
   "status.agent.modelSwitchedForSpentBalance":
@@ -46,6 +62,8 @@ export const messages = {
   "status.agent.screenCaptureWindow": "Сделать снимок окна {name} и отправить изображение модели агента.",
   "status.agent.screenCaptureRegion":
     "Сделать снимок области экрана {x}, {y}, {width} × {height} точек и отправить изображение модели агента.",
+  "status.agent.solveSecurityCheck":
+    "Разрешить этому агенту проходить проверки безопасности (CAPTCHA) на {site}. После одобрения он будет делать это и в следующих и регулярных задачах. Чтобы отменить, удалите запись памяти о {site} в настройках агента. Отклоните, чтобы пройти эту проверку самостоятельно.",
   "status.agent.reportProblem":
     "Это станет публичным issue на GitHub с версией приложения и вашей системой. Ваше имя не показывается.",
   "status.agent.reportPhoneProblem":
@@ -189,6 +207,8 @@ export const messages = {
   "status.agent.gmailSend.noSubject": "(без темы)",
   "status.agent.gmailSend.bodyCut": "Письмо длиннее. Откройте черновик в Gmail, чтобы прочитать его целиком.",
   "status.agent.outlookSend.bodyCut": "Письмо длиннее. Откройте черновик в Outlook, чтобы прочитать его целиком.",
+  "status.agent.gmailSend.redirectedLinks":
+    "Gmail заменил ссылки ниже на ссылки переадресации Google. Получатель получит ссылки переадресации. Чтобы отправить исходные ссылки, не отправляйте это письмо и исправьте черновик в Gmail.",
   "status.agent.gmailSend.textVersion":
     "Почтовые приложения, которые показывают только простой текст, покажут эту версию:",
   "status.agent.gmailSend.send": "Отправить письмо",
@@ -196,4 +216,6 @@ export const messages = {
   "status.agent.gmailSend.sendAlways": "Отправить и больше не спрашивать",
   "status.agent.gmailSend.automaticTitle": "Отправка этого письма",
   "status.agent.questionLateSkipped": "Пропускаю этот вопрос.",
+  "status.agent.channelAssignedTo": "Назначено: {name}.",
+  "status.agent.channelContinuedWith": "{name} продолжает текущую работу.",
 } as const satisfies PartialTranslation<typeof source>;

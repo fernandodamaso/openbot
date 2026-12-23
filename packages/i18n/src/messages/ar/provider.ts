@@ -215,7 +215,7 @@ export const messages = {
   "provider.geminiKey.label": "مفتاح Gemini API",
   "provider.claudeKey.title": "مفتاح Anthropic API",
   "provider.claudeKey.description":
-    "احفظ مفتاح Anthropic API على المضيف. تحتسب Anthropic كل طلب على رصيد API للمفتاح، وليس على خطة Claude. لاستخدامه لوكيل، اختر حساب مفتاح API في قائمة نموذج الوكيل. عندما لا يكون Claude مسجّل الدخول، يستخدم كل الوكلاء المفتاح.",
+    "احفظ مفتاح Anthropic API على المضيف. تحتسب Anthropic كل طلب على رصيد API للمفتاح، وليس على خطة Claude. لاستخدامه لوكيل، اختر حساب مفتاح API في قائمة نموذج الوكيل. إذا لم تسجّل الدخول إلى Claude من قبل، أو قطعت اتصاله، يستخدم كل الوكلاء المفتاح. إذا انتهت صلاحية تسجيل دخولك إلى Claude، يتوقف الوكلاء على هذا الحساب حتى تسجّل الدخول مرة أخرى.",
   "provider.claudeKey.label": "مفتاح Anthropic API",
   "provider.codexKey.title": "تسجيل الدخول بمفتاح OpenAI API",
   "provider.codexKey.description":
@@ -392,10 +392,13 @@ export const messages = {
   "provider.settings.geminiKeyReplacesAccount":
     "يُستخدم مفتاح Gemini API المحفوظ بدلًا من تسجيل الدخول بحساب Google. لاستخدام خطة Google ونماذجها، أزِل المفتاح.",
   "provider.settings.claudeKeyInUse":
-    "تحتسب Anthropic رصيد API للمفتاح، وليس خطة Claude. اختر حساب مفتاح API في قائمة نموذج الوكيل. عندما لا يكون Claude مسجّل الدخول، يستخدم كل الوكلاء المفتاح.",
+    "تحتسب Anthropic رصيد API للمفتاح، وليس خطة Claude. اختر حساب مفتاح API في قائمة نموذج الوكيل. إذا لم تسجّل الدخول إلى Claude من قبل، أو قطعت اتصاله، يستخدم كل الوكلاء المفتاح. إذا انتهت صلاحية تسجيل دخولك إلى Claude، يتوقف الوكلاء على هذا الحساب حتى تسجّل الدخول مرة أخرى.",
   "provider.settings.codexKeyInUse":
     "يستخدم ChatGPT هذا المفتاح، لا خطة ChatGPT. تحتسب OpenAI كل طلب على المفتاح. لا يُعرض استخدام الخطة.",
   "provider.settings.codexKeyAlternative": "أو سجّل الدخول بمفتاح OpenAI API. تحتسب OpenAI كل طلب على المفتاح.",
+  "provider.settings.claudeKeyAlternative":
+    "أو استخدم مفتاح Anthropic API. يعمل بدون خطة Claude، وتحتسب Anthropic كل طلب على المفتاح.",
+  "provider.settings.claudePlanHint": "يحتاج تسجيل الدخول إلى Claude إلى خطة Claude تتضمن Claude Code.",
   "provider.settings.museKeyInUse": "يستخدم Muse هذا المفتاح، لا تسجيل دخولك. لاستخدام تسجيل الدخول، أزل المفتاح.",
   "provider.settings.addKey": "إضافة مفتاح",
   "provider.settings.changeKey": "تغيير المفتاح",

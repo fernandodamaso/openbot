@@ -30,7 +30,7 @@ export const messages = {
   "customProvider.error.modelIdRequired": "Masukkan ID model.",
   "customProvider.error.modelIdDuplicate": "Penyedia ini sudah mencantumkan {id}.",
   "customProvider.error.modelIdInvalid":
-    "ID model ini tidak dapat digunakan. Hapus spasi, tanda kutip, dan tanda baca lainnya.",
+    "ID model ini tidak dapat digunakan. Hapus tanda kutip dan tanda baca lainnya.",
   "customProvider.error.contextWindowInvalid": "Masukkan jumlah token berupa bilangan bulat dari {min} hingga {max}.",
   "customProvider.error.maxOutputInvalid": "Masukkan jumlah token berupa bilangan bulat dari {min} hingga {max}.",
   "customProvider.error.maxOutputNeedsWindow": "Output maksimum memerlukan jendela konteks.",

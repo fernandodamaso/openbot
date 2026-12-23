@@ -74,6 +74,8 @@ export const messages = {
   "prompt.inputRequiredAnnouncement": "Se necesita tu respuesta. {question}",
   "prompt.mediaApproval.imageTitle": "Generar una imagen",
   "prompt.mediaApproval.videoTitle": "Generar un vídeo",
+  "prompt.mediaApproval.titleProgress": "{title} · {position} de {total}",
+  "prompt.mediaApproval.titleProgressAtLeast": "{title} · {position} de {total}+",
   "prompt.mediaApproval.allowed": "Permitido",
   "prompt.mediaApproval.denied": "Denegado",
   "prompt.mediaApproval.imageModel": "Modelo de imagen",

@@ -11,6 +11,12 @@ export const messages = {
   "status.agent.mcpToolApproval": "Gunakan aplikasi {app}: {tool}",
   "status.agent.elicitationMoreOptions":
     "Pilihan lain: {options}. Untuk memilih salah satunya, ketik pilihan itu sebagai jawaban.",
+  "status.agent.mcpConsentAllowOnce": "Izinkan sekali",
+  "status.agent.mcpConsentAllowOnceDetail": "Izinkan permintaan {name} ini.",
+  "status.agent.mcpConsentAllowAlways": "Selalu izinkan",
+  "status.agent.mcpConsentAllowAlwaysDetail": "Ingat akses ini untuk permintaan {name} berikutnya.",
+  "status.agent.mcpConsentDecline": "Jangan izinkan",
+  "status.agent.mcpConsentDeclineDetail": "Akses tetap diblokir.",
   "status.agent.planApprovalHeader": "Persetujuan rencana",
   "status.agent.planApprovalEmpty": "Agen tidak menulis rencana.",
   "status.agent.planApprovalDetail":
@@ -22,10 +28,21 @@ export const messages = {
   "status.agent.contextCleared": "Konteks dikosongkan. Obrolan baru dimulai di sini.",
   "status.agent.instructionsChanged": "Memperbarui instruksinya",
   "status.agent.modelSwitchedForLimit": "Batas penggunaan tercapai. Beralih ke {model}.",
+  "status.agent.modelSwitchedForLimitStartedWork":
+    "Batas penggunaan tercapai setelah pekerjaan dimulai, jadi pekerjaan dilanjutkan di {model}, model pertama yang tersedia dalam urutan model cadangan.",
   "status.agent.modelReturnedAfterLimit": "Batas penggunaan sudah direset. Beralih kembali ke {model}.",
   "status.agent.modelTriedAfterLimit":
     "Beralih kembali ke {model} untuk mencobanya lagi. Penyedia tidak menunjukkan apakah batas penggunaan sudah direset.",
   "status.agent.routineSkippedRunOpen": "Dilewati karena pelaksanaan terakhir belum selesai",
+  "status.agent.routineSkippedRunQueued": "Dilewati karena pelaksanaan terakhir masih menunggu di antrean",
+  "status.agent.routineSkippedRunWaitsOtherWork":
+    "Dilewati karena pelaksanaan terakhir menunggu pekerjaan lain agen selesai",
+  "status.agent.routineSkippedRunWaitsUsageLimit":
+    "Dilewati karena pelaksanaan terakhir menunggu batas penggunaan berakhir",
+  "status.agent.routineSkippedRunWaitsSignIn": "Dilewati karena pelaksanaan terakhir menunggu Anda masuk ke penyedia",
+  "status.agent.routineSkippedRunWaitsComputer":
+    "Dilewati karena pelaksanaan terakhir menunggu kapasitas kosong di komputer yang menjalankan OpenBot",
+  "status.agent.routineSkippedRunWaitsProvider": "Dilewati karena pelaksanaan terakhir menunggu penyedia dimulai",
   "status.agent.routineSkippedUsageLimit": "Dilewati karena batas penggunaan tercapai",
   "status.agent.modelSwitchedForError": "Kesalahan penyedia. Beralih ke {model}.",
   "status.agent.modelSwitchedForSpentBalance":
@@ -65,6 +82,8 @@ export const messages = {
     "Ambil tangkapan area layar di {x}, {y} berukuran {width} × {height} poin dan kirim gambarnya ke model agen.",
   "status.agent.vaultCardFill":
     "Isi data kartu tersimpan {card} di {site}. Setelah Anda menyetujui, agen dapat mengisi data kartu ini di situs ini tanpa meminta persetujuan lagi. Hapus situs di Pengaturan server > Brankas.",
+  "status.agent.solveSecurityCheck":
+    "Izinkan agen ini menyelesaikan pemeriksaan keamanan (CAPTCHA) di {site}. Setelah Anda setujui, agen juga melakukannya dalam tugas dan rutinitas berikutnya. Untuk menghentikannya, hapus memori untuk {site} di pengaturan agen. Tolak untuk menyelesaikan pemeriksaan ini sendiri.",
   "status.agent.reportProblem":
     "Laporan ini akan menjadi isu publik di GitHub yang menyertakan versi aplikasi dan sistem Anda. Nama Anda tidak ditampilkan.",
   "status.agent.reportPhoneProblem":
@@ -329,6 +348,8 @@ export const messages = {
   "status.agent.gmailSend.noSubject": "(tanpa subjek)",
   "status.agent.gmailSend.bodyCut": "Isi email lebih panjang. Buka draf di Gmail untuk membaca seluruhnya.",
   "status.agent.outlookSend.bodyCut": "Isi email lebih panjang. Buka draf di Outlook untuk membaca seluruhnya.",
+  "status.agent.gmailSend.redirectedLinks":
+    "Gmail mengubah tautan di bawah menjadi tautan pengalihan Google. Penerima akan mendapatkan tautan pengalihan. Untuk mengirim tautan asli, jangan kirim email ini, lalu perbaiki draf di Gmail.",
   "status.agent.gmailSend.textVersion": "Aplikasi email yang hanya menampilkan teks biasa akan menampilkan versi ini:",
   "status.agent.gmailSend.send": "Kirim email",
   "status.agent.gmailSend.cancel": "Jangan kirim",
@@ -340,4 +361,6 @@ export const messages = {
   "status.agent.takeoverLateCancelled":
     "Saya membatalkan pengambilalihan browser di tab {tabId}. Jangan coba lagi hingga saya memintanya.",
   "status.agent.questionLateSkipped": "Saya melewati pertanyaan ini.",
+  "status.agent.channelAssignedTo": "Ditugaskan ke {name}.",
+  "status.agent.channelContinuedWith": "{name} melanjutkan pekerjaan yang ada.",
 } as const satisfies PartialTranslation<typeof source>;

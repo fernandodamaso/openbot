@@ -72,6 +72,7 @@ import {
 import { prefersReducedMotion } from "../../utils";
 import { DashboardChart, DashboardChartToggle } from "./DashboardChart";
 import { DashboardPageIconMenu } from "./DashboardPageIcon";
+import { dashboardChartHeight } from "./dashboard-chart-height";
 import { createClock, relativeTime, upcomingTime } from "./dashboard-time";
 
 export type DashboardModelPicker = ComponentProps<typeof ProviderModelPicker>;
@@ -162,7 +163,6 @@ type Status = { kind: StatusKind; pageId: string; updatedAt: string; error?: unk
 type PromptGroup = { partId: string; block: string; notes: string[] };
 
 const STATS_LANGUAGE = "stats";
-const CHART_HEIGHT = 240;
 const WAIT_MS = 180_000;
 const LABEL_LENGTH = 60;
 const TRAILING_ACTIONS = /(?:\s*\[[^\]\n]+\]\(action:[^)\s]+(?:\s+"[^"\n]*")?\))+\s*$/u;
@@ -1754,7 +1754,7 @@ function ChartRow(props: {
                 spec={chart().spec}
                 showTable={showTable()}
                 title={props.label(chart())}
-                fit={{ height: CHART_HEIGHT, legend: true, narrow: false }}
+                fit={{ height: dashboardChartHeight(chart().spec), legend: true, narrow: false, spreadLabels: true }}
               />
             </PartFrame>
           );

@@ -30,8 +30,7 @@ export const messages = {
   "customProvider.error.modelsLimit": "Maksymalna liczba modeli: {max}.",
   "customProvider.error.modelIdRequired": "Wpisz ID modelu.",
   "customProvider.error.modelIdDuplicate": "Ten dostawca ma już na liście {id}.",
-  "customProvider.error.modelIdInvalid":
-    "Tego ID modelu nie można użyć. Usuń spacje, cudzysłowy i inne znaki interpunkcyjne.",
+  "customProvider.error.modelIdInvalid": "Tego ID modelu nie można użyć. Usuń cudzysłowy i inne znaki interpunkcyjne.",
   "customProvider.error.contextWindowInvalid": "Wpisz liczbę całkowitą tokenów od {min} do {max}.",
   "customProvider.error.maxOutputInvalid": "Wpisz liczbę całkowitą tokenów od {min} do {max}.",
   "customProvider.error.maxOutputNeedsWindow": "Maksymalne wyjście wymaga okna kontekstu.",

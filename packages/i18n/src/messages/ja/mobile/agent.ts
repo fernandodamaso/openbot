@@ -150,8 +150,8 @@ export const messages = {
   "mobile.agent.info.skillsUnsupported": "このホストはスキルに対応していません。ホストの OpenBot を更新してください。",
   "mobile.agent.info.noSkills": "スキルはまだありません。",
   "mobile.agent.info.skillsManaged": "このエージェントのスキルはホストで管理されています。",
-  "mobile.agent.info.skillsAddOnComputer":
-    "+ を使うと、このエージェントとスキルを作成できます。マーケットプレイスのスキルは、コンピューターの OpenBot か Web アプリで追加します。",
+  "mobile.agent.info.skillsAddInMarketplace":
+    "+ を使うと、このエージェントとスキルを作成できます。ほかのスキルはマーケットプレイスから追加します。",
   "mobile.agent.info.filesUnsupported":
     "このホストはファイル管理に対応していません。ホストの OpenBot を更新してください。",
   "mobile.agent.info.memoryGone": "このメモリーは利用できなくなりました。",
@@ -207,6 +207,8 @@ export const messages = {
   "mobile.agent.trigger.monthlyDescription": "毎月、指定した日に",
   "mobile.agent.trigger.yearlyDescription": "毎年、指定した日付に",
   "mobile.agent.trigger.customDescription": "cron スケジュールで",
+  "mobile.agent.trigger.interval": "一定間隔",
+  "mobile.agent.trigger.intervalDescription": "一定の間隔で",
   "mobile.agent.trigger.webhookDescription": "この Webhook がリクエストを受信したとき",
   "mobile.agent.record.eventType": "イベントの種類",
   "mobile.agent.record.eventTypePlaceholder": "build.completed",
@@ -287,6 +289,11 @@ export const messages = {
   "mobile.agent.record.lateMonthDay": "{day} 日がない月はスキップされます。",
   "mobile.agent.record.cronHint":
     "5 つのフィールド: 分、時、日、月、曜日。例えば 0 9 * * 1-5 は平日の 9:00 に実行されます。",
+  "mobile.agent.record.intervalMinutes": "{amount} 分ごと",
+  "mobile.agent.record.intervalHours": "{amount} 時間ごと",
+  "mobile.agent.record.intervalDays": "{amount} 日ごと",
+  "mobile.agent.record.intervalFirstRun": "初回の実行: {start}",
+  "mobile.agent.record.intervalStarted": "開始: {start}",
   "mobile.agent.record.problem.invalidDate": "この月にはこの日がありません。",
   "mobile.agent.record.problem.cronRequired": "cron 式を入力してください。",
   "mobile.agent.record.problem.cronTooLong": "cron 式が長すぎます。",
@@ -373,6 +380,9 @@ export const messages = {
   "mobile.agent.runtime.usageLimit": "使用量の上限に達しました",
   "mobile.agent.runtime.usageLimitWindow": "{window}の上限",
   "mobile.agent.runtime.usageLimitResets": "{limit} · {time} にリセット",
+  "mobile.agent.runtime.pendingWait":
+    "このモデルは、サイドスレッドも含めてエージェントの現在の作業が終わると使われます。それまで新しいメッセージは待機します。",
+  "mobile.agent.runtime.keepCurrent": "現在のモデルのままにする",
   "mobile.agent.access.title": "アクセス",
   "mobile.agent.access.label": "エージェントのアクセス",
   "mobile.agent.access.workspace": "ワークスペースのみ",

@@ -5,15 +5,31 @@ export const messages = {
   "status.agent.followUpsFailedTitle": "Napraw kontrole {pull}",
   "status.agent.followUpsFailedReason": "Kontrola GitHub ostatniego commitu nie powiodła się.",
   "status.agent.mcpToolApproval": "Użyj aplikacji {app}: {tool}",
+  "status.agent.mcpConsentAllowOnce": "Zezwól raz",
+  "status.agent.mcpConsentAllowOnceDetail": "Zezwól na to żądanie {name}.",
+  "status.agent.mcpConsentAllowAlways": "Zawsze zezwalaj",
+  "status.agent.mcpConsentAllowAlwaysDetail": "Zapamiętaj ten dostęp dla przyszłych żądań {name}.",
+  "status.agent.mcpConsentDecline": "Nie zezwalaj",
+  "status.agent.mcpConsentDeclineDetail": "Dostęp pozostaje zablokowany.",
   "status.agent.claudeWriteOutside":
     "Zapis {path} poza obszarem roboczym agenta, folderem współdzielonym i folderami tymczasowymi.",
   "status.agent.contextCleared": "Kontekst wyczyszczony. Tutaj zaczyna się nowy czat.",
   "status.agent.instructionsChanged": "Zaktualizował swoje instrukcje",
   "status.agent.modelSwitchedForLimit": "Osiągnięto limit użycia. Przełączono na {model}.",
+  "status.agent.modelSwitchedForLimitStartedWork":
+    "Osiągnięto limit użycia po rozpoczęciu pracy. Praca trwa dalej na {model}, pierwszym dostępnym modelu w kolejności modeli zapasowych.",
   "status.agent.modelReturnedAfterLimit": "Limit użycia już nie obowiązuje. Przełączono z powrotem na {model}.",
   "status.agent.modelTriedAfterLimit":
     "Przełączono z powrotem na {model}, aby spróbować ponownie. Dostawca nie pokazał, czy limit użycia już nie obowiązuje.",
   "status.agent.routineSkippedRunOpen": "Pominięto: poprzednie uruchomienie jeszcze się nie zakończyło",
+  "status.agent.routineSkippedRunQueued": "Pominięto: poprzednie uruchomienie nadal czeka w kolejce",
+  "status.agent.routineSkippedRunWaitsOtherWork":
+    "Pominięto: poprzednie uruchomienie czeka, aż agent skończy inną pracę",
+  "status.agent.routineSkippedRunWaitsUsageLimit": "Pominięto: poprzednie uruchomienie czeka na koniec limitu użycia",
+  "status.agent.routineSkippedRunWaitsSignIn": "Pominięto: poprzednie uruchomienie czeka na zalogowanie u dostawcy",
+  "status.agent.routineSkippedRunWaitsComputer":
+    "Pominięto: poprzednie uruchomienie czeka na wolne zasoby komputera, na którym działa OpenBot",
+  "status.agent.routineSkippedRunWaitsProvider": "Pominięto: poprzednie uruchomienie czeka na uruchomienie dostawcy",
   "status.agent.routineSkippedUsageLimit": "Pominięto: osiągnięto limit użycia",
   "status.agent.modelSwitchedForError": "Błąd dostawcy. Przełączono na {model}.",
   "status.agent.modelSwitchedForSpentBalance":
@@ -48,6 +64,8 @@ export const messages = {
   "status.agent.screenCaptureWindow": "Przechwyć okno {name} i wyślij obraz do modelu agenta.",
   "status.agent.screenCaptureRegion":
     "Przechwyć obszar ekranu w punkcie {x}, {y} o rozmiarze {width} × {height} punktów i wyślij obraz do modelu agenta.",
+  "status.agent.solveSecurityCheck":
+    "Pozwól temu agentowi rozwiązywać testy zabezpieczające (CAPTCHA) w {site}. Po zatwierdzeniu będzie to robić także w późniejszych zadaniach i rutynach. Aby to wyłączyć, usuń wspomnienie dla {site} w ustawieniach agenta. Odrzuć, aby rozwiązać ten test samodzielnie.",
   "status.agent.reportProblem":
     "To będzie publiczne zgłoszenie na GitHubie, z wersją aplikacji i Twoim systemem. Twoje imię nie jest widoczne.",
   "status.agent.reportPhoneProblem":
@@ -203,10 +221,14 @@ export const messages = {
   "status.agent.gmailSend.noSubject": "(bez tematu)",
   "status.agent.gmailSend.bodyCut": "E-mail jest dłuższy. Otwórz wersję roboczą w Gmailu, aby przeczytać całość.",
   "status.agent.outlookSend.bodyCut": "E-mail jest dłuższy. Otwórz wersję roboczą w Outlooku, aby przeczytać całość.",
+  "status.agent.gmailSend.redirectedLinks":
+    "Gmail zmienił poniższe linki na linki przekierowania Google. Odbiorca dostanie linki przekierowania. Aby wysłać oryginalne linki, nie wysyłaj tego e-maila i popraw wersję roboczą w Gmailu.",
   "status.agent.gmailSend.textVersion": "Aplikacje pocztowe, które pokazują tylko zwykły tekst, pokażą tę wersję:",
   "status.agent.gmailSend.send": "Wyślij e-mail",
   "status.agent.gmailSend.cancel": "Nie wysyłaj",
   "status.agent.gmailSend.sendAlways": "Wyślij i nie pytaj więcej",
   "status.agent.gmailSend.automaticTitle": "Wysyłanie tego e-maila",
   "status.agent.questionLateSkipped": "Pomijam to pytanie.",
+  "status.agent.channelAssignedTo": "Przypisano do: {name}.",
+  "status.agent.channelContinuedWith": "{name} kontynuuje istniejącą pracę.",
 } as const satisfies PartialTranslation<typeof source>;

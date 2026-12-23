@@ -73,6 +73,8 @@ export const messages = {
   "prompt.inputRequiredAnnouncement": "ต้องป้อนข้อมูล {question}",
   "prompt.mediaApproval.imageTitle": "สร้างรูปภาพ",
   "prompt.mediaApproval.videoTitle": "สร้างวิดีโอ",
+  "prompt.mediaApproval.titleProgress": "{title} · {position} จาก {total}",
+  "prompt.mediaApproval.titleProgressAtLeast": "{title} · {position} จาก {total}+",
   "prompt.mediaApproval.allowed": "อนุญาตแล้ว",
   "prompt.mediaApproval.denied": "ปฏิเสธแล้ว",
   "prompt.mediaApproval.imageModel": "โมเดลรูปภาพ",

@@ -555,6 +555,7 @@ export function createWebConversationRuntime(
       setSettings: unavailable,
       getServer: async () => (await hostDictation()?.getServer()) ?? null,
       onModelStatus: () => () => {},
+      getModelStatus: unavailable,
       prepareModel: () => hostDictation()?.prepareModel() ?? unavailable(),
       downloadModel: unavailable,
       transcribe: (input) => hostDictation()?.transcribe(input) ?? unavailable(),

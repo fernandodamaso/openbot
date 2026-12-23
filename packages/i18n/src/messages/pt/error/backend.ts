@@ -282,6 +282,8 @@ export const messages = {
     "O turno deste agente trabalha na sua mensagem e também numa mensagem do usuário ou de outro agente. Só o usuário pode pará-lo, com Parar agente no chat desse agente.",
   "error.backend.interruptStarting":
     "Este agente ainda está iniciando um turno. Tente de novo depois que o turno começar.",
+  "error.backend.interruptStartingCancelled":
+    "Suas solicitações na fila foram canceladas. O turno ainda está começando. Para interrompê-lo, tente novamente depois que ele começar.",
   "error.backend.interruptNoSession":
     "O OpenBot não consegue interromper este agente porque a sessão do provedor dele está indisponível.",
   "error.backend.memoryTextRequired": "O texto da memória é obrigatório.",
@@ -352,6 +354,8 @@ export const messages = {
   "error.backend.mcpSignInAppSecretMissing":
     "O servidor de login precisa de um segredo do cliente. Informe o segredo do cliente no app de login deste servidor e entre de novo.",
   "error.backend.mcpCommandNotFound": "Não encontramos o comando: {command}",
+  "error.backend.mcpPaperDesktopMissing":
+    "O OpenBot não encontrou o Paper. Instale o Paper Desktop no computador que executa o OpenBot. Inicie o Paper Desktop, abra um arquivo e tente conectar novamente. Ou conecte o app Paper Cloud, que funciona sem o Paper Desktop.",
   "error.backend.mcpProviderLimit":
     "Este agente só pode usar um número limitado de servidores MCP. Para usar este servidor, desative um servidor MCP de que o agente não precisa.",
   "error.backend.mcpRegistrationRefused":
@@ -368,6 +372,8 @@ export const messages = {
   "error.backend.mcpSignInRequired":
     "Este servidor pede que você se autentique. Escolha Entrar para continuar no navegador.",
   "error.backend.mcpSignInOnHost": "Este servidor pede login. Entre nele pelo OpenBot no computador anfitrião.",
+  "error.backend.mcpSignInRenewalUnreached":
+    "O OpenBot não conseguiu renovar agora o login neste servidor porque o serviço de login dele não respondeu. Você continua conectado. Tente novamente em alguns minutos.",
   "error.backend.mcpSignInNeedsHttps":
     "Este servidor pede login, e o OpenBot só faz login por https. Altere a URL para {url}.",
   "error.backend.mcpSignInOtherAddress":
@@ -431,6 +437,8 @@ export const messages = {
     "O OpenBot não conseguiu iniciar a conexão local de login para este servidor. Reinicie o OpenBot e tente novamente.",
   "error.backend.mcpOAuthSignInNeeded":
     "O login neste servidor MCP terminou. O usuário precisa entrar novamente no OpenBot.",
+  "error.backend.mcpOAuthRenewalFailed":
+    "O OpenBot não conseguiu renovar agora o login neste servidor MCP. O login continua salvo, e a próxima solicitação tentará de novo. Se o erro continuar, o usuário pode sair do servidor no OpenBot e entrar de novo.",
   "error.backend.mcpOAuthScopeUnavailable":
     "O servidor MCP precisa de mais acesso para esta solicitação do que o login do Google do OpenBot pode dar. O login continua valendo para as outras ferramentas, e um novo login não pode dar esse acesso. O usuário pode fazer esta ação no próprio app, por exemplo na página web dele, ou salvar o próprio app de login para este servidor no OpenBot.",
   "error.backend.mcpServerUnreachable": "O OpenBot não conseguiu acessar o servidor. Verifique a URL e sua rede.",
@@ -589,6 +597,8 @@ export const messages = {
   "error.backend.browserViewProtected": "A visualização do navegador fica protegida durante a autenticação.",
   "error.backend.browserPreviewPageChanged": "A página do navegador mudou durante a prévia. Tente de novo.",
   "error.backend.browserInputProtected": "A entrada do navegador fica protegida durante a autenticação.",
+  "error.backend.browserScreenshotViewportCut":
+    "A captura de tela não pôde mostrar toda a área de visualização emulada, porque a visualização do navegador mudou de tamanho durante a captura. Faça a captura de tela de novo.",
   "error.backend.mcpServerHttpCredentials":
     "O servidor respondeu {status}. Verifique a chave de API ou outras credenciais.",
   "error.backend.mcpServerHttpUrl":

@@ -5,15 +5,32 @@ export const messages = {
   "status.agent.followUpsFailedTitle": "Corregir las comprobaciones de {pull}",
   "status.agent.followUpsFailedReason": "Una comprobación de GitHub falló en el último commit.",
   "status.agent.mcpToolApproval": "Usar la app {app}: {tool}",
+  "status.agent.mcpConsentAllowOnce": "Permitir una vez",
+  "status.agent.mcpConsentAllowOnceDetail": "Permitir esta solicitud de {name}.",
+  "status.agent.mcpConsentAllowAlways": "Permitir siempre",
+  "status.agent.mcpConsentAllowAlwaysDetail": "Recordar este acceso para futuras solicitudes de {name}.",
+  "status.agent.mcpConsentDecline": "No permitir",
+  "status.agent.mcpConsentDeclineDetail": "Mantener el acceso bloqueado.",
   "status.agent.claudeWriteOutside":
     "Escribir en {path}, fuera del espacio de trabajo del agente, la carpeta compartida y las carpetas temporales.",
   "status.agent.contextCleared": "Contexto borrado. Aquí empieza un nuevo chat.",
   "status.agent.instructionsChanged": "Actualizó sus instrucciones",
   "status.agent.modelSwitchedForLimit": "Límite de uso alcanzado. Se cambió a {model}.",
+  "status.agent.modelSwitchedForLimitStartedWork":
+    "Límite de uso alcanzado después de empezar el trabajo. El trabajo continuó en {model}, el primer modelo disponible en el orden de modelos de respaldo.",
   "status.agent.modelReturnedAfterLimit": "El límite de uso terminó. Se volvió a {model}.",
   "status.agent.modelTriedAfterLimit":
     "Se volvió a {model} para probarlo de nuevo. El proveedor no indica si terminó el límite de uso.",
   "status.agent.routineSkippedRunOpen": "Omitida: la última ejecución no había terminado",
+  "status.agent.routineSkippedRunQueued": "Omitida: la última ejecución sigue en la cola",
+  "status.agent.routineSkippedRunWaitsOtherWork":
+    "Omitida: la última ejecución espera a que termine otro trabajo del agente",
+  "status.agent.routineSkippedRunWaitsUsageLimit": "Omitida: la última ejecución espera a que termine el límite de uso",
+  "status.agent.routineSkippedRunWaitsSignIn":
+    "Omitida: la última ejecución espera un inicio de sesión en el proveedor",
+  "status.agent.routineSkippedRunWaitsComputer":
+    "Omitida: la última ejecución espera capacidad libre en el equipo que ejecuta OpenBot",
+  "status.agent.routineSkippedRunWaitsProvider": "Omitida: la última ejecución espera a que se inicie el proveedor",
   "status.agent.routineSkippedUsageLimit": "Omitida: se alcanzó el límite de uso",
   "status.agent.modelSwitchedForError": "Error del proveedor. Se cambió a {model}.",
   "status.agent.modelSwitchedForSpentBalance":
@@ -47,6 +64,8 @@ export const messages = {
   "status.agent.screenCaptureWindow": "Capturar la ventana {name} y enviar la imagen al modelo del agente.",
   "status.agent.screenCaptureRegion":
     "Capturar el área de la pantalla en {x}, {y}, de {width} × {height} puntos, y enviar la imagen al modelo del agente.",
+  "status.agent.solveSecurityCheck":
+    "Permitir que este agente resuelva las comprobaciones de seguridad (CAPTCHA) de {site}. Si lo apruebas, también lo hará en tareas y rutinas posteriores. Para impedirlo, elimina el recuerdo de {site} en los ajustes del agente. Rechaza para resolver esta comprobación tú mismo.",
   "status.agent.reportProblem":
     "Esto será un issue público en GitHub, con la versión de la app y tu sistema. Tu nombre no aparece.",
   "status.agent.reportPhoneProblem":
@@ -188,10 +207,14 @@ export const messages = {
   "status.agent.gmailSend.noSubject": "(sin asunto)",
   "status.agent.gmailSend.bodyCut": "El correo es más largo. Abre el borrador en Gmail para leerlo entero.",
   "status.agent.outlookSend.bodyCut": "El correo es más largo. Abre el borrador en Outlook para leerlo entero.",
+  "status.agent.gmailSend.redirectedLinks":
+    "Gmail cambió los enlaces de abajo por enlaces de redirección de Google. El destinatario recibe los enlaces de redirección. Para enviar los enlaces originales, no envíes este correo y corrige el borrador en Gmail.",
   "status.agent.gmailSend.textVersion": "Las apps de correo que solo muestran texto sin formato muestran esta versión:",
   "status.agent.gmailSend.send": "Enviar correo",
   "status.agent.gmailSend.cancel": "No enviar",
   "status.agent.gmailSend.sendAlways": "Enviar y no volver a preguntar",
   "status.agent.gmailSend.automaticTitle": "Enviando este correo",
   "status.agent.questionLateSkipped": "Omití esta pregunta.",
+  "status.agent.channelAssignedTo": "Asignado a {name}.",
+  "status.agent.channelContinuedWith": "{name} continúa el trabajo existente.",
 } as const satisfies PartialTranslation<typeof source>;

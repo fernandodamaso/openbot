@@ -14,7 +14,13 @@ import { sidebarMessageTime } from "@openbot/ui/features/sidebar/sidebar-filteri
 import { useText } from "@openbot/ui/text";
 import { createSignal, For, onCleanup, onSettled, Show } from "solid-js";
 import { ThreadListFilter, threadMatchesQuery } from "./ThreadListFilter";
-import { ThreadStatusMark, ThreadStatusText, ThreadTabIcon, threadAttention } from "./ThreadStatusMark";
+import {
+  ThreadStatusMark,
+  ThreadStatusText,
+  ThreadTabIcon,
+  threadAttention,
+  threadShowsUnread,
+} from "./ThreadStatusMark";
 import { ThreadTabMenuItems } from "./ThreadTabMenuItems";
 import { ThreadTitle } from "./ThreadTitle";
 import { tabNeedsAttention, useOffscreenTabs } from "./thread-tab-visibility";
@@ -110,7 +116,7 @@ function ThreadMenuTrigger(
   const unreadInMenu = () =>
     props.threads.some(
       (thread) =>
-        (thread.unread ?? 0) > 0 &&
+        threadShowsUnread(thread.status, thread.unread) &&
         thread.id !== props.activeId &&
         (props.mode !== "tabs" || !props.tabs.some((tab) => tab.id === thread.id)),
     );

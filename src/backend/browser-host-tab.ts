@@ -52,6 +52,7 @@ export interface BrowserHostTab {
   ownerAgentId: string | null;
   sharedThreadIds?: Set<string>;
   openedByPerson?: boolean;
+  kept?: boolean;
   revision: number;
   delivered?: DeliveredSnapshot;
   operations?: number;
@@ -67,6 +68,8 @@ export interface BrowserHostTab {
   challengeClick?: { document: number; waited: boolean };
   checkOrigin?: string;
   checkAfterTakeover?: string;
+  untriedCheckOrigin?: string | undefined;
+  triedCheckOrigin?: string | undefined;
   siteRecall?: { turnId: string; host: string };
   preview?: (BrowserPreviewPage & { frame: BrowserPreview }) | undefined;
   previewCapture?:
@@ -81,6 +84,7 @@ export interface BrowserHostTab {
   lastUsedAt: number;
   lastToolChat?: { threadId: string; at: number } | undefined;
   activeToolTurns?: Map<string, string>;
+  personPressedAt?: number | undefined;
   focusOnVisible: boolean;
   focusOnCommit?: boolean | undefined;
   focusedAtPageClose?: boolean | undefined;

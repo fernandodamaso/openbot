@@ -2,6 +2,7 @@ import type { PartialTranslation } from "../../../message";
 import type { messages as source } from "../../en/mobile/server";
 
 export const messages = {
+  "mobile.server.incomingMcp.relayHint": "リクエストと返信は OpenBot を経由します。OpenBot はそれらを保存しません。",
   "mobile.server.drawer.local": "ローカル",
   "mobile.server.remoteDesktop.title": "コンピューターを操作",
   "mobile.server.remoteDesktop.unlockPrompt": "ロックを解除してコンピューターを操作",
@@ -379,7 +380,7 @@ export const messages = {
   "mobile.server.settings.leave": "サーバーから退出",
   "mobile.server.settings.removeTitle": "{name} を削除しますか？",
   "mobile.server.settings.removeBody":
-    "すべてのメンバーについてサーバーをアカウントサービスから削除します。そのコンピューター上のファイルとチャットは残ります。再び使うには、そのコンピューターから登録してください。",
+    "サーバーがあなたのアカウントから削除され、すべてのデバイスとすべてのメンバーで使えなくなります。そのコンピューター上のファイルとチャットは残ります。再び使うには、そのコンピューターの OpenBot アプリの「サーバーの設定」>「メンバー」で「このサーバーを公開」をオンにしてください。そのコンピューターに OpenBot のウィンドウがない場合は、そこで openbot mobile-connect を実行してください。ほかのメンバーには新しい招待が必要です。",
   "mobile.server.settings.remove": "サーバーを削除",
   "mobile.server.settings.hide": "サーバーを非表示",
   "mobile.server.settings.show": "サーバーを表示",
@@ -1099,6 +1100,8 @@ export const messages = {
     "WhatsApp がこのサーバーをリンク済みデバイスから削除しました。番号をもう一度リンクしてください。",
   "mobile.server.connectors.whatsapp.helpError":
     "OpenBot はこの番号で WhatsApp に接続できません。再接続するか、番号を切断してください。",
+  "mobile.server.connectors.whatsapp.helpReconnecting":
+    "OpenBot は WhatsApp との接続が切れたため、自動で再接続しています。エージェントの投稿は数分間待機します。",
   "mobile.server.connectors.whatsapp.helpKeysUnreadable":
     "OpenBot はこの番号の保存済みキーを読み取れません。番号をもう一度リンクしてください。",
   "mobile.server.connectors.whatsapp.retryAt": "WhatsApp から待機するよう求められました。{time} に再試行します。",
@@ -1415,6 +1418,8 @@ export const messages = {
   "mobile.server.providers.disconnectTitle": "{name} の接続を解除しますか？",
   "mobile.server.providers.disconnectBody":
     "OpenBot はサーバー上で {provider} からサインアウトします。エージェントは {provider} を再接続するまで待機します。",
+  "mobile.server.providers.disconnectUsesKeyBody":
+    "OpenBot はサーバー上で {provider} からサインアウトします。その後、エージェントは保存された API キーを使い、Anthropic はキーの API クレジットに課金します。",
   "mobile.server.providers.resetUsage": "使用量をリセット",
   "mobile.server.providers.resettingUsage": "リセット中…",
   "mobile.server.providers.resetUsageTitle": "{name} の使用量をリセットしますか？",
@@ -1439,11 +1444,14 @@ export const messages = {
   "mobile.server.providers.geminiKeyInUse":
     "Gemini は Google AI のプランではなく、このキーを使います。プランの使用量は表示されません。",
   "mobile.server.providers.claudeKeyInUse":
-    "Anthropic は Claude のプランではなく、キーの API クレジットに課金します。エージェントのモデルメニューで API キーのアカウントを選択してください。Claude にサインインしていない場合、すべてのエージェントがこのキーを使います。",
+    "Anthropic は Claude のプランではなく、キーの API クレジットに課金します。エージェントのモデルメニューで API キーのアカウントを選択してください。Claude に一度もサインインしていない場合や、Claude を切断した場合は、すべてのエージェントがこのキーを使います。Claude のサインインの有効期限が切れると、そのアカウントのエージェントは、もう一度サインインするまで停止します。",
   "mobile.server.providers.codexKeyInUse":
     "ChatGPT は ChatGPT のプランではなく、このキーを使います。OpenAI は各リクエストをキーに課金します。プランの使用量は表示されません。",
   "mobile.server.providers.codexKeyAlternative":
     "または OpenAI の API キーでログインします。OpenAI は各リクエストをキーに課金します。",
+  "mobile.server.providers.claudeKeyAlternative":
+    "または Anthropic API キーを使います。Claude プランがなくても使えます。各リクエストはキーに請求されます。",
+  "mobile.server.providers.claudePlanHint": "Claude へのサインインには、Claude Code を含む Claude プランが必要です。",
   "mobile.server.providers.museKeyInUse":
     "Muse はサインインではなく、このキーを使います。サインインを使うには、キーを削除してください。",
   "mobile.server.providers.sectionUse": "使用",
@@ -1527,6 +1535,34 @@ export const messages = {
     "この MCP サーバーはサインインを求めています。サインインをタップしてから、もう一度テストしてください。",
   "mobile.server.mcp.signInNotOffered":
     "このサーバーは OpenBot のサインインを受け付けません。アドレスやヘッダーのキーを受け付けるサーバーにはサインインは不要です。接続をテストをタップして、ツールが見つかるか確認してください。ツールが見つからない場合は、ローカルの MCP サーバーなど、別の方法で接続してください。",
+  "mobile.server.mcp.signInApp.needed":
+    "サインインサーバーは OpenBot をアプリとして登録できません。原因はお使いのアカウントではありません。このページのサインインアプリを開いて自分のアプリを追加し、サインインをタップしてください。",
+  "mobile.server.mcp.signInApp.neededSaveFirst":
+    "サインインサーバーは OpenBot をアプリとして登録できません。原因はお使いのアカウントではありません。まずこのサーバーを保存してください。その後もう一度開き、接続をテストをタップして、サインインアプリを追加してください。",
+  "mobile.server.mcp.signInApp.neededOnComputer":
+    "サインインサーバーは OpenBot をアプリとして登録できません。原因はお使いのアカウントではありません。コンピューターの OpenBot で、マーケットプレイス、アプリからこのサーバーを開き、接続をテストをクリックして、サインインアプリを追加してください。その後、ここでサインインしてください。",
+  "mobile.server.mcp.signInApp.title": "サインインアプリ",
+  "mobile.server.mcp.signInApp.description":
+    "サーバーのプロバイダーに登録した OAuth アプリを使います。サーバーが OpenBot を自動で登録できない場合に OpenBot がこのアプリを使います。OpenBot に自動で登録させる場合は空のままにしてください。",
+  "mobile.server.mcp.signInApp.loadFailed": "サインインアプリを読み込めませんでした。",
+  "mobile.server.mcp.signInApp.callbackUrl": "コールバック URL",
+  "mobile.server.mcp.signInApp.callbackUrlHint":
+    "この URL をそのまま、アプリで許可するリダイレクト URL に追加してください。",
+  "mobile.server.mcp.signInApp.callbackUrlUnavailable": "使用できるコールバック URL がありません。",
+  "mobile.server.mcp.signInApp.copyCallbackUrl": "コールバック URL をコピー",
+  "mobile.server.mcp.signInApp.clientId": "クライアント ID",
+  "mobile.server.mcp.signInApp.clientSecret": "クライアントシークレット",
+  "mobile.server.mcp.signInApp.clientSecretHint": "任意。シークレットがあるアプリの場合のみ入力します。",
+  "mobile.server.mcp.signInApp.clientSecretSaved":
+    "シークレットは保存済みです。置き換えるには新しいシークレットを入力してください。",
+  "mobile.server.mcp.signInApp.clientSecretRemoved": "アプリを保存するとシークレットが削除されます。",
+  "mobile.server.mcp.signInApp.removeClientSecret": "シークレットを削除",
+  "mobile.server.mcp.signInApp.scopes": "スコープ",
+  "mobile.server.mcp.signInApp.scopesHint": "任意。スコープはスペースで区切ってください。",
+  "mobile.server.mcp.signInApp.save": "アプリを保存",
+  "mobile.server.mcp.signInApp.remove": "アプリを削除",
+  "mobile.server.mcp.signInApp.removeTitle": "サインインアプリを削除しますか？",
+  "mobile.server.mcp.signInApp.removeBody": "OpenBot はこの MCP サーバーからもサインアウトします。",
   "mobile.server.mcp.signedInDescription": "{server} はこの MCP サーバーにサインインしています。",
   "mobile.server.mcp.signOut": "サインアウト",
   "mobile.server.mcp.saveFailed": "変更を保存できませんでした。もう一度お試しください。",
@@ -1875,7 +1911,7 @@ export const messages = {
   "mobile.server.transfer.loading": "エージェントを読み込んでいます…",
   "mobile.server.transfer.loadFailed": "このサーバーのエージェントを読み込めませんでした。",
   "mobile.server.transfer.contains": "ファイルの内容",
-  "mobile.server.transfer.filesSize": "{size} のファイル",
+  "mobile.server.transfer.filesSize": "ワークスペースのファイル {size}",
   "mobile.server.transfer.noFiles": "ファイルなし",
   "mobile.server.transfer.settings": "サーバー設定",
   "mobile.server.transfer.noSettings": "サーバー設定なし",

@@ -282,6 +282,8 @@ export const messages = {
   "error.backend.interruptSharedWork":
     "Il turno di questo agente lavora sul tuo messaggio e anche su un messaggio dell'utente o di un altro agente. Solo l'utente può fermarlo, con Ferma l'agente nella chat di quell'agente.",
   "error.backend.interruptStarting": "Questo agente sta ancora avviando un turno. Riprova dopo l’avvio del turno.",
+  "error.backend.interruptStartingCancelled":
+    "Le tue richieste in coda sono state annullate. Il turno si sta ancora avviando. Per fermarlo, riprova dopo che è iniziato.",
   "error.backend.interruptNoSession":
     "OpenBot non può interrompere questo agente perché la sessione del suo provider non è disponibile.",
   "error.backend.memoryTextRequired": "Serve il testo della memoria.",
@@ -352,6 +354,8 @@ export const messages = {
   "error.backend.mcpSignInAppSecretMissing":
     "Il server di accesso richiede un secret del client. Inserisci il secret del client nell'app di accesso di questo server, poi accedi di nuovo.",
   "error.backend.mcpCommandNotFound": "Il comando non è stato trovato: {command}",
+  "error.backend.mcpPaperDesktopMissing":
+    "OpenBot non ha trovato Paper. Installa Paper Desktop sul computer su cui è in esecuzione OpenBot. Avvia Paper Desktop, apri un file e riprova a connetterti. Oppure collega l’app Paper Cloud, che funziona senza Paper Desktop.",
   "error.backend.mcpProviderLimit":
     "Questo agente può usare solo un numero limitato di server MCP. Per usare questo server, disattiva un server MCP che non serve all’agente.",
   "error.backend.mcpRegistrationRefused":
@@ -367,6 +371,8 @@ export const messages = {
   "error.backend.mcpSignInNotWebPage": "L’indirizzo di accesso non è una pagina web.",
   "error.backend.mcpSignInRequired": "Questo server richiede l'accesso. Scegli «Accedi» per continuare nel browser.",
   "error.backend.mcpSignInOnHost": "Questo server richiede un accesso. Accedi nell’OpenBot sul computer host.",
+  "error.backend.mcpSignInRenewalUnreached":
+    "OpenBot non è riuscito a rinnovare ora l’accesso a questo server, perché il suo servizio di accesso non ha risposto. Sei ancora connesso. Riprova tra qualche minuto.",
   "error.backend.mcpSignInNeedsHttps":
     "Questo server richiede un accesso e OpenBot accede solo tramite https. Cambia l’URL in {url}.",
   "error.backend.mcpSignInOtherAddress":
@@ -420,6 +426,8 @@ export const messages = {
     "OpenBot non è riuscito ad avviare la connessione di accesso locale per questo server. Riavvia OpenBot e riprova.",
   "error.backend.mcpOAuthSignInNeeded":
     "L'accesso a questo server MCP è terminato. L'utente deve accedere di nuovo in OpenBot.",
+  "error.backend.mcpOAuthRenewalFailed":
+    "OpenBot non è riuscito a rinnovare ora l'accesso a questo server MCP. L'accesso resta salvato e la prossima richiesta riproverà. Se l'errore continua, l'utente può disconnettersi dal server in OpenBot e accedere di nuovo.",
   "error.backend.mcpOAuthScopeUnavailable":
     "Il server MCP ha bisogno di più accesso per questa richiesta di quanto l’accesso Google di OpenBot possa dare. L’accesso resta valido per gli altri strumenti, e un nuovo accesso non può dare questo permesso. L’utente può fare questa azione nell’app stessa, per esempio sulla sua pagina web, oppure salvare in OpenBot una propria app di accesso per questo server.",
   "error.backend.mcpServerUnreachable":
@@ -584,6 +592,8 @@ export const messages = {
   "error.backend.browserViewProtected": "La vista del browser è protetta durante l’autenticazione.",
   "error.backend.browserPreviewPageChanged": "La pagina del browser è cambiata durante l’anteprima. Riprova.",
   "error.backend.browserInputProtected": "L’input del browser è protetto durante l’autenticazione.",
+  "error.backend.browserScreenshotViewportCut":
+    "Lo screenshot non ha potuto mostrare tutta l’area di visualizzazione emulata, perché la vista del browser ha cambiato dimensione durante l’acquisizione. Fai di nuovo lo screenshot.",
   "error.backend.mcpServerHttpCredentials":
     "Il server ha risposto con {status}. Verifica la chiave API o le altre credenziali.",
   "error.backend.mcpServerHttpUrl":

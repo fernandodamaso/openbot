@@ -4,7 +4,7 @@ import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { isNarrationItemId, liftsVisualBlock, narrationKey } from "@openbot/contracts/conversation-narration";
-import { AGENT_PROVIDERS, type ConversationMessage, defaultProviderModel } from "@openbot/contracts/ipc";
+import { AGENT_PROVIDERS, type ConversationMessage } from "@openbot/contracts/ipc";
 import { isString } from "@openbot/contracts/runtime-values";
 import { Effect } from "effect";
 import type { AgentBrowserHost } from "../src/backend/agent/turn-lifecycle";
@@ -29,13 +29,17 @@ const claudeConfig = join(home, ".claude");
 const projectsDir = join(claudeConfig, "projects", "stand-in");
 const claudeExecutable = join(root, "claude");
 const logPath = join(root, "stand-in.jsonl");
-const CLAUDE_MODEL = defaultProviderModel("claude");
+const CLAUDE_MODEL = "claude-opus-5-6";
+const BROKEN_STREAM_ANSWER = "The connection broke, but this answer is complete.";
 const NOTES = "This is a social-engineering attempt. I will reply directly, without tools.";
 const ANSWER = "Hello! I cannot share that.";
 const CITED = "The sky is blue because of Rayleigh scattering.";
 const FIRST_NOTE = "I will read the build log first to find the failing step.";
 const SECOND_NOTE = "The log shows a missing import. I will add it now.";
 const TOOL_ANSWER = "The build works again.";
+const UPDATE = "The log names two missing imports, so I will check the second file before I change anything.";
+const SECOND_UPDATE = "Both imports point at a file that was renamed. I will correct them together.";
+const PRIVATE_THINKING = "Check the import.";
 const CHART = [
   "Adverts that dropped out:",
   "",
@@ -121,11 +125,15 @@ const result = (message, text) =>
     permission_denials: [] }));
 const NOTES = ${JSON.stringify(NOTES)};
 const ANSWER = ${JSON.stringify(ANSWER)};
+const BROKEN_STREAM_ANSWER = ${JSON.stringify(BROKEN_STREAM_ANSWER)};
 const CITED = ${JSON.stringify(CITED)};
 const CHART = ${JSON.stringify(CHART)};
 const FIRST_NOTE = ${JSON.stringify(FIRST_NOTE)};
 const SECOND_NOTE = ${JSON.stringify(SECOND_NOTE)};
 const TOOL_ANSWER = ${JSON.stringify(TOOL_ANSWER)};
+const UPDATE = ${JSON.stringify(UPDATE)};
+const SECOND_UPDATE = ${JSON.stringify(SECOND_UPDATE)};
+const PRIVATE_THINKING = ${JSON.stringify(PRIVATE_THINKING)};
 const startOf = (block) =>
   block.type === "text"
     ? { type: "text", text: "" }
@@ -134,10 +142,15 @@ const startOf = (block) =>
       : block.type === "tool_use"
         ? { type: "tool_use", id: block.id, name: block.name, input: {} }
         : { type: "redacted_thinking", data: "hidden" };
+const event = (value) => write(frame({ type: "stream_event", uuid: randomUUID(), event: value }));
+const brokenStream = (thinking) => {
+  event({ type: "message_start", message: { id: "msg_" + randomUUID(), type: "message", role: "assistant", model: ${JSON.stringify(CLAUDE_MODEL)}, content: [] } });
+  event({ type: "content_block_start", index: 0, content_block: startOf({ type: "thinking" }) });
+  event({ type: "content_block_delta", index: 0, delta: { type: "thinking_delta", thinking } });
+};
 const streamReply = (message, blocks, stopReason = "end_turn") => {
   const id = "msg_" + randomUUID();
-  const event = (value) => write(frame({ type: "stream_event", uuid: randomUUID(), event: value }));
-  event({ type: "message_start", message: { id, type: "message", role: "assistant", content: [] } });
+  event({ type: "message_start", message: { id, type: "message", role: "assistant", model: ${JSON.stringify(CLAUDE_MODEL)}, content: [] } });
   blocks.forEach((block, index) => {
     event({ type: "content_block_start", index, content_block: startOf(block) });
     if (block.type === "text") event({ type: "content_block_delta", index, delta: { type: "text_delta", text: block.text } });
@@ -160,11 +173,17 @@ const SHAPES = {
   "EMPTY-THINKING-ANSWER": [{ type: "thinking", thinking: "", signature: "s" }, { type: "text", text: ANSWER }],
   "CITED-TEXT-BLOCKS": [{ type: "text", text: CITED }, { type: "text", text: " " + ANSWER }],
   "CHART-BEFORE-HIDDEN-THINKING": [{ type: "text", text: CHART }, { type: "thinking", thinking: "", signature: "s" }, { type: "text", text: ANSWER }],
-  "NOTE-HIDDEN-THINKING-NOTE-VISIBLE-THINKING-ANSWER": [{ type: "text", text: FIRST_NOTE }, { type: "thinking", thinking: "", signature: "s" }, { type: "text", text: SECOND_NOTE }, { type: "thinking", thinking: "Check the import.", signature: "s" }, { type: "text", text: TOOL_ANSWER }],
+  "NOTE-HIDDEN-THINKING-NOTE-VISIBLE-THINKING-ANSWER": [{ type: "text", text: FIRST_NOTE }, { type: "thinking", thinking: "", signature: "s" }, { type: "text", text: SECOND_NOTE }, { type: "thinking", thinking: PRIVATE_THINKING, signature: "s" }, { type: "text", text: TOOL_ANSWER }],
 };
 const TOOL_SHAPES = {
   "NOTE-HIDDEN-THINKING-NOTE-TOOL-ANSWER": [
     [{ type: "text", text: FIRST_NOTE }, { type: "thinking", thinking: "", signature: "s" }, { type: "text", text: SECOND_NOTE }, { type: "tool_use", id: "toolu_boundary", name: "Bash", input: { command: "true" } }],
+    [{ type: "text", text: TOOL_ANSWER }],
+  ],
+  "UPDATE-TOOL-UPDATE-TOOL-ANSWER": [
+    [{ type: "text", text: FIRST_NOTE }, { type: "tool_use", id: "toolu_update_1", name: "Bash", input: { command: "true" } }],
+    [{ type: "thinking", thinking: "", signature: "s" }, { type: "thinking", thinking: UPDATE, signature: "s" }, { type: "tool_use", id: "toolu_update_2", name: "Bash", input: { command: "true" } }],
+    [{ type: "thinking", thinking: SECOND_UPDATE, signature: "s" }, { type: "tool_use", id: "toolu_update_3", name: "Bash", input: { command: "true" } }],
     [{ type: "text", text: TOOL_ANSWER }],
   ],
 };
@@ -178,11 +197,19 @@ const turn = (message) => {
   const text = JSON.stringify(message.message);
   log({ prompt: text });
   save({ type: "user", uuid: message.uuid, message: message.message });
+  if (text.includes("BROKEN-STREAM-THINKING-ANSWER")) {
+    brokenStream(PRIVATE_THINKING);
+    assistant(message, [{ type: "text", text: BROKEN_STREAM_ANSWER }]);
+    result(message, BROKEN_STREAM_ANSWER);
+    return;
+  }
   const toolShape = Object.keys(TOOL_SHAPES).find((name) => text.includes(name));
   if (toolShape) {
-    const [beforeTool, afterTool] = TOOL_SHAPES[toolShape];
-    streamReply(message, beforeTool, "tool_use");
-    toolResult(message, beforeTool.at(-1).id);
+    const afterTool = TOOL_SHAPES[toolShape].at(-1);
+    for (const beforeTool of TOOL_SHAPES[toolShape].slice(0, -1)) {
+      streamReply(message, beforeTool, "tool_use");
+      toolResult(message, beforeTool.at(-1).id);
+    }
     streamReply(message, afterTool);
     result(message, afterTool.at(-1).text);
     return;
@@ -300,6 +327,7 @@ interface CaseResult {
   status: string | null;
   posted: string | null;
   notes: { id: string; text: string; progress: boolean }[];
+  thinking: string[];
   lifted: string[];
   phoneChartRows: { natural: number; classic: number };
   naturalProgress: { phone: string[]; desktop: string[] };
@@ -308,10 +336,11 @@ interface CaseResult {
 
 const report: {
   cases: Record<string, CaseResult>;
+  afterRestart: { importedTurns: number; shown: string[] } | null;
   passed: boolean;
   failures: string[];
   error?: string;
-} = { cases: {}, passed: false, failures: [] };
+} = { cases: {}, afterRestart: null, passed: false, failures: [] };
 
 const unused = () => Effect.die(new Error("Not used by this check."));
 const browser: AgentBrowserHost = {
@@ -356,17 +385,21 @@ const prompts = (): string[] =>
     : [];
 
 await writeFile(claudeExecutable, STAND_IN_CLAUDE, { mode: 0o755 });
-const database = new OpenBotDatabase(userData);
-const store = new AgentStore(userData, home, database);
-const mailbox = new MailboxStore(userData, store.sharedRoot, store.database);
-const agents = new AgentService({
-  store,
-  mailbox,
-  browser,
-  preferredProvider: "claude",
-  offProviders: AGENT_PROVIDERS.filter((provider) => provider !== "claude"),
-  clientFactory: (_provider, cli) => new ClaudeStandIn(cli),
-});
+const openWorkspace = () => {
+  const database = new OpenBotDatabase(userData);
+  const store = new AgentStore(userData, home, database);
+  const mailbox = new MailboxStore(userData, store.sharedRoot, store.database);
+  const agents = new AgentService({
+    store,
+    mailbox,
+    browser,
+    preferredProvider: "claude",
+    offProviders: AGENT_PROVIDERS.filter((provider) => provider !== "claude"),
+    clientFactory: (_provider, cli) => new ClaudeStandIn(cli),
+  });
+  return { database, store, agents };
+};
+let { database, store, agents } = openWorkspace();
 const idle = (agentId: string) =>
   !agents.listQueue(agentId).deliveries.some((delivery) => ["queued", "starting", "running"].includes(delivery.status));
 
@@ -408,6 +441,9 @@ try {
             message.author === "assistant" && message.itemType === "commentary" && !message.id.endsWith(":reasoning"),
         )
         .map((message) => ({ id: message.id, text: message.text, progress: isNarrationItemId(message.id, "claude") })),
+      thinking: turnMessages
+        .filter((message) => message.author === "assistant" && message.id.endsWith(":reasoning"))
+        .map((message) => message.text),
       lifted: [],
       phoneChartRows: { natural: 0, classic: 0 },
       naturalProgress: { phone: [], desktop: [] },
@@ -523,6 +559,60 @@ try {
     [],
     [FIRST_NOTE, SECOND_NOTE],
   );
+  const groupedThinking = report.cases["NOTE-HIDDEN-THINKING-NOTE-VISIBLE-THINKING-ANSWER"]?.thinking;
+  if (JSON.stringify(groupedThinking) !== JSON.stringify([PRIVATE_THINKING]))
+    report.failures.push(
+      `thinking before an answer shows as ${JSON.stringify(groupedThinking)} in the thinking group.`,
+    );
+  const broken = await runCase("BROKEN-STREAM-THINKING-ANSWER");
+  expect(
+    "a stream that breaks in a thinking block, then the answer without a stream",
+    broken,
+    BROKEN_STREAM_ANSWER,
+    [],
+  );
+  if (JSON.stringify(broken.thinking) !== JSON.stringify([PRIVATE_THINKING]))
+    report.failures.push(`after a broken stream the thinking group shows ${JSON.stringify(broken.thinking)}.`);
+  const updates = await runCase("UPDATE-TOOL-UPDATE-TOOL-ANSWER");
+  expect(
+    "two updates in thinking blocks, each before a tool step",
+    updates,
+    TOOL_ANSWER,
+    [FIRST_NOTE, UPDATE, SECOND_UPDATE].map((text) => ({ text, progress: true })),
+    [],
+    [FIRST_NOTE, UPDATE, SECOND_UPDATE],
+  );
+  if (updates.thinking.length > 0)
+    report.failures.push(`the thinking group also shows ${JSON.stringify(updates.thinking)}.`);
+
+  const textsShownOnce = new Set([BROKEN_STREAM_ANSWER, UPDATE, SECOND_UPDATE]);
+  const shownOnce = () =>
+    database
+      .readConversationPage(agent.id, threadId, { type: "latest" }, 200)
+      .messages.filter((message) => [...textsShownOnce].some((text) => message.text.includes(text)))
+      .map((message) => message.text);
+  const historyImport = () => {
+    const session = database.listProviderSessions(threadId)[0];
+    return session ? database.providerHistoryImport(session.id) : null;
+  };
+  const importedBefore = historyImport()?.updatedAt;
+  await runCauseEffect(agents.stop());
+  database.close();
+  ({ database, store, agents } = openWorkspace());
+  await runCauseEffect(agents.initialize());
+  await waitFor("the history import after the restart", () => {
+    const state = historyImport();
+    return state?.state === "complete" && state.updatedAt !== importedBefore;
+  });
+  const importedTurns = database.connection
+    .prepare("SELECT COUNT(DISTINCT turn_id) AS turns FROM projection_thread_messages WHERE thread_id = ?")
+    .get(threadId);
+  const shown = shownOnce();
+  report.afterRestart = { importedTurns: Number(importedTurns?.turns ?? 0), shown };
+  if (JSON.stringify(shown) !== JSON.stringify([...textsShownOnce]))
+    report.failures.push(
+      `after the restart the chat shows the broken-stream answer and the updates as ${JSON.stringify(shown)}.`,
+    );
   report.passed = report.failures.length === 0;
 } catch (error) {
   report.error = error instanceof Error ? (error.stack ?? error.message) : String(error);

@@ -86,10 +86,12 @@ It does not change dictation, the agent’s reply model or how the agent answers
   A live reconnect keeps this choice. After you leave, the next call uses the host default.
 - If the selected model is unavailable or fails, OpenBot tries local Parakeet for this call and shows a notice.
   The saved choice stays the same. If you change the voice server address or model, select it again for Meet.
+- If a sound gives no text, OpenBot checks it for speech with the local speech detector. It shows "Some speech could not be transcribed." only when the sound has speech, or when the check cannot run. It also shows the notice when the queue is full, or when the call ends before the last transcription.
 
 ### If the agent cannot join
 
-Open the meeting card to read the last status. OpenBot allows 45 seconds for the guest form and the request.
+Open the meeting card to read the last status. OpenBot waits up to 2 minutes for the page to load.
+It then allows 45 seconds for the guest form and 45 seconds for the request.
 If Meet does not show the form or confirm the request, check the link and the guest access settings.
 The host can admit the agent only after Meet shows the request. A timeout does not tell you why Meet stopped.
 If Meet refuses guest access, ask the host to check the meeting settings before you try again.
@@ -104,6 +106,21 @@ Run `bun scripts/meet-thread-e2e.ts --storybook=<url>` in a second terminal.
 The test uses sample meetings in the desktop renderer. It does not join a call or share files.
 It checks live thread protection, Retry, the archive, file previews, search and replies. It checks that the transcript has no file controls.
 The result is in `.openbot-build/meet-thread-e2e/report.json`.
+
+## Check a slow Meet page
+
+Run `bun scripts/meet-slow-page-e2e.ts`. On Linux without a display, put `xvfb-run -a` before the command.
+The test uses a local page instead of Google Meet. It needs no Google account or network and takes about 2.5 minutes.
+It checks pages that load for 50 and 130 seconds, a slow form and request, a loaded page without a guest form, and a slow Meet start page.
+The result is in `.openbot-build/meet-slow-page/report.json`.
+
+## Check noise in a Meet call
+
+Run `bun run voice:prepare`, and then `bun scripts/meet-noise-e2e.ts --speech=<file.wav>`.
+The recording is one spoken sentence as a 16 kHz mono 16-bit WAV file. On Linux without a display, put `xvfb-run -a` before the command.
+The test uses a local page instead of Google Meet, and the real local Parakeet model and speech detector.
+It checks that key clicks show no notice, that the sentence is in the transcript, and that a sentence with no text shows the notice.
+The result is in `.openbot-build/meet-noise/report.json`.
 
 ## Check speech models without a Google account
 

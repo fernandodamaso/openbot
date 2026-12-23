@@ -91,6 +91,7 @@ export const messages = {
   "error.agent.reasoningEffortUnsupported":
     '모델 "{model}"은(는) 추론 강도 "{effort}"을(를) 지원하지 않아요. 지원하는 강도: {efforts}.',
   "error.agent.reasoningEffortNotConfigurable": '모델 "{model}"에는 추론 강도 설정이 없어서 강도를 바꿀 수 없어요.',
+  "error.agent.providerNotConnected": "{provider}에 연결되어 있지 않아요. 서버 설정 → 제공자에서 연결하세요.",
   "error.agent.noStartingModelInSettings":
     "{provider}에 사용할 수 있는 모델이 없고, 로그인된 다른 제공자에도 없어요. 제공자에 로그인하거나 서버 설정 → 제공자에서 기본 제공자를 변경하세요.",
   "error.agent.noStartingModel":
@@ -148,6 +149,7 @@ export const messages = {
   "error.agent.profileNotStarted": "제공자가 프로필 생성을 시작하지 못했어요.",
   "error.agent.deletionBusy": "에이전트를 이미 삭제하는 중이에요.",
   "error.agent.stopBeforeDelete": "삭제하기 전에 에이전트를 중지하고 대기 중인 메시지를 취소해 주세요.",
+  "error.agent.setupGuideProtected": "OpenBot 에이전트를 숨기거나 이동할 수 있어요. 삭제할 수는 없어요.",
   "error.agent.deleteIncomplete": "에이전트 데이터를 완전히 제거하지 못했어요. 에이전트 삭제를 다시 시도해 주세요.",
   "error.agent.deleteFolderInUse":
     "다른 에이전트의 작업이 아직 이 에이전트의 폴더를 사용하고 있어요. 그 작업이 끝나거나 OpenBot을 다시 시작한 뒤에 다시 삭제해 주세요.",
@@ -246,6 +248,8 @@ export const messages = {
   "error.agent.screenCaptureFailed": "화면 캡처에 실패했어요. 다시 시도해 주세요.",
   "error.agent.screenCaptureDenied":
     "데스크톱에서 OpenBot의 스크린샷을 허용하지 않았어요. 데스크톱의 개인 정보 설정에서 OpenBot의 스크린샷을 허용한 다음 다시 시도해 주세요.",
+  "error.agent.screenCaptureMonitorUnknown":
+    "시스템이 어떤 모니터를 캡처했는지 OpenBot이 알 수 없어요. 대신 스크린샷을 채팅에 첨부해 주세요.",
   "error.agent.terminalNoAgent": "이 에이전트의 폴더가 이 컴퓨터에 없습니다.",
   "error.agent.terminalFailed": "터미널을 시작할 수 없습니다.",
   "error.agent.retryUnavailable": "지금은 이 턴을 다시 시도할 수 없습니다.",

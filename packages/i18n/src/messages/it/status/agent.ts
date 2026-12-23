@@ -5,15 +5,32 @@ export const messages = {
   "status.agent.followUpsFailedTitle": "Correggi i controlli di {pull}",
   "status.agent.followUpsFailedReason": "Un controllo GitHub non è riuscito sull’ultimo commit.",
   "status.agent.mcpToolApproval": "Usa l’app {app}: {tool}",
+  "status.agent.mcpConsentAllowOnce": "Consenti una volta",
+  "status.agent.mcpConsentAllowOnceDetail": "Consenti questa richiesta di {name}.",
+  "status.agent.mcpConsentAllowAlways": "Consenti sempre",
+  "status.agent.mcpConsentAllowAlwaysDetail": "Ricorda questo accesso per le prossime richieste di {name}.",
+  "status.agent.mcpConsentDecline": "Non consentire",
+  "status.agent.mcpConsentDeclineDetail": "L'accesso resta bloccato.",
   "status.agent.claudeWriteOutside":
     "Scrivi {path}, fuori dal workspace dell’agente, dalla cartella condivisa e dalle cartelle temporanee.",
   "status.agent.contextCleared": "Contesto cancellato. Qui inizia una nuova chat.",
   "status.agent.instructionsChanged": "Ha aggiornato le sue istruzioni",
   "status.agent.modelSwitchedForLimit": "Limite di utilizzo raggiunto. Passato a {model}.",
+  "status.agent.modelSwitchedForLimitStartedWork":
+    "Limite di utilizzo raggiunto dopo l’inizio del lavoro. Il lavoro è continuato su {model}, il primo modello disponibile nell’ordine dei modelli di riserva.",
   "status.agent.modelReturnedAfterLimit": "Limite di utilizzo terminato. Tornato a {model}.",
   "status.agent.modelTriedAfterLimit":
     "Tornato a {model} per riprovare. Il provider non indica se il limite di utilizzo è terminato.",
   "status.agent.routineSkippedRunOpen": "Saltata: l'ultima esecuzione non era finita",
+  "status.agent.routineSkippedRunQueued": "Saltata: l'ultima esecuzione è ancora in coda",
+  "status.agent.routineSkippedRunWaitsOtherWork":
+    "Saltata: l'ultima esecuzione attende che finisca altro lavoro dell'agente",
+  "status.agent.routineSkippedRunWaitsUsageLimit":
+    "Saltata: l'ultima esecuzione attende la fine del limite di utilizzo",
+  "status.agent.routineSkippedRunWaitsSignIn": "Saltata: l'ultima esecuzione attende un accesso al provider",
+  "status.agent.routineSkippedRunWaitsComputer":
+    "Saltata: l'ultima esecuzione attende capacità libera sul computer che esegue OpenBot",
+  "status.agent.routineSkippedRunWaitsProvider": "Saltata: l'ultima esecuzione attende l'avvio del provider",
   "status.agent.routineSkippedUsageLimit": "Saltata: limite di utilizzo raggiunto",
   "status.agent.modelSwitchedForError": "Errore del provider. Passato a {model}.",
   "status.agent.modelSwitchedForSpentBalance":
@@ -51,6 +68,8 @@ export const messages = {
     "Acquisizione della finestra {name} e invio dell'immagine al modello dell'agente.",
   "status.agent.screenCaptureRegion":
     "Acquisizione dell'area dello schermo a {x}, {y}, {width} × {height} punti e invio dell'immagine al modello dell'agente.",
+  "status.agent.solveSecurityCheck":
+    "Consenti a questo agente di risolvere i controlli di sicurezza (CAPTCHA) di {site}. Dopo l'approvazione, lo farà anche nelle attività e nelle routine successive. Per interrompere, elimina la memoria di {site} nelle impostazioni dell'agente. Rifiuta per risolvere tu questo controllo.",
   "status.agent.reportProblem":
     "Diventerà una issue pubblica su GitHub, con la versione dell'app e il tuo sistema. Il tuo nome non viene mostrato.",
   "status.agent.reportPhoneProblem":
@@ -193,10 +212,14 @@ export const messages = {
   "status.agent.gmailSend.noSubject": "(nessun oggetto)",
   "status.agent.gmailSend.bodyCut": "L'email è più lunga. Apri la bozza in Gmail per leggerla tutta.",
   "status.agent.outlookSend.bodyCut": "L'email è più lunga. Apri la bozza in Outlook per leggerla tutta.",
+  "status.agent.gmailSend.redirectedLinks":
+    "Gmail ha cambiato i link qui sotto in link di reindirizzamento di Google. Il destinatario riceve i link di reindirizzamento. Per inviare i link originali, non inviare questa email e correggi la bozza in Gmail.",
   "status.agent.gmailSend.textVersion": "Le app di posta che mostrano solo testo semplice mostrano questa versione:",
   "status.agent.gmailSend.send": "Invia email",
   "status.agent.gmailSend.cancel": "Non inviare",
   "status.agent.gmailSend.sendAlways": "Invia, non chiedere più",
   "status.agent.gmailSend.automaticTitle": "Invio di questa email",
   "status.agent.questionLateSkipped": "Ho ignorato questa domanda.",
+  "status.agent.channelAssignedTo": "Assegnato a {name}.",
+  "status.agent.channelContinuedWith": "{name} continua il lavoro esistente.",
 } as const satisfies PartialTranslation<typeof source>;

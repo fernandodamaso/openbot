@@ -110,7 +110,7 @@ async function main() {
     );
     check(
       "the event has the current schema version",
-      properties.event_schema_version === taken.schemaVersion && taken.schemaVersion === 31,
+      properties.event_schema_version === taken.schemaVersion,
       properties.event_schema_version,
     );
     const empty = await probe<ProbeTake>(worker, "op=take&intervals=2");

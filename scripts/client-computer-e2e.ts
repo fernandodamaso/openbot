@@ -217,6 +217,30 @@ async function main() {
       { ran, asked },
     );
 
+    const channelQuestionsBefore = asked.length;
+    const channelResultsBefore = results();
+    const channelCalls = await Promise.all(
+      [{ action: "list_machines" }, { action: "run", command: "echo channel" }].map((args) =>
+        Effect.runPromise(runUserComputerTool(hub, [MEMBER_ID], AGENT, args, "channel")),
+      ),
+    );
+    const directList = await tool({ action: "list_machines" });
+    check(
+      "a channel turn reaches no computer and sends the agent to the direct chat, not to the sharing switch",
+      channelCalls.every(
+        (call) =>
+          !call.success &&
+          text(call).includes("does not work in a channel") &&
+          text(call).includes("direct chat") &&
+          !text(call).includes("Share this computer"),
+      ) &&
+        asked.length === channelQuestionsBefore &&
+        results() === channelResultsBefore &&
+        directList.success &&
+        text(directList).includes(machine.id),
+      { channelCalls, directList },
+    );
+
     answers.push("deny");
     const denied = await tool({ action: "write_file", path: "~/denied.txt", text: "no" });
     const deniedFileExists = await readFile(join(home, "denied.txt")).then(
@@ -519,6 +543,38 @@ async function main() {
       "while sharing is off the agent gets not-shared and no command reaches the computer",
       !afterStop.success && text(afterStop) === text(stopped),
       { afterStop },
+    );
+
+    const sentHere = await Effect.runPromise(
+      runUserComputerTool(hub, [MEMBER_ID], AGENT, { action: "screenshot" }, "chat", true),
+    );
+    const namedComputer = await Effect.runPromise(
+      runUserComputerTool(
+        hub,
+        [MEMBER_ID],
+        AGENT,
+        { action: "screenshot", machine: "Office Linux workstation" },
+        "chat",
+        true,
+      ),
+    );
+    const sentHereList = await Effect.runPromise(
+      runUserComputerTool(hub, [MEMBER_ID], AGENT, { action: "list_machines" }, "chat", true),
+    );
+    check(
+      "with no shared computer, list_machines from the computer that runs the agent gives both the own-computer text and the steps to share another computer",
+      !sentHereList.success &&
+        text(sentHereList).includes("you already run on that computer") &&
+        text(sentHereList).includes("Your computer, and make sure that Share this computer with agents is on"),
+      { sentHereList },
+    );
+    check(
+      "with no shared computer, a message typed on the computer that runs the agent gets the own-computer text, and a request for another named computer still gets not-shared",
+      !sentHere.success &&
+        text(sentHere).includes("you already run on that computer") &&
+        !namedComputer.success &&
+        text(namedComputer) === text(stopped),
+      { sentHere, namedComputer },
     );
   } finally {
     client.dispose();

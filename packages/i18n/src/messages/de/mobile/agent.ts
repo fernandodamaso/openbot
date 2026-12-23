@@ -153,8 +153,8 @@ export const messages = {
     "Dieser Host unterstützt keine Fähigkeiten. Aktualisiere OpenBot auf dem Host.",
   "mobile.agent.info.noSkills": "Noch keine Fähigkeiten.",
   "mobile.agent.info.skillsManaged": "Die Fähigkeiten dieses Agenten werden auf dem Host verwaltet.",
-  "mobile.agent.info.skillsAddOnComputer":
-    "Verwende +, um mit diesem Agenten eine Fähigkeit zu erstellen. Füge Fähigkeiten aus dem Marketplace in OpenBot auf einem Computer oder in der Web-App hinzu.",
+  "mobile.agent.info.skillsAddInMarketplace":
+    "Verwende +, um mit diesem Agenten eine Fähigkeit zu erstellen. Füge andere Fähigkeiten im Marketplace hinzu.",
   "mobile.agent.info.filesUnsupported":
     "Dieser Host unterstützt keine Dateiverwaltung. Aktualisiere OpenBot auf dem Host.",
   "mobile.agent.info.memoryGone": "Diese Erinnerung ist nicht mehr verfügbar.",
@@ -211,6 +211,8 @@ export const messages = {
   "mobile.agent.trigger.monthlyDescription": "Monatlich an einem gewählten Tag",
   "mobile.agent.trigger.yearlyDescription": "Jährlich an einem gewählten Datum",
   "mobile.agent.trigger.customDescription": "Nach einem Cron-Zeitplan",
+  "mobile.agent.trigger.interval": "Intervall",
+  "mobile.agent.trigger.intervalDescription": "In festem Zeitabstand",
   "mobile.agent.trigger.webhookDescription": "Wenn dieser Webhook eine Anfrage erhält",
   "mobile.agent.record.eventType": "Ereignistyp",
   "mobile.agent.record.eventTypePlaceholder": "build.completed",
@@ -293,6 +295,11 @@ export const messages = {
   "mobile.agent.record.lateMonthDay": "Monate ohne Tag {day} werden übersprungen.",
   "mobile.agent.record.cronHint":
     "Fünf Felder: Minute, Stunde, Tag des Monats, Monat und Wochentag. Zum Beispiel läuft 0 9 * * 1-5 an Wochentagen um 9:00.",
+  "mobile.agent.record.intervalMinutes": "Alle {amount} Minuten",
+  "mobile.agent.record.intervalHours": "Alle {amount} Stunden",
+  "mobile.agent.record.intervalDays": "Alle {amount} Tage",
+  "mobile.agent.record.intervalFirstRun": "Erste Ausführung: {start}",
+  "mobile.agent.record.intervalStarted": "Gestartet: {start}",
   "mobile.agent.record.problem.invalidDate": "Dieser Monat hat diesen Tag nicht.",
   "mobile.agent.record.problem.cronRequired": "Gib einen Cron-Ausdruck ein.",
   "mobile.agent.record.problem.cronTooLong": "Der Cron-Ausdruck ist zu lang.",
@@ -379,6 +386,9 @@ export const messages = {
   "mobile.agent.runtime.usageLimit": "Nutzungslimit erreicht",
   "mobile.agent.runtime.usageLimitWindow": "Limit ({window})",
   "mobile.agent.runtime.usageLimitResets": "{limit} · Wird am {time} zurückgesetzt",
+  "mobile.agent.runtime.pendingWait":
+    "Dieses Modell startet, wenn die aktuelle Arbeit des Agenten fertig ist, auch in Neben-Threads. Bis dahin warten neue Nachrichten.",
+  "mobile.agent.runtime.keepCurrent": "Aktuelles Modell behalten",
   "mobile.agent.access.title": "Zugriff",
   "mobile.agent.access.label": "Agentenzugriff",
   "mobile.agent.access.workspace": "Nur Arbeitsbereich",

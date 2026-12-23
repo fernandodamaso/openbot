@@ -98,6 +98,7 @@ export const messages = {
     "Il modello “{model}” non supporta l’impegno di ragionamento “{effort}”. Impegni supportati: {efforts}.",
   "error.agent.reasoningEffortNotConfigurable":
     "Il modello «{model}» non ha un'impostazione del livello di impegno, quindi non puoi modificarlo.",
+  "error.agent.providerNotConnected": "{provider} non è connesso. Connettilo in Impostazioni server → Provider.",
   "error.agent.noStartingModelInSettings":
     "{provider} non ha modelli disponibili, e nessun altro provider con accesso eseguito ne ha. Accedi a un provider, oppure cambia il provider predefinito in Impostazioni server → Provider.",
   "error.agent.noStartingModel":
@@ -164,6 +165,7 @@ export const messages = {
   "error.agent.profileNotStarted": "Il provider non ha avviato la generazione del profilo.",
   "error.agent.deletionBusy": "L’eliminazione dell’agente è già in corso.",
   "error.agent.stopBeforeDelete": "Ferma l’agente e annulla i suoi messaggi in coda prima di eliminarlo.",
+  "error.agent.setupGuideProtected": "Puoi nascondere o spostare l’agente OpenBot. Non puoi eliminarlo.",
   "error.agent.deleteIncomplete":
     "Non è stato possibile rimuovere completamente i dati dell’agente. Riprova a eliminare l’agente.",
   "error.agent.deleteFolderInUse":
@@ -256,6 +258,8 @@ export const messages = {
   "error.agent.screenCaptureFailed": "L'acquisizione dello schermo non è riuscita. Riprova.",
   "error.agent.screenCaptureDenied":
     "Il tuo desktop non ha permesso a OpenBot di acquisire uno screenshot. Consenti gli screenshot per OpenBot nelle impostazioni della privacy del desktop, poi riprova.",
+  "error.agent.screenCaptureMonitorUnknown":
+    "OpenBot non riesce a capire quale monitor ha acquisito il sistema. Allega invece uno screenshot alla chat.",
   "error.agent.terminalNoAgent": "La cartella di questo agente non è su questo computer.",
   "error.agent.terminalFailed": "Impossibile avviare il terminale.",
   "error.agent.retryUnavailable": "Questo turno non può essere ripetuto ora.",

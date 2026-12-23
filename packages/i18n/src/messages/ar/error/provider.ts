@@ -18,6 +18,8 @@ export const messages = {
     "لم يحمّل {provider} أدوات OpenBot، لذا لا يمكن لهذا الوكيل استخدامها أو الوصول إلى زملائه. قد تحظر سياسة فريق {provider} خوادم MCP المحلية. اطلب من مسؤول فريقك السماح بها، ثم أعد المحاولة.",
   "error.provider.acpToolsNotLoaded":
     "شغّل {provider} هذه الرسالة بدون أدوات OpenBot، لذا لم يتمكن الوكيل من الوصول إلى زملائه أو استخدام المتصفح أو إرفاق الملفات. أعد المحاولة.",
+  "error.provider.acpToolsMissingInChat":
+    "لم يحمّل {provider} أدوات OpenBot في هذه المحادثة، لذا لا يستطيع الوكيل هنا الوصول إلى زملائه أو استخدام المتصفح أو إرفاق الملفات. ابدأ محادثة جديدة لتحميلها مرة أخرى.",
   "error.provider.acpOwnMcpServerFailed":
     "تعذّر على {provider} تشغيل خادم MCP {name}، لذا توقّف الرد. هذا الخادم موجود في إعدادات {provider} الخاصة بك، وليس في OpenBot. أزِل الخادم من هناك أو أصلحه، ثم ابدأ محادثة جديدة.",
   "error.provider.endpointsReadOnly":
@@ -198,6 +200,7 @@ export const messages = {
   "error.provider.codeLoginNotWaiting": "لا يوجد تسجيل دخول ينتظر رمزًا. ابدأ تسجيل الدخول مرة أخرى.",
   "error.provider.codeLoginBadCode": "الصق الرمز الذي تعرضه صفحة تسجيل الدخول.",
   "error.provider.codeLoginRefused": "لم يقبل المزوّد الرمز. ابدأ تسجيل الدخول مرة أخرى.",
+  "error.provider.codeLoginNotFinished": "لم يكتمل تسجيل الدخول. ابدأ تسجيل الدخول مرة أخرى.",
   "error.provider.codeLoginUnsupported":
     "لا يمكن لهذا الخادم تسجيل الدخول برمز ملصوق. سجّل الدخول على حاسوب الخادم، في متصفحه.",
   "error.provider.claudeLoginNotSaved":
@@ -231,6 +234,8 @@ export const messages = {
     "رفضت نقطة النهاية «{provider}» مفتاح API أو الترويسات. أدخلها مرة أخرى في إعدادات الخادم ← المزوّدون، ثم أعد المحاولة.",
   "error.provider.customEndpointAccessRefused":
     "رفضت نقطة النهاية «{provider}» الطلب. قد يكون مفتاح API أو الترويسات غير صحيحة، أو لا يمكن لحسابها استخدام هذا النموذج. تحقّق منها في إعدادات الخادم ← المزوّدون، أو اختر نموذجًا آخر. ثم أعد المحاولة.",
+  "error.provider.customEndpointRefusalReason":
+    "رفضت نقطة النهاية «{provider}» الطلب. أعد المحاولة لاحقًا، أو تحقّق منها في إعدادات الخادم ← المزوّدون، أو اختر نموذجًا آخر. السبب:\n{detail}",
   "error.provider.customEndpointKeyMissing":
     "تحتاج نقطة النهاية «{provider}» إلى مفتاح API. أضف المفتاح في إعدادات الخادم ← المزوّدون، ثم أعد المحاولة.",
   "error.provider.customEndpointEffortRefused":
@@ -258,6 +263,8 @@ export const messages = {
   "error.provider.opencodeEventTooLarge":
     "توقّف OpenCode لأن أحد الوكلاء فتح ملفًا أكبر مما يستطيع التعامل معه. أوقف هذا عمل جميع وكلاء OpenCode في الوقت نفسه. أرسل رسالتك مرة أخرى. اطلب من وكلائك ألا يفتحوا ملفات أكبر من 7 ميغابايت تقريبًا.",
   "error.provider.opencodeStillStarting": "لم ينتهِ OpenCode من التحميل في الوقت المحدد. سيحاول OpenBot مرة أخرى.",
+  "error.provider.opencodeLocalServiceBlocked":
+    "لا يستطيع OpenCode الوصول إلى خدمته المحلية على الكمبيوتر الذي يعمل عليه. قد يمنعه جدار حماية أو تطبيق أمان أو تطبيق وكيل أو VPN. اسمح لـ OpenCode في ذلك التطبيق، ثم أعد المحاولة.",
   "error.provider.opencodeRateLimited":
     "رفض مزوّد النموذج الطلب بسبب حد المعدل. انتظر بضع دقائق أو اختر نموذجًا آخر، ثم أعد المحاولة.\n{detail}",
   "error.provider.opencodeBilling":
@@ -283,6 +290,8 @@ export const messages = {
     "كان رد النموذج أطول من حد الإخراج ثلاث مرات، فتوقف الدور. اختر جهدًا أقل أو نموذجًا آخر، ثم أرسل رسالتك مرة أخرى.",
   "error.provider.opencodeOutputLimitEndpoint":
     "كان رد النموذج أطول من حد الإخراج ثلاث مرات، فتوقف الدور. في الإعدادات، افتح مزوّد مخصص، وانقر تعديل على نقطة النهاية هذه، واضبط أقصى إخراج أكبر لهذا النموذج. أو اختر جهدًا أقل أو نموذجًا آخر.",
+  "error.provider.opencodeContextFull":
+    "ملأت هذه الدردشة نافذة سياق النموذج، فلم يبقَ للنموذج مكان للرد. اضغط السياق أو ابدأ دردشة جديدة، ثم أرسل رسالتك مرة أخرى.",
   "error.provider.opencodeReasoningOverlap":
     "تعذّر على OpenCode قراءة تفكير هذا النموذج بهذا المستوى من الجهد. اختر جهدًا أقل أو نموذجًا آخر، ثم أرسل رسالتك مرة أخرى.",
   "error.provider.opencodeModelNotServed":
@@ -305,6 +314,8 @@ export const messages = {
     "يحتاج هذا المزوّد إلى IPv6، وIPv6 متوقف على هذا الكمبيوتر. شغّل IPv6 ثم حاول مرة أخرى. في WSL، احذف ipv6.disable=1 من .wslconfig وشغّل wsl --shutdown.",
   "error.provider.windowsBlocked":
     "منعت إعدادات أمان Windows، مثل التحكم الذكي في التطبيقات، هذا المزوّد من البدء. استخدم مزوّدًا آخر.",
+  "error.provider.windowsBlockedUpdate":
+    "حظر Windows أو برنامج أمان على هذا الكمبيوتر، مثل التحكم الذكي في التطبيقات أو برنامج مكافحة فيروسات، ملفًا من الإصدار الجديد من {provider}. يواصل OpenBot استخدام الإصدار الحالي.",
   "error.provider.opencodeDatabaseNewer":
     "تعذّر على OpenCode فتح قاعدة بياناته لأن إصدارًا أحدث من OpenCode غيّرها. حدّث OpenCode إلى الإصدار 2 أو أحدث، ثم أعد المحاولة.",
   "error.provider.grokDefaultModelNotAllowed":
@@ -363,9 +374,9 @@ export const messages = {
     "لا يستطيع Gemini قراءة تنسيق الإدخال لأداة من أحد تطبيقاتك، لذلك لم يُجب هذا الوكيل. في المتجر، التطبيقات، أوقف تطبيقًا واحدًا في كل مرة وأرسل رسالتك مرة أخرى، أو اختر نموذجًا من مزوّد آخر.",
   "error.provider.antigravityRequestRejected":
     "رفض Gemini هذا الطلب. اختر نموذجًا آخر، ثم أرسل رسالتك مرة أخرى. إذا فشل مرة أخرى، فابدأ دردشة جديدة.\n{detail}",
-  "error.provider.antigravityNetwork": "فقد Gemini الاتصال بـ Google. أرسل رسالتك مرة أخرى. ({cause})",
+  "error.provider.antigravityNetwork": "فقد Gemini اتصاله. أرسل رسالتك مرة أخرى. ({cause})",
   "error.provider.antigravitySessionRejected":
-    "رفض Gemini هذا الطلب ولم يذكر السبب. قد يسبب هذا عنصر في سجل الدردشة، مثل صورة فتحها الوكيل. بدأ OpenBot جلسة Gemini جديدة بسجل الدردشة. أعد المحاولة. إذا استمر الخطأ، اختر نموذجًا آخر.",
+    "رفض Gemini هذا الطلب ولم يذكر السبب. بدأ OpenBot جلسة Gemini جديدة بسجل الدردشة. أعد المحاولة. إذا استمر الخطأ، اختر نموذجًا آخر.",
   "error.provider.antigravityHistoryUnreadable":
     "تعذّر على Gemini قراءة السجل المحفوظ لهذه الدردشة. بدأ OpenBot جلسة Gemini جديدة مع سجل الدردشة. أرسل رسالتك مرة أخرى.",
   "error.provider.acpTurnStuck":
@@ -456,6 +467,10 @@ export const messages = {
     "لا يوجد رصيد API في مفتاح Anthropic API. لا تدفع خطة Claude مقابل الطلبات التي تستخدم مفتاح API. أضف رصيدًا في Anthropic Console، أو سجّل الدخول إلى Claude في الإعدادات واختر حساب Claude في قائمة نموذج الوكيل.",
   "error.provider.claudeAccountNoCredit":
     "رصيد حسابك على Claude منخفض جدًا. بعض الطلبات، مثل الوضع السريع، تستخدم أرصدة الاستخدام حتى إذا بقي استخدام في خطة Claude. أضف أرصدة استخدام في حسابك على Claude، أو اختر نموذجًا آخر في قائمة نموذج الوكيل.",
+  "error.provider.claudeEnvTokenRefused":
+    "رفض Claude رمز تسجيل الدخول في CLAUDE_CODE_OAUTH_TOKEN. تسجيل الدخول مرة أخرى لا يحل محله. احذف المتغير أو استبدله في البيئة أو في إعدادات Claude Code على الكمبيوتر الذي يشغّل OpenBot، ثم أعد تشغيل OpenBot.",
+  "error.provider.claudeEnvTokenRefusedSetting":
+    "رفض Claude رمز تسجيل الدخول في CLAUDE_CODE_OAUTH_TOKEN، في قسم البيئة في إعدادات Claude. تسجيل الدخول مرة أخرى لا يحل محله. احذف المتغير أو استبدله هناك، ثم أرسل رسالتك مرة أخرى.",
   "error.provider.claudeExternalApiKeyRefused":
     "يستخدم Claude Code مفتاح Anthropic API غير صالح بدلًا من خطة Claude الخاصة بك. أزل المفتاح من إعدادات Claude Code أو من متغيرات البيئة، ثم أعد تشغيل OpenBot.",
   "error.provider.claudeCustomEndpointBilling":
@@ -476,10 +491,24 @@ export const messages = {
     "حظر {provider} هذه الرسالة بسبب قواعد الأمان الخاصة به: {reason} لم يعد الوكيل يرى هذه الرسالة، لذلك لن تمنع رسائلك التالية. أرسل طلبك مرة أخرى بكلمات مختلفة.",
   "error.provider.codexSafetyBlockedKept":
     "حظر {provider} هذه الرسالة بسبب قواعد الأمان الخاصة به: {reason} إذا حظر {provider} رسائلك التالية أيضًا، فابدأ دردشة جديدة.",
+  "error.provider.codexChatStopped":
+    "أوقف {provider} هذه الدردشة كإجراء احترازي: {reason} قد لا يفيد تغيير الكلمات أو استخدام نموذج آخر. للمتابعة مع الوكيل نفسه، ابدأ دردشة جديدة.",
+  "error.provider.codexConversationStopped":
+    "أوقف {provider} هذه المحادثة كإجراء احترازي: {reason} قد لا يفيد تغيير الكلمات أو استخدام نموذج آخر. للمتابعة، استخدم سلسلة جانبية جديدة، أو ابدأ محادثة جديدة من إعدادات القناة.",
+  "error.provider.codexLinkedChatStopped":
+    "أوقف {provider} هذه الدردشة المرتبطة كإجراء احترازي: {reason} قد لا يفيد تغيير الكلمات أو استخدام نموذج آخر. للمتابعة هنا، اختر مزوّدًا آخر للوكيل.",
   "error.provider.claudeSafetyBlocked":
     "حظر {provider} هذه الرسالة بسبب قواعد الأمان الخاصة به. لم يعد الوكيل يرى هذه الرسالة، لذلك لن تمنع رسائلك التالية. أرسل طلبك مرة أخرى بكلمات مختلفة.",
   "error.provider.claudeSafetyBlockedKept":
     "حظر {provider} هذه الرسالة بسبب قواعد الأمان الخاصة به. إذا حظر {provider} رسائلك التالية أيضًا، فابدأ دردشة جديدة.",
+  "error.provider.claudeSafetyBlockedDroppedAdvice":
+    "حظر {provider} هذه الرسالة بسبب قواعد الأمان الخاصة به. لم يعد الوكيل يرى هذه الرسالة. أرسل طلبك مرة أخرى بكلمات مختلفة. إذا حظر {provider} رسائلك التالية أيضًا، فابدأ دردشة جديدة.",
+  "error.provider.claudeSafetyBlockedKeptAdvice":
+    "حظر {provider} هذه الرسالة بسبب قواعد الأمان الخاصة به. أرسل طلبك مرة أخرى بكلمات مختلفة. إذا حظر {provider} رسائلك التالية أيضًا، فابدأ دردشة جديدة.",
+  "error.provider.claudeSafetyBlockedThreadAdvice":
+    "حظر {provider} هذه الرسالة بسبب قواعد الأمان الخاصة به. أرسل طلبك مرة أخرى بكلمات مختلفة. إذا حظر {provider} رسائلك التالية أيضًا، فاستخدم سلسلة جانبية جديدة، أو ابدأ محادثة جديدة من إعدادات القناة.",
+  "error.provider.claudeSafetyBlockedLinkedChatAdvice":
+    "حظر {provider} هذه الرسالة بسبب قواعد الأمان الخاصة به. أرسل طلبك مرة أخرى بكلمات مختلفة. إذا حظر {provider} رسائلك التالية أيضًا، فاختر مزوّدًا آخر للوكيل.",
   "error.provider.codexAudioRefused":
     "لا يستطيع هذا النموذج الاستماع إلى الصوت، لذلك لم يقبل الصوت في هذه الدردشة. بدأ OpenBot جلسة Codex جديدة مع سجل الدردشة. للمتابعة، أرسل طلبك مرة أخرى واطلب من الوكيل أن يعمل بدون الصوت. لفحص الصوت، اختر في قائمة نموذج الوكيل نموذجًا يستطيع الاستماع إلى الصوت.",
   "error.provider.codexAudioUnreadable":
@@ -496,6 +525,8 @@ export const messages = {
     "لم يقبل النموذج هذه الدردشة مرة أخرى: فيها صور كثيرة جدًا. تفتح مهمة واحدة صورًا أكثر مما يقبله هذا النموذج، لذلك لا تساعد جلسة جديدة. اختر دردشة جديدة واطلب من الوكيل أن يفتح صورًا أقل في كل خطوة، أو اختر نموذجًا يقبل صورًا أكثر.",
   "error.provider.imageUnreadable":
     "لم يتمكن النموذج من قراءة صورة في هذه الدردشة. بدأ OpenBot جلسة {provider} جديدة مع سجل الدردشة. حاول مرة أخرى. إذا أرسلت صورة، فأرسل صورة أخرى.",
+  "error.provider.mediaUnreadable":
+    "لم يتمكن النموذج من قراءة ملف في هذه الدردشة. بدأ OpenBot جلسة {provider} جديدة مع سجل الدردشة. حاول مرة أخرى. إذا أرسلت صورة أو ملفًا، فأرسل ملفًا آخر. إذا استمر الخطأ، اختر نموذجًا مختلفًا.",
   "error.provider.requestTooLarge":
     "أصبحت هذه الدردشة كبيرة جدًا بحيث لا يمكن إرسالها إلى النموذج. غالبًا ما تسبب الصور في الدردشة ذلك. بدأ OpenBot جلسة {provider} جديدة مع سجل الدردشة. حاول مرة أخرى.",
   "error.provider.opencodeSessionRejected":
@@ -549,6 +580,14 @@ export const messages = {
     "لا يستطيع Gemini فتح ملف إعداداته على هذا الكمبيوتر، لذا لا يمكنه تسجيل الدخول. أغلق التطبيقات الأخرى التي تستخدم Gemini، ثم أغلق OpenBot وافتحه مرة أخرى.",
   "error.provider.geminiVerificationRequired":
     "يجب أن يتحقق Google من حسابك قبل أن يتمكن Gemini من الرد. تحقق من حساب Google في متصفح، ثم أرسل رسالتك مرة أخرى.",
+  "error.provider.geminiSignInVerifyAccount":
+    "يجب أن تتحقق Google من حساب Google هذا قبل أن يتمكن Gemini من استخدامه. في أول علامة تبويب لـ Antigravity في متصفحك، انقر على «Verify» وأكمل خطوات Google. ثم حاول مرة أخرى.",
+  "error.provider.geminiSignInAccountRefused":
+    "لا تسمح Google لحساب Google هذا باستخدام Gemini. تعرض أول علامة تبويب لـ Antigravity في متصفحك السبب. أصلح المشكلة في تلك الصفحة، أو استخدم حساب Google آخر. ثم حاول مرة أخرى.",
+  "error.provider.geminiSignInGoogleUnreachable":
+    "قبلت Google تسجيل الدخول، لكن تعذّر على Gemini الوصول إلى Google بعد ذلك. تحقّق من اتصال الشبكة في الكمبيوتر الذي يشغّل OpenBot، ومن الوكيل إن كان يستخدم وكيلًا. ثم حاول مرة أخرى.",
+  "error.provider.geminiSignInSetupFailed":
+    "قبلت Google تسجيل الدخول، لكن تعذّر عليها إعداد Gemini لهذا الحساب. حاول مرة أخرى لاحقًا.",
   "error.provider.keyProviderRefused":
     "رفض {provider} مفتاح API المحفوظ. استبدل المفتاح أو أزله في الإعدادات، ثم أعد المحاولة.",
   "error.provider.keyProviderNoBalance":
@@ -571,6 +610,8 @@ export const messages = {
   "error.provider.customAgentWindowsScript":
     "لا يقبل أمر .cmd أو .bat في وسيطاته إلا الأحرف والأرقام و - _ . , : = @ + / \\.",
   "error.provider.customAgentNotFound": "لا يستطيع OpenBot العثور على {command}. أدخل المسار الكامل للأمر.",
+  "error.provider.customAgentProgramMissing":
+    "لا يجد OpenBot برنامج {agent}. في إعدادات الخادم ← المزوّدون، ثبّته مرة أخرى من سجل ACP، أو غيّر أمره في الوكلاء المخصصون.",
   "error.provider.customAgentCheckTimedOut": "لم يستجب الوكيل خلال 20 ثانية.",
   "error.provider.customAgentCheckStopped": "توقف الوكيل قبل أن يستجيب.",
   "error.provider.customAgentProtocolVersion": "يستخدم الوكيل إصدار ACP {version}. يستخدم OpenBot الإصدار 1.",
@@ -641,6 +682,7 @@ export const messages = {
   "error.provider.piSessionIdentity": "أرجع Pi جلسة مختلفة. لم تُستبدل الجلسة المحفوظة.",
   "error.provider.piExtensionFailed":
     "توقف Pi لأنه لم يتمكن من تحميل إضافة. أزل هذه الإضافة أو حدّثها، ثم حاول مرة أخرى. {detail}",
+  "error.provider.piWorkspaceOnlyBlocked": "توقف Pi لأن وضع «مساحة العمل فقط» يحظر ملفًا يستخدمه. جرّب «الوصول الكامل».",
   "error.provider.piThreadStopped": "توقف Pi بشكل غير متوقع قبل أن ينهي هذا الدور. أرسل رسالة للمتابعة.",
   "error.provider.piModelInvalid": "اختر نموذج Pi يتضمن مزوّده.",
   "error.provider.piToolInvalid": "أرجعت الأداة نتيجة غير صالحة.",

@@ -1,7 +1,7 @@
 import type { AgentEvent, AgentSummary } from "@openbot/contracts/ipc";
 import { sourceText } from "@openbot/i18n/source";
 import type { Logger } from "@openbot/logging";
-import { Cause, Effect, Exit, Option, Result, Schema } from "effect";
+import { Cause, Effect, Exit, Fiber, Option, Result, Schema } from "effect";
 import type { AgentApiKeys } from "../agent-api-keys";
 import type { AgentClient, AgentProvider } from "../agent-client";
 import type { AgentStore } from "../agent-store";
@@ -22,6 +22,7 @@ import type { AgentBrowserHost, TurnLifecycle } from "./turn-lifecycle";
 export interface AgentRemovalHooks {
   emit(event: AgentEvent): void;
   listAgents(): AgentSummary[];
+  cancelPlan(agentId: string): void;
   deleteTasks(agentId: string): Effect.Effect<void, AgentRemovalFailed>;
   clearChannelContexts(agentId: string): Effect.Effect<void, AgentRemovalFailed>;
   cancelMemoryReview(agentId: string): Effect.Effect<void>;
@@ -57,6 +58,7 @@ export interface AgentRemovalOptions {
 }
 
 const WORK_SETTLE_WAIT_MS = 30_000;
+const PROVIDER_STEP_WAIT_MS = 15_000;
 
 export class AgentRemoval {
   readonly #deleting = new Set<string>();
@@ -118,6 +120,7 @@ export class AgentRemoval {
     const agent = yield* removalStep(() => this.#deletable(agentId));
     yield* Effect.acquireUseRelease(
       removalStep(() => {
+        this.#hooks.cancelPlan(agentId);
         const gate = this.#duplication.releaseForDelete(agentId);
         this.#deleting.add(agentId);
         const releaseDeliveries = this.#mailbox.blockAgentDeliveries(agentId);
@@ -181,10 +184,46 @@ export class AgentRemoval {
     );
   }
 
+  #providerStep<A, E>(stage: string, agentId: string, work: Effect.Effect<A, E>, onTimeout: A): Effect.Effect<A, E> {
+    return Effect.forkDetach(work, { startImmediately: true }).pipe(
+      Effect.flatMap((running) =>
+        Effect.interruptible(Fiber.join(running)).pipe(
+          Effect.timeoutOrElse({
+            duration: PROVIDER_STEP_WAIT_MS,
+            orElse: () =>
+              Effect.sync(() =>
+                this.#logger.warn("A provider step of an agent delete did not end in time.", { stage, agentId }),
+              ).pipe(
+                Effect.andThen(Effect.forkDetach(this.#logLateFailure(stage, agentId, running))),
+                Effect.as(onTimeout),
+              ),
+          }),
+        ),
+      ),
+    );
+  }
+
+  #logLateFailure<A, E>(stage: string, agentId: string, running: Fiber.Fiber<A, E>): Effect.Effect<void> {
+    return Fiber.await(running).pipe(
+      Effect.tap((exit) =>
+        Effect.sync(() => {
+          if (Exit.isFailure(exit))
+            this.#logger.warn("A provider step of an agent delete failed after its time limit.", {
+              stage,
+              agentId,
+              ...removalErrorCode(Option.getOrUndefined(Cause.findErrorOption(exit.cause))),
+            });
+        }),
+      ),
+      Effect.asVoid,
+    );
+  }
+
   #deletable(agentId: string): AgentSummary | undefined {
     if (this.#deleting.has(agentId)) throw new Error(sourceText("error.agent.deletionBusy"));
+    const agent = this.#store.agentForDeletion(agentId);
     this.#assertIdle(agentId);
-    return this.#store.list().find((entry) => entry.id === agentId);
+    return agent;
   }
 
   #assertIdle(agentId: string): void {
@@ -203,8 +242,10 @@ export class AgentRemoval {
   readonly deleteData = Effect.fn("AgentRemoval.deleteData")(function* (
     this: AgentRemoval,
     agent: Pick<AgentSummary, "id" | "threadId">,
+    reason: "delete" | "rollback-creation" = "delete",
   ) {
-    yield* this.#deleteWithRevokedApproval(agent.id, () => this.#removeAgentDataEffect(agent)).pipe(
+    if (reason === "delete") yield* removalStep(() => this.#store.agentForDeletion(agent.id));
+    yield* this.#deleteWithRevokedApproval(agent.id, () => this.#removeAgentDataEffect(agent, reason)).pipe(
       Effect.mapError((failure) =>
         failure.cause instanceof AgentFolderInUse ||
         failure.cause instanceof AgentFolderLocked ||
@@ -218,18 +259,28 @@ export class AgentRemoval {
   readonly #removeAgentDataEffect = Effect.fn("AgentRemoval.removeData")(function* (
     this: AgentRemoval,
     agent: Pick<AgentSummary, "id" | "threadId">,
+    reason: "delete" | "rollback-creation",
   ) {
-    yield* this.#hooks.cancelMemoryReview(agent.id);
+    yield* this.#providerStep("memory-review", agent.id, this.#hooks.cancelMemoryReview(agent.id), undefined);
     const providerSessions = yield* removalStep(() =>
       agent.threadId ? this.#store.database.listProviderSessions(agent.threadId) : [],
     );
-    yield* this.#threads.releaseAgentSessions(
+    const openThreads = this.#conversation.openAgentThreads(agent.id).map(([externalThreadId]) => externalThreadId);
+    yield* this.#providerStep(
+      "provider-sessions",
       agent.id,
-      providerSessions.map((session) => ({
-        externalThreadId: session.externalSessionId,
-        client: this.#hooks.currentClient(session.provider),
-      })),
+      this.#threads.releaseAgentSessions(
+        agent.id,
+        providerSessions.map((session) => ({
+          externalThreadId: session.externalSessionId,
+          client: this.#hooks.currentClient(session.provider),
+        })),
+      ),
+      undefined,
     );
+    yield* removalStep(() => {
+      for (const externalThreadId of openThreads) this.#conversation.unloadThread(externalThreadId);
+    });
     let stage = "provider-files";
     let orchestratorOf: readonly string[] = [];
     let processKeptForWork = false;
@@ -250,22 +301,24 @@ export class AgentRemoval {
       yield* this.#hooks.clearChannelContexts(agent.id);
       stage = "api-keys";
       if (this.#apiKeys) yield* this.#apiKeys.removeAgent(agent.id).pipe(toAgentRemovalFailed);
-      const stopped = yield* Effect.result(this.#hooks.stopAgentProcess(agent.id));
+      const stopped = yield* Effect.result(
+        this.#providerStep("provider-process", agent.id, this.#hooks.stopAgentProcess(agent.id), false),
+      );
       if (Result.isFailure(stopped))
         this.#logger.warn("Could not stop a deleted agent's provider process.", removalErrorCode(stopped.failure));
       else processKeptForWork = stopped.success;
       stage = "agent-files-and-record";
-      yield* this.#store.deleteAgent(agent.id).pipe(
+      yield* this.#store.deleteAgent(agent.id, reason).pipe(
         toAgentRemovalFailed,
         Effect.catch((failure) =>
           removalErrorCode(failure).code === "EBUSY"
-            ? this.#hooks.releaseFolderHolders(agent.id).pipe(
+            ? this.#providerStep("folder-holders", agent.id, this.#hooks.releaseFolderHolders(agent.id), false).pipe(
                 Effect.tap((kept) =>
                   Effect.sync(() => {
                     if (kept) processKeptForWork = true;
                   }),
                 ),
-                Effect.andThen(this.#store.deleteAgent(agent.id).pipe(toAgentRemovalFailed)),
+                Effect.andThen(this.#store.deleteAgent(agent.id, reason).pipe(toAgentRemovalFailed)),
               )
             : Effect.fail(failure),
         ),
@@ -302,7 +355,7 @@ export class AgentRemoval {
       }),
     );
     yield* this.closeBrowserTabs(agent);
-    yield* this.#hooks.cancelMemoryReview(agent.id);
+    yield* this.#providerStep("memory-review", agent.id, this.#hooks.cancelMemoryReview(agent.id), undefined);
     const cleared = yield* Effect.result(this.#browser.clearAgentSession(agent.id));
     if (Result.isFailure(cleared))
       this.#logger.warn("Could not clear a deleted agent's browser session.", removalErrorCode(cleared.failure));

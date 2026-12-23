@@ -6,6 +6,998 @@ All notable changes to OpenBot will be documented here. The project follows
 
 ## [Unreleased]
 
+## [0.95.0] - 2026-12-22
+
+### Added
+
+- Usage now estimates the cost of Claude Opus 5.6 and Claude Sonnet 5.6 when Claude Code does not give
+  a cost, and the cost of the skills that they load. The built-in Claude model list has both models.
+- Connect an app on another computer to an OpenBot Cloud server through MCP access. Select **Use the
+  public HTTPS address for this key** and copy the URL and API key into the app. The server must also be
+  on this version.
+- Connect Paper Cloud in the Marketplace to use Paper with a browser sign-in and without Paper Desktop,
+  for example when your agents run on a server. A server that you saved at `https://mcp.paper.design`
+  shows as Paper Cloud.
+- When an agent wants you to solve a CAPTCHA that it did not try, OpenBot now asks if the agent can
+  solve the checks of that site itself. After you allow it, the agent also does this in later tasks and
+  routines. To stop it, delete the memory for that site in the agent's settings. A model can still
+  refuse to solve a CAPTCHA. On a joined server, the server must also have this version.
+- The server gauge in the page rail now shows how full the disk is, next to the memory and the
+  processor. Click the disk to open Server Settings > Storage.
+- Server settings > Agent defaults has a new page, "Model and effort", that lists every agent with its
+  model and effort. Change one agent in its row, or use "Change all" to move all agents, or all agents
+  on one model, to a new model at once. "Undo" puts the old models back.
+- When you cancel the renewal of a hosted server or a license, you can now tell the OpenBot team why. The
+  answer is optional.
+- On a new computer, OpenBot sets up your workspace in a short chat. You can sign in to your existing AI plan or use a free model. Then select one or more tasks for your business, such as running your online store, answering customers, finding new customers or tracking your sales, or type your own task. OpenBot pins the pages that fit your tasks, such as Email, CRM or Library.
+- The last question suggests three agents, also when you start for free. Each suggestion shows the job first and the name second. When you connect ChatGPT, Claude or Gemini, OpenBot checks recent prompts on this computer while you finish setup and uses them for the suggestions. At least one suggestion fits a task that you selected. If the check is still in progress, OpenBot uses your tasks so you can continue immediately. OpenBot adds only the agents you select. Only OpenBot says hello: the agents you select wait without a message or notification, and each one asks in its own chat what to start with. One click on a task starts it, and the task moves into the chat as your message. Select **Open OpenBot** to go to your first chat.
+- Select iPhone or Android during desktop setup. Scan the QR code with your phone camera, open the store or copy the link. To sign in, scan the one-time code in OpenBot. Both codes appear in the same place. If you leave sign-in for later, you can open the install code again from your first chat.
+- Setup asks what OpenBot should do for you every Monday. The choices fit your tasks, and you can type your own. Review the instructions and time in your first chat. The routine starts only after you save it. You can also try the task once. If you cannot create routines, setup does not ask this question.
+- Your first chat shows at most four first steps for your tasks. One click starts a task. If a task is about email, the chat also offers to connect your inbox. Select Skip to type your own message.
+- After your first task, OpenBot asks if it can notify you when it finishes a task or needs your answer.
+- A balloon flies from a lake to the stars as you answer the setup questions. Your name appears on its flag. Each agent that you select joins in its own balloon, and your answers change the constellation. The scene follows your reduced motion setting.
+
+### Changed
+
+- Claude Opus 5.6 and Claude Sonnet 5.6 start on Medium effort, as Anthropic recommends. Before, they
+  started on High. An agent that already has an effort keeps it.
+- Small background tasks of an agent on Claude Opus 5.6 or Claude Sonnet 5.6 can now use Claude Haiku
+  5.5, which costs less.
+- While a Claude agent writes or edits a file, the chat now shows "Making the requested changes…" as
+  soon as the agent starts to write. Before, it appeared only after the full text was ready, so a
+  large file looked like a long pause.
+- While a Pi agent writes or edits a file, the chat now shows "Making the requested changes…" as soon
+  as the agent starts to write, as it does for a Claude agent. Before, after one minute the chat also
+  said that the provider had sent no update. On a joined server, the server must also be on this
+  version.
+- Checkboxes have a new look in the app, the web client, the browser extension and the pricing page. In
+  a list of agents, a selected checkbox has the color of its agent.
+- A "select all" checkbox shows a dash when only some of the items are selected.
+- Task lists in a published dashboard page use the new checkbox. A page that is already public changes
+  when you publish it again.
+- A file link in a chat message now uses the width of the message, so long file names show in full. A
+  name or path that is still too long, also in a table, is cut in the middle, so you can see how it ends.
+- OpenBot uses about 70 MB less memory, because it loads only the languages that it needs.
+- After a start, OpenBot stops the provider apps that no agent uses after about one minute. Before, they
+  ran for about three minutes.
+- The conversation search process stops after 10 minutes without a search, and starts again at the
+  next search.
+- When analytics is on, the daily resource summary also has the memory and CPU use of other OpenBot
+  servers on this computer, and the part of the day in which each provider ran.
+- New Claude agents use Claude Sonnet 5.6 by default. Agents that you have keep their model.
+- Use less CPU when you leave OpenBot open without using it. After one minute with no mouse or
+  keyboard input, the agent faces and other decorative motion stop. They start again when you move
+  the mouse, scroll or press a key.
+- The three dots above an agent that thinks now move smoothly. Before, they moved in small steps.
+- OpenBot now starts MCP servers with Bun 1.5.0 when the computer has no Node. It has security fixes. The
+  download is about 30 MB larger, and Bun needs about 110 MB more disk space.
+
+### Fixed
+
+- A provider sign-in with a code that stops with an error now says "The sign-in did not finish.
+  Start the sign-in again." Before, it always said that the provider did not accept the code, also
+  when the code was correct and the sign-in failed for another reason.
+- When a Pi agent only reacts to your message with an emoji, the chat no longer shows "Pi did some
+  steps but did not answer". Steps that use OpenBot tools, such as a memory search, now also show
+  what a Pi agent does.
+- Let agents save rows to shared tables on a computer with a slow or busy disk. Before, OpenBot
+  stopped each save after 5 seconds, so even one row could not be saved. For agents on a server,
+  update the server too.
+- A routine set to skip its run at a usage limit no longer skips with "Skipped: usage limit reached" after a
+  short rate limit while the agent's backup model is not ready. The run now waits a few minutes and then
+  starts, and OpenBot no longer sends a usage limit notification for this wait.
+- When your computer uses a language other than English, the dictation tip "I speak another
+  language" now shows one more time after a dictation with the default speech model. Before, users
+  who dictated before version 0.87.0 saw only the older tip, which did not tell them that the
+  default model can write Portuguese, Bulgarian or other speech as English words, or how to fix it.
+- When an agent in a channel suggests a Marketplace app, such as WhatsApp, the channel now shows the app card with Connect. Before, the agent said that the card was in the chat, but the channel did not show it. The agent also gives the path Marketplace > Apps, for an app that cannot show the card. On a joined server, the server must also be on this version.
+- When you pause an agent's routine, its runs that still wait in the queue are now cancelled, also a
+  run that waits for a usage limit to reset. Before, a waiting run could start later and send
+  messages, although the routine was paused. A run that is in progress continues to its end. A **Test
+  run** that you start after the pause still works. On a joined server, the server must also be on the
+  new version.
+- A Claude agent no longer shortens a long chat a second time right after OpenBot switches to the
+  shortened copy that it prepared in the background. Before, Claude Code read the old size of the
+  chat, so the next reply could wait for a second compaction.
+- "Remove server" now says that the server goes away on all your devices and for all members, and
+  how to use it again: on its computer, turn on "Publish this server" in Server settings > Members.
+  The "Removed" message shows the same step. Before, the text named a step that the app does not
+  have.
+- Open a chat at the latest message after a long reply arrived while the chat was open. Before, the
+  chat opened again at the start of that reply, above the newest message, and you had to scroll down.
+  A chat that you scrolled yourself still opens where you stopped reading.
+- The browser extension no longer connects and disconnects all the time when its side panel is open
+  in two windows. The window that you click in connects at once.
+- When the microphone sends no sound during dictation, for example because it is muted, the app now
+  tells you after 8 seconds, while you still record. The message names the microphone and tells you
+  where to select a different input, and it goes away when sound arrives. If the whole recording has
+  no sound, the same message shows when you stop. Push to talk in a voice
+  conversation does this too. Before, you saw only "No speech was detected."
+  after you stopped.
+- When an agent gets the reports of its own background tasks and nothing in them is new for you, it
+  can now stay silent. Before, OpenBot refused this, and the agent wrote a message with no news, such
+  as "still waiting". The report stays in the chat and in the task. Reports of tasks that failed,
+  stopped or made files still get an answer.
+- When an agent shows you a plan, a proposal or options and asks for your approval, it now waits for
+  your answer. Before, the automatic check of unfinished work could tell the agent to start before you
+  answered.
+- A GPT live voice call no longer reads the same answer aloud two times when the agent first wrote
+  that answer as a progress update. For an agent on a server, the server must also be on the new
+  version.
+- A WhatsApp number that lost its connection shows "Reconnecting" on the WhatsApp page, with a note
+  that OpenBot connects again by itself, and Marketplace offers Reconnect. Before, WhatsApp showed
+  "Connected" with no Reconnect button, while agent posts to that number waited and then failed with
+  "WhatsApp is not connected".
+- An app that you signed in to no longer asks you to sign in again when OpenBot could not get an answer from its
+  sign-in service for a short time: no connection, a connection that timed out, or a connection that closed before the
+  answer, for example right after the computer wakes up. Before, a scheduled routine stopped and said that the sign-in
+  had ended, although the sign-in was still active. Now the agent is told to try again later, the app stays signed in,
+  and Test connection says that you are still signed in. A sign-in service that answers with an error still asks for a
+  new sign-in.
+- Gmail and other Google apps in the Marketplace could open a Google 404 page during sign-in. OpenBot now uses Google's published sign-in and token addresses when it cannot read them. For a joined server, update the server to get this fix.
+- When you ask to move channel work to a new task thread, the agent now tells you what to type in
+  the main chat to start it. Before, the brief arrived without a clear next step. On a joined server,
+  the server must also be on the new version.
+- OpenBot now finds models you add to Pi's `models.json` even after Pi stops for inactivity.
+  You can select them in an existing chat without restarting OpenBot. If you use a joined
+  server, update the server to get this fix.
+- The context ring of a chat now turns orange only near the point where the chat compacts. Before,
+  with a large-context model, it could turn orange at less than half of that point.
+- On a slow connection to a joined server or a phone, a large message can now pause for more than 30
+  seconds and still arrive. Before, OpenBot dropped the message and closed the connection.
+- When a routine run is skipped because the last run still waits in the queue, the routine history now says why it waits: the usage limit, a sign-in to the provider, the agent's other work, free capacity on the computer that runs OpenBot, or the provider start. Before, it always said "Skipped: the last run had not finished", also when that run had not started. A run that works still shows that text. Channel routines say when the last run still waits in the queue. On a joined server, the server must also be on this version, and an older client shows the new reasons in English.
+- A message that a local script or an integration sends to an agent no longer closes the agent's open question
+  card. The card stays open until you answer it, also after the 10 minutes that the agent waits, and a late
+  answer still reaches the agent. When the agent runs on a server, the server must also be on the new version.
+- `openbot-cli run --wait` no longer stops with exit code 3 for a question that the agent does not wait for any
+  more. Local scripts see such a question with `detached: true` in the `pending` response.
+- When your Claude plan sign-in expired, agents on the default Claude account changed to your saved
+  Anthropic API key without a warning, and the key's API credit paid for their work. Now these agents
+  stop and ask you to sign in to Claude again. Agents that you set to the "API key" account continue.
+  If your Claude sign-in expired before this update and your agents now run on the key, they stop after
+  the update. **If these agents stop, sign in to Claude again in Server settings > Providers > Claude.**
+  Select "Sign in again" to use your plan, or select "Disconnect" in the ⋯ menu of the signed-out account
+  to use the key. If OpenBot runs on a server, the server must also be on this version.
+- After an upgrade of a Cloud server, "Move now" starts the move in a few minutes. Before, the move
+  could wait until the next day. The plan dialog also tells how long the server is offline: 5 to 30
+  minutes in most cases.
+- Show the Status, Result, Evidence, Unblock and Next labels of a teammate reply, and its status
+  (done, partial, blocked, paused), in the app language when you open a message between agents.
+  Before, they were always in English.
+- When an image or video model that uses OpenBot credits sends back a file that is not an image or a
+  video, such as a web page, the generation now fails and uses no credits. Before, OpenBot took the
+  credits and saved the web page as a broken picture.
+- When you change an agent to another provider while a side thread still works, the chat header now
+  says "After side threads" and explains that the new model starts when the side threads finish.
+  Click it and select "Keep" to cancel the change, so the waiting messages run at once on the
+  current model. Before, the header said "After this turn" although no turn ran in the chat, and
+  new messages stayed queued with no reason.
+- ChatGPT can now connect to OpenBot through MCP. Previously, it rejected the task tools because it could not read the file name rule. **Update the OpenBot server to get this fix.**
+- After a step of more than one minute, the chat no longer shows for a moment that the provider has
+  sent no update.
+- When a local MCP server stops during a chat with a Claude agent and does not start again in time, the
+  agent now connects to it again after the failed tool call. Before, each later call in that chat failed
+  with "is not connected", also after the server worked again, and only a new chat gave the tools back.
+- When OpenBot cannot find Paper Desktop, Connect now tells you how to set it up and names Paper Cloud.
+  Before, it showed only "Command not found: ~/.paper/bin/paper", or unreadable characters on Windows. A
+  server needs this version to send the new message.
+- In the model list of a Pi agent, each source (for example OpenAI, OpenCode, OpenCode Go or OpenRouter) now has its own heading, and a search for a source name finds its models. Before, models with the same name from different sources, such as "GPT-6 Luna", showed in one list with no heading, so you could not see which source each one used.
+- `/compact` and your skill commands work again in Claude Code chats when you are signed in. Before,
+  the agent got them as a normal message. For an agent on a server, the server must also be on this
+  version.
+- Add a server: with "Your computer" and "No license" selected, the button now says "New server on this computer" and opens the dialog that makes one. Before, "Keep using this computer" only closed the page, also when this computer had no server. When you open the plans from a prompt or from Billing settings and this computer has a server, the button still says "Keep using this computer".
+- A Slack, Discord, Telegram or WhatsApp agent that asks a teammate for help now posts the teammate's later
+  answer in the same thread. Before, when the teammate sent a second answer as a reply to its first one, the
+  answer went to the agent's own chat, and the people in the thread did not get it. The computer, or the
+  joined server, must be on the new version.
+- After a chat summary, an agent could miss a tool that worked earlier and ask you to sign in again.
+  History search now finds tool names and shows which calls succeeded or failed. Older actions without
+  a saved tool name are still searchable only by the chat text. **Update the server too if you use a joined server.**
+- On Linux with GNOME or Cinnamon on X11, the Dynamic Island no longer shows a large box of old
+  pixels from other apps at the top of the screen when it has nothing to show, for example when
+  "Show idle island" is off.
+- An agent can now see a CAPTCHA that opens on a sign-in page after OpenBot typed the password. Before,
+  it got no picture of the page and had to ask you to take over. The picture shows only the CAPTCHA,
+  not the rest of the page. On a joined server, the server must also have this version.
+- The agent browser no longer reports a security check on a page that only keeps hidden Akamai
+  check elements, for example an empty search result in a web mail inbox. Before, the agent waited,
+  then asked you to take over a tab with nothing to solve.
+- A change to your Proactivity settings, name, picture or chat color on one device now shows on your
+  other devices at once. Before, the desktop app, the web client or the phone could keep the old
+  values for up to an hour.
+- After you stop an agent's Computer Use, the agent can use it again in its next turn. Before, an agent
+  that gave its Computer Use session a name was refused each time, and could try again and again.
+- A click on the name of a chat file that OpenBot cannot preview, such as a PowerPoint file, now
+  opens the file in its app on your computer. In the web app, the file downloads. Before, the click
+  did nothing.
+- When an agent cannot find an OpenRouter model, it now tells that a model that is new on OpenRouter
+  shows only after Pi adds it to its model catalog, and how to use it now with a custom provider.
+  Before, it sent the user only to the privacy settings on openrouter.ai, which did not help. On a joined server, the server must also be on this version.
+- The app stops for less time while it removes old activity and compacts imported history. Before,
+  this work ran in long blocks, and windows and joined servers did not answer until a block ended.
+- The app answers other requests while it imports a long provider history. Before, it could stop for
+  many seconds.
+- The window no longer waits for the audio device to prepare the reply sound. Before, the window could
+  stop for a moment after a start or when a reply ended, mostly on Windows.
+- Long chats and agent lists with many pictures draw with less layout work.
+- On Windows, the app no longer writes a crash report of a browser page that does not answer before it
+  opens the next page. Before, this could stop the app for several seconds.
+- A custom agent chat works again after you change the agent's model. Before, when the agent could
+  not open its earlier session, for example because its old model was removed, each message failed
+  with "Could not restore model". The agent now starts a new session and gets the chat history.
+- When you ask an agent about CarPlay or "Only my voice", it now tells you where these settings are
+  in the phone app: Settings > Voice > Conversation. Before, the agent found no such setting and
+  could say that OpenBot has no CarPlay.
+- Show the Apple Health card with **Share** on the phone when a routine or another thread asks for
+  Health data. Before, the phone could show only a private text field. Vault and location requests in
+  a thread also show their own card again. A joined server must also be on the new version.
+- Show each photo only once in the image viewer, and dim the photos beside the selected photo. Before,
+  a message with 2, 3 or 4 photos showed some photos two times beside the selected photo, and with
+  tall photos, such as full-page screenshots, it was hard to see which photo was the selected one.
+- The teammate reply list above the message box now says "All replies in" when every teammate has
+  replied. Before, it still said "Waiting for replies" at 8/8 while the agent finished its turn. The
+  replies, their "Steer" buttons and the count do not change.
+- Dictation in a chat, with a model on this computer or a saved voice server, no longer loses a
+  recording when the transcription fails or comes back empty. The error shows "Try again", which
+  transcribes the same recording again and puts the text in the message box. The recording stays
+  when you open another chat and come back.
+- When such a recording of one minute or more comes back as only a few letters, OpenBot no longer
+  adds that text or sends the message. It shows "Only a small part of this recording was
+  transcribed." with "Try again", and your typed text stays in the message box.
+- A Gemini reply shows in the chat when a background command or a timer wakes the agent in the same
+  turn and the agent uses one more tool. Before, the full reply went into the work steps, with no
+  menu, and only the short text after it showed. An agent on a joined server needs the new version on
+  that server.
+- Escape in the open model list of the agent settings panel now closes only the list. Before, it also
+  closed the panel.
+- An agent can now join a Google Meet call on a slow connection. Before, OpenBot stopped after 45 seconds
+  while the page was still loading, and told you that Google Meet did not show the guest form or did not
+  confirm the request.
+- When you send a message from the OpenBot extension in Chrome and your tab sharing stops before the
+  agent uses your tabs, the agent now tells you to turn on "Share browser tabs" and send the message
+  again. Before, the agent found no tabs and could not tell you why. The server must also be on this
+  version.
+- When the program of a custom agent is missing, for example after "Remove runtime" in the ACP
+  registry, the alert now names the agent and tells you how to install it again or change its
+  command. Before, it showed only "The agent could not continue. Try again." The alert shows one
+  time, not at each provider refresh.
+- Chats keep their context when OpenBot automatically creates or updates a skill. Previously, the next message could start a new session and lose details from earlier messages.
+- On a joined server, some MCP apps refused sign-in before the sign-in page opened. OpenBot now tries another return address. The server also needs this update.
+- Sign in to ElevenLabs, and other MCP servers that do not register apps, from the phone app or
+  openbot.run/app without copying an address. Before, the browser stopped on a `127.0.0.1` page that
+  did not load. Now the sign-in returns to OpenBot. The joined server must also be on the new version.
+- When Windows security settings, such as Smart App Control, block a file of a new provider version,
+  OpenBot now says so. Before, a blocked Cursor update said only that the version cannot be read or that
+  the new version did not start.
+- When Windows blocks a provider update and an earlier version works, OpenBot now says that it keeps
+  using the current version, and it connects that version again.
+- A video or audio file in a chat keeps playing when its message or the chat updates. Before, the player
+  went back to the start and stopped, often after a few seconds while the agent worked.
+- The blue dot on the thread menu button now shows only when a thread in the menu also shows its blue
+  unread dot. Before, a thread that was still working, waiting or failed could keep the dot on the
+  button, and no thread in the menu showed which one it was.
+- A thread that failed now shows the blue unread dot while it has replies that you did not read. When
+  you open it, the failed mark shows again.
+- A workflow with a GitHub trigger now shows "Events lost" in its Events history when OpenBot was closed, restarted or updated. Before, GitHub events that arrived during that time were lost and the history showed nothing, so you could not know that you must check GitHub.
+- Install ChatGPT (Codex), OpenCode and other provider runtimes on Windows when the Windows user
+  folder name has letters such as `ą`, `é` or `ü`. Before, the download completed but the install
+  failed with a wrong antivirus message.
+- The Chrome extension now tries again by itself when the connection to your server stops before
+  the server answers, for example during a short network or service problem. Before, the side panel
+  showed "The connection to Signal closed before the host answered." and waited until you clicked
+  Retry.
+- When a server cannot create an agent because its AI provider is signed out, off, not downloaded or
+  has no model, the app now shows this reason. Before, it showed only "Request failed.". The server
+  must also be on the new version.
+- When Claude stops a turn at a spend limit and its usage limit also resets later, the agent now
+  moves to another pooled account or to its backup model, or the message waits for the reset. Before,
+  the message failed with the "run /usage-credits" error and was lost.
+- Show the notice "OpenBot installs the update when the agents are idle" again when you click
+  Restart again during the wait. Before, after you closed the notice, a new click on Restart showed
+  nothing, and it looked as if the click did nothing.
+- When the sign-in to an app failed or must be done again, an agent that tests the app now says that the app needs a sign-in, and gives the reason. Before, the agent said that the app was ready when the app showed some tools without a sign-in.
+- When you have more than one server, the new-agent screen now says where the agent will run, for
+  example "Runs on this computer" or "Runs on" and the server name. Before, the screen did not say
+  it, and an agent could start on another computer when you expected it on this one.
+- An agent that gets a teammate's result for your request no longer stops with no answer to you. Before,
+  when the agent did some steps on the result and then ended its turn with no text, the chat stayed at
+  its "waiting" message, with no notice. Now OpenBot checks the work against your request: the agent
+  continues and gives you the result, or the chat says that it did some steps but did not answer. A
+  teammate update that wants no answer stays quiet. The server must also be on the new version.
+- A one-time routine could show “Done” when Claude stopped before the work started. OpenBot now retries up to three times if Claude stopped before it received the message. The routine list shows the recorded result. Update the server to get the retries on a joined server.
+- On a Linux server, the agents' browser keeps WebGL after a GPU process crash, so sites such as the Figma
+  editor still open after the server starts again. Before, one crash turned off WebGL at each later start.
+  If the GPU process of a server stops 10 times in a minute, the next start still turns off WebGL, so
+  the server does not restart without end. The server must also be on the new version.
+- Long instructions entered with Computer Use now appear faster in the routine editor. Previously, the window could stop responding for more than a minute.
+- In a WhatsApp group set to **Mentions only**, the agent now knows when a message mentions the linked
+  number. Before, an agent with the instruction to act only on a direct mention could stay silent on a
+  real mention. In a group set to **Every message**, a mention that comes right after another message
+  of the same person is no longer missed.
+- A Gemini agent can now continue an app action that waited for your approval in the browser, such as
+  an Executor request. Before, the agent ran each app tool in a new connection, so after you approved,
+  the app did not find the request.
+- In Server settings, "Another OpenBot computer" on the Import page now opens Transfer, also when the
+  settings search has text in it. The search box becomes empty. Before, nothing happened when the
+  search did not show Transfer. The "Set up" link to Remote desktop in Members works in the same way.
+- A server now repairs its update helper by itself when the helper stops. Before, an update that you
+  started in Server Settings > Updates showed "The update download stopped" each time, until somebody
+  restarted the server. Now the server starts the helper again within about one
+  hour, and the waiting update continues. An install request that already showed "Could not install
+  the update" does not restart the server later. A server that has this problem now gets the fix after
+  its next restart.
+- Give the agents of a channel a new handoff budget when you send a follow-up to a task. Before, the
+  handoffs to the subtasks that your follow-up replaced still counted, so the task stopped soon after
+  with "passed this task between them too many times", although no loop occurred. A typed "continue"
+  now also starts a stopped task with a new budget, as the **Continue** button does. On a joined
+  server, the server must also be on the new version.
+- A message could stay queued after OpenBot switched to a backup model. The backup now runs the message automatically. For a joined server, update the server to get this fix.
+- Shared computers: when you ask an agent in a channel to use the computer that you share with the server, the agent now tells you that this works only in its direct chat, because all channel members read the channel. Before, it sent you to the "Share this computer with agents" setting, although sharing was already on and a new try failed the same way.
+- An agent that gets an update or a result from a teammate no longer shows a reply that says only
+  "No response requested." in your chat. Such a reply in a chat that you started stays. For an agent
+  on a joined server, the server must also be on the new version.
+- When a Pi agent with Workspace only access stops because the sandbox blocks a write, for example from
+  a Pi extension that saves its own data, the failed message now says that Workspace only blocks it and
+  that you can try Full access. Before, it showed only "Pi process closed (1)" or told you to send the
+  message again.
+- The news articles and guides on openbot.run match the current app again: WhatsApp agents and
+  linked numbers, Marketplace apps, sharing an agent with a link, Server settings > Providers,
+  routines, agent access, hosted server data, product analytics and OpenBot credits. Six guide
+  screenshots show the current app.
+- When a license cancel fails, the window now shows the error. Before, the error was behind the window.
+- A channel opens again when the app cannot read one of its stored messages. Before, that one message showed "Invalid stored channel message." in place of the channel, and after a restart it stopped the start of all agents, so other devices showed this computer as offline. Now the app repairs the message when it can. When it cannot, the channel does not show that message, and all other messages and agents work. On a joined server, the server must also be on this version.
+- Settings > Computer Use now shows when the Computer Use driver stops, with a "Try again" button.
+  Before, it showed "Computer Use is ready" while agents had no desktop controls.
+- The agent dock above other apps no longer covers buttons and switches in the OpenBot window. While
+  OpenBot is in front, the dock goes into the screen edge when you do not use it. Move the pointer to
+  the edge to show it. Over other apps, the dock stays as before.
+- An agent now finds the Remote desktop page when you ask it about remote desktop, remote control or Sunshine, and tells you where to open it. Before, the agent said that OpenBot has no remote desktop. On a joined server, the server must also be on the new version.
+- Keep a routine's schedule when you press a key while one of its schedule choices has focus. Before,
+  one letter or arrow key changed the choice and saved it at once, for example "Daily" on weekdays
+  became "Weekly" on Monday only, often with no sign of the change. Now a key that would change the
+  choice opens the menu instead, and the schedule changes only when you select a new choice in it.
+- A custom provider now accepts a model ID that has spaces, such as `OpenAI GPT OSS 120B`. Before, the
+  form refused it, so you could not use that model. The server must also be on the new version.
+- Steer and Stop now act on the work that the chat shows when Claude continues its own work while a
+  routine or an awaited event runs in the same chat. Before, Steer did nothing and the message stayed
+  in the queue, and Stop ended the routine and not Claude's work. **If you use a joined server, update the server too.**
+- When you share Chrome tabs through the OpenBot extension and its connection drops for a short time,
+  the agent now waits and continues in your Chrome. Before, the shared tabs disappeared at once and
+  the agent could not find them. After a longer drop, the agent knows that the connection dropped,
+  and a message that you send before the tabs are back can still use them. A server must also be on
+  this version.
+- In a Slack thread where an agent already replied, a mention of @OpenBot used to go straight to the agent. It can now start a workflow when the message matches the trigger’s “Text contains” filter. If you use a joined server, update the server to get this fix.
+- A connection test in chat could make a request for more access look like a lost sign-in. OpenBot now explains when it kept your sign-in for other tools and names the extra permissions when available. **If you use a joined server, update the server too.**
+- OpenBot could say a timer was set when it had only scheduled a chat reminder. If it cannot start a timer or alarm, it now asks before scheduling a chat reminder instead.
+- A file button in a chat now opens the right file when an agent writes a shared file path as plain
+  text and a file or folder name has spaces or brackets, such as `logo (final).ai`. Before, the button
+  showed only a part of the name or "Shared file", and a click said that the path was a folder or that
+  the file was not found.
+- The button of a shared folder in a chat now shows the name of the folder. Before, it could show
+  "Shared file".
+- An agent that OpenBot continued automatically no longer stops with "It cannot continue by itself
+  again" only because the last check did not see the work of the earlier turns. The check now reads
+  the steps of all turns of the request.
+- Ask about the screen now also works on a Linux Wayland desktop with more than one monitor, such as
+  Hyprland, when OpenBot must use screen sharing to take the picture and the monitor under the
+  pointer has a different shape from the other monitors. Before, it failed with "The screen capture
+  failed. Try again." When OpenBot cannot tell which monitor the system captured, it now says so,
+  and suggests that you attach a screenshot to the chat instead.
+- When an agent cannot use your computer because you do not share it, the agent now gives the correct steps: in the OpenBot desktop app on that computer, open the server that runs the agent, then Server settings > General > Your computer, and turn on Share this computer with agents. When you write or speak to an agent in OpenBot on the same computer that runs the agent, the agent now uses that computer directly, with no sharing. Before, the agent sent you to a setting that you could not find, and a search of the settings did not find it.
+- OpenBot no longer closes about two minutes after each start when a Codex or Claude chat has a very
+  large turn. Before, it ran out of memory while it imported the chat history, and it started the
+  same import again after each restart.
+- When a website in the OpenBot browser asks for text in a pop-up (`prompt()`) after a click, the page
+  now gets Cancel instead of an error. The agent checks the page and tells you when you must do that
+  step in your own browser, instead of trying again and again.
+- An OpenCode agent that continues by itself after a background job can run commands and edit files
+  again. Before, its first command or edit could wait forever, and the next message then failed with
+  "OpenCode stopped responding". Stop now also ends a command in such a turn. On a server, the server
+  must also be on this version.
+- Chrome extension: when openbot.run does not recognize an extension, the page now says to install
+  OpenBot from the Chrome Web Store, and when an email code is an option. It no longer shows an
+  Allow button that always fails.
+- ChatGPT agents get the tools of an MCP server again after a successful **Test connection**, also when
+  the server gave an empty or old tool list at the start of the chat. Before, the test said that the
+  server was ready, but the chat could stay without the tools. On a joined server, the server must also
+  be on the new version.
+- Keep a skill that the chat review saved in the skill library when the agent cannot reload its
+  skills after the install. Before, the skill stayed installed for the agent but was gone from the
+  library. The review then asked to add lessons to it, and the agent could not save them.
+- The chat review no longer asks to add a lesson to a skill that is not in the skill library.
+- When a skill is installed for an agent but is gone from the skill library, the agent now gets the
+  steps to save it again. Before, it only read that the skill does not exist.
+- A routine run and its workflow step now show "failed" when a custom ACP agent, such as GitHub
+  Copilot or Hermes Agent, answers only with a notice that the model did not run: the prompt and the
+  tools are larger than the model's context, or the provider's automated check refused the content.
+  Before, the run showed "succeeded" and the notice was its result. A chat turn with such an answer
+  also shows the notice as an error.
+- The Chrome extension side panel now shows the card when an agent asks you to approve an action, for example to send an email, and you can allow or deny it there. Before, the side panel showed only that the agent was working, and you had to open the desktop app to approve it.
+- An agent's browser screenshot in the mobile, tablet or a custom viewport no longer squeezes the page
+  into a narrow strip when the browser panel changes size during the capture. The agent gets a
+  readable image, or a clear message to take the screenshot again.
+- Stop the automatic "continues" turns while an agent waits for an event that it opened a wait for, such as
+  the end of a background job. Before, a teammate's reply or a status question in the same chat made the agent
+  check the same job again several times. Other work in the chat still continues.
+  Update the server too, when your agent runs on a joined server.
+- OpenCode Go agents now use the key that you saved in OpenBot, even when OpenCode on the same computer still has an older key. Before, the old key was used, so a new key did not help. On a joined server, the server must also be on this version.
+- When Claude refuses the sign-in, the `CLAUDE_CODE_OAUTH_TOKEN` or the API key of your own Claude
+  account, the provider settings now show the problem and what to fix. Before, the account stayed
+  "Connected". Your agents still try each message, and the account shows as connected again after a
+  reply works or after you fix the problem there. On a joined server, the server must also be on the new
+  version.
+- Gmail, Google Drive, Docs, Sheets, Slides and Calendar connect again when you are signed in to
+  OpenBot. Before, OpenBot could ask you to sign in to your OpenBot account first, and Try again did
+  not help. OpenBot now connects this computer to your account again by itself.
+- An agent no longer moves again and again to a backup model that also fails. Before, when the last
+  backup model failed, OpenBot did not remember it, and at the next error of the agent's own model it
+  showed "Provider error. Switched to" that backup again. Now OpenBot skips that backup until its
+  failure hold ends.
+- When you click or type in a page that an agent uses in the full browser view, the agent now waits
+  until you click "I'm done" or leave the page. Before, the agent could move the text cursor while
+  you typed, and your text went into the wrong field.
+- A card that asks "Confirm: Send email?" keeps this step when you open a different agent and come
+  back, or when the browser app connects again. Before, the card showed "Send email" again without a
+  message, and the email was not sent. This applies to each agent card with a second step.
+- A failed upload could use a site slot while the site list was empty. OpenBot now frees the slot when the upload cannot continue. If OpenBot cannot confirm publication, it explains how to check the site and try again. For a joined server, update the server too.
+- When an agent asks another agent to stop, OpenBot now cancels the caller's queued requests even if the other agent is still starting a turn. Previously, those requests could run later. **If you use a joined server, update the server too.**
+- A Hermes agent gets OpenBot's tools again when Hermes was too slow to load them as a chat opened. OpenBot now opens the session once more, so the agent can reach its teammates, use the browser and attach files. When the tools still do not load, the chat shows one warning that tells you to start a new chat.
+- With "Open external links in" set to OpenBot, a link in a chat with an agent on a server that you made with "New server on this computer" now opens in the Browser panel. Before, it opened in the default browser. Links of servers on a different computer still open in the default browser.
+- OpenBot now tries once more if the provider stops before it gets your message. Previously, the message could fail before work started. For a joined server, update the server to get this fix.
+- On Hyprland, the area around the Dynamic Island and the agent dock stays clear on scaled displays. Before, a dark blur could cover the chat behind them.
+- You can move, hide, restore or unpin the agent that setup created. You cannot delete it. Copies keep their usual controls. To hide Delete agent for this agent in the apps, also update the server.
+- Moving a pinned chat to a folder from its menu now removes the top pin after the move succeeds.
+- If you select a connected plan and immediately skip setup, OpenBot keeps that plan. It no longer uses a different connected provider when you resume setup.
+- During desktop setup, each question moves into the chat when you answer it. The reply opens in place. Back keeps your other answers. If you change your tasks, OpenBot asks for a new weekly task.
+- Setup shows the actual download and save progress. You can open your workspace as soon as you finish the questions.
+- Desktop setup now shows the **Help make OpenBot better** checkbox even when analytics is already on. You can change the setting before you choose an AI plan.
+- If you skip setup or restart OpenBot during setup, your answers stay. Setup continues at the same question. After a skip, your first chat shows the tasks that you already selected, and you can finish setup later, also after your first message.
+- You can skip setup before you select a task.
+- If you start for free immediately after you open OpenBot, setup waits until the free models are ready. If they are not ready, the message tells you to check your internet connection.
+- If a server of your account does not answer during setup, the message shows below the list and setup stays open. Back on the first question goes back to the list of your servers.
+- The small reply preview (Dynamic Island) now continues to update while an agent writes.
+- If the free model does not download, setup shows the error and goes back to your question. You can also cancel the wait.
+- If you use the keyboard as a setup question appears, focus stays on the option you select.
+- After a restart, a provider could show the setup instructions as a message from you. OpenBot now keeps that copy hidden.
+- When a new agent says hello, it no longer sends an extra message about work that it does not have. The first question in a new workspace now appears after the greeting.
+- In a small window, the first setup question now shows **No, start for free** without scrolling.
+- During sign-in, you can click any box of the code field and type the code. Before, a click in the middle put the code in the wrong boxes and sign-in did not continue.
+- If you type the name of an AI plan that OpenBot does not know, setup now shows the list of plans and asks you to choose. It no longer selects a different plan for you.
+- Your first chat now opens with the full sidebar. Promotion cards stay hidden until you start your first chat.
+- A file name in an agent's reply now opens the file that the agent attached in an earlier reply of the same chat, when the file is not at its path. Before, the link showed "Nothing exists at … in the agent workspace" when the file was attached in an earlier reply, for example from the Shared folder. When the agent attached more than one file with that name, the link shows the message as before.
+- An agent now continues its work after a task that it started ends. Since 0.90.0, the answer of the
+  task showed in the main chat, but the agent did not see it until the next message. The answer still
+  shows at once, and the agent does not write a new message when it has nothing to add. On a joined
+  server, the server must also be on the new version.
+- Show the correct help when Gemini cannot read a file in a chat. Before, OpenBot said that the model
+  could not read an image, also when the message had only text, and told you only to try again. Now
+  the message says that a file could not be read and tells you to select a different model if the
+  error continues. Update the server too, when your agent runs on a joined server.
+- Start a new Devin or custom agent session when the agent cannot open its saved session and gives
+  only "Internal error", for example when the Devin session database is damaged. The agent continues
+  from its OpenBot chat history. Before, each message to the agent failed with "Internal error".
+  Update the server too, when your agent runs on a joined server.
+- A Claude API key that you add while your Claude account is connected now connects at once. Before, its
+  account could stay in an error state with "Claude request timed out: account/read", mostly on Windows,
+  because OpenBot waited for a slow Claude CLI check that the saved key does not need.
+- The New Relic MCP sign-in now works for an agent on a joined server. Before, New Relic showed "unexpected_error" after you pressed Sign in. The server must also be on the new version. In the web client, in the phone app and in OpenBot older than 0.70.0, paste the address from the browser when OpenBot asks for it.
+- After you rename an agent, the sidebar previews ("Assigned to …" and `@` mentions), the card of a stopped task, the "In this chat" list and the waiting-reply previews show the new name. Before, they kept the old name until a new message came. On a joined server, the server must also be on this version for the sidebar previews.
+- Show your first message in a new chat thread as soon as you send it. Before, it showed only after
+  the agent's provider started, which can take some seconds on Windows. If the provider cannot start,
+  the message now stays in the thread with the error. For an agent on a joined server, the server
+  must also be on this version.
+- On a joined server, a member now sees an owner-only button on an agent card, such as Approve on a
+  risky action, turned off, with the note "Only the server owner or an admin can choose this action."
+  Before, the button looked ready, but each press failed. The other buttons still work, and members
+  can still press Send on a team mailbox email. The server must also be on the new version.
+
+## [0.94.1] - 2026-12-22
+
+### Changed
+
+- When an agent picks a color that OpenBot does not have for a new or changed agent, the error now
+  names the colors it can use, so the agent can choose the nearest one. Before, the error only said
+  that the color was invalid. Update the server too, when your agents run on a joined server.
+- When "Ask before switching" is on and a usage limit stops an agent after its work started, the chat
+  now says why the agent continued on a backup model with no question: the work had started, so it
+  continued on the first available model in the backup order.
+
+### Removed
+
+- Remove Excalidraw from the Apps catalog until OpenBot can show the views of MCP apps. Before, the
+  agent said "Diagram displayed!", but no diagram showed in the chat. Agents now draw a diagram that
+  you can see in the chat. An installed Excalidraw app stays in your apps.
+- Remove HeyReach from the Apps catalog. HeyReach lets only the apps that it accepted in advance
+  sign in, and OpenBot is not one of them. Before, Connect opened a HeyReach page that said "This
+  app is not allowed to connect to HeyReach", and the app never connected.
+
+### Fixed
+
+- OpenBot uses much less CPU and GPU while it is idle. The plush on the "Your Year with OpenBot" card
+  in the sidebar now moves only while the pointer is on the sidebar. Before, it moved all the time.
+  At the first start after an update, the "What's new in OpenBot" dialog then made the graphics
+  process use up to one full CPU core.
+- A background OpenCode subagent could show “Stopped” when the main agent finished its turn. Its card now stays up to date while the subagent continues to work.
+- OpenCode agents no longer fill the server's memory with copies of the MCP servers from your own
+  OpenCode config. With OpenCode 2.4.3 or later, OpenCode now stops these servers in an agent folder
+  that had no chat for 10 minutes, and starts them again at the next message. Before, each folder kept
+  its copies for an hour, so on a busy server messages could wait with "This server is low on memory".
+  A value that you set yourself in your OpenCode config still applies.
+- When a channel has 32 memories, its agents now make room for a new fact: they remove a memory
+  that an agent saved and that is no longer true, or combine two related ones, in the same step as
+  the save. They tell you which memories they removed. Agents cannot remove a memory that a person
+  saved unless you ask for it. When people saved all 32, the agent tells you that the fact was not
+  saved. Update the server too, when your agents run on a joined server.
+- When you mention the X agent in a reply to a post with a video or a GIF, the Chrome extension now
+  sends the agent the preview picture of the video. Before, the agent got no media link for these
+  posts and could not see them.
+- When an agent sent a follow-up to one of its tasks while the task still worked, the answer of the
+  current task turn did not come back to the main chat. Only the answer to the follow-up came back.
+  Now each finished answer comes back. Update the server too, when your agents run on a joined server.
+- When Google asks you to verify your Gemini account, OpenBot now checks the Gemini usage again within
+  about five minutes. After you verify the account, the "Google must verify this account" status goes
+  away at that check. Before, it could stay for up to an hour, also while your Gemini agents answered,
+  and for an added Gemini account it stayed until you opened OpenBot again. When your agent runs on a
+  server, the server must also be on this version.
+- Dictation with the Whisper large-v3 turbo model no longer adds words that you did not say, such as
+  "Thank you." or "Dzięki za oglądanie!", after a long pause in one recording. Before, each pause of
+  about a minute or more could add such a phrase to the message. Update the server too, when you
+  dictate in the web app on a joined server.
+- Computer Use on a shared computer: a server agent can use the computer again after it stops using it for 5 minutes, for example while it waits for your answer. Before, each later action failed with "session has ended" until OpenBot started again on the shared computer. Update OpenBot on the shared computer; the server does not need the new version.
+- In the full browser view, the message box now sits in its own strip below the page. Before, it
+  floated over the bottom of the page and covered page controls there, such as the message field of
+  WhatsApp Web. Cards from the agent can still show over the page while they are open.
+- A Claude agent in a channel no longer posts its result a second time when it must first wait for
+  another member's answer or result. Before, Claude Code asked the agent for a visible answer after
+  OpenBot told it to wait with no text, so the agent wrote its result again in an extra turn.
+- A Gemini (Antigravity) agent now shows the task progress card for multi-step work, as other agents
+  do. Before, when an agent moved to Gemini while its plan still had an open step, Gemini could not
+  close that step, and the agent continued by itself again and again on the same step. On a joined
+  server, the server must also be on the new version.
+- A Claude Code agent now keeps its reply language when a background command or a monitor wakes it. Before, the notification that wakes the agent is English text from Claude Code, and after a context summary the short replies to these notifications could change to English several times in a row.
+- A webhook routine no longer lets you give its signing secret to the agent while a new secret is on
+  the screen. Before, giving it made another secret, so the secret that you had just copied stopped
+  working and each signed request got an error. The button now shows again after you press Done. To
+  give the agent the same secret that you copy, give it to the agent first, then regenerate it.
+- Settings > Updates shows the result of an update check that finished while the OpenBot window was still loading. Before,
+  the page stayed on "Checking for updates" until the next automatic check, and the button did nothing.
+- On a Linux Wayland desktop, Computer Use clicks and typing work again after the desktop closes its
+  Remote Desktop session, with no OpenBot restart. When an input times out after earlier input
+  worked, OpenBot restarts the Computer Use driver one time, and the agent gets Computer Use back in
+  its next turn.
+- After a reset outside OpenBot, such as a plan upgrade or a reset in the ChatGPT account, held
+  messages and routines start again within one hour. Before, a model that the provider refused a
+  second time stayed held until the old reset time, which could be days away.
+- An agent now knows when a task that it starts must wait, and it can tell you why. By default, an
+  agent runs 4 threads at the same time. Before, OpenBot told the agent that each new task runs, so
+  tasks could wait for a long time with no sign in the chat. A joined server needs this version too.
+- An agent that calls the settings link, Marketplace suggestion or shared table tools with a wrong
+  value no longer shows a "Provider error" alert. The agent gets the reason, corrects its call, and
+  the failed step stays in the chat under "Show error".
+- After a password or code fill fails and the user selects "I'm done" on the browser card, the agent
+  now waits until the page has loaded again before it continues. Its next look at the page no longer
+  fails with "protected during authentication". When the page cannot load again, the agent tells the
+  user that the step must be done again.
+- An OpenCode agent with a DeepSeek or Gemini model no longer stops with "OpenCode stopped
+  responding" after 6 minutes while the model provider still prepares the answer. OpenBot now waits
+  as long as OpenCode does for these models, so OpenCode can send the request again itself first.
+- On Windows, a routine check script that is a PowerShell file (`.ps1`) now runs. Before, it did not
+  start, and the agent woke for each scheduled run, also when the script found nothing new. On a
+  joined server, the server must also be on the new version.
+- When you change the Instructions of an agent that runs on a custom ACP agent or Grok, the agent now
+  uses the new text from your next message. Before, it continued to use the old text until its
+  session closed.
+- An OpenCode agent on a model that reads only text no longer fails each message with
+  "messages[N].content[0].type has unsupported value image_url" after an image enters the chat.
+  OpenBot now says that the model cannot read the image and starts a new session, so the next
+  message works.
+- A large chat file on a joined server no longer stops at 100% after you click Download. Before, the
+  app downloaded the file first and then opened the Save window, sometimes on a window that you could
+  not see, and the card showed a Stop button that did nothing. Now the Save window opens at once on the
+  window where you clicked, and the download starts after you select where to save the file. If you
+  click Cancel, nothing downloads. Shared files and agent files from a joined server work the same way.
+- The Gmail "Send this email?" card now warns when Gmail changed the links of the draft to Google
+  redirect links, and shows the original addresses. The agent is also told, so it does not say that
+  the email has the original links. Before, the card showed the redirect links with no warning, and
+  the agent's summary could list the original links.
+- OpenCode: when the model writes a tool call as raw JSON, such as
+  `{"function":"websearch","arguments":{...}}`, the chat no longer shows that JSON as the reply. The
+  reply now fails with a plain message that tells you to try again or choose another model.
+- An agent delete no longer stays "already in progress" when the agent's provider does not answer.
+  Before, a provider (for example Cursor on Windows) that did not close the agent's session or stop
+  its process kept the delete waiting. Each later delete, from the sidebar or from an agent, then failed
+  with "Agent deletion is already in progress." until OpenBot restarted. Now OpenBot waits at most 15
+  seconds for each provider step and then continues the delete.
+- You can turn off a provider again after you open a workflow. Before, the workflow builder chat
+  started on ChatGPT and kept it, so turning off ChatGPT failed with "An agent uses ChatGPT" also
+  when none of your agents used it. Now the builder chat starts on a model that you can use, and it
+  moves to such a model when its provider is off. On a joined server, the server must also be on
+  the new version.
+- An agent now does more than you asked less often after the automatic finish check. When your request was limited, for example "cancel only your own tasks, the rest I will ask for myself", and the agent said which items it kept and why, the check often told the agent to change those items too, so it paused or changed things that you did not name. Now the check does not count the items that the agent kept on purpose when your request did not name them. Items that your request names are still checked.
+- Keep an agent on the model that you choose while it works on a backup model after a usage limit or a
+  provider error, also when you click the backup model that it already uses in the model picker of the
+  chat, the agent settings or the dashboard. Before, the click did nothing, and the agent went back to
+  its old model when the limit ended. A change of the effort only still goes with the agent back to its
+  old model. Update the server too, when your agent runs on a joined server.
+- Draw a Sankey chart on a Dashboard page with many items in one column at a height that fits them,
+  and keep the name and the amount of each item apart from the labels next to it. Before, a Sankey
+  chart with about 10 or more items in one column showed all flows as thin lines from one point, and
+  the labels overlapped.
+- On Linux, when OpenBot crashes or the system stops it during an agent turn, the agent's process now
+  stops too. Before, the old process continued the turn without you: each step that needed an
+  approval failed with "Stream closed", it used tokens, and it wrote into the same chat as the agent
+  that continued after the restart. macOS and Windows do not change. On a joined server, the server
+  must also be on the new version.
+- The Files panel of a chat now shows the files of the thread that is open in the chat. Before, it
+  showed only the files of the main chat, so a side thread showed "No files in this chat" or the main
+  chat's files. "Show in chat" now opens the message in that thread. A new thread that is not sent yet
+  shows no files. The Files panel of a side thread also updates when a new file arrives in it. Update
+  the server too, when your agents run on a joined server.
+- Move an Antigravity (Gemini) agent to its automatic backup model as soon as Google says that the
+  quota is used up. Before, when Antigravity kept the turn open after its quota message, the agent
+  stayed "working" for 15 minutes and then stopped with "Gemini stopped responding", and no backup
+  took over. On a joined server, the server must also be on the new version.
+- Buy credits shows the amounts above the slider without overlap in a narrow window. Before, the amounts ran together, and in the narrowest window the price and the Pay button covered the slider. Now the page shows only the amounts that fit. It always shows the selected amount, and the lowest and the highest amount when they do not touch it. The price goes under the slider. You can still click each mark to select its amount.
+- On Windows and Linux, Access no longer shows Workspace only for agents whose provider can use it on
+  macOS only, such as Antigravity and Pi. Before, the Access menu and the agent settings that agents
+  read showed it, but saving it failed with "Workspace only is available for this provider on macOS
+  only". An agent that already has Workspace only still shows it.
+- While the voice model downloads after a click on the microphone, you can now type and send a
+  message, and the microphone button becomes a button that cancels voice input. Before, Send and
+  Enter stayed off until the download ended, with no way to stop it. A send or a cancel stops only
+  the voice input: the download continues, so the next click on the microphone is faster.
+- When you delete an agent, its shared tables no longer stay locked. Ask any other agent to remove or
+  change such a table, and it can do it. Before, each agent refused because the table belonged to the
+  deleted agent. A table of an agent that still exists stays protected, and you can still delete each
+  table in agent settings, Tables.
+- A Claude agent now keeps all of its instructions (AGENTS.md) after its chat is summarized. Before,
+  an instruction file longer than about 10,000 characters came back only as its first lines, so the
+  agent forgot most of its rules after each summary. On a joined server, the server must also be on
+  the new version.
+- A custom provider with no saved API key now shows its own message when it refuses a request because
+  of a plan or input limit (HTTP 402). Before, the chat said that the provider needs an API key.
+- Messages in a chat no longer jump when older messages load. Before, the "Loading older messages…"
+  line showed and disappeared above the messages, and moved them each time. Now the line keeps its
+  place while the chat is open, also after the oldest message has loaded.
+- When OpenCode cannot reach its own local service on the computer that runs it, OpenBot now says
+  that a firewall, a security app, or a proxy or VPN app can block it, and that you can let
+  OpenCode through in that app and try again. Before, OpenBot showed only "OpenBot could not
+  connect OpenCode. Try again." or an internal error. On a joined server, the server must also be
+  on the new version.
+- A Gemini agent no longer stops in the middle of its work when Google refuses a request with
+  "Request contains an invalid argument". OpenBot now continues the request one time in a new Gemini
+  session, with the steps that the agent completed, so a long task, a teammate request or a routine
+  continues without a new message. When Google refuses the continued request too, the error text no
+  longer says that an image can be the cause. On a joined server, the server must also be on the new
+  version.
+- When an agent on a second account of a provider creates a teammate, the teammate now gets the same
+  provider, model, effort and account. Before, when only that account had the agent's model, the
+  teammate started on a different provider, or the request failed with "Connect Claude to continue."
+  or "Model … is not available".
+- Gemini agents now get each result of OpenBot's tools, such as the browser and teammates, as a plain
+  reply instead of a stream. Before, on some Windows computers a tool could fail with "request
+  terminated without response" when the stream did not arrive. On a joined server, the server must also
+  have this version.
+- Agents on macOS and Linux keep working when your computer is slow to give the folders of your
+  command-line programs, for example just after it wakes. Before, an installed ChatGPT, Claude or
+  other provider could show "Not downloaded", and all agents could wait for hours. Now OpenBot
+  remembers the folders, and looks again by itself when it could not read them at the start. For
+  agents on a server, update the server too.
+- When an agent shows a card to send a bug report or an idea to the OpenBot team, you can now write
+  in the chat to change the text. The card closes, nothing is sent, and the agent can show a new
+  card with your changes. Before, your message waited until you answered the card. A message from
+  another team member does not close your card. On a joined server, the server must also be on this
+  version.
+- After you select Not now on a report card, the agent can show the report again when you ask for it.
+- A Claude agent can send feedback, save a key to the Vault and use its other person-only tools also
+  when it reads your message only after its current work ends.
+- Show the provider's own reason when a custom provider refuses a request of an OpenCode agent, such as
+  a rate limit or a blocked region. Before, the chat always said that the API key or the account could
+  be wrong.
+- Open another server from the offline message in the web app. When the computer of the open server
+  is offline and another of your servers is online, the message has an "Open" button for that
+  server. Before, the message had only Details and Retry.
+- Do not open a hidden server when the web app starts and you have another server that is not hidden.
+- An agent on a server on this computer can send a bug report or an idea. It now shows the
+  approval card and sends the report with the account of the signed-in desktop app. Before, it said
+  that you were not signed in and gave only a GitHub link.
+- A question from an agent no longer shows choices that are only letters, such as "a" and "b", when the agent put the real text of each choice in a field that the question card does not show. The agent is now told to write the choice text in the label, and asks again with the full choices. On a joined server, the server must also be on the new version.
+- When you select Open on a browser step that an agent asks you to complete, you can type in the page
+  at once. Before, the page showed the field that the agent selected, but your keys did not go into
+  it until you clicked the page.
+- Keep a login, card or contact form from an agent open when you write a new message in the chat.
+  You can still save it later, and the agent gets the saved item. Before, the message closed the
+  form as "Closed by a new message", nothing was saved, and the agent had to ask again. Update the
+  server too, when your agent runs on a joined server.
+- Show the new replies of an agent chat in a desktop app that is joined to a server, also when the
+  server is slow. Before, if the app could not load a changed chat at once, the chat stayed on older
+  messages with no "Connecting" status until you sent a new message. Now the app tries again a few
+  times, and it loads the open chat again when you come back to the window.
+- On Linux desktops that run OpenBot through XWayland, such as Hyprland, the Dynamic Island no longer
+  takes the pointer and the focus from other apps in the clear area around it. Before, the pointer
+  anywhere in a large box at the top center of the screen moved the focus away from the app that you
+  worked in.
+- Show the choices of a plugin or app tool request ("Allow once", "Always allow" and "Don't allow")
+  in the app language. Before, they were always in English.
+- A message to a custom agent that runs Hermes Agent with a command other than `hermes`, for example
+  `hermes-acp`, now waits and starts when the agent is free after its process stopped during a turn.
+  Before, each message failed with "Internal error: session_busy". For an agent on a joined server,
+  the server must also be on the new version.
+- When an ACP agent, such as Hermes Agent, is still busy with a stopped turn and OpenBot cannot read
+  the chat history from it, the next message now gets its answer when the agent is free. Before, the
+  message could wait 5 minutes and then show "ended the turn with no answer". For an agent on a
+  joined server, the server must also be on the new version.
+- The Claude provider now says that a Claude sign-in needs a Claude plan that includes Claude Code.
+  The "API key" part of the Claude settings now says that an Anthropic API key works without a Claude
+  plan. In the first setup, the Claude menu next to "Connect" now also has "API key" when the server can
+  use a Claude key.
+  Before, an account without such a plan stayed on "Connecting" for 10 minutes, because Claude showed
+  a plan page and did not return to OpenBot. Then OpenBot showed only "OpenBot could not connect
+  Claude. Try again."
+- When OpenBot does not use a Bitwarden login in "Shared with OpenBot" for a site, the agent now tells you
+  which login and why: "Master password re-prompt" is on, its Match detection is "Starts with", "Exact" or
+  "Regular expression", or its website starts with `http://`. Before, the agent said that no login was saved
+  for the site and told you to add the address of the sign-in page to the login, which did not help.
+- When more than 8 models of a provider are turned off, your agent now knows that the models it does
+  not name are turned off too, and how to find them. Before, it could tell you that a model was
+  missing for no reason. To turn a model on, open Server settings > Providers, choose the provider,
+  and go to Models. For agents on a server, update the server too.
+- In a task from a linked server or an MCP app, an agent now says that Computer Use is not available in
+  that task. Before, it said that Computer Use was not ready and sent you to Settings, also when
+  Computer Use worked.
+- Devin now connects and signs in when you start OpenBot from Devin Desktop or Windsurf, or from a
+  terminal or an agent in it. Before, Devin stopped about 2 seconds after it started when that app was
+  closed. OpenBot then showed "The sign-in did not complete: the client disconnected" or "Devin
+  stopped before it answered", and the browser could not finish the sign-in. Devin could also ignore
+  its saved sign-in. Update the server too, when your agents run on a joined server.
+- When a provider CLI that OpenBot downloaded is damaged and does not start, OpenBot downloads it
+  again. Before, OpenBot could use an older installed CLI with no message, and the model list did not
+  show newer models. For agents on a server, the server must also be on this version.
+- A message to a Grok agent starts also when a different Grok agent finishes at the same moment.
+  Before, OpenBot could close the chat while it opened it, and the message failed with "Internal
+  error: failed to set session model". This occurred mostly when agents sent messages to each
+  other. For agents on a server, update the server too.
+- Show the pictures and files that a task attached in the agent's main chat when the task reports
+  its result. Before, the agent said that it sent the picture, but the picture was only in the task
+  tab.
+- Show which paid image or video request you answer when an agent asks for several at the same
+  time, such as "Generate an image · 2 of 6". Before, each Allow or Deny showed the next request in
+  the same card with almost the same text, so it looked as if the click did nothing. When the app
+  opens while many requests already wait and cannot know all of them yet, it shows the known count
+  with a "+", such as "1 of 4+", until it knows the full number.
+- When an agent adds or tests an MCP server in a task that it started, the Sign in card now shows in
+  the main chat. Before, the card was only in the task tab, and the agent told you to press a card
+  that you could not see. On a joined server, the server must be on the new version.
+- An agent no longer opens a Vault login card for an address that is not a website, such as an SSH
+  server. It tells you that the Vault keeps only website logins. Before, the card opened, and Save
+  always failed.
+- On a joined server, when a Vault card refuses a value that you typed, such as a website that is not
+  a web address, the server sends the reason as a refusal. Before, it sent the refusal as an internal
+  server error.
+- When Gemini loses its connection, the message no longer says that the connection was to Google. Before,
+  it named Google also when Gemini used your own gateway, so you could look for the problem in the wrong
+  place. On a joined server, the server must also be on this version.
+- When you type an address in the browser, OpenBot now offers "Switch to tab" only for tabs in the
+  same browser profile. Before, Enter could take you to a tab in the profile of another agent.
+- When an agent deletes its own API key and the Vault has another key with the same name, the agent
+  now learns that the Vault key remains and that you can delete it in Server settings > Vault.
+  Before, the agent got only "removed", so it could tell you that no key was left. For agents on a
+  server, update the server too.
+- Files in an unsent message or a draft no longer disappear when the window reloads or the app
+  starts again. Before, only the text came back, with the file names but without the files, so the
+  agent got a message about files that it never received. When the computer or the server still
+  has a file, it stays attached. When it no longer has the file, for example after it restarted,
+  the message box shows the file as "No longer available", and the message sends after you attach
+  the file again or remove it.
+- Show "Cursor lost its connection. Send your message again." when Cursor stops a turn with "Connection
+  stalled" or "HTTP/2 keepalive ping timed out". Before, the agent's reply showed only this error
+  text, and an agent that sent a request to a teammate got the error text as the answer. Now the turn
+  fails, and the agent that sent the request gets a note that it can send the request again. On a
+  joined server, the server must also be on the new version.
+- On Windows, Computer Use no longer stops for minutes when an app does not answer a click on a button,
+  such as **Yes** in a dialog. The agent now gets an answer after a few seconds and can continue. Before,
+  each later click and key also failed after 150 seconds. On a joined server, the server must also be on
+  the new version.
+- When you export a joined server in Server settings > Transfer, the app now shows "The server is
+  preparing the file…" and then how much of the file is downloaded and the time left. Before, it showed
+  only "Exporting…" until the end, so a large export looked stuck.
+- The size in the "Workspace files" row of the export now says that it is the size of the files your
+  agents made. The Shared folder is also in the file, and its size is not in that number.
+- Let "Sign in" connect a remote MCP server whose sign-in server does not give refresh tokens, such as
+  the official Penpot MCP server. Before, the sign-in stopped with "The sign-in server does not accept
+  OpenBot as an app yet". Now OpenBot registers again without the refresh token request and opens the
+  sign-in page. Such a server signs you out when its access token expires, so sign in again then. On a
+  joined server, the server must also be on the new version.
+- A Cursor agent with Workspace only access now searches the web and opens web pages without a card.
+  Before, it asked again for each search, also after you selected Allow.
+- When an agent made its chat shorter during a turn (it compacted the context) and then ended the
+  turn with no answer, OpenBot showed nothing, and the agent stopped. Now the chat shows that the
+  agent ended the turn with no answer, and a backup model runs the message again when you set one.
+  A `/compact` that you type still ends quietly. On a joined server, the server must also be on the
+  new version.
+- A webhook routine or workflow accepts JSON from senders that use a `+json` content type, such as
+  DigitalOcean alerts and other CloudEvents senders (`application/cloudevents+json`). Before, OpenBot
+  refused these requests with a 415 error.
+- Agents can read online videos again on a network or with an antivirus that checks secure
+  connections. Before, reading a video link failed with a certificate error, although the same video
+  opened in your browser. For agents on a server, update the server too.
+- When you reply to an old message in a long chat, the agent now gets the text and the file names of
+  that message. Before, the agent was told that the message was unavailable, and you had to send it
+  again.
+- The plan usage ring of a provider now comes back in the sidebar when the first usage check after a key
+  change, a sign-out, an account change or turning the provider off and on fails. Before, the ring could stay
+  hidden until the provider started again for a chat.
+- OpenCode agents with Computer Use can now read the Computer Use guide before they control an app.
+  Before, OpenBot told them to read a guide that OpenCode agents cannot open, so an agent could stop
+  and report that the guide was not available.
+- A routine with "Run once when OpenBot opens" now runs its newest missed time also when OpenBot closed
+  during its last run and the provider starts late or does not start. Before, the missed time was
+  skipped with "the last run had not finished", and nothing ran until the next scheduled time.
+- You can now turn off a skill that you or the agent changed. OpenBot keeps the changes and puts them back when you turn the skill on again. Before, OpenBot refused with "This skill has local changes. Save or reconcile both provider copies before disabling it." When the two copies of the skill have different changes, OpenBot still keeps the skill on, and now tells you to ask the agent to keep only one version. On a joined server, the server must also be on the new version.
+- Show the usage groups, the third window and the read state of each extra provider account on a
+  joined server, on the desktop and in the web client. Before, a second Antigravity account showed
+  only its Gemini windows and dropped the "Claude and GPT models" group, and an extra account lost
+  its third usage window and its "could not read usage" state. Now an extra account shows them, as
+  on the server itself. The server must also be on the new version.
+- A message from another agent that arrives after an agent asked for a new chat now waits in the
+  queue and runs in the same chat. Before, it could go into the ending turn and be lost without a
+  reply.
+- Before an agent makes pictures, video, audio or 3D with your credits in a connected app, such as
+  Higgsfield, its instructions now tell it to show a card with the cost and to wait for your yes, once
+  for the whole batch. Before, it could start at once and spend the credits without a question. It
+  does not ask when you already accepted the cost, or when a routine names the work. This is not a
+  spending limit, so check your credits before a large job.
+- When an agent asks you in text to accept a cost, the chat now waits for your answer. Before, the
+  agent could ask again, and the chat could say that the agent stopped before the request was done.
+- With a backdrop or the transparent window on, the text in Agent settings > Instructions no longer
+  shows through the bar with the file name, the folder and the Edit button when you scroll. The bar is
+  now solid while the text is under it.
+- Let ChatGPT agents use the tools of signed-in MCP servers such as PrestaShop. Before, the
+  connection test said that the server was ready, but the agent did not get its tools.
+- The routine editor now shows a routine that runs at a fixed interval, such as every 90 minutes,
+  with its interval and the time of its first run. Before, it showed a "Custom" cron text that did
+  not show the start time and was not always the real schedule: every 90 minutes showed as every
+  2 hours.
+- The routine settings in the agent's side panel now fit the panel in German, Spanish and
+  Portuguese. Before, a long value in "If the account is at its limit" made the screen wider than
+  the panel, and the copy buttons, the filter remove buttons and the ends of the text were cut off
+  on the right, mostly on webhook routines.
+- Keep the full instruction of a long routine when an agent changes the routine. Before, the
+  routine list showed agents only the first 1 000 characters of a long instruction, and an agent
+  could save that start over the full text, so each later run got a cut instruction. Now the list
+  shows no text for a long instruction, and the agent reads the full routine before it changes it.
+  Update the server too, when your agent runs on a joined server.
+- A wide search now ends when new sources add nothing. When you asked an agent to search "all sources", the automatic finish check could always name one more site, so the agent kept searching and answering again, up to 30 times. Now the request ends with the agent's answer when it checked several sources and the last ones gave nothing new. A site that your request names, or a number of results that is not reached, is still checked.
+- The MCP server test now shows the tools of a server, such as Lunacy 16, that has a fault in the
+  older MCP connection method but works with the newest one (2026-07-28). Before, it said that the
+  server is not an MCP server, while agents could use its tools. On a joined server, the server must
+  also be on this version.
+- Show "Cursor is not downloaded" with the download, not "The Cursor agent was found, but its version
+  cannot be read.", when the `cursor-agent` command on the computer starts another program, such as
+  Grok Build after the Cursor switch to the Grok CLI. Update the server too, when Cursor runs on a
+  joined server.
+- Workflows with a "New email" trigger now start a run for each new email. Before, a new email sometimes started no run and showed no error, most often the first of two emails that came close together, while the Email page showed the email as unread.
+- Browser: a page that an agent opens for you to keep or see, such as a chart, now stays open until you or the agent closes it, also after a restart. Before, the browser closed it after 1 hour with no use, while the agent said that it stayed open. Other agent tabs still close after 1 hour with no use. On a joined server, the server must also be on this version.
+- When an agent reads the saved messages of a WhatsApp group, a person that a message mentions now
+  shows with their name, such as `@Dan`, and your linked account shows with its own name. Before, the
+  agent saw only a long number and could not tell who was mentioned. A person whose name OpenBot does
+  not know yet keeps the number. Only messages that arrive after the update change. On a joined
+  server, the server must also be on this version.
+- In a confirmation card with long questions or long answers to choose from, each list of answers is
+  now below its question and uses the full width of the card. Before, the list was in a narrow column
+  beside the question, so the question broke into many lines and the chosen answer was cut.
+- OpenBot now shows the correct result when an installed OpenCode 1 compacts a chat. Before, a
+  compaction that worked showed "Compacting this chat failed", and after two of them OpenBot stopped
+  compacting the chat automatically. A compaction that failed showed as complete.
+- When Computer Use cannot connect to your signed-in Chrome or Edge because of the layout of its
+  window, for example tabs at the side, the agent now asks you to turn on remote debugging in the
+  browser, and then tries one more time. Before, the agent only got an error that pointed to the wrong
+  window, and could not connect.
+- Agents can click and type in your shared Chrome tabs again with the element references that the
+  OpenBot extension gives them. Since v0.93.0, OpenBot refused these references, and the agent had to
+  find the element in another way. For agents on a server, update the server too.
+- Connected apps such as Gmail, Google Drive and Linear, and the sign-in to them, now work on a slow
+  network, such as a phone hotspot. Before, OpenBot gave up on a connection too soon, and showed
+  "OpenBot could not reach the server" or "The sign-in response did not arrive in time" while the
+  browser still worked. For agents on a server, update the server too.
+- Joined servers: after "Delete history" in a channel with more than 100 messages, the desktop app and the web app now show the empty channel. Before, the old messages stayed visible until the server restarted, although the server had deleted them.
+- A Claude agent's "Waiting for background work…" line now has a "Stop background work" button.
+  Before, the line could count for hours or days when Claude Code kept a job in its list, and the
+  only way to clear it was to quit OpenBot. Stop ends the agent's background jobs, and the agent
+  keeps its chat. On a joined server and in the web client, the server must also be on this
+  version.
+- Name the file or folder that stops a server transfer export or copy, and say why: another program
+  uses it, OpenBot has no permission, or its path is too long. Before, the error only said "The
+  export did not finish" two times, with no cause.
+- OpenBot could keep sending updates after it checked the same browser page and nothing changed. On a joined server, update the server to get this fix.
+- The Schedule page no longer stops the app when a server has many routine runs. Before, each open,
+  update or close of the page stopped the window: for some seconds with about 10,000 runs, and for
+  many minutes with routines that run every few minutes.
+- A Transfer import, an agent copy or a large attachment to a joined server now continues where it
+  stopped when the connection is lost and comes back. Before, the server deleted the part that it was
+  getting, up to 8 MB, and the desktop app sent it again from the start. On an unstable connection, an
+  import could run for hours with a progress bar that did not move and no error. The server also no
+  longer leaves an empty folder for each connection. Update the server to get this fix.
+- Gemini goes back to a current version by itself when its downloaded program was changed outside
+  OpenBot. Before, OpenBot used an older version with no message, and the Gemini usage did not show.
+  For agents on a server, update the server too.
+- When another agent asks an agent to tell you something, the agent now writes it in its own chat.
+  Before, OpenBot told the agent that you do not see its answer there, so it could send the message
+  back to the other agent instead. On a joined server, the server must also be on this version.
+- An agent that writes to a busy teammate now learns why its message waits. Before, some messages
+  went into the teammate's running turn and others stayed in the queue with no reason, so the
+  sending agent could not explain the wait or react to it. Now it is told why the message waits,
+  that it starts by itself, and that you can click Steer when it is urgent. Update the server too,
+  when your agents run on a joined server.
+- Linux: when a Claude agent with Workspace only access cannot start its sandbox, for example in a Docker container, the chat now shows a warning that tells you to choose Full access or another provider, also when the failed command is a search such as `grep`. Before, the chat showed no warning when such a command failed with a `bwrap` error.
+- When team members can see an agent, the CRM access message now directs owners and admins to Server settings > Permissions. It previously named a Roles tab that does not exist. **If you use a joined server, update the server too.**
+- Show only the answer in the chat and in the agent list preview of an agent on the Hermes provider.
+  Before, when the model thought before it answered, Hermes put a "💭 Reasoning" block before the
+  answer, so the reply and the preview started with the thinking, which the chat already shows as a
+  separate step.
+- Show "Waiting for other work of this agent to finish." on a thread that waits to move to a backup
+  model after the model failed, for example after an empty answer. Before, the thread said "Waiting
+  for the provider usage limit to reset." also when no usage limit was reached. Update the server
+  too, when your agent runs on a joined server.
+- An OpenCode routine could fail before it sent its instruction. OpenBot now tries again after 5, 15 and 30 minutes. Other routines in the same queue wait, but you can still send a message. For a joined server, update the server to get this fix.
+- A Claude agent that waits for its own background helper no longer stops with "The agent stopped
+  before the request was done. It cannot continue by itself again." when you ask how the work goes.
+  The agent now waits for the helper and answers by itself when the helper is done. When your
+  message asks for new work, the agent still continues it. A background command, such as a dev
+  server, works as before. For agents on a server, update the server too.
+- When an OpenCode agent stops because the chat filled the model's context window, the chat now
+  says so, and tells you to compact the context or start a new chat. Before, it told you to set a
+  larger Max output for the model, which did not help.
+- When you ask an agent where a section of Server settings is, it can now give the name that your app
+  shows, for example "Sejf (Vault)" in Polish. Before, the agent knew only the English names, so a
+  section could seem to be missing. For agents on a server, update the server too.
+- When ChatGPT stops a chat because of "Potentially unintended activity", the message now tells you to
+  start a new chat with the same agent. Before, it told you to use different words and said that your
+  next messages would work, but they could be blocked too. In a side thread or a channel, the message
+  tells you to use a new side thread or to start a new conversation in the channel settings. In a
+  linked chat, such as a Telegram group, it tells you to choose another provider for the agent. For
+  agents on a server, update the server too.
+- A Telegram workflow trigger with text in "Text contains" now also starts from a direct chat with the
+  bot. A message without that text still goes to the Telegram Orchestrator, and a trigger with no text
+  still starts only from a group. The workflow editor now says this under the text. On a joined
+  server, the server must also be on this version.
+- When a Gemini sign-in fails after the Google login, OpenBot now stops the sign-in in seconds and
+  says why: Google must verify the account, Google does not let the account use Gemini, Gemini
+  cannot reach Google, or Google could not set up the account. Before, Gemini showed "Connecting"
+  for 5 minutes, and then only "Sign-in timed out."
+- When an agent reads a connected WhatsApp, Telegram, Slack or Discord chat, it now gets long messages in full, up to 16,000 characters, or fewer when a page of the chat is full. Before, it got only the first 2,000 characters, so a summary of the chat could miss text. A longer message keeps its start and its end, with a note that says how much text is left out.
+- When older messages of a chat do not fit in one read, the agent now gets a note that tells it where to continue. Before, some messages sent in the same second as the oldest message shown were lost, and no later read showed them. Each read now also stays small enough for the agent's provider to pass on whole, also for chats in languages such as Russian.
+- Start the first reply of a custom agent with many models, such as Oh My Pi, up to 5 seconds sooner after a pause or a
+  change of provider. Before, OpenBot first checked the effort levels of all models, and the message waited for it.
+- When an agent gets a channel result back in its chat and has nothing new to tell you, it can now
+  end its turn quietly. Before, OpenBot showed "received the results from its teammates, then ended
+  the turn with no answer" and ran the turn again, which could post a second update. When the agent
+  ends the turn with no answer and gives no sign that this was on purpose, OpenBot still runs it once
+  more and shows the error.
+- A Gemini agent now moves the message to its backup model when Google answers "Requested entity
+  was not found" at the start of a reply, if the same model already answered in this chat since
+  OpenBot started. Before, the message failed and the chat showed the raw error "NOT_FOUND (code
+  404)". Without a backup model, the chat now says that Google's Gemini service did not complete
+  the request.
+- Channel members can now ask the agent who sent the current request a question before they finish the work. OpenBot previously refused the reply. For a joined server, update the server to get this fix.
+- Show the text in an "HTML preview" card in a chat at the chat text size, with the chat font and line
+  spacing, and follow the chat text size setting. A page that sets its own font or size keeps it.
+  Before, the card used the browser default size, so its text was larger than the message text.
+- Show that a tall "HTML preview" card continues. The card stays at most 420 px tall, and now shows
+  the same fade and arrow as a tall diagram. "Expand" still shows the full page. Before, a table
+  stopped in the middle of a row with no sign that more rows followed.
+- A hosted server no longer restarts again and again when agents leave large temporary files. Before,
+  these files filled the memory of the server. Update the server too: new temporary files then go to
+  the disk, where they count toward the storage of the server.
+- When the live view of a page on a joined server cannot start, for example during a browser takeover,
+  it no longer shows "The host stream socket failed.". It shows "The live view of this page failed."
+  and a **Try again** button that opens the live view again. The server log now records the cause.
+- A channel no longer shows an agent as "Thinking" while your message only waits in that agent's
+  queue. The channel now says why the agent has not started, for example that the computer cannot run
+  another thread now or that the agent first ends other work. When the message waits for
+  more than a minute with no known reason, the channel says that the agent has not started yet. On a
+  joined server, the server must also be on the new OpenBot version.
+
 ## [0.94.0] - 2026-12-21
 
 ### Added

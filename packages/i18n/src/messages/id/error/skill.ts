@@ -31,6 +31,8 @@ export const messages = {
   "error.skill.notFound": "Keahlian tidak ditemukan.",
   "error.skill.disableModified":
     "Keahlian ini memiliki perubahan lokal. Simpan atau selaraskan kedua salinan penyedia sebelum menonaktifkannya.",
+  "error.skill.disableDifferentChanges":
+    "Keahlian ini diubah dengan dua cara yang berbeda. Minta agen menyimpan satu versi saja, lalu nonaktifkan keahlian ini lagi.",
   "error.skill.disableNeedsRepair": "Keahlian ini perlu diperbaiki sebelum dapat dinonaktifkan.",
   "error.skill.enableNeedsRepair": "Keahlian ini perlu diperbaiki sebelum dapat diaktifkan.",
   "error.skill.providerFolderOccupied":

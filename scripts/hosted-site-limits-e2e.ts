@@ -1,10 +1,22 @@
 import { spawnSync } from "node:child_process";
 import { createHash, randomBytes } from "node:crypto";
-import { mkdirSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { HOSTED_SITE_HOST_ID_HEADER, HOSTED_SITE_HOST_TOKEN_HEADER } from "@openbot/contracts/hosted-sites";
+import {
+  HOSTED_SITE_HOST_ID_HEADER,
+  HOSTED_SITE_HOST_TOKEN_HEADER,
+  HOSTED_SITE_RELEASE_ON_FAILURE_HEADER,
+} from "@openbot/contracts/hosted-sites";
+import { TRANSLATED_LOCALES } from "@openbot/i18n/locale";
+import { sourceText, sourceTranslateFor } from "@openbot/i18n/source";
+import { userErrorMessage } from "@openbot/user-errors";
+import { Effect } from "effect";
 import { z } from "zod";
+import { CentralAuthOperationError } from "../src/main/central-auth-effects";
+import { AuthApiError } from "../src/main/central-auth-manager";
+import { type HostedSiteAuthClient, HostedSiteDesktopService } from "../src/main/hosted-site-service";
 import { readAppsD1Truth, requireAppsD1TruthOnMain } from "./apps-d1-truth";
 import { developmentChildEnvironment } from "./development-environment";
 
@@ -20,7 +32,9 @@ const SCENARIOS = [
   "account-cap",
   "replace-retry",
   "idle-new-upload",
+  "failed-new-upload",
   "leaked-claim",
+  "desktop-recovery",
 ] as const;
 type Scenario = (typeof SCENARIOS)[number];
 
@@ -208,6 +222,38 @@ class Account {
     );
   }
 
+  desktop(server: Server, fault: () => Fault | null) {
+    const client: HostedSiteAuthClient = {
+      requestAuthorized: (path, init, decoder) =>
+        Effect.gen({ self: this }, function* () {
+          const current = fault();
+          const step = requestStep(path, init);
+          const broken = current !== null && (current.step === step || current.step === "all") ? current.kind : null;
+          if (broken === "offline") throw new TypeError("fetch failed");
+          const send = () =>
+            fetch(`${this.api}${path}`, {
+              ...init,
+              headers: { ...Object.fromEntries(new Headers(init.headers)), Authorization: `Bearer ${this.token}` },
+            });
+          const answer = broken === "not-sent" ? null : yield* Effect.promise(send);
+          if (broken === "connection-lost") throw new TypeError("fetch failed");
+          const response =
+            broken === null && answer
+              ? answer
+              : Response.json(
+                  { error: { code: "site_storage_unavailable", message: STORAGE_MESSAGE } },
+                  { status: 503 },
+                );
+          if (!response.ok) return yield* Effect.fail(yield* AuthApiError.fromResponseEffect(response));
+          return decoder(yield* Effect.promise(() => response.json()));
+        }).pipe(
+          Effect.catchDefect((defect) => Effect.fail(defect)),
+          Effect.mapError((cause) => new CentralAuthOperationError({ cause })),
+        ),
+    };
+    return new HostedSiteDesktopService(client, () => ({ hostId: server.id, machineToken: server.token }));
+  }
+
   private headers(server: Server | null, extra: Record<string, string> = {}): Record<string, string> {
     const headers: Record<string, string> = { Authorization: `Bearer ${this.token}`, ...extra };
     if (server) {
@@ -227,11 +273,12 @@ class Account {
 
   async start(server: Server | null, siteId: string | null = null) {
     const body = "<!doctype html><title>e2e</title>";
+    const uploadKey = `e2e-${crypto.randomUUID()}`;
     const response = await fetch(`${this.api}/v1/sites/`, {
       method: "POST",
       headers: this.headers(server, {
         "Content-Type": "application/json",
-        "Idempotency-Key": `e2e-${crypto.randomUUID()}`,
+        "Idempotency-Key": uploadKey,
       }),
       body: JSON.stringify({
         title: "Site limits e2e",
@@ -243,7 +290,7 @@ class Account {
       }),
     });
     const json = z.unknown().parse(await response.json());
-    if (response.status === 201) return { ok: true as const, upload: uploadSchema.parse(json), body };
+    if (response.status === 201) return { ok: true as const, upload: uploadSchema.parse(json), body, uploadKey };
     const { error } = errorSchema.parse(json);
     return { ok: false as const, status: response.status, code: error.code, message: error.message };
   }
@@ -262,10 +309,13 @@ class Account {
     return this.activate(upload);
   }
 
-  async activate(upload: z.infer<typeof uploadSchema>): Promise<Publish> {
+  async activate(upload: z.infer<typeof uploadSchema>, releaseKey?: string): Promise<Publish> {
     const activate = await fetch(`${this.api}/v1/sites/uploads/${upload.uploadId}/activate`, {
       method: "POST",
-      headers: this.headers(null, { "Idempotency-Key": `e2e-${crypto.randomUUID()}` }),
+      headers: this.headers(null, {
+        "Idempotency-Key": `e2e-${crypto.randomUUID()}`,
+        ...(releaseKey ? { [HOSTED_SITE_RELEASE_ON_FAILURE_HEADER]: releaseKey } : {}),
+      }),
     });
     if (activate.ok) return { ok: true, siteId: upload.site.id };
     const { error } = errorSchema.parse(await activate.json());
@@ -285,6 +335,20 @@ class Account {
     }
   }
 }
+
+interface Fault {
+  step: "create" | "activate" | "all";
+  kind: "answer-lost" | "connection-lost" | "not-sent" | "offline";
+}
+
+function requestStep(path: string, init: RequestInit): "create" | "activate" | "other" {
+  if (path.endsWith("/activate")) return "activate";
+  return init.method === "POST" ? "create" : "other";
+}
+
+const HIDDEN_FALLBACK = "Try again.";
+const STORAGE_MESSAGE =
+  "Site storage did not answer for a short time. A site that is online stays online. Try again in about 1 minute.";
 
 function expectUploadInProgress(scenario: Scenario, step: string, result: Publish) {
   record(
@@ -540,6 +604,31 @@ const scenarios: Record<Scenario, (account: Account) => Promise<void>> = {
     });
   },
 
+  async "failed-new-upload"(account) {
+    const server = account.addServer("pool");
+    const started = await account.start(server);
+    if (!started.ok) throw new Error(`The upload was refused: ${started.code} ${started.message}`);
+    const { upload, uploadKey } = started;
+    async function check(step: string, key: string | undefined, expected: string) {
+      const result = await account.activate(upload, key);
+      const code = result.ok ? "published" : result.code;
+      record("failed-new-upload", step, code === expected, code);
+    }
+    await check("an older client can still send the missing file", undefined, "upload_incomplete");
+    await check("another upload key cannot free the slot", crypto.randomUUID(), "upload_incomplete");
+    account.leakClaim(upload.uploadId, 0);
+    await check("an active file upload keeps its slot", uploadKey, "upload_incomplete");
+    account.leakClaim(upload.uploadId, 91_000);
+    await check("the failed upload releases the slot", uploadKey, "upload_released");
+    await expectList("failed-new-upload", "the empty list has a free slot", account, server, {
+      limit: 1,
+      used: 0,
+      reason: "shared",
+      sites: 0,
+    });
+    expectPublished("failed-new-upload", "the next publish starts immediately", await account.publish(server));
+  },
+
   async "leaked-claim"(account) {
     const published = await account.publish(null);
     if (!published.ok) throw new Error(`The site was refused: ${published.code} ${published.message}`);
@@ -588,6 +677,129 @@ const scenarios: Record<Scenario, (account: Account) => Promise<void>> = {
     const late = await account.put(stopped.upload, stopped.body);
     const code = late.ok ? "accepted" : errorSchema.parse(await late.json()).error.code;
     record("leaked-claim", "the stopped upload is closed", code === "upload_expired", code);
+  },
+
+  async "desktop-recovery"(account) {
+    const server = account.addServer("pool");
+    const sourcePath = mkdtempSync(join(tmpdir(), "openbot-site-e2e-"));
+    writeFileSync(join(sourcePath, "index.html"), "<!doctype html><title>e2e</title>");
+    let fault: Fault | null = null;
+    const desktop = account.desktop(server, () => fault);
+    const limitText = sourceText("error.site.sharedLimit");
+    async function publish(title: string, next: Fault | null = null) {
+      fault = next;
+      const input = { sourcePath, title, description: "A site that checks the recovery" };
+      const result = await Effect.runPromise(
+        desktop.publish(input).pipe(
+          Effect.map((site) => ({ siteId: site.id, shown: "published" })),
+          Effect.catch((failure) =>
+            Effect.succeed({ siteId: null, shown: userErrorMessage(failure.cause, HIDDEN_FALLBACK) }),
+          ),
+        ),
+      );
+      fault = null;
+      return result;
+    }
+    const check = (step: string, passed: boolean, detail: string) => record("desktop-recovery", step, passed, detail);
+    const asksToRetry = (shown: string) => shown.startsWith("Check the site list.");
+    const namesHiddenUpload = (shown: string) =>
+      shown.startsWith("An unfinished upload holds a slot") && shown.endsWith(limitText);
+    async function remove(siteId: string | null) {
+      if (siteId) await Effect.runPromise(desktop.delete(siteId));
+    }
+    async function expectLimitOnly(step: string, title: string) {
+      const { shown } = await publish(title);
+      check(step, shown === limitText, shown);
+    }
+    try {
+      const now = Date.now;
+      Date.now = () => now() - 14 * 60_000;
+      const offline = await publish("First", { step: "all", kind: "offline" }).finally(() => {
+        Date.now = now;
+      });
+      check("an offline publish keeps the network message", /connect/iu.test(offline.shown), offline.shown);
+      const lostCreate = await publish("First", { step: "create", kind: "answer-lost" });
+      check("a lost create answer says how to recover", asksToRetry(lostCreate.shown), lostCreate.shown);
+      check("the time starts at the last attempt", lostCreate.shown.includes("up to 15 min"), lostCreate.shown);
+      const list = { limit: 1, reason: "shared" as const };
+      await expectList("desktop-recovery", "the hidden upload holds the slot", account, server, {
+        ...list,
+        used: 1,
+        sites: 0,
+      });
+      const other = await publish("Second");
+      check("another publish names the hidden upload and the limit", namesHiddenUpload(other.shown), other.shown);
+      const resumed = await publish("First");
+      check("the same publish finishes the upload", resumed.siteId !== null, resumed.shown);
+      await expectLimitOnly("a visible site gives only the limit", "Second");
+      await remove(resumed.siteId);
+
+      const unsent = await publish("Unsent", { step: "create", kind: "not-sent" });
+      check("a create that took no slot gives no hint", !asksToRetry(unsent.shown), unsent.shown);
+
+      const lostActivation = await publish("Third", { step: "activate", kind: "connection-lost" });
+      check("a lost connection says to check the list", asksToRetry(lostActivation.shown), lostActivation.shown);
+      check(
+        "a lost connection gives a readable reason",
+        !/fetch failed/iu.test(lostActivation.shown),
+        lostActivation.shown,
+      );
+      await expectList("desktop-recovery", "the site is live", account, server, { ...list, used: 1, sites: 1 });
+      await expectLimitOnly("a live site with a lost answer gives only the limit", "Second");
+      const replayed = await publish("Third");
+      check("the same publish returns the live site", replayed.siteId !== null, replayed.shown);
+      await remove(replayed.siteId);
+
+      const failed = await publish("Fourth", { step: "activate", kind: "not-sent" });
+      check("an unsent activation says how to recover", asksToRetry(failed.shown), failed.shown);
+      account.backdateUploads(120_000, true);
+      const taker = await publish("Fifth");
+      check("another site takes the idle slot", taker.siteId !== null, taker.shown);
+      await expectLimitOnly("a slot that another site took gives only the limit", "Sixth");
+      await remove(taker.siteId);
+      const restarted = await publish("Fourth");
+      check("the failed publish starts again", restarted.siteId !== null, restarted.shown);
+      await remove(restarted.siteId);
+
+      const limits = [
+        limitText,
+        sourceText("error.site.serverLimit", { count: 1000 }),
+        sourceText("error.site.unlinkedLimit", { count: 1000 }),
+        sourceText("error.site.accountLimit", { count: 1000 }),
+      ];
+      const reasons = [
+        STORAGE_MESSAGE,
+        sourceText("error.auth.serviceError"),
+        sourceText("error.kind.network"),
+        sourceText("error.kind.timeout"),
+      ];
+      for (const locale of TRANSLATED_LOCALES) {
+        const hiddenReasons = reasons.filter((reason) => {
+          const cause = new Error(sourceText("error.site.uploadUnconfirmed", { minutes: 15, reason }));
+          const shown = userErrorMessage(cause, HIDDEN_FALLBACK, locale);
+          const own = sourceTranslateFor(locale)("error.site.uploadUnconfirmed", { minutes: 15, reason: "" }).trim();
+          return !shown.startsWith(own);
+        });
+        check(
+          `the app shows the recovery text with each reason (${locale})`,
+          hiddenReasons.length === 0,
+          `${hiddenReasons.length} hidden`,
+        );
+        const hidden = limits.filter((reason) => {
+          const cause = new Error(sourceText("error.site.hiddenUploadLimit", { minutes: 15, reason }));
+          const shown = userErrorMessage(cause, HIDDEN_FALLBACK, locale);
+          const own = sourceTranslateFor(locale)("error.site.hiddenUploadLimit", { minutes: 15, reason: "" }).trim();
+          return !shown.startsWith(own);
+        });
+        check(
+          `the app shows the hint with each limit text (${locale})`,
+          hidden.length === 0,
+          `${hidden.length} hidden`,
+        );
+      }
+    } finally {
+      rmSync(sourcePath, { recursive: true, force: true });
+    }
   },
 };
 

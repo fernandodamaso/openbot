@@ -32,7 +32,7 @@ export const messages = {
   "customProvider.error.modelIdRequired": "Introduce un ID de modelo.",
   "customProvider.error.modelIdDuplicate": "Este proveedor ya incluye {id}.",
   "customProvider.error.modelIdInvalid":
-    "Este ID de modelo no se puede usar. Elimina los espacios, las comillas y otros signos de puntuación.",
+    "Este ID de modelo no se puede usar. Elimina las comillas y otros signos de puntuación.",
   "customProvider.error.contextWindowInvalid": "Introduce un número entero de tokens entre {min} y {max}.",
   "customProvider.error.maxOutputInvalid": "Introduce un número entero de tokens entre {min} y {max}.",
   "customProvider.error.maxOutputNeedsWindow": "La salida máxima necesita una ventana de contexto.",

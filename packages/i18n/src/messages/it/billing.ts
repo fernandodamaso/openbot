@@ -50,7 +50,7 @@ export const messages = {
   "billing.planChange.switchTitle": "Cambia {name} in {plan}",
   "billing.planChange.keepTitle": "Mantieni {name} su {plan}",
   "billing.planChange.moveNote":
-    "Il server passa alla macchina più grande quando nessuno lo usa. Resta offline per qualche minuto.",
+    "Il server passa alla macchina più grande quando nessuno lo usa. Resta offline di solito per 5-30 minuti.",
   "billing.planChange.keepsUntil": "{name} mantiene {plan} fino al {date}.",
   "billing.planChange.keepDescription": "Il passaggio a {plan} del {date} è annullato.",
   "billing.planChange.restOfPeriod": "{plan}, resto di questo periodo",
@@ -70,11 +70,11 @@ export const messages = {
   "billing.planChange.previewFailed": "Impossibile caricare il prezzo. Riprova.",
   "billing.planChange.moveTitle": "Sposta {name} sulla macchina {plan}",
   "billing.planChange.moveChoice":
-    "Spostalo ora, oppure si sposterà da solo quando nessuno lo usa. Durante lo spostamento resta offline per qualche minuto.",
+    "Spostalo ora, oppure si sposterà da solo quando nessuno lo usa. Durante lo spostamento resta offline di solito per 5-30 minuti.",
   "billing.planChange.moveNow": "Sposta ora",
   "billing.planChange.moveLater": "Più tardi",
   "billing.planChange.movingDescription":
-    "Il server resta offline per qualche minuto. Puoi chiudere questa finestra: lo spostamento continua.",
+    "Il server resta offline di solito per 5-30 minuti. Puoi chiudere questa finestra: lo spostamento continua.",
   "billing.planChange.moveWaiting": "In attesa dell’inizio dello spostamento",
   "billing.planChange.movedTitle": "{name} gira sulla macchina {plan}",
   "billing.planChange.movedDescription": "I tuoi agenti, chat e file sono sulla nuova macchina.",
@@ -87,13 +87,10 @@ export const messages = {
   "billing.storage.failed": "Impossibile aggiungere spazio.",
   "billing.lifecycle.cancelRenewal": "Annulla rinnovo",
   "billing.lifecycle.cancelTitle": "Vuoi annullare il rinnovo di {name}?",
-  "billing.lifecycle.cancelDescription":
-    "Questo server funziona fino alla fine del periodo pagato. Poi si ferma. I suoi agenti, le sue conversazioni e i suoi file restano. Gli altri server non sono interessati.",
   "billing.lifecycle.resumeDescription":
     "Il rinnovo automatico riprenderà per questo server. I suoi agenti, le sue conversazioni e i suoi file restano.",
   "billing.lifecycle.dataStays": "Il rinnovo è spento. Alla fine del piano i tuoi dati restano.",
   "billing.lifecycle.deleteServer": "Elimina server…",
-  "billing.lifecycle.planEndsLabel": "Il piano termina",
   "billing.lifecycle.plansDescription":
     "Gestisci ogni server separatamente. Annullare il rinnovo conserva i suoi dati.",
   "billing.lifecycle.actions": "Azioni disponibili per {name}",
@@ -341,4 +338,24 @@ export const messages = {
   "billing.credits.explainer.next": "Avanti",
   "billing.credits.explainer.gotIt": "Ho capito",
   "billing.credits.explainer.place": "OpenBot",
+  "billing.lifecycle.cancelUntil":
+    "Il server funziona fino al {date}. Poi si ferma. I suoi agenti, le conversazioni e i file restano.",
+  "billing.cancelReason.title": "Spiega il motivo al team di OpenBot",
+  "billing.cancelReason.optional": "(facoltativo)",
+  "billing.cancelReason.price": "Costa troppo",
+  "billing.cancelReason.priceQuestion": "Quale prezzo sarebbe giusto per te?",
+  "billing.cancelReason.unused": "Non lo uso abbastanza",
+  "billing.cancelReason.unusedQuestion": "Per cosa volevi usarlo?",
+  "billing.cancelReason.missing": "Manca una funzione che mi serve",
+  "billing.cancelReason.missingQuestion": "Quale funzione ti serve?",
+  "billing.cancelReason.quality": "Era lento o non funzionava bene",
+  "billing.cancelReason.qualityQuestion": "Che cosa non ha funzionato?",
+  "billing.cancelReason.complex": "È troppo difficile da usare",
+  "billing.cancelReason.complexQuestion": "Quale parte era difficile?",
+  "billing.cancelReason.switched": "Ora uso un altro strumento",
+  "billing.cancelReason.switchedQuestion": "Quale strumento usi ora?",
+  "billing.cancelReason.other": "Un altro motivo",
+  "billing.cancelReason.otherQuestion": "Qual è il motivo?",
+  "billing.cancelReason.thanks": "Rinnovo annullato. Grazie per la risposta.",
+  "billing.cancelReason.cancelled": "Rinnovo annullato.",
 } as const satisfies PartialTranslation<typeof source>;

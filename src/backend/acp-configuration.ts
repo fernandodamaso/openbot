@@ -63,6 +63,7 @@ export interface AcpConfigurationOptions {
   provider: AgentProvider;
   requestTimeoutMs: number;
   discoveryCwd?: (() => string) | undefined;
+  skipsModelEfforts?: boolean | undefined;
   processWideModel?: boolean;
   setsConfigOnlyOnChange?: boolean;
   modelSetUnsaved?: ((error: RequestError) => boolean) | undefined;
@@ -252,7 +253,8 @@ export class AcpConfiguration {
     const listed = availableModels(probe).length > 0 && !grouped;
     const withoutEfforts =
       !!option && listed && !this.options.processWideModel && listsModelsWithoutEfforts(probe, option);
-    if (!option || (listed && !withoutEfforts)) return yield* providerSync(() => models);
+    if (this.options.skipsModelEfforts || !option || (listed && !withoutEfforts))
+      return yield* providerSync(() => models);
     const opening = grouped ? (listedCurrentModel(probe) ?? option.currentValue) : option.currentValue;
     const sweepEnd = Math.min(Date.now() + MODEL_REASONING_PROBE_BUDGET_MS, deadline - MODEL_REASONING_CLEANUP_MS);
     const startedAt = performance.now();

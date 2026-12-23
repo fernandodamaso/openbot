@@ -221,6 +221,8 @@ import type {
   SentMessageStats,
   SetAnalyticsPreferenceInput,
   SetCompanySignInEnabledInput,
+  SetupHistoryProvider,
+  SetupHistorySummary,
   TelemetryPreference,
   TestCompanySignInInput,
   TestCompanySignInResult,
@@ -975,6 +977,7 @@ export const IPC_ENDPOINTS = {
   app: {
     getAppInfo: request<undefined, AppInfo>()("app:get-info"),
     getSetupState: request<undefined, AppSetupState>()("app:get-setup-state"),
+    analyzeSetupHistory: request<SetupHistoryProvider, SetupHistorySummary | null>()("app:analyze-setup-history"),
     saveSetup: request<SaveSetupInput, AppSetupState>()("app:save-setup"),
     setupState: event<AppSetupState>()("app:setup-state"),
     getAnalyticsPreference: request<undefined, AnalyticsPreference>()("app:get-analytics-preference"),
@@ -1217,6 +1220,7 @@ export const IPC_ENDPOINTS = {
     startPermissionAppDrag: request<undefined, void>()("computer-use:start-permission-app-drag"),
     revealPermissionApp: request<undefined, void>()("computer-use:reveal-permission-app"),
     highlightPlacement: event<readonly ComputerUseHighlightPlacement[]>()("computer-use:highlight-placement"),
+    stateChanged: event<ComputerUseState>()("computer-use:state-changed"),
   },
   macAutomation: {
     request: request<readonly MacAutomationTarget[], MacAutomationResult[]>()("mac-automation:request"),
@@ -2017,6 +2021,7 @@ export const IPC_ENDPOINTS = {
     reorderQueue: scopedRequest<ReorderQueueInput, void>()("agent:reorder-queue"),
     interrupt: scopedRequest<InterruptTurnInput, void>()("agent:interrupt"),
     retryTurn: scopedRequest<RetryTurnInput, void>()("agent:retry-turn"),
+    stopBackgroundWork: scopedRequest<string, void>()("agent:stop-background-work"),
     clearContext: scopedRequest<string, void>()("agent:clear-context"),
     deleteHistory: scopedRequest<string, void>()("agent:delete-history"),
     compactContext: scopedRequest<string, void>()("agent:compact-context"),
@@ -2505,6 +2510,7 @@ export const IPC_ENDPOINTS = {
     discard: scopedRequest<string, void, "required">()("instance-transfer:discard"),
     copy: scopedRequest<CopyInstanceAgentsInput, InstanceTransferResult, "required">()("instance-transfer:copy"),
     uploadProgress: event<InstanceTransferUploadProgress>()("instance-transfer:upload-progress"),
+    downloadProgress: event<InstanceTransferUploadProgress>()("instance-transfer:download-progress"),
   },
   plugins: {
     takePendingListing: request<undefined, string | null>()("plugins:take-pending-listing"),

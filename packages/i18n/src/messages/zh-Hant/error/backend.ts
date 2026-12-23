@@ -234,6 +234,7 @@ export const messages = {
   "error.backend.interruptSharedWork":
     "該助手的這一輪在處理你的訊息，同時也在處理來自使用者或其他助手的訊息。只有使用者可以在該助手的聊天中用「停止助手」停止它。",
   "error.backend.interruptStarting": "該助手仍在啟動一輪。請在該輪開始後重試。",
+  "error.backend.interruptStartingCancelled": "已取消你在佇列中的請求。該輪仍在啟動。要停止該輪，請在啟動後重試。",
   "error.backend.interruptNoSession": "OpenBot 無法中斷該助手，因為它的供應商會話不可用。",
   "error.backend.memoryTextRequired": "需要記憶文字。",
   "error.backend.memoryTextTooLong": "記憶文字太長。",
@@ -293,6 +294,8 @@ export const messages = {
   "error.backend.mcpSignInAppSecretMissing":
     "登入伺服器需要用戶端金鑰。請在該伺服器的登入應用中輸入用戶端金鑰，然後重新登入。",
   "error.backend.mcpCommandNotFound": "找不到命令：{command}",
+  "error.backend.mcpPaperDesktopMissing":
+    "OpenBot 找不到 Paper。請在執行 OpenBot 的電腦上安裝 Paper Desktop。啟動 Paper Desktop，開啟一個檔案，然後重新連線。也可以連線 Paper Cloud 應用，它無需 Paper Desktop 即可使用。",
   "error.backend.mcpProviderLimit":
     "此智慧體只能使用有限數量的 MCP 伺服器。要使用此伺服器，請關閉智慧體不需要的 MCP 伺服器。",
   "error.backend.mcpRegistrationRefused":
@@ -308,6 +311,8 @@ export const messages = {
   "error.backend.mcpSignInNotWebPage": "登入地址指向的不是網頁。",
   "error.backend.mcpSignInRequired": "該伺服器要求你登入。選擇「登入」，在瀏覽器中繼續。",
   "error.backend.mcpSignInOnHost": "此伺服器要求登入。請在主機電腦上的 OpenBot 中登入。",
+  "error.backend.mcpSignInRenewalUnreached":
+    "OpenBot 暫時無法續期此伺服器的登入，因為它的登入服務沒有響應。你仍處於登入狀態。請過幾分鐘再試。",
   "error.backend.mcpSignInNeedsHttps": "該伺服器要求登入，而 OpenBot 只透過 https 登入。請把 URL 改為 {url}。",
   "error.backend.mcpSignInOtherAddress": "此伺服器只能在 {url} 登入。請將 URL 改為此地址，然後重新登入。",
   "error.backend.mcpSignInCancelled": "已取消登入。",
@@ -353,6 +358,8 @@ export const messages = {
     "{provider} 無法啟動 Computer Use，所以智慧體現在無法使用其他應用。請開始新的聊天再試一次。如果再次失敗，請重新啟動 OpenBot，並在 設定、Computer Use 中檢查設定。",
   "error.backend.mcpOAuthProxyUnavailable": "OpenBot 無法為該伺服器啟動本機登入連線。請重新啟動 OpenBot 後重試。",
   "error.backend.mcpOAuthSignInNeeded": "該 MCP 伺服器的登入已結束。使用者必須在 OpenBot 中重新登入。",
+  "error.backend.mcpOAuthRenewalFailed":
+    "OpenBot 暫時無法續期此 MCP 伺服器的登入。登入資訊已保留，下一次請求會重試。如果此錯誤持續出現，使用者可以在 OpenBot 中登出該伺服器的登入，然後重新登入。",
   "error.backend.mcpOAuthScopeUnavailable":
     "該 MCP 伺服器處理這個請求需要的存取權限超出了 OpenBot Google 登入能提供的範圍。登入會為其他工具保留，重新登入也無法獲得該權限。使用者可以在該應用本身中完成這個操作，例如在其網頁上，或在 OpenBot 中為該伺服器儲存自己的登入應用。",
   "error.backend.mcpServerUnreachable": "OpenBot 無法連線該伺服器。請檢查 URL 和你的網路。",
@@ -499,6 +506,8 @@ export const messages = {
   "error.backend.browserViewProtected": "認證期間，瀏覽器檢視受到保護。",
   "error.backend.browserPreviewPageChanged": "預覽期間瀏覽器頁面發生了變化。請重試。",
   "error.backend.browserInputProtected": "認證期間，瀏覽器輸入受到保護。",
+  "error.backend.browserScreenshotViewportCut":
+    "截圖無法顯示完整的模擬視口，因為瀏覽器檢視在擷取時改變了大小。重新截圖。",
   "error.backend.mcpServerHttpCredentials": "該伺服器返回了 {status}。請檢查 API 金鑰或其他憑據。",
   "error.backend.mcpServerHttpUrl": "該伺服器返回了 {status}。請檢查 URL。連結可能有誤、已過期或已被刪除。",
   "error.backend.mcpServerTemporaryFailure": "{host} 目前出現問題。請幾分鐘後再試。",

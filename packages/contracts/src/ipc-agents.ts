@@ -243,6 +243,7 @@ export function isAgentMarketplaceSource(value: unknown): value is NonNullable<A
 
 export interface AgentSummary {
   id: string;
+  setupGuide?: true;
   name: string;
   title: string;
   description: string;
@@ -308,6 +309,7 @@ export function isClientAgentSummary(value: unknown): value is ClientAgentSummar
 function hasAgentSummaryFields(value: DynamicRecord): boolean {
   return (
     isIdentifier(value.id) &&
+    (value.setupGuide === undefined || value.setupGuide === true) &&
     isBoundedString(value.name, INPUT_LIMITS.agentName) &&
     isBoundedString(value.title, INPUT_LIMITS.agentTitle) &&
     isBoundedString(value.description, INPUT_LIMITS.agentDescription) &&
@@ -365,6 +367,8 @@ export function isAvatarStateUrls(value: unknown): value is Partial<Record<Avata
 export { AVATAR_STATE_SLOTS, type AvatarStateSlot, isAvatarStateSlot };
 
 export interface CreateAgentInput {
+  setupGuide?: true;
+  quietStart?: true;
   name: string;
   description: string;
   avatarSeed: string;

@@ -97,6 +97,8 @@ export const messages = {
     "Le modèle « {model} » ne prend pas en charge l’effort de raisonnement « {effort} ». Efforts pris en charge : {efforts}.",
   "error.agent.reasoningEffortNotConfigurable":
     "Le modèle « {model} » n’a pas de réglage d’effort de raisonnement : vous ne pouvez pas le modifier.",
+  "error.agent.providerNotConnected":
+    "{provider} n’est pas connecté. Connectez-le dans Réglages du serveur → Fournisseurs.",
   "error.agent.noStartingModelInSettings":
     "{provider} ne propose aucun modèle disponible, et aucun autre fournisseur connecté non plus. Connectez-vous à un fournisseur ou changez le fournisseur par défaut dans Réglages du serveur → Fournisseurs.",
   "error.agent.noStartingModel":
@@ -163,6 +165,8 @@ export const messages = {
   "error.agent.profileNotStarted": "Le fournisseur n’a pas pu démarrer la génération du profil.",
   "error.agent.deletionBusy": "La suppression de l’agent est déjà en cours.",
   "error.agent.stopBeforeDelete": "Arrêtez l’agent et annulez ses messages en file d’attente avant de le supprimer.",
+  "error.agent.setupGuideProtected":
+    "Vous pouvez masquer ou déplacer l’agent OpenBot. Vous ne pouvez pas le supprimer.",
   "error.agent.deleteIncomplete":
     "Les données de l’agent n’ont pas pu être entièrement supprimées. Relancez la suppression de l’agent.",
   "error.agent.deleteFolderInUse":
@@ -254,6 +258,8 @@ export const messages = {
   "error.agent.screenCaptureFailed": "La capture d’écran a échoué. Réessayez.",
   "error.agent.screenCaptureDenied":
     "Votre bureau n’a pas autorisé OpenBot à faire une capture d’écran. Autorisez les captures d’écran pour OpenBot dans les réglages de confidentialité de votre bureau, puis réessayez.",
+  "error.agent.screenCaptureMonitorUnknown":
+    "OpenBot ne peut pas savoir quel écran le système a capturé. Joignez plutôt une capture d’écran à la discussion.",
   "error.agent.terminalNoAgent": "Le dossier de cet agent n’est pas sur cet ordinateur.",
   "error.agent.terminalFailed": "Le terminal n’a pas pu démarrer.",
   "error.agent.retryUnavailable": "Ce tour ne peut pas être relancé maintenant.",

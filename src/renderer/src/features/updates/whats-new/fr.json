@@ -1,5 +1,82 @@
 [
   {
+    "version": "0.95.0",
+    "date": "2026-12-22",
+    "notices": [
+      "Mettez à jour le serveur que vous avez rejoint en version 0.95.0 pour utiliser les nouvelles fonctions du serveur et les corrections.",
+      "Vos agents Claude peuvent s’arrêter après cette mise à jour si votre connexion à Claude a expiré et qu’ils utilisaient votre clé API enregistrée. Pour continuer, ouvrez Réglages du serveur › Fournisseurs › Claude et sélectionnez « Se reconnecter »."
+    ],
+    "groups": [
+      {
+        "type": "added",
+        "items": [
+          "Réglez le modèle et l’effort de tous les agents sur une seule page. Ouvrez Réglages du serveur › Valeurs par défaut des agents › Modèle et effort. « Annuler » remet les anciens modèles en place.",
+          "Configurez OpenBot sur un nouvel ordinateur dans une courte discussion. Utilisez votre abonnement IA ou un modèle gratuit, choisissez vos tâches et obtenez trois agents qui leur correspondent.",
+          "Laissez un agent résoudre lui-même les CAPTCHA d’un site. OpenBot vous demande d’abord votre accord, et vous pouvez désactiver cette option dans les réglages de l’agent.",
+          "Consultez le remplissage du disque de votre serveur dans la barre des pages. Cliquez sur le disque pour ouvrir Réglages du serveur › Stockage.",
+          "Connectez Paper Cloud dans Marketplace. Vous vous connectez avec le navigateur et n’avez pas besoin de Paper Desktop."
+        ]
+      },
+      {
+        "type": "changed",
+        "items": [
+          "Les nouveaux agents Claude utilisent Claude Sonnet 5.6. Vos agents actuels conservent leur modèle.",
+          "Claude Opus 5.6 et Claude Sonnet 5.6 démarrent avec l’effort « Moyen ». Un agent qui a déjà un effort le garde.",
+          "OpenBot utilise moins de CPU lorsque vous ne l’utilisez pas, et environ 70 Mo de mémoire en moins."
+        ]
+      },
+      {
+        "type": "fixed",
+        "items": [
+          "OpenBot ne se ferme plus peu après chaque démarrage lorsqu’une discussion Codex ou Claude contient un tour très volumineux.",
+          "Un canal s’ouvre à nouveau, même lorsque l’app ne peut pas lire l’un de ses messages. Avant, un seul message de ce type pouvait aussi arrêter tous les agents après un redémarrage.",
+          "Les agents n’utilisent plus votre clé API Anthropic sans avertissement lorsque votre connexion à Claude expire.",
+          "Une vidéo ou un fichier audio dans une discussion continue d’être lu pendant que l’agent travaille.",
+          "Une routine en pause ne démarre plus les exécutions qui attendaient dans la file d’attente.",
+          "/compact et vos commandes de compétence fonctionnent à nouveau dans les discussions Claude Code.",
+          "La saisie vocale ne perd plus d’enregistrement lorsque la transcription échoue. Cliquez sur « Réessayer » pour utiliser le même enregistrement.",
+          "L’extension Chrome affiche la carte lorsqu’un agent demande votre approbation. Vous pouvez autoriser ou refuser la demande dans le panneau latéral."
+        ]
+      }
+    ]
+  },
+  {
+    "version": "0.94.1",
+    "date": "2026-12-22",
+    "notices": [],
+    "groups": [
+      {
+        "type": "added",
+        "items": [
+          "Arrêtez le travail de fond d’un agent Claude. Cliquez sur « Arrêter les tâches de fond » sur la ligne qui indique que l’agent l’attend. L’agent garde sa discussion.",
+          "Consultez la progression et le temps restant lorsque vous exportez un serveur que vous avez rejoint dans Réglages du serveur › Transfert.",
+          "Rédigez et envoyez un message pendant le téléchargement du modèle vocal. Vous pouvez aussi annuler la saisie vocale."
+        ]
+      },
+      {
+        "type": "changed",
+        "items": [
+          "Les agents affichent le coût et attendent votre accord avant d’utiliser vos crédits dans une app connectée, comme Higgsfield. Ce n’est pas une limite de dépenses.",
+          "Excalidraw n’est plus dans le catalogue des Apps. Les agents dessinent maintenant des diagrammes que vous voyez dans la discussion. Une app Excalidraw installée reste dans vos apps.",
+          "Un workflow Telegram avec un texte dans « Le texte contient » démarre maintenant aussi depuis une discussion directe avec le bot."
+        ]
+      },
+      {
+        "type": "fixed",
+        "items": [
+          "La page Planning ne bloque plus l’app lorsqu’un serveur a beaucoup d’exécutions de routines.",
+          "Les fichiers d’un brouillon ne disparaissent plus lorsque la fenêtre se recharge ou que l’app redémarre.",
+          "Un serveur hébergé ne redémarre plus sans cesse lorsque les agents laissent de gros fichiers temporaires.",
+          "Les transferts et les grosses pièces jointes vers un serveur que vous avez rejoint reprennent là où ils se sont arrêtés quand la connexion revient.",
+          "Les apps connectées, comme Gmail, Google Drive et Linear, fonctionnent maintenant sur un réseau lent.",
+          "Un formulaire de connexion, de carte ou de contact d’un agent reste ouvert lorsque vous écrivez un nouveau message.",
+          "Les messages d’une discussion ne sautent plus lorsque les anciens messages se chargent.",
+          "OpenBot utilise beaucoup moins de CPU et de GPU lorsqu’il est inactif."
+        ]
+      }
+    ]
+  },
+  {
     "version": "0.94.0",
     "date": "2026-12-21",
     "notices": [

@@ -32,7 +32,7 @@ export const messages = {
   "customProvider.error.modelIdRequired": "Inserisci un ID modello.",
   "customProvider.error.modelIdDuplicate": "{id} è già presente nell’elenco di questo provider.",
   "customProvider.error.modelIdInvalid":
-    "Questo ID del modello non può essere usato. Rimuovi spazi, virgolette e altri segni di punteggiatura.",
+    "Questo ID del modello non può essere usato. Rimuovi virgolette e altri segni di punteggiatura.",
   "customProvider.error.contextWindowInvalid": "Inserisci un numero intero di token tra {min} e {max}.",
   "customProvider.error.maxOutputInvalid": "Inserisci un numero intero di token tra {min} e {max}.",
   "customProvider.error.maxOutputNeedsWindow": "L’output massimo richiede una finestra di contesto.",

@@ -5,7 +5,6 @@ import {
   type FeedbackHost,
   type SimilarFeedbackIssue,
 } from "@openbot/contracts/feedback";
-import type { CentralAuthState } from "@openbot/contracts/ipc";
 import { decodeRecord, requiredNumber, requiredString } from "@openbot/contracts/ipc-decoding";
 import { isDynamicRecord, isOneOf, isString } from "@openbot/contracts/runtime-values";
 import { createOpenBotLogger, toLogValue } from "@openbot/logging";
@@ -31,7 +30,7 @@ export function feedbackFacts(host?: FeedbackHost): FeedbackFacts {
 }
 
 interface FeedbackAuth {
-  getState(): CentralAuthState;
+  signedIn(): boolean;
   requestAuthorized<T>(
     path: string,
     init: RequestInit,
@@ -58,7 +57,7 @@ function similarIssues(value: unknown): SimilarFeedbackIssue[] {
 
 export function feedbackSender(auth: FeedbackAuth): AgentFeedback {
   return {
-    signedIn: () => auth.getState().status === "signed_in",
+    signedIn: () => auth.signedIn(),
     followUp: (number) =>
       auth
         .requestAuthorized(
@@ -83,7 +82,7 @@ export function feedbackSender(auth: FeedbackAuth): AgentFeedback {
         )
         .pipe(Effect.catch(() => Effect.succeed("unavailable" as const))),
     similar: (title) =>
-      auth.getState().status !== "signed_in"
+      !auth.signedIn()
         ? Effect.succeed([])
         : auth
             .requestAuthorized(
@@ -105,7 +104,7 @@ export function feedbackSender(auth: FeedbackAuth): AgentFeedback {
             ),
     send: (feedback) =>
       Effect.suspend((): Effect.Effect<FeedbackSendResult, ToolOperationFailed> => {
-        if (auth.getState().status !== "signed_in") return Effect.succeed({ status: "signedOut" } as const);
+        if (!auth.signedIn()) return Effect.succeed({ status: "signedOut" } as const);
         return auth
           .requestAuthorized(
             "/v1/feedback",
@@ -141,7 +140,7 @@ export function feedbackSender(auth: FeedbackAuth): AgentFeedback {
       }),
     withdraw: (number) =>
       Effect.suspend((): Effect.Effect<FeedbackWithdrawResult, ToolOperationFailed> => {
-        if (auth.getState().status !== "signed_in") return Effect.succeed({ status: "signedOut" } as const);
+        if (!auth.signedIn()) return Effect.succeed({ status: "signedOut" } as const);
         return auth
           .requestAuthorized(
             "/v1/feedback/withdraw",

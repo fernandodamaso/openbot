@@ -148,8 +148,8 @@ export const messages = defineMessages("mobile.agent", {
   "mobile.agent.info.skillsUnsupported": "This host does not support skills. Update OpenBot on the host.",
   "mobile.agent.info.noSkills": "No skills yet.",
   "mobile.agent.info.skillsManaged": "Skills for this agent are managed on the host.",
-  "mobile.agent.info.skillsAddOnComputer":
-    "Use + to create a skill with this agent. Add marketplace skills in OpenBot on a computer or in the web app.",
+  "mobile.agent.info.skillsAddInMarketplace":
+    "Use + to create a skill with this agent. Add other skills from the Marketplace.",
   "mobile.agent.info.filesUnsupported": "This host does not support file management. Update OpenBot on the host.",
   "mobile.agent.info.memoryGone": "This memory is no longer available.",
   "mobile.agent.info.routineGone": "This routine is no longer available.",
@@ -204,6 +204,8 @@ export const messages = defineMessages("mobile.agent", {
   "mobile.agent.trigger.monthlyDescription": "Every month on a chosen day",
   "mobile.agent.trigger.yearlyDescription": "Every year on a chosen date",
   "mobile.agent.trigger.customDescription": "On a cron schedule",
+  "mobile.agent.trigger.interval": "Interval",
+  "mobile.agent.trigger.intervalDescription": "At a fixed interval",
   "mobile.agent.trigger.webhookDescription": "When this webhook receives a request",
   "mobile.agent.record.eventType": "Event type",
   "mobile.agent.record.eventTypePlaceholder": "build.completed",
@@ -280,6 +282,11 @@ export const messages = defineMessages("mobile.agent", {
   "mobile.agent.record.lateMonthDay": "Months without day {day} are skipped.",
   "mobile.agent.record.cronHint":
     "Five fields: minute, hour, day of month, month and weekday. For example, 0 9 * * 1-5 runs at 9:00 on weekdays.",
+  "mobile.agent.record.intervalMinutes": "Every {amount} minutes",
+  "mobile.agent.record.intervalHours": "Every {amount} hours",
+  "mobile.agent.record.intervalDays": "Every {amount} days",
+  "mobile.agent.record.intervalFirstRun": "First run: {start}",
+  "mobile.agent.record.intervalStarted": "Started: {start}",
   "mobile.agent.record.problem.invalidDate": "This month does not have this day.",
   "mobile.agent.record.problem.cronRequired": "Enter a cron expression.",
   "mobile.agent.record.problem.cronTooLong": "The cron expression is too long.",
@@ -363,6 +370,9 @@ export const messages = defineMessages("mobile.agent", {
   "mobile.agent.runtime.usageLimit": "Usage limit reached",
   "mobile.agent.runtime.usageLimitWindow": "{window} limit",
   "mobile.agent.runtime.usageLimitResets": "{limit} · Resets {time}",
+  "mobile.agent.runtime.pendingWait":
+    "This model starts when the agent's current work finishes, also in side threads. Until then, new messages wait.",
+  "mobile.agent.runtime.keepCurrent": "Keep the current model",
   "mobile.agent.access.title": "Access",
   "mobile.agent.access.label": "Agent access",
   "mobile.agent.access.workspace": "Workspace only",

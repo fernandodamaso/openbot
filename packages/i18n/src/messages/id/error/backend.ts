@@ -272,6 +272,8 @@ export const messages = {
   "error.backend.interruptSharedWork":
     "Dalam giliran ini, agen memproses pesan Anda serta pesan dari pengguna atau agen lain. Hanya pengguna yang dapat menghentikannya dengan memilih Hentikan agen di obrolan agen itu.",
   "error.backend.interruptStarting": "Agen ini masih memulai giliran. Coba lagi setelah giliran dimulai.",
+  "error.backend.interruptStartingCancelled":
+    "Permintaan Anda dalam antrean telah dibatalkan. Giliran masih dimulai. Untuk menghentikannya, coba lagi setelah giliran dimulai.",
   "error.backend.interruptNoSession":
     "OpenBot tidak dapat menghentikan agen ini karena sesi penyedianya tidak tersedia.",
   "error.backend.memoryTextRequired": "Masukkan teks memori.",
@@ -342,6 +344,8 @@ export const messages = {
   "error.backend.mcpSignInAppSecretMissing":
     "Server masuk memerlukan rahasia klien. Masukkan rahasia klien di aplikasi masuk server ini, lalu masuk lagi.",
   "error.backend.mcpCommandNotFound": "Perintah tidak ditemukan: {command}",
+  "error.backend.mcpPaperDesktopMissing":
+    "OpenBot tidak dapat menemukan Paper. Instal Paper Desktop di komputer yang menjalankan OpenBot. Jalankan Paper Desktop, buka file, lalu hubungkan lagi. Atau hubungkan aplikasi Paper Cloud, yang berfungsi tanpa Paper Desktop.",
   "error.backend.mcpProviderLimit":
     "Jumlah server MCP yang dapat digunakan agen ini terbatas. Untuk menggunakan server ini, nonaktifkan server MCP yang tidak dibutuhkan agen.",
   "error.backend.mcpRegistrationRefused":
@@ -358,6 +362,8 @@ export const messages = {
   "error.backend.mcpSignInRequired": "Server ini meminta Anda masuk. Pilih Masuk untuk melanjutkan di browser.",
   "error.backend.mcpSignInOnHost":
     "Server ini meminta Anda masuk. Masuk ke server ini melalui OpenBot di komputer host.",
+  "error.backend.mcpSignInRenewalUnreached":
+    "OpenBot tidak dapat memperbarui sesi masuk ke server ini sekarang karena layanan masuknya tidak menjawab. Anda masih masuk. Coba lagi dalam beberapa menit.",
   "error.backend.mcpSignInNeedsHttps":
     "Server ini meminta Anda masuk dan OpenBot hanya dapat masuk melalui https. Ubah URL menjadi {url}.",
   "error.backend.mcpSignInOtherAddress":
@@ -421,6 +427,8 @@ export const messages = {
     "OpenBot gagal memulai koneksi masuk lokal untuk server ini. Mulai ulang OpenBot, lalu coba lagi.",
   "error.backend.mcpOAuthSignInNeeded":
     "Sesi masuk ke server MCP ini telah berakhir. Pengguna harus masuk lagi ke server melalui OpenBot.",
+  "error.backend.mcpOAuthRenewalFailed":
+    "OpenBot tidak dapat memperbarui sesi masuk ke server MCP ini sekarang. Sesi masuk tetap disimpan, dan permintaan berikutnya akan mencoba lagi. Jika kesalahan ini terus terjadi, pengguna dapat keluar dari server di OpenBot lalu masuk lagi.",
   "error.backend.mcpOAuthRequestRefused":
     "Server MCP menolak permintaan ini, tetapi sesi masuknya masih aktif. Akun mungkin tidak dapat menggunakan alat ini atau izin yang diberikan saat masuk belum lengkap. Pengguna dapat memeriksa paket dan akses akun di layanan tersebut atau masuk lagi ke server melalui OpenBot dan mengizinkan semua akses yang diminta.",
   "error.backend.mcpOAuthScopeNeeded":
@@ -600,6 +608,8 @@ export const messages = {
     "Halaman memindahkan fokus dari target sebelum pengetikan dimulai. Tidak ada teks yang diketik. Ambil snapshot baru.",
   "error.backend.browserTypingFocusMovedWhileTyping":
     "Halaman memindahkan fokus sebelum seluruh teks selesai diketik. Hanya bagian awal teks yang masuk ke kolom. Ambil snapshot baru dan periksa kolom sebelum mengetik lagi.",
+  "error.backend.browserScreenshotViewportCut":
+    "Tangkapan layar tidak dapat menampilkan seluruh viewport yang diemulasikan, karena ukuran tampilan browser berubah selama pengambilan. Ambil tangkapan layar lagi.",
   "error.backend.browserTypingSubmitSkipped":
     "Teks sudah ada di kolom, tetapi halaman memindahkan fokus sehingga Enter tidak dikirim. Jangan ketik ulang teks. Ambil snapshot baru.",
   "error.backend.mcpServerHttpCredentials":

@@ -5,15 +5,30 @@ export const messages = {
   "status.agent.followUpsFailedTitle": "{pull} のチェックを修正",
   "status.agent.followUpsFailedReason": "最新のコミットで GitHub のチェックが失敗しました。",
   "status.agent.mcpToolApproval": "{app} アプリを使用: {tool}",
+  "status.agent.mcpConsentAllowOnce": "今回のみ許可",
+  "status.agent.mcpConsentAllowOnceDetail": "{name} のこのリクエストを許可します。",
+  "status.agent.mcpConsentAllowAlways": "常に許可",
+  "status.agent.mcpConsentAllowAlwaysDetail": "今後の {name} のリクエストでもこのアクセスを記憶します。",
+  "status.agent.mcpConsentDecline": "許可しない",
+  "status.agent.mcpConsentDeclineDetail": "アクセスはブロックされたままです。",
   "status.agent.claudeWriteOutside":
     "{path} に書き込みます。これはエージェントのワークスペース、共有フォルダー、一時フォルダーの外です。",
   "status.agent.contextCleared": "コンテキストを消去しました。ここから新しいチャットが始まります。",
   "status.agent.instructionsChanged": "指示を更新しました",
   "status.agent.modelSwitchedForLimit": "使用量の上限に達しました。{model} に切り替えました。",
+  "status.agent.modelSwitchedForLimitStartedWork":
+    "作業の開始後に使用量の上限に達したため、バックアップモデルの順番で最初に使える {model} で作業を続けました。",
   "status.agent.modelReturnedAfterLimit": "使用量の上限が解除されました。{model} に戻しました。",
   "status.agent.modelTriedAfterLimit":
     "{model} に戻して再試行します。使用量の上限が解除されたかどうかは、プロバイダーが示していません。",
   "status.agent.routineSkippedRunOpen": "スキップ: 前回の実行がまだ終わっていませんでした",
+  "status.agent.routineSkippedRunQueued": "スキップ: 前回の実行はまだキューで待機中です",
+  "status.agent.routineSkippedRunWaitsOtherWork": "スキップ: 前回の実行はエージェントの他の作業の完了を待っています",
+  "status.agent.routineSkippedRunWaitsUsageLimit": "スキップ: 前回の実行は使用上限の解除を待っています",
+  "status.agent.routineSkippedRunWaitsSignIn": "スキップ: 前回の実行はプロバイダーへのサインインを待っています",
+  "status.agent.routineSkippedRunWaitsComputer":
+    "スキップ: 前回の実行は OpenBot を実行しているコンピューターの空きを待っています",
+  "status.agent.routineSkippedRunWaitsProvider": "スキップ: 前回の実行はプロバイダーの起動を待っています",
   "status.agent.routineSkippedUsageLimit": "スキップ: 使用量の上限に達しました",
   "status.agent.modelSwitchedForError": "プロバイダーのエラーが発生しました。{model} に切り替えました。",
   "status.agent.modelSwitchedForSpentBalance":
@@ -48,6 +63,8 @@ export const messages = {
   "status.agent.screenCaptureWindow": "ウィンドウ {name} をキャプチャし、その画像をエージェントのモデルに送信します。",
   "status.agent.screenCaptureRegion":
     "画面の {x}, {y}, {width} × {height} ポイントの領域をキャプチャし、その画像をエージェントのモデルに送信します。",
+  "status.agent.solveSecurityCheck":
+    "このエージェントに {site} のセキュリティチェック（CAPTCHA）を解くことを許可します。承認すると、以降のタスクやルーティンでも同じように解きます。やめるには、エージェントの設定で {site} のメモリを削除してください。自分で解く場合は拒否してください。",
   "status.agent.reportProblem":
     "アプリのバージョンとシステム情報付きで、公開の GitHub issue になります。あなたの名前は表示されません。",
   "status.agent.reportPhoneProblem":
@@ -188,10 +205,14 @@ export const messages = {
   "status.agent.gmailSend.noSubject": "(件名なし)",
   "status.agent.gmailSend.bodyCut": "メールはもっと長いです。全文は Gmail で下書きを開いて確認してください。",
   "status.agent.outlookSend.bodyCut": "メールはもっと長いです。全文は Outlook で下書きを開いて確認してください。",
+  "status.agent.gmailSend.redirectedLinks":
+    "Gmail が下のリンクを Google のリダイレクト リンクに変更しました。受信者にはリダイレクト リンクが届きます。元のリンクを送るには、このメールを送信せずに、Gmail で下書きを修正してください。",
   "status.agent.gmailSend.textVersion": "プレーンテキストだけを表示するメールアプリでは、この版が表示されます:",
   "status.agent.gmailSend.send": "メールを送信",
   "status.agent.gmailSend.cancel": "送信しない",
   "status.agent.gmailSend.sendAlways": "送信して今後は確認しない",
   "status.agent.gmailSend.automaticTitle": "このメールを送信します",
   "status.agent.questionLateSkipped": "この質問はスキップしました。",
+  "status.agent.channelAssignedTo": "{name} に割り当てました。",
+  "status.agent.channelContinuedWith": "{name} が既存の作業を続けます。",
 } as const satisfies PartialTranslation<typeof source>;

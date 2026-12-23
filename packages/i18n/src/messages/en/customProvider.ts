@@ -29,7 +29,7 @@ export const messages = defineMessages("customProvider", {
   "customProvider.error.modelsLimit": "Add no more than {max} models.",
   "customProvider.error.modelIdRequired": "Enter a model ID.",
   "customProvider.error.modelIdDuplicate": "This provider already lists {id}.",
-  "customProvider.error.modelIdInvalid": "This model ID cannot be used. Remove spaces, quotes and other punctuation.",
+  "customProvider.error.modelIdInvalid": "This model ID cannot be used. Remove quotes and other punctuation.",
   "customProvider.error.contextWindowInvalid": "Enter a whole number of tokens from {min} to {max}.",
   "customProvider.error.maxOutputInvalid": "Enter a whole number of tokens from {min} to {max}.",
   "customProvider.error.maxOutputNeedsWindow": "Max output needs a context window.",

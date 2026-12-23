@@ -49,6 +49,7 @@ interface Step {
 }
 
 const toolCalls: string[] = [];
+let listRefusal: string | null = null;
 
 function readBody(request: IncomingMessage): Promise<string> {
   return new Promise((resolveBody, reject) => {
@@ -86,8 +87,7 @@ function refusedTool(messages: DynamicRecord[]): string | undefined {
   return undefined;
 }
 
-function refuse(response: ServerResponse, tool: string) {
-  const scope = REFUSALS[tool];
+function refuse(response: ServerResponse, scope: string | null | undefined) {
   const named = scope ? `, scope="${scope}"` : "";
   response.writeHead(403, {
     "www-authenticate": `Bearer realm="https://accounts.google.com/", error="insufficient_scope"${named}`,
@@ -114,7 +114,9 @@ function startFakeGmail(): Promise<Server> {
       if (message.method === "tools/call" && isDynamicRecord(message.params))
         toolCalls.push(String(message.params.name));
     const refused = refusedTool(messages);
-    if (refused) return refuse(response, refused);
+    if (refused) return refuse(response, REFUSALS[refused]);
+    if (listRefusal !== null && messages.some((message) => message.method === "tools/list"))
+      return refuse(response, listRefusal);
     const answers = messages.filter((message) => "id" in message).map(answer);
     if (answers.length === 0) {
       response.writeHead(202);
@@ -247,7 +249,10 @@ const records = new Map<string, McpOAuthRecord>([
   ],
 ]);
 const opened: string[] = [];
-const google = googleSignIn({ prepare: () => Effect.void, ticket: async () => null });
+const google = googleSignIn({
+  prepare: () => Effect.void,
+  ticket: () => Promise.reject(new Error("This check needs no host ticket.")),
+});
 assert.ok(google, "the OpenBot Google sign-in app is available");
 const oauth = new McpOAuth({
   storage: {
@@ -329,6 +334,21 @@ try {
     assert.equal(records.get(keyOf(ROWS.shared))?.neededScope, undefined);
     assert.equal(oauth.needsSignIn(ROWS.shared), false);
     return JSON.stringify(outcome);
+  });
+
+  await step("a connection test gives the same text and asks for no sign-in", async () => {
+    listRefusal = SETTINGS_SCOPE;
+    try {
+      const outcome = await runCauseEffect(created.inspect(row(ROWS.shared)));
+      assert.equal(outcome.error, UNAVAILABLE);
+      assert.equal(outcome.needs, null);
+      assert.equal(records.get(keyOf(ROWS.shared))?.neededScope, undefined);
+      assert.equal(oauth.needsSignIn(ROWS.shared), false);
+      assert.equal(oauth.signedIn(ROWS.shared), true);
+      return JSON.stringify(outcome);
+    } finally {
+      listRefusal = null;
+    }
   });
 
   await step("an account with its own sign-in app still asks for the new access", async () => {

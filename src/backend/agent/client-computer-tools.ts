@@ -45,11 +45,17 @@ export interface ClientComputer {
   ): Effect.Effect<ClientComputerResult, ClientComputerFailed>;
 }
 
-const NOT_REACHABLE =
-  "This server cannot reach a computer of the person who sent this message now. Sharing can be off for this server, or the computer can be offline or have OpenBot closed. Tell the person to open OpenBot on their computer and make sure that Server Settings > General > Share this computer with agents is on. If it is already on, they can try again in a minute. Do not try another way to reach their computer.";
+const SHARING_STEPS =
+  "in the OpenBot desktop app on that computer, open the server that runs you, then Server settings > General > Your computer, and make sure that Share this computer with agents is on. The desktop app and this server must be version 0.90.0 or later. The web app and the phone app do not have this switch.";
+
+const NOT_REACHABLE = `This server cannot reach a computer of the person who sent this message now. Sharing can be off for this server, or the computer can be offline or have OpenBot closed. Tell the person: ${SHARING_STEPS} If it is already on, they can try again in a minute. That section does not show for a server that runs on the same computer, because its agents already run there: when the person means the computer that runs you, use your own shell, files and browser for it, with no sharing. When you do not know which computer they mean, ask. Do not try another way to reach another computer.`;
 
 const NOT_PERSON_TURN =
   "This turn cannot use the person's computer, and sharing is not the cause. A shared computer works only in a turn whose messages all come from the one person who shares it, and this turn did not come only from that person (for example, it also holds a message from another agent, a routine or another person). Tell the person to send the request again in their own message. Do not try another way to reach their computer.";
+
+const IN_CHANNEL = `${USER_COMPUTER_TOOL} does not work in a channel, because all members read it. Ask the person to send this request to you in your direct chat, where you can use the computer that they share. Do not try another way to reach their computer.`;
+
+const SENT_HERE = `The person sent this message from OpenBot on the computer that runs you, so you already run on that computer: use your own shell, files and browser for it, with no sharing. No other computer of theirs is shared with this server now. When they mean another computer, tell them: ${SHARING_STEPS} Do not try another way to reach that computer.`;
 
 const FAILURES: Record<ClientComputerFailureCode, string> = {
   denied: "The person denied this action on their computer. Do not try it again in another way; tell the person.",
@@ -229,11 +235,16 @@ export const runUserComputerTool = Effect.fn("runUserComputerTool")(function* (
   requesters: readonly string[] | null,
   agent: { id: string; name: string },
   args: unknown,
+  place: "chat" | "channel" = "chat",
+  sentHere = false,
 ) {
+  if (place === "channel") return failure(IN_CHANNEL);
   if (!computer) return failure(NOT_REACHABLE);
   if (!personTurn(requesters)) return failure(NOT_PERSON_TURN);
   const [memberId] = requesters;
   const computers = memberId === undefined ? [] : computer.computers(memberId);
+  const namesComputer = isRecord(args) && optionalText(args.machine) !== null;
+  if (sentHere && computers.length === 0 && !namesComputer) return failure(SENT_HERE);
   if (memberId === undefined || computers.length === 0) return failure(NOT_REACHABLE);
   if (isRecord(args) && args.action === "list_machines")
     return { success: true, contentItems: [{ type: "inputText", text: machinesText(computers) }] };

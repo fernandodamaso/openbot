@@ -45,6 +45,7 @@ interface Report {
   providerLock?: { error: string | null };
   slowPlugins?: StartReport;
   stuckPlugins?: StartReport;
+  blockedLocalService?: StartReport;
   loadingModel?: ModelReport;
   goneModel?: ModelReport;
   stuckModel?: ModelReport;
@@ -101,6 +102,8 @@ async function startWithActivationFailures(
   requestTimeoutMs: number,
   activationDelayMs: number,
   settled: (row: { state: string; message: string | null } | undefined) => boolean,
+  activationError?: "server-unavailable",
+  startCount = 1,
 ): Promise<StartReport> {
   const folder = join(root, name);
   const log = join(folder, "fake.jsonl");
@@ -109,6 +112,7 @@ async function startWithActivationFailures(
     FAKE_LOG: log,
     FAKE_OPENCODE_ACTIVATION_FAILURES: String(activationFailures),
     FAKE_OPENCODE_ACTIVATION_DELAY_MS: String(activationDelayMs),
+    ...(activationError ? { FAKE_OPENCODE_ACTIVATION_ERROR: activationError } : {}),
   });
   const store = new AgentStore(
     join(folder, "profile"),
@@ -149,8 +153,10 @@ async function startWithActivationFailures(
   });
   const row = () => providers.status().providers?.find((candidate) => candidate.id === "opencode");
   try {
-    await runCauseEffect(providers.ensureProvider("opencode").pipe(Effect.ignore));
-    await waitFor(`${name} to settle`, () => settled(row()));
+    for (let start = 0; start < startCount; start++) {
+      await runCauseEffect(providers.ensureProvider("opencode").pipe(Effect.ignore));
+      await waitFor(`${name} to settle`, () => settled(row()));
+    }
     const entries = await readJsonl<{ event: string }>(log);
     return {
       state: row()?.state,
@@ -271,6 +277,22 @@ try {
   );
   assert.equal(report.stuckPlugins.starts, 1, "The model list is asked again inside the same start.");
   assert.ok(report.stuckPlugins.activationFailures > 1, "The start asks again before it gives up.");
+
+  report.blockedLocalService = await startWithActivationFailures(
+    "blocked-local-service",
+    -1,
+    6_000,
+    0,
+    (row) => row?.state === "error",
+    "server-unavailable",
+    3,
+  );
+  assert.equal(report.blockedLocalService.starts, 3, "Each request starts OpenCode again.");
+  assert.equal(
+    report.blockedLocalService.message,
+    sourceText("error.provider.opencodeLocalServiceBlocked"),
+    "Starts that fail many times in a row still say what can block OpenCode's local service.",
+  );
 
   [report.loadingModel, report.goneModel, report.stuckModel] = await Promise.all([
     turnWithModelRefusals("loading-model", 2, LOADING_REFUSAL_MS),

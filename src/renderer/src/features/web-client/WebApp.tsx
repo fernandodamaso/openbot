@@ -56,6 +56,8 @@ import { keepLoadedSchedules } from "../schedule/schedule-cache";
 import { deleteRemoteWorkspaceFrames } from "../servers/remote-workspace-frame";
 import { keepUsageReports } from "../usage/usage-report-cache";
 import { WindowBackdropBubbles } from "../window/backdrop-bubbles";
+import { startupWindow } from "../window/startup-window";
+import { forgetSavedWindow } from "../window/startup-window-store";
 import { keepCachedWorkflows } from "../workflows/workflow-cache";
 import { WebExtensionConnect } from "./WebExtensionConnect";
 import { WebLanguageStep } from "./WebLanguageStep";
@@ -325,6 +327,7 @@ function WebAppContent(props: { createRuntime?: WebRuntimeFactory }) {
       keepUsageReports(null);
       deleteCachedWebHosts(null);
       clearStorageUsageCache();
+      forgetSavedWindow();
     }
     sessionGeneration += 1;
     flush(() =>
@@ -751,6 +754,7 @@ function WebAppContent(props: { createRuntime?: WebRuntimeFactory }) {
                       <Dynamic
                         component={workspace()}
                         accountId={accountId}
+                        splashShown={loadingShown}
                         accountEmail={state.account?.email ?? ""}
                         accountName={state.account?.name ?? null}
                         accountAvatarUrl={state.account?.avatarUrl ?? null}
@@ -805,6 +809,7 @@ function WebAppContent(props: { createRuntime?: WebRuntimeFactory }) {
                 label={text.t("app.loading")}
                 title={text.t("app.loading")}
                 scene={startupLoadingScene()}
+                appWindow={startupWindow()}
                 ready={state.loaded}
                 onExited={() => {
                   setLoadingShown(false);

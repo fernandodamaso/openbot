@@ -10,7 +10,8 @@ import { createStorageUsage } from "./storage-usage";
 
 export type ChatFilesSource =
   | { scope: "conversation"; conversationId: string }
-  | { scope: "channel"; channelId: string };
+  | { scope: "channel"; channelId: string }
+  | { scope: "draft" };
 
 export default function ChatFilesPanel(props: {
   serverId: string;
@@ -29,10 +30,10 @@ export default function ChatFilesPanel(props: {
   resizer?: JSX.Element;
 }) {
   const storage = createStorageUsage(
-    () => ({
-      serverId: props.serverId,
-      input: { ...props.source },
-    }),
+    () => {
+      const source = props.source;
+      return source.scope === "draft" ? null : { serverId: props.serverId, input: { ...source } };
+    },
     () => props.calls ?? filesPort(),
   );
   let artifactCache: { signature: string; artifacts: readonly ThreadArtifact[] } | undefined;
@@ -54,6 +55,7 @@ export default function ChatFilesPanel(props: {
   const bytes = () => {
     const source = props.source;
     const current = usage();
+    if (source.scope === "draft") return 0;
     if (source.scope === "conversation")
       return current?.conversations.find((chat) => chat.id === source.conversationId)?.bytes ?? 0;
     return current?.files.reduce((total, file) => total + file.size, 0) ?? 0;
@@ -72,7 +74,7 @@ export default function ChatFilesPanel(props: {
       onOpenArtifact={props.onOpenArtifact}
       onJumpToArtifact={props.onShowMessage}
       loadArtifactImage={props.loadArtifactImage}
-      loading={storage.scanState() === "scanning" && !usage()}
+      loading={props.source.scope !== "draft" && storage.scanState() === "scanning" && !usage()}
       canDelete={props.canManage}
       error={storage.error()}
       onRetry={() => void storage.refresh(true)}

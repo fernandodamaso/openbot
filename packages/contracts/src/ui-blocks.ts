@@ -178,6 +178,7 @@ export interface ConversationUiBlock {
   health?: UiBlockHealthRequest;
   location?: true;
   apiKey?: true;
+  adminActionIds?: string[];
 }
 
 const limits = UI_BLOCK_LIMITS;
@@ -493,6 +494,11 @@ export function normalizeConversationUiBlock(value: unknown): ConversationUiBloc
       if (raw.location === true) result.location = true;
       const health = parseHealthRequest(raw.health);
       if (health) result.health = health;
+    }
+    if (spec.type === "confirm" && Array.isArray(raw.adminActionIds)) {
+      const listed: readonly unknown[] = raw.adminActionIds;
+      const adminActionIds = spec.actions.flatMap(({ id }) => (listed.includes(id) ? [id] : []));
+      if (adminActionIds.length > 0) result.adminActionIds = adminActionIds;
     }
     return result;
   });

@@ -1136,7 +1136,7 @@ try {
       (event) =>
         event.clientId !== null &&
         event.surface === "extension" &&
-        event.generation === 1 &&
+        event.generation === 2 &&
         event.platform === "chrome",
     ),
     optOutLinked: optOut.profileId === accountId,

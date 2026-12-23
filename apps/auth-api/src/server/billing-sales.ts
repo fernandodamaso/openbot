@@ -139,6 +139,7 @@ export interface BillingSalesLifecycle {
   direction?: PlanChangeDirection | null;
   reactivated?: boolean;
   endReason?: PlanEndReason;
+  beforeFirstPayment?: boolean;
   changedAt: number;
 }
 
@@ -537,6 +538,7 @@ export class BillingSales {
         direction: change.direction ?? null,
         reactivated: change.reactivated ?? null,
         endReason: change.endReason ?? null,
+        beforeFirstPayment: change.beforeFirstPayment ?? null,
       },
       change.changedAt,
     );

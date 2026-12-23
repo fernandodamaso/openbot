@@ -21,6 +21,7 @@ interface LogEntry {
   envKey?: string | null;
   imageTool?: boolean | null;
   videoTool?: boolean | null;
+  plugins?: string[];
   sessionId?: string;
   key?: string | null;
 }
@@ -35,7 +36,8 @@ interface Report {
   refusedV2?: { saved: string; notSaved: string; refused401: string | null; refused403: string | null };
   providerRefused?: { error: string; keyRefused: string };
   inheritedEnvKey?: { envKey: string | null; configKey: string | null };
-  ownGoKey?: { error: string };
+  ownGoKey?: { error: string; firstMajorError: string; pluginError: string; plugins: string[] };
+  endpointPlugins?: string[];
   sameGoKey?: { error: string };
   mediaTools?: {
     goKeyOnly: (boolean | null)[];
@@ -84,11 +86,12 @@ function seedOpenCodeCatalog() {
   catalog.close();
 }
 
-function open(cli: AgentCliInfo): AgentClient {
+function open(cli: AgentCliInfo, providerStateDirectory?: string): AgentClient {
   const client = requireProviderDriver("opencode").createClient(cli, 10_000, {
     ...NO_PROVIDER_CREDENTIALS,
     apiKey: (provider) => (provider === "opencode" ? storedKey : null),
     customProviders: () => endpoints,
+    ...(providerStateDirectory ? { providerStateDirectory } : {}),
   });
   clients.push(client);
   client.start();
@@ -422,14 +425,57 @@ try {
     .prepare("INSERT INTO credential (id, integration_id, label, value, active) VALUES (?, ?, ?, ?, ?)")
     .run("cred_2", "opencode-go", "API key", JSON.stringify({ type: "key", key: "old" }), null);
   credentials.close();
-  const ninth = open(cli);
+  const firstMajor = open(cli, join(root, "provider-state"));
+  const { error: firstMajorError } = await runTurn(firstMajor, await startThread(firstMajor, { cwd: workspace }));
+  assert.equal(
+    firstMajorError,
+    sourceText("error.provider.opencodeKeyRefused"),
+    "OpenCode 1 does not read the store of OpenCode 2, so it used the saved key.",
+  );
+  await runCauseEffect(firstMajor.stop());
+
+  const secondMajorCli: AgentCliInfo = { ...cli, version: "2.4.5" };
+  await rm(log, { force: true });
+  const withPlugin = open(secondMajorCli, join(root, "provider-state"));
+  const { error: pluginError } = await runTurn(withPlugin, await startThread(withPlugin, { cwd: workspace }));
+  const plugins = (await readJsonl<LogEntry>(log)).find((entry) => entry.event === "spawn")?.plugins ?? [];
+  assert.equal(
+    plugins.length,
+    1,
+    "With a saved key, OpenCode 2 gets the plugin that makes the saved key win (#22487).",
+  );
+  assert.equal(
+    pluginError,
+    sourceText("error.provider.opencodeKeyRefused"),
+    "With the plugin, OpenCode 2 used the saved key, so the error names that key.",
+  );
+  await runCauseEffect(withPlugin.stop());
+
+  endpoints = [
+    {
+      id: "opencode-go",
+      name: "Local",
+      baseUrl: "http://127.0.0.1:1234/v1",
+      apiKey: null,
+      models: [{ id: "m", name: "M" }],
+      headers: [],
+    },
+  ];
+  await rm(log, { force: true });
+  await startThread(open(secondMajorCli, join(root, "provider-state")), { cwd: workspace });
+  endpoints = [];
+  const endpointPlugins = (await readJsonl<LogEntry>(log)).find((entry) => entry.event === "spawn")?.plugins ?? [];
+  assert.deepEqual(endpointPlugins, [], "A custom provider named opencode-go keeps its own key handling.");
+  report.endpointPlugins = endpointPlugins;
+
+  const ninth = open(secondMajorCli);
   const { error: ownGo } = await runTurn(ninth, await startThread(ninth, { cwd: workspace }));
   assert.equal(
     ownGo,
     sourceText("error.provider.opencodeOwnGoKeyRefused"),
-    "A Go key in OpenCode's own store is named as the refused key, not the key saved in OpenBot (#15988).",
+    "Without the plugin, a Go key in OpenCode's own store is named as the refused key (#15988).",
   );
-  report.ownGoKey = { error: ownGo };
+  report.ownGoKey = { error: ownGo, firstMajorError, pluginError, plugins };
   await runCauseEffect(ninth.stop());
 
   const sameKey = new DatabaseSync(join(openCodeData, "opencode.db"));
@@ -437,7 +483,7 @@ try {
     .prepare("UPDATE credential SET value = ? WHERE id = ?")
     .run(JSON.stringify({ type: "key", key: "expired-v2" }), "cred_2");
   sameKey.close();
-  const tenth = open(cli);
+  const tenth = open(secondMajorCli);
   const { error: sameGo } = await runTurn(tenth, await startThread(tenth, { cwd: workspace }));
   assert.equal(
     sameGo,

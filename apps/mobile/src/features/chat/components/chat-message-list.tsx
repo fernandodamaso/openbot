@@ -180,7 +180,8 @@ import {
   type ChatTimeReveal,
   ChatTimeRevealContext,
   ChatTimesMountedContext,
-  MESSAGE_TIME_WIDTH,
+  MESSAGE_TIME_MAX_FONT_SCALE,
+  useMessageTimeWidth,
 } from "./chat-swipe-gesture";
 import { ChatTagActionsContext, useTaggedTabOpener } from "./chat-tag-actions";
 import { CHAT_TEXT_STYLES } from "./chat-text-styles";
@@ -1328,22 +1329,23 @@ const RowContext = createContext<RowContextValue | null>(null);
 
 const MESSAGE_TIME = { hour: "numeric", minute: "2-digit" } as const;
 
-function MessageTime({ createdAt, reveal }: { createdAt: string; reveal: SharedValue<number> }) {
+function MessageTime({ createdAt, reveal }: { createdAt: string; reveal: ChatTimeReveal }) {
   const mounted = useContext(ChatTimesMountedContext);
   return mounted ? <MessageTimeLabel createdAt={createdAt} reveal={reveal} /> : null;
 }
 
-function MessageTimeLabel({ createdAt, reveal }: { createdAt: string; reveal: SharedValue<number> }) {
+function MessageTimeLabel({ createdAt, reveal }: { createdAt: string; reveal: ChatTimeReveal }) {
+  const { offset, width } = reveal;
   const { format } = useText();
   const label = useMemo(() => {
     const at = messageTime(createdAt);
     return Number.isNaN(at) ? null : format.date(new Date(at), MESSAGE_TIME);
   }, [createdAt, format]);
   const style = useAnimatedStyle(() => {
-    const distance = reveal.get();
+    const distance = offset.get();
     return {
-      opacity: interpolate(distance, [MESSAGE_TIME_WIDTH * 0.25, MESSAGE_TIME_WIDTH], [0, 1], Extrapolation.CLAMP),
-      transform: [{ translateX: Math.max(0, MESSAGE_TIME_WIDTH - distance) * END_X }],
+      opacity: interpolate(distance, [width * 0.25, width], [0, 1], Extrapolation.CLAMP),
+      transform: [{ translateX: Math.max(0, width - distance) * END_X }],
     };
   });
   if (!label) return null;
@@ -1353,9 +1355,14 @@ function MessageTimeLabel({ createdAt, reveal }: { createdAt: string; reveal: Sh
       accessibilityElementsHidden
       importantForAccessibility="no-hide-descendants"
       className="absolute top-0 bottom-0 items-end justify-center"
-      style={[{ end: -(LIST_PADDING - 12), width: MESSAGE_TIME_WIDTH }, style]}
+      style={[{ end: -(LIST_PADDING - 12), width }, style]}
     >
-      <Typography.Paragraph type="body-xs" numberOfLines={1} className="text-muted">
+      <Typography.Paragraph
+        type="body-xs"
+        numberOfLines={1}
+        maxFontSizeMultiplier={MESSAGE_TIME_MAX_FONT_SCALE}
+        className="text-muted"
+      >
         {label}
       </Typography.Paragraph>
     </Animated.View>
@@ -1366,8 +1373,9 @@ function MessageWithTime({
   createdAt,
   reveal,
   children,
-}: PropsWithChildren<{ createdAt: string | undefined; reveal: SharedValue<number> }>) {
-  const moved = useAnimatedStyle(() => ({ transform: [{ translateX: -reveal.get() * END_X }] }));
+}: PropsWithChildren<{ createdAt: string | undefined; reveal: ChatTimeReveal }>) {
+  const { offset } = reveal;
+  const moved = useAnimatedStyle(() => ({ transform: [{ translateX: -offset.get() * END_X }] }));
   return (
     <View>
       <Animated.View style={moved}>{children}</Animated.View>
@@ -1471,7 +1479,7 @@ const ChatRowBody = memo(function ChatRowBody({
       {unreadLine ? <UnreadLineRow rowId={message.id} color={unreadLine.color} animated={unreadLine.animated} /> : null}
       {turn ? <ChatTurnStepsRow summary={turn} muted={shared.themeMuted} onPress={openTurn} /> : null}
       {message.kind === "message" && timeReveal ? (
-        <MessageWithTime createdAt={message.createdAt} reveal={timeReveal.offset}>
+        <MessageWithTime createdAt={message.createdAt} reveal={timeReveal}>
           {messageRow}
         </MessageWithTime>
       ) : (
@@ -2038,10 +2046,11 @@ export const ChatMessageList = memo(function ChatMessageList({
   const { t, format, sourceText } = useText();
   const isFocused = useIsFocused();
   const timeOffset = useSharedValue(0);
+  const timeWidth = useMessageTimeWidth();
   const [timesMounted, setTimesMounted] = useState(false);
   const timeReveal = useMemo<ChatTimeReveal>(
-    () => ({ offset: timeOffset, mount: () => setTimesMounted(true) }),
-    [timeOffset],
+    () => ({ offset: timeOffset, width: timeWidth, mount: () => setTimesMounted(true) }),
+    [timeOffset, timeWidth],
   );
   const agentsById = useMemo(() => new Map(agents.map((agent) => [agent.id, agent])), [agents]);
   const rowAgents = useKeptValue(agents, sameRowAgents);

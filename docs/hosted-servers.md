@@ -981,6 +981,26 @@ The unit (`openbot.service`):
   unit with the memory lines of `openbot.service`. `systemd-oomd` stops it, the unit starts again,
   the kernel's OOM killer does not act and SSH answers. It writes
   `.openbot-build/memory-guard-e2e/report.json`.
+- Temporary files stay on the disk. Ubuntu 26.04 mounts `/tmp` as tmpfs (`tmp.mount`, up to half of
+  the memory). Files that agents leave there go to the zram swap and stay until a boot or for 10
+  days. They then keep the used memory and the used swap above the `systemd-oomd` limits: it stops
+  `main`, which frees no file, so it stops `main` again some minutes later. Two changes prevent
+  this:
+  - `Environment=TMPDIR=/var/tmp` in `openbot.service`: OpenBot and its agents write their temporary
+    files to the disk from the first start after the update. `systemd-tmpfiles` deletes files in
+    `/var/tmp` after 30 days.
+  - `keep_tmp_on_disk` in `openbot-hosted-update` masks `tmp.mount`. `provision.sh` and each hourly
+    `check` run it. The mounted `/tmp` does not change before the next boot, so no file moves or goes
+    away while programs use it. After the boot, `/tmp` is a folder on the system disk. It does nothing
+    on a self-hosted server, on boat, on a system without `tmp.mount`, or when an administrator
+    configured `/tmp` in `/etc/fstab` or `/etc/systemd/system/tmp.mount`.
+
+  The temporary files of the user then count toward the storage that the clients show
+  (`src/backend/user-files-bytes.ts` counts `/tmp` and `/var/tmp` on the data disk).
+
+  `scripts/hosting/tmp-on-disk-e2e.ts root@<test machine> --reboot` runs the check on a hosted test
+  machine, installs the unit, restarts OpenBot and the machine, and checks where the files go. It
+  writes `.openbot-build/tmp-on-disk-e2e/report.json`.
 - `provision.sh` adds compressed swap (zram, half of the memory) when the kernel has the module.
   A Starter server then has 3.9 GB of memory and 3.9 GB of swap: the 2 GB file on disk and 1.9 GB of
   zram. zram keeps its pages compressed in the same memory, about 3 to 1 for program memory, so it
@@ -1367,6 +1387,79 @@ A server has three names, and each one can change later:
 The X authorization of the virtual display has the hostname in it. After a hostname change, a new
 program of a running OpenBot cannot open the display ("Authorization required") until OpenBot
 restarts.
+
+#### Pool operator
+
+The pool operator is a job on the core server of the operators, which is always on. `openbot-pool-moves.timer` starts `scripts/pool-operator/run-moves.sh` 2 minutes after
+the end of the last run. Each run gets the newest `main`, installs the packages when `bun.lock` changed,
+and runs `leaseweb-pool.ts moves --apply` as the user `pool-operator`. When GitHub does not answer, the
+run uses the commit that it has. After 3 failed runs in a row it posts an alert, then one after each 30
+more, and one message when a run is good again. When a signal stops the moves, it posts `Move crashed` at
+once. The daily `sync` stays on the computer of an operator.
+The two can run at the same time: `move_started_at` lets only one of them move a server.
+
+The user `pool-operator` has root access to each pool machine, because its public key is in the operator
+list. It has no root access to the core server, which also runs customer containers:
+
+- Its key is in `/root/.ssh/pool-operator-keys`, not in `/root/.ssh/authorized_keys`. `leaseweb-pool.ts`
+  adds that file to the operator list. A line in `/root/.ssh/authorized_keys2` lets the key read the two
+  lists on the core server, and nothing else.
+- The unit runs without root, with at most 2 CPUs and 8 GB, and gives way to the containers. A move copies
+  the data directly from machine to machine, not through the core server.
+- It has only the settings that `scripts/pool-operator/environment.ts` names. It has no `.env.keys`, no
+  Stripe key and no archive key. `POOL_OPERATOR_CLOUDFLARE_API_TOKEN` in
+  `apps/auth-api/.env.production` is a token for D1 only; the job gets it as `CLOUDFLARE_API_TOKEN`.
+- It runs the code of `main`, so a person who can merge to `main` can run code with its access. A person
+  with root on the core server can use its key and settings.
+- The setup runs as root and does not trust the files of the job. It reads the units from its own copy of
+  `main`, and accepts the public key only when the file is exactly one `ssh-ed25519` key.
+
+To set it up, or to install changed units or a new Node or Bun version:
+
+1. Run `ssh root@<core server> bash -s < scripts/pool-operator/setup.sh`. It installs no packages, does not
+   change the firewall or the SSH settings, and does not restart a service. It prints the public key of the
+   job. The private key does not leave the core server.
+2. Add that key, with no options, to `/etc/ssh/openbot-operator-keys/root` of each pool machine. A machine
+   that `prepare` prepares later gets it from the list. A Contabo machine that the Worker orders and prepares
+   does not read the list: it gets only the `openbot-operator-*` SSH key secrets of the Contabo account.
+   Make sure that the key of the job is one of them. `buy`, and a reinstall of a Contabo machine by
+   `leaseweb-pool.ts`, add a secret for each key of the list that has none. Without the secret, the job
+   cannot sign in to these machines.
+3. Send the settings: `bunx @dotenvx/dotenvx@2.38.2 run --quiet -f apps/auth-api/.env.production -fk
+   <root>/.env.keys -- bun scripts/pool-operator/environment.ts root@<core server>`. Send them again after a
+   key changes.
+4. Run `systemctl start openbot-pool-moves.service` once and read `journalctl -u openbot-pool-moves`. Then
+   run `systemctl enable --now openbot-pool-moves.timer`.
+
+Before you restart the core server, stop the timer and wait until the service is not active. A move that
+the restart stops leaves its server offline until the lease of 6 hours ends. To remove the job, disable the
+timer, delete `pool-operator-keys` and the `pool-operator` line of `authorized_keys2`, remove the key from
+each pool machine, delete its `openbot-operator-*` secret in the Contabo account, and replace each setting
+that it had.
+`bun run test:pool-operator` checks the runner and the settings, and `bun run test:hosted-late-move-alert`
+checks the alerts of the Worker.
+
+#### Discord messages of a plan move
+
+`moves` and `sync` post the result of each plan move to `HOSTED_POOL_ALERT_WEBHOOK_URL`, only with
+`--apply` and the production database:
+
+| Message | Meaning |
+| --- | --- |
+| 🚚 Moved | The server runs on the new machine, and the old machine is erased. It gives the offline time. |
+| ⚠️ Move failed | The move stopped. It tells whether the server runs again on the old machine, stays there, or can be offline. |
+| ⚠️ Move check | The server is on the new machine, but a person must examine something, such as an old machine that is not erased. |
+| ⏳ Move waits | A move that the customer requested cannot start: no ready machine, or data that the move does not copy. |
+| 🔴 Move crashed | A signal stopped the pool operator during its run. |
+| 🔴 Move not started, Move not finished | From the Worker, 15 minutes after the request or 60 minutes after the start. It covers a computer that died. |
+
+Each message except `Moved` tags the backend team role, as the message of a new custom server does.
+The role ID is `BACKEND_TEAM_ROLE_ID` in `apps/auth-api/src/server/hosted-pool-alert.ts` and in
+`run-moves.sh`.
+
+The same `Move waits`, or the same error before the server stops, comes again after 6 hours, not at each
+run. `move-alerts.json` in `STATE_DIRECTORY`, or in `~/.openbot-ops`, keeps the times.
+`bun run test:pool-move-alerts` checks the messages of `leaseweb-pool.ts`.
 
 #### Leaseweb references
 
@@ -2224,8 +2317,18 @@ ready VPS of the plan in the locations of its currency.
 An archive can take long enough for another run to move a server. Before the first SSH connection
 to the source VPS, `sync` and `moves` check the server in D1 again. They skip the move if the server
 no longer needs it or if its machine, plan, currency or move start time changed. They also skip a
-direct move while another run holds its lease. A change to a saved SSH host key on the current
-source VPS still stops the move.
+direct move while another run holds its lease.
+
+A plan move saves each SSH host key under a name made of the machine and the server
+(`openbot-<provider>-<machine ID>-<server ID>`, the `HostKeyAlias` of `ssh`), not under the address. An
+operator or the Worker can reinstall a machine between two servers, which gives it a new host key, and
+the computer that does the move does not know it. Thus:
+
+- Before the first SSH connection to a free machine of the pool, the move removes the saved keys of that
+  machine, for its address and for the server, and accepts the key that the machine shows.
+- The first SSH connection to a source VPS for a server accepts its key. When the key changes while the
+  same server is on that VPS, the move stops with an alert. After you make sure that the VPS is correct,
+  run `ssh-keygen -R <name>` as the user of the move.
 
 The archive has `/home/user` and `/srv/openbot-hosted`: the database, the agents and their files, the
 vault and the other encrypted stores, the sign-ins of the providers, the browser profiles, and the GNOME
@@ -2244,7 +2347,7 @@ SMB) does not stop the move: its data is on another computer.
 First the move sets `move_started_at` (migration 0094) as a lease: it continues only when the field is
 empty or older than 6 hours (`DIRECT_MOVE_LEASE_MS`), so a second `moves` or `sync` run skips the
 server while a move runs. When the move stops before the downtime, it clears the field again. When the
-computer of the operator stops during a move, the next run tries the move again only after the lease,
+computer that runs the move stops during a move, the next run tries the move again only after the lease,
 so examine the server by hand before that. Then,
 before the downtime, it takes the first ready VPS of the plan (`#moveCandidates`) and withdraws its
 offer, so the Worker gives it to no other server. It copies the operator's `scripts/hosting` to that VPS.
@@ -2345,7 +2448,13 @@ upgrade, the plan dialog offers "Move now", and the server menu has "Move to the
 Both call `POST /v1/me/billing/plan/move`, which sets `move_requested_at` (migration 0096); the state is
 then `move: "requested"`. `sync` and `leaseweb-pool.ts moves` move a requested server without the wait
 for no use, and clear `move_requested_at` when they set `move_started_at`. `moves` runs only the plan
-moves, for a schedule of one to two minutes. Where that schedule runs is not decided yet.
+moves. The [pool operator](#pool-operator) runs it, so a move starts without the computer of a person.
+Without the archive keys (`B2_KEY_ID_EU`, `B2_APPLICATION_KEY_EU`, `HOSTED_ARCHIVE_KEY_SECRET`), `moves`
+does not continue a move through B2 and does not check its archive: `sync` does that.
+
+The Worker watches the moves from the 5-minute cron. It posts `Move not started` 15 minutes after a
+request that no run took, and `Move not finished` 60 minutes after `move_started_at`, then again each
+hour. This alert does not need the pool operator, so it also comes when that machine is off.
 
 The Worker sends `movingTo` (the plan) in the server list and in the status while `move_started_at` is
 set and the server does not run. `hostedStartStep` gives `move_save` before the archive and `move_copy`
@@ -2708,16 +2817,23 @@ Each message is one line: an emoji and a bold word for the event, then the parts
 | A license starts (a new subscription) | ``🆕 **New** license · `<email>` · <tier> · <n> users · <amount>`` | None. |
 | A subscription starts with a free trial | ``🧪 **Trial** <server or license> · `<email>` · ...`` | None. |
 | The owner cancels the renewal of a server plan or a license | ``🚪 **Cancelled** <server or license> · `<email>` · ... · ends <date>`` | None. |
+| The owner gives a reason for that cancel | The same message has a second line, `**Why:** <reason>`, and the comment as a quote. | Read it. |
+| The Customer Portal sends the reason after the cancel, up to 24 hours later | ``💬 **Cancel reason** <server or license> · `<email>` · ...``, with the same **Why** line and quote | Read it. |
 | The owner resumes that renewal | ``🔄 **Resumed** <server or license> · `<email>` · ...`` | None. |
 | A server plan or a license ends | ``⛔ **Ended** <server or license> · `<email>` · ... · <cancelled or not paid>`` | None. |
 | A paid Checkout page has a billing address in another country than the saved billing country | `🧾 **VAT check** · Checkout page <session ID> took the VAT of <country> (<treatment>), but its billing address is in <country>. ...` | Check the VAT of its invoice. |
 | Paid sales to consumers in other EU countries reach EUR 9,000 (net) in a calendar year, once a year | `🧾 **VAT limit** · in <year>, sales to consumers in other EU countries reached <amount> (net). ...` | Register for the EU One Stop Shop and charge the VAT of the buyer's country before EUR 10,000. |
 
-A purchase message (the 6 rows with an email), the `Archived` message and a payment message (below)
+A purchase message (the 7 rows with an email), the `Archived` message and a payment message (below)
 have the email of the account, on a developer decision, so keep the webhook in a private channel.
 `Archived` comes from `leaseweb-pool.ts sync`, not from the Worker, and shows `unknown account` when
 the account is gone. The other pool messages have no account, email or name. A VAT message is the text of its log line with the emoji; the log line stays
 plain.
+
+The reason comes from `cancellation_details` of the Stripe subscription, which is its only store. The window in the app
+writes it with the cancel. The Customer Portal asks for it on its own page, with the options that
+`scripts/stripe-bootstrap.ts` sets, and Stripe sends it in a second event. A message has the comment with known key and
+token formats removed. "Delete at period end" also cancels the renewal, but does not ask for a reason.
 
 The same webhook also gets one payment message for each invoice line of a server plan or a license
 that is paid or that fails, and for each refund and dispute:

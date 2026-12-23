@@ -193,7 +193,7 @@ export const messages = {
   "provider.geminiKey.label": "Kunci API Gemini",
   "provider.claudeKey.title": "Kunci API Anthropic",
   "provider.claudeKey.description":
-    "Simpan kunci API Anthropic di host. Anthropic membebankan biaya setiap permintaan ke kredit API kunci tersebut, bukan ke paket Claude Anda. Untuk menggunakannya pada agen, pilih akun kunci API di menu model agen. Jika Anda belum masuk ke Claude, semua agen menggunakan kunci tersebut.",
+    "Simpan kunci API Anthropic di host. Anthropic membebankan biaya setiap permintaan ke kredit API kunci tersebut, bukan ke paket Claude Anda. Untuk menggunakannya pada agen, pilih akun kunci API di menu model agen. Jika Anda belum pernah masuk ke Claude, atau memutuskan koneksinya, semua agen menggunakan kunci tersebut. Jika sesi masuk Claude Anda kedaluwarsa, agen di akun itu berhenti sampai Anda masuk lagi.",
   "provider.claudeKey.label": "Kunci API Anthropic",
   "provider.codexKey.title": "Masuk dengan kunci API OpenAI",
   "provider.codexKey.description":
@@ -348,11 +348,14 @@ export const messages = {
   "provider.settings.geminiKeyReplacesAccount":
     "Kunci API Gemini yang tersimpan digunakan sebagai pengganti akun Google. Untuk menggunakan paket Google dan modelnya, hapus kunci.",
   "provider.settings.claudeKeyInUse":
-    "Anthropic membebankan biaya ke kredit API kunci tersebut, bukan ke paket Claude Anda. Pilih akun kunci API di menu model agen. Jika Anda belum masuk ke Claude, semua agen menggunakan kunci tersebut.",
+    "Anthropic membebankan biaya ke kredit API kunci tersebut, bukan ke paket Claude Anda. Pilih akun kunci API di menu model agen. Jika Anda belum pernah masuk ke Claude, atau memutuskan koneksinya, semua agen menggunakan kunci tersebut. Jika sesi masuk Claude Anda kedaluwarsa, agen di akun itu berhenti sampai Anda masuk lagi.",
   "provider.settings.codexKeyInUse":
     "ChatGPT menggunakan kunci ini, bukan paket ChatGPT Anda. OpenAI membebankan biaya setiap permintaan ke kunci tersebut. Penggunaan paket tidak ditampilkan.",
   "provider.settings.codexKeyAlternative":
     "Atau masuk dengan kunci API OpenAI. OpenAI membebankan biaya setiap permintaan ke kunci tersebut.",
+  "provider.settings.claudeKeyAlternative":
+    "Atau gunakan kunci API Anthropic. Kunci ini berfungsi tanpa paket Claude. Anthropic membebankan biaya setiap permintaan ke kunci tersebut.",
+  "provider.settings.claudePlanHint": "Masuk ke Claude memerlukan paket Claude yang mencakup Claude Code.",
   "provider.settings.museKeyInUse":
     "Muse menggunakan kunci ini, bukan data masuk Anda. Untuk menggunakan data masuk Anda, hapus kunci.",
   "provider.settings.addKey": "Tambahkan kunci",

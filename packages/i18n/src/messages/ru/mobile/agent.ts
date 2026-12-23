@@ -166,8 +166,8 @@ export const messages = {
   "mobile.agent.info.skillsUnsupported": "Этот хост не умеет работать с навыками. Обновите OpenBot на хосте.",
   "mobile.agent.info.noSkills": "Пока нет ни одного навыка.",
   "mobile.agent.info.skillsManaged": "Навыками этого агента управляют на стороне хоста.",
-  "mobile.agent.info.skillsAddOnComputer":
-    "Нажмите +, чтобы создать навык вместе с этим агентом. Навыки из маркетплейса добавляйте в OpenBot на компьютере или в веб-приложении.",
+  "mobile.agent.info.skillsAddInMarketplace":
+    "Нажмите +, чтобы создать навык вместе с этим агентом. Другие навыки добавляйте из каталога.",
   "mobile.agent.info.filesUnsupported": "Этот хост не умеет управлять файлами. Обновите OpenBot на хосте.",
   "mobile.agent.info.memoryGone": "Эта запись памяти уже недоступна.",
   "mobile.agent.info.routineGone": "Эта регулярная задача уже недоступна.",
@@ -222,6 +222,8 @@ export const messages = {
   "mobile.agent.trigger.monthlyDescription": "Ежемесячно в указанный день",
   "mobile.agent.trigger.yearlyDescription": "Ежегодно в указанную дату",
   "mobile.agent.trigger.customDescription": "По расписанию в формате cron",
+  "mobile.agent.trigger.interval": "Интервал",
+  "mobile.agent.trigger.intervalDescription": "Через равные промежутки времени",
   "mobile.agent.trigger.webhookDescription": "Когда этот webhook получает запрос",
   "mobile.agent.record.eventType": "Вид события",
   "mobile.agent.record.eventTypePlaceholder": "build.completed",
@@ -310,6 +312,11 @@ export const messages = {
   "mobile.agent.record.lateMonthDay": "Месяцы без числа {day} пропускаются.",
   "mobile.agent.record.cronHint":
     "Пять полей: минута, час, день месяца, месяц и день недели. Например, 0 9 * * 1-5 запускает задачу в 9:00 по будням.",
+  "mobile.agent.record.intervalMinutes": "Раз в {amount} мин",
+  "mobile.agent.record.intervalHours": "Раз в {amount} ч",
+  "mobile.agent.record.intervalDays": "Раз в {amount} дн.",
+  "mobile.agent.record.intervalFirstRun": "Первый запуск — {start}",
+  "mobile.agent.record.intervalStarted": "Начало — {start}",
   "mobile.agent.record.problem.invalidDate": "В этом месяце такого числа нет.",
   "mobile.agent.record.problem.cronRequired": "Укажите выражение cron.",
   "mobile.agent.record.problem.cronTooLong": "Слишком длинное выражение cron.",
@@ -394,6 +401,9 @@ export const messages = {
   "mobile.agent.runtime.usageLimit": "Лимит использования исчерпан",
   "mobile.agent.runtime.usageLimitWindow": "Лимит ({window})",
   "mobile.agent.runtime.usageLimitResets": "{limit} · Сброс: {time}",
+  "mobile.agent.runtime.pendingWait":
+    "Эта модель начнёт работу, когда агент завершит текущую работу, в том числе в боковых тредах. До тех пор новые сообщения ждут.",
+  "mobile.agent.runtime.keepCurrent": "Оставить текущую модель",
   "mobile.agent.access.title": "Доступ",
   "mobile.agent.access.label": "Уровень доступа агента",
   "mobile.agent.access.workspace": "Лишь рабочее пространство",

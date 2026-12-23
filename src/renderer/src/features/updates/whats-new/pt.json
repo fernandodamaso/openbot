@@ -1,5 +1,82 @@
 [
   {
+    "version": "0.95.0",
+    "date": "2026-12-22",
+    "notices": [
+      "Atualize o servidor em que você entrou para a versão 0.95.0 para usar os novos recursos e correções do servidor.",
+      "Seus agentes Claude podem parar depois desta atualização se o seu login do Claude expirou e eles usavam sua chave de API salva. Para continuar, abra Configurações de servidor › Provedores › Claude e selecione “Entrar novamente”."
+    ],
+    "groups": [
+      {
+        "type": "added",
+        "items": [
+          "Defina o modelo e o esforço de todos os agentes em uma só página. Abra Configurações de servidor › Padrões dos agentes › Modelo e esforço. “Desfazer” restaura os modelos antigos.",
+          "Configure o OpenBot em um computador novo em um chat rápido. Use seu plano de IA ou um modelo gratuito, escolha suas tarefas e receba três agentes que se encaixam nelas.",
+          "Deixe um agente resolver sozinho os CAPTCHAs de um site. O OpenBot pergunta antes, e você pode desativar isso nas configurações do agente.",
+          "Veja na barra de páginas o quanto o disco do seu servidor está cheio. Clique no disco para abrir Configurações de servidor › Armazenamento.",
+          "Conecte o Paper Cloud na Loja. Você entra pelo navegador e não precisa do Paper Desktop."
+        ]
+      },
+      {
+        "type": "changed",
+        "items": [
+          "Novos agentes Claude usam o Claude Sonnet 5.6. Os agentes que você já tem mantêm o modelo atual.",
+          "O Claude Opus 5.6 e o Claude Sonnet 5.6 começam com o esforço “Médio”. Um agente que já tem um esforço o mantém.",
+          "O OpenBot usa menos CPU quando você não o usa, e cerca de 70 MB a menos de memória."
+        ]
+      },
+      {
+        "type": "fixed",
+        "items": [
+          "O OpenBot não fecha mais logo depois de cada inicialização quando um chat do Codex ou do Claude tem um turno muito grande.",
+          "Um canal volta a abrir mesmo quando o app não consegue ler uma de suas mensagens. Antes, uma mensagem assim também podia parar todos os agentes depois de um reinício.",
+          "Os agentes não usam mais sua chave de API da Anthropic sem aviso quando seu login do Claude expira.",
+          "Um vídeo ou arquivo de áudio em um chat continua tocando enquanto o agente trabalha.",
+          "Uma rotina pausada não inicia mais as execuções que estavam esperando na fila.",
+          "/compact e os seus comandos de habilidades voltam a funcionar nos chats do Claude Code.",
+          "O ditado não perde mais uma gravação quando a transcrição falha. Clique em “Tentar de novo” para usar a mesma gravação.",
+          "A extensão do Chrome mostra o cartão quando um agente pede sua aprovação. Você pode permitir ou negar a solicitação no painel lateral."
+        ]
+      }
+    ]
+  },
+  {
+    "version": "0.94.1",
+    "date": "2026-12-22",
+    "notices": [],
+    "groups": [
+      {
+        "type": "added",
+        "items": [
+          "Pare o trabalho em segundo plano de um agente Claude. Clique em “Parar tarefas em segundo plano” na linha que diz que o agente espera por ele. O agente mantém o chat.",
+          "Veja o progresso e o tempo restante ao exportar um servidor em que você entrou em Configurações de servidor › Transferência.",
+          "Escreva e envie uma mensagem enquanto o modelo de voz é baixado. Você também pode cancelar a entrada de voz."
+        ]
+      },
+      {
+        "type": "changed",
+        "items": [
+          "Os agentes mostram o custo e esperam o seu sim antes de usar seus créditos em um app conectado, como o Higgsfield. Isso não é um limite de gastos.",
+          "O Excalidraw não está mais no catálogo de apps. Agora os agentes desenham diagramas que você vê no chat. Um app Excalidraw já instalado continua nos seus apps.",
+          "Um fluxo de trabalho do Telegram com texto em “O texto contém” agora também começa em um chat direto com o bot."
+        ]
+      },
+      {
+        "type": "fixed",
+        "items": [
+          "A página Agenda não trava mais o app quando um servidor tem muitas execuções de rotinas.",
+          "Os arquivos em um rascunho não somem mais quando a janela é recarregada ou o app é iniciado de novo.",
+          "Um servidor hospedado não reinicia mais sem parar quando os agentes deixam arquivos temporários grandes.",
+          "As transferências e os anexos grandes para um servidor em que você entrou continuam de onde pararam quando a conexão volta.",
+          "Os apps conectados, como Gmail, Google Drive e Linear, agora funcionam em uma rede lenta.",
+          "Um formulário de login, de cartão ou de contato de um agente continua aberto quando você escreve uma nova mensagem.",
+          "As mensagens de um chat não pulam mais quando as mensagens mais antigas são carregadas.",
+          "O OpenBot usa muito menos CPU e GPU quando está ocioso."
+        ]
+      }
+    ]
+  },
+  {
     "version": "0.94.0",
     "date": "2026-12-21",
     "notices": [

@@ -27,7 +27,7 @@ export const messages = {
   "customProvider.error.modelsLimit": "เพิ่มโมเดลได้ไม่เกิน {max} รายการ",
   "customProvider.error.modelIdRequired": "ป้อน ID โมเดล",
   "customProvider.error.modelIdDuplicate": "ผู้ให้บริการนี้มี {id} อยู่ในรายการแล้ว",
-  "customProvider.error.modelIdInvalid": "ใช้ ID โมเดลนี้ไม่ได้ นำช่องว่าง เครื่องหมายคำพูด และเครื่องหมายวรรคตอนอื่นออก",
+  "customProvider.error.modelIdInvalid": "ใช้ ID โมเดลนี้ไม่ได้ นำเครื่องหมายคำพูดและเครื่องหมายวรรคตอนอื่นออก",
   "customProvider.error.contextWindowInvalid": "ป้อนจำนวนโทเค็นเป็นจำนวนเต็มตั้งแต่ {min} ถึง {max}",
   "customProvider.error.maxOutputInvalid": "ป้อนจำนวนโทเค็นเป็นจำนวนเต็มตั้งแต่ {min} ถึง {max}",
   "customProvider.error.maxOutputNeedsWindow": "เอาต์พุตสูงสุดต้องมีหน้าต่างบริบท",

@@ -1,5 +1,82 @@
 [
   {
+    "version": "0.95.0",
+    "date": "2026-12-22",
+    "notices": [
+      "Werk je aangesloten server bij naar 0.95.0 om de nieuwe serverfuncties en oplossingen te gebruiken.",
+      "Je Claude-agents kunnen na deze update stoppen als je Claude-inlog is verlopen en ze je opgeslagen API-sleutel gebruikten. Open Serverinstellingen › Aanbieders › Claude en selecteer “Opnieuw inloggen” om door te gaan."
+    ],
+    "groups": [
+      {
+        "type": "added",
+        "items": [
+          "Stel het model en de inspanning van alle agents op één pagina in. Open Serverinstellingen › Standaarden voor agents › Model en inspanning. “Ongedaan maken” zet de oude modellen terug.",
+          "Stel OpenBot op een nieuwe computer in via een korte chat. Gebruik je AI-abonnement of een gratis model, kies je taken en krijg drie agents die daarbij passen.",
+          "Laat een agent de CAPTCHA’s van een site zelf oplossen. OpenBot vraagt het je eerst, en je kunt het uitschakelen in de instellingen van de agent.",
+          "Bekijk in de paginabalk hoe vol de schijf van je server is. Klik op de schijf om Serverinstellingen › Opslag te openen.",
+          "Verbind Paper Cloud in de Marktplaats. Je logt in met de browser en hebt Paper Desktop niet nodig."
+        ]
+      },
+      {
+        "type": "changed",
+        "items": [
+          "Nieuwe Claude-agents gebruiken Claude Sonnet 5.6. De agents die je al hebt, behouden hun model.",
+          "Claude Opus 5.6 en Claude Sonnet 5.6 starten op de inspanning “Middel”. Een agent die al een inspanning heeft, behoudt die.",
+          "OpenBot gebruikt minder CPU wanneer je het niet gebruikt, en ongeveer 70 MB minder geheugen."
+        ]
+      },
+      {
+        "type": "fixed",
+        "items": [
+          "OpenBot sluit niet meer kort na elke start wanneer een Codex- of Claude-chat een heel grote beurt heeft.",
+          "Een kanaal gaat weer open, ook als de app een van de berichten niet kan lezen. Eerder kon één zo’n bericht na een herstart ook alle agents stoppen.",
+          "Agents gebruiken je Anthropic API-sleutel niet meer zonder waarschuwing wanneer je Claude-inlog verloopt.",
+          "Een video- of audiobestand in een chat blijft afspelen terwijl de agent werkt.",
+          "Een gepauzeerde routine start geen runs meer die in de wachtrij stonden.",
+          "/compact en je vaardigheidscommando’s werken weer in Claude Code-chats.",
+          "Spraakinvoer verliest geen opname meer wanneer de transcriptie mislukt. Klik op “Probeer opnieuw” om dezelfde opname te gebruiken.",
+          "De Chrome-extensie toont de kaart wanneer een agent om je goedkeuring vraagt. Je kunt het verzoek toestaan of weigeren in het zijpaneel."
+        ]
+      }
+    ]
+  },
+  {
+    "version": "0.94.1",
+    "date": "2026-12-22",
+    "notices": [],
+    "groups": [
+      {
+        "type": "added",
+        "items": [
+          "Stop het achtergrondwerk van een Claude-agent. Klik op “Achtergrondwerk stoppen” op de regel die zegt dat de agent erop wacht. De agent behoudt zijn chat.",
+          "Bekijk de voortgang en de resterende tijd wanneer je een aangesloten server exporteert in Serverinstellingen › Overdracht.",
+          "Schrijf en verstuur een bericht terwijl het spraakmodel wordt gedownload. Je kunt ook de spraakinvoer annuleren."
+        ]
+      },
+      {
+        "type": "changed",
+        "items": [
+          "Agenten tonen de kosten en wachten op je ja voordat ze je credits gebruiken in een verbonden app, zoals Higgsfield. Dit is geen uitgavenlimiet.",
+          "Excalidraw staat niet meer in de catalogus met apps. Agenten tekenen nu diagrammen die je in de chat ziet. Een geïnstalleerde Excalidraw-app blijft in je apps.",
+          "Een Telegram-workflow met tekst in “Tekst bevat” start nu ook vanuit een directe chat met de bot."
+        ]
+      },
+      {
+        "type": "fixed",
+        "items": [
+          "De pagina Schema stopt de app niet meer wanneer een server veel routineruns heeft.",
+          "Bestanden in een concept verdwijnen niet meer wanneer het venster opnieuw laadt of de app opnieuw start.",
+          "Een gehoste server start niet meer steeds opnieuw op wanneer agenten grote tijdelijke bestanden achterlaten.",
+          "Overdrachten en grote bijlagen naar een aangesloten server gaan verder waar ze stopten wanneer de verbinding terugkomt.",
+          "Verbonden apps zoals Gmail, Google Drive en Linear werken nu ook op een trage netwerkverbinding.",
+          "Een login-, kaart- of contactformulier van een agent blijft open wanneer je een nieuw bericht schrijft.",
+          "Berichten in een chat springen niet meer wanneer oudere berichten worden geladen.",
+          "OpenBot gebruikt veel minder CPU en GPU wanneer het inactief is."
+        ]
+      }
+    ]
+  },
+  {
     "version": "0.94.0",
     "date": "2026-12-21",
     "notices": ["Werk je aangesloten server bij naar 0.94.0 om de nieuwe serverfuncties en oplossingen te gebruiken."],

@@ -149,8 +149,8 @@ export const messages = {
   "mobile.agent.info.skillsUnsupported": "Host ini tidak mendukung keahlian. Perbarui OpenBot di host.",
   "mobile.agent.info.noSkills": "Belum ada keahlian.",
   "mobile.agent.info.skillsManaged": "Keahlian agen ini dikelola di host.",
-  "mobile.agent.info.skillsAddOnComputer":
-    "Gunakan + untuk membuat keahlian bersama agen ini. Tambahkan keahlian dari Marketplace melalui OpenBot di komputer atau aplikasi web.",
+  "mobile.agent.info.skillsAddInMarketplace":
+    "Gunakan + untuk membuat keahlian bersama agen ini. Tambahkan keahlian lain dari Marketplace.",
   "mobile.agent.info.filesUnsupported": "Host ini tidak mendukung pengelolaan file. Perbarui OpenBot di host.",
   "mobile.agent.info.memoryGone": "Memori ini tidak lagi tersedia.",
   "mobile.agent.info.routineGone": "Rutinitas ini tidak lagi tersedia.",
@@ -205,6 +205,8 @@ export const messages = {
   "mobile.agent.trigger.monthlyDescription": "Setiap bulan pada tanggal yang dipilih",
   "mobile.agent.trigger.yearlyDescription": "Setiap tahun pada tanggal yang dipilih",
   "mobile.agent.trigger.customDescription": "Sesuai jadwal cron",
+  "mobile.agent.trigger.interval": "Interval",
+  "mobile.agent.trigger.intervalDescription": "Dengan jeda waktu tetap",
   "mobile.agent.trigger.webhookDescription": "Saat webhook ini menerima permintaan",
   "mobile.agent.record.eventType": "Jenis peristiwa",
   "mobile.agent.record.eventTypePlaceholder": "build.completed",
@@ -284,6 +286,11 @@ export const messages = {
   "mobile.agent.record.lateMonthDay": "Bulan yang tidak memiliki tanggal {day} dilewati.",
   "mobile.agent.record.cronHint":
     "Lima kolom: menit, jam, tanggal dalam bulan, bulan, dan hari dalam minggu. Misalnya, 0 9 * * 1-5 berjalan pukul 09.00 pada hari kerja.",
+  "mobile.agent.record.intervalMinutes": "Setiap {amount} menit",
+  "mobile.agent.record.intervalHours": "Setiap {amount} jam",
+  "mobile.agent.record.intervalDays": "Setiap {amount} hari",
+  "mobile.agent.record.intervalFirstRun": "Jadwal pertama: {start}",
+  "mobile.agent.record.intervalStarted": "Dimulai: {start}",
   "mobile.agent.record.problem.invalidDate": "Tanggal ini tidak ada di bulan ini.",
   "mobile.agent.record.problem.cronRequired": "Masukkan ekspresi cron.",
   "mobile.agent.record.problem.cronTooLong": "Ekspresi cron terlalu panjang.",
@@ -368,6 +375,9 @@ export const messages = {
   "mobile.agent.runtime.usageLimit": "Batas penggunaan tercapai",
   "mobile.agent.runtime.usageLimitWindow": "Batas {window}",
   "mobile.agent.runtime.usageLimitResets": "{limit} · Direset {time}",
+  "mobile.agent.runtime.pendingWait":
+    "Model ini dimulai saat pekerjaan agen yang sedang berjalan selesai, juga di utas samping. Sampai saat itu, pesan baru menunggu.",
+  "mobile.agent.runtime.keepCurrent": "Pertahankan model saat ini",
   "mobile.agent.access.title": "Akses",
   "mobile.agent.access.label": "Akses agen",
   "mobile.agent.access.workspace": "Hanya ruang kerja",

@@ -258,10 +258,14 @@ export const hasOpenCodeMediaSignIn = Effect.fn("OpenCode.hasMediaSignIn")(funct
 });
 
 const RefusedTurn = Schema.Struct({
-  error: Schema.Struct({ type: Schema.Literal("provider.auth"), status: Schema.Finite }),
+  error: Schema.Struct({
+    type: Schema.Literal("provider.auth"),
+    status: Schema.optional(Schema.NullOr(Schema.Finite)),
+    message: Schema.optional(Schema.NullOr(Schema.String)),
+  }),
 });
 
-export const readOpenCodeRefusalStatus = Effect.fn("OpenCode.readRefusalStatus")(function* (
+export const readOpenCodeRefusal = Effect.fn("OpenCode.readRefusal")(function* (
   sessionId: string,
   env: NodeJS.ProcessEnv,
 ) {
@@ -277,7 +281,42 @@ export const readOpenCodeRefusalStatus = Effect.fn("OpenCode.readRefusalStatus")
     catch: (cause) => new OpenCodeUsageFailed({ cause }),
   }).pipe(Effect.orElseSucceed(() => undefined));
   const refused = Schema.decodeUnknownOption(Schema.fromJsonString(RefusedTurn))(row?.data);
-  return Option.isSome(refused) ? refused.value.error.status : null;
+  if (Option.isNone(refused)) return null;
+  const { status, message } = refused.value.error;
+  return { status: status ?? null, reason: message ?? null };
+});
+
+const TruncatedReply = Schema.Struct({
+  finish: Schema.Literal("length"),
+  tokens: Schema.Struct({
+    input: Schema.Finite,
+    output: Schema.Finite,
+    reasoning: Schema.Finite,
+    cache: Schema.Struct({ read: Schema.Finite, write: Schema.Finite }),
+  }),
+});
+
+export const readOpenCodeTruncatedReplyTokens = Effect.fn("OpenCode.readTruncatedReplyTokens")(function* (
+  sessionId: string,
+  env: NodeJS.ProcessEnv,
+) {
+  const databasePath = openCodeDatabasePath(env);
+  if (!databasePath) return null;
+  const row = yield* Effect.try({
+    try: () =>
+      readOpenCodeDatabase(databasePath, (database) =>
+        database
+          .prepare(
+            "SELECT data FROM session_message WHERE session_id = ? AND type = 'assistant' ORDER BY seq DESC LIMIT 1",
+          )
+          .get(sessionId),
+      ),
+    catch: (cause) => new OpenCodeUsageFailed({ cause }),
+  }).pipe(Effect.orElseSucceed(() => undefined));
+  const reply = Schema.decodeUnknownOption(Schema.fromJsonString(TruncatedReply))(row?.data);
+  if (Option.isNone(reply)) return null;
+  const { input, output, reasoning, cache } = reply.value.tokens;
+  return input + output + reasoning + cache.read + cache.write;
 });
 
 interface AuthFileApiKey {

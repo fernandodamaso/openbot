@@ -56,6 +56,10 @@ const REFUSED_MODEL_SWITCH =
 const REFUSED_REQUEST =
   'API Error: 400 {"type":"error","error":{"type":"invalid_request_error","message":"This model requires Responses for tool calls; this account only supports Chat Completions"}}';
 const SPENDING_LIMIT_ERROR = "API error (status 402 Payment Required): personal-team-blocked:spending-limit";
+const SPEND_CAP_AT_PLAN_LIMIT =
+  "You've hit your individual spend limit \u00b7 run /usage-credits to raise it, or visit https://claude.ai/admin-settings/usage \u00b7 your Fable limit resets 9am (UTC) \u00b7 Switch to another model to continue.";
+const SPEND_CAP_WITH_RESET_FRAME = "You've hit your individual spend limit \u00b7 run /usage-credits to raise it";
+const CREDITS_OUT = "You're out of usage credits. Run /usage-credits to keep using Claude Code.";
 const defaultClaudeConfig = join(home, ".claude");
 const MODEL_NOT_OFFERED = `There's an issue with the selected model (${PRIMARY}). It may not exist or you may not have access to it.`;
 
@@ -258,6 +262,21 @@ const turn = (message) => {
       assistant("Checkpoint saved. Only the final step remains.");
     }
     return result({ result: "You've hit your limit. Try again later.", is_error: true });
+  }
+  if (input.includes("capped-") && process.env.CLAUDE_CONFIG_DIR === ${JSON.stringify(defaultClaudeConfig)}) {
+    const event = input.includes("capped-event");
+    const said = input.includes("capped-credits-out") ? ${JSON.stringify(CREDITS_OUT)}
+      : input.includes("capped-frame") || event ? ${JSON.stringify(SPEND_CAP_WITH_RESET_FRAME)} : ${JSON.stringify(SPEND_CAP_AT_PLAN_LIMIT)};
+    const rejected = { status: "rejected", rateLimitType: "seven_day", resetsAt: Math.floor(Date.now() / 1000) + 3600 };
+    const refusal = input.includes("capped-text") || event ? {} : { api_error: "usage_limit_reached", api_error_params: { rate_limit_info: rejected } };
+    const announce = () => write({ type: "rate_limit_event", rate_limit_info: rejected, session_id: sessionId, uuid: randomUUID() });
+    if (input.includes("capped-event-first")) announce();
+    write({ type: "assistant", error: "rate_limit", ...refusal, message: { id: "msg_" + randomUUID(), type: "message", role: "assistant", model,
+      content: [{ type: "text", text: said }], stop_reason: null, usage: { input_tokens: 1, output_tokens: 1 } },
+      parent_tool_use_id: null, session_id: sessionId, uuid: randomUUID() });
+    if (input.includes("capped-event-after")) announce();
+    result({ is_error: true, result: said });
+    return;
   }
   if (input.includes("refused-key") && process.env.CLAUDE_CONFIG_DIR === ${JSON.stringify(defaultClaudeConfig)}) {
     const refused = "Invalid API key · Please run /login";
@@ -1982,7 +2001,17 @@ try {
     assert.equal(agentOf(agent.id).usageLimitReturn?.provider, "codex", "The agent goes back at the reset.");
     assert.deepEqual(errorsFor(agent.id, since), []);
     assert.deepEqual(usageLimitNotices(agent.id, since), [], "No notice says that the agent waits.");
-    return { outcome, backups: backups.map((turn) => turn.model) };
+    const notes = await markers(agent.id, MODEL_SWITCH_ITEM_TYPES["usage-limit"]);
+    assert.deepEqual(
+      notes,
+      [
+        sourceText("status.agent.modelSwitchedForLimitStartedWork", {
+          model: `Claude · ${modelName(agentOf(agent.id).model)}`,
+        }),
+      ],
+      "The note says that the started work continued on the first available backup model.",
+    );
+    return { outcome, backups: backups.map((turn) => turn.model), notes };
   });
 
   await check("an exhausted backup chain waits for a reset without cycling", async () => {
@@ -2374,6 +2403,103 @@ try {
     assert.equal(agent.model, PRIMARY, "The agent stays on the chosen model.");
     assert.equal(agent.usageLimitReturn, undefined, "Nothing is left to go back to.");
     return { failedModels, workedModels };
+  });
+
+  for (const via of ["model picker", "update_profile"] as const) {
+    await check(`the backup model chosen on the backup with the ${via} stays the agent's model`, async () => {
+      await restart();
+      const keeper = await withBackup(via === "model picker" ? "Keeper" : "Profiler");
+      failing([PRIMARY]);
+      const moved = await send(keeper.id, "work");
+      assert.equal(moved.status, "completed", `The message completes: ${moved.error}`);
+      assert.equal(agentOf(keeper.id).model, BACKUP, "The provider error moved the agent to its backup.");
+      const effort = agentOf(keeper.id).reasoningEffort === "low" ? "medium" : "low";
+      await runCauseEffect(service.updateAgent({ agentId: keeper.id, reasoningEffort: effort }));
+      assert.equal(agentOf(keeper.id).usageLimitReturn?.model, PRIMARY, "An effort alone keeps the way back.");
+      const chosenEffort = effort === "low" ? "medium" : "low";
+      if (via === "model picker")
+        await runCauseEffect(
+          service.updateAgent({ agentId: keeper.id, provider: "claude", model: BACKUP, reasoningEffort: chosenEffort }),
+        );
+      else {
+        const update = await callTool("update_profile", {
+          agentId: keeper.id,
+          model: BACKUP,
+          reasoningEffort: chosenEffort,
+          backupModels: null,
+        });
+        assert.ok(update.success, update.text);
+      }
+      const chosen = agentOf(keeper.id);
+      assert.equal(chosen.model, BACKUP, "The agent is on the chosen model.");
+      assert.equal(chosen.reasoningEffort, chosenEffort, "The agent has the chosen effort.");
+      assert.equal(chosen.usageLimitReturn, undefined, "Nothing is left to go back to.");
+
+      failing([]);
+      await restart();
+      const before = turns().length;
+      const after = await send(keeper.id, "after the hold");
+      assert.equal(after.status, "completed", `The message completes: ${after.error}`);
+      const models = turns()
+        .slice(before)
+        .map((turn) => turn.model);
+      assert.deepEqual(models, [BACKUP], "The message runs on the chosen model.");
+      assert.equal(agentOf(keeper.id).model, BACKUP, "The agent stays on the chosen model.");
+      return { models };
+    });
+  }
+
+  await check("a failed last backup is not chosen again at the next provider error", async () => {
+    await restart();
+    const looper = await withBackup("Looper");
+    failing([PRIMARY]);
+    const moved = await send(looper.id, "work");
+    assert.equal(moved.status, "completed", `The message completes: ${moved.error}`);
+    assert.equal(agentOf(looper.id).model, BACKUP, "The provider error moved the agent to its backup.");
+
+    failing([PRIMARY, BACKUP]);
+    let since = events.length;
+    let before = turns().length;
+    const backupFailed = await send(looper.id, "fail on the backup");
+    assert.equal(backupFailed.status, "failed", "The message fails on the backup.");
+    const backupModels = turns()
+      .slice(before)
+      .map((turn) => turn.model);
+    assert.deepEqual(backupModels, [BACKUP], "The message ran only on the backup.");
+    assert.ok(errorsFor(looper.id, since).length > 0, "The backup's error shows.");
+    assert.ok(
+      service.getRuntimeSnapshot().failedModels?.some((failed) => failed.model === BACKUP),
+      "The backup's failure is held.",
+    );
+
+    const switchNotes = (await markers(looper.id, MODEL_SWITCH_ITEM_TYPES["provider-error"])).length;
+    before = turns().length;
+    const stayed = await send(looper.id, "fail on the held backup");
+    assert.equal(stayed.status, "failed", "The message fails on the held backup.");
+    const stayedModels = turns()
+      .slice(before)
+      .map((turn) => turn.model);
+    assert.deepEqual(stayedModels, [BACKUP], "With no other model ready, the message runs on the held backup.");
+    assert.equal(agentOf(looper.id).model, BACKUP, "The agent stays on the backup.");
+
+    await runCauseEffect(service.updateAgent({ agentId: looper.id, provider: "claude", model: PRIMARY }));
+    since = events.length;
+    before = turns().length;
+    const primaryFailed = await send(looper.id, "fail on the own model");
+    assert.equal(primaryFailed.status, "failed", "The message fails on the own model.");
+    const primaryModels = turns()
+      .slice(before)
+      .map((turn) => turn.model);
+    assert.deepEqual(primaryModels, [PRIMARY], "The failed backup does not take the message.");
+    assert.equal(agentOf(looper.id).model, PRIMARY, "The agent stays on its own model.");
+    assert.equal(
+      (await markers(looper.id, MODEL_SWITCH_ITEM_TYPES["provider-error"])).length,
+      switchNotes,
+      "No new switch note shows.",
+    );
+    assert.ok(errorsFor(looper.id, since).length > 0, "The own model's error shows.");
+    failing([]);
+    return { backupModels, stayedModels, primaryModels };
   });
 
   for (const account of ["model", "account"] as const) {
@@ -2801,6 +2927,125 @@ try {
       writeFileSync(grokControl, "");
     }
   });
+
+  await check("a last backup with a spent balance is not chosen again at the next provider error", async () => {
+    await restart();
+    const spender = await withBackup("Spender");
+    const warmUp = await createCodex("Spender warm-up");
+    await runCauseEffect(
+      service.updateAgent({
+        agentId: spender.id,
+        backupModels: { automatic: true, order: [{ provider: "codex", model: CODEX_MODEL }] },
+      }),
+    );
+    failing([PRIMARY]);
+    const moved = await send(spender.id, "work");
+    assert.equal(moved.status, "completed", `The message completes: ${moved.error}`);
+    assert.equal(agentOf(spender.id).model, CODEX_MODEL, "The provider error moved the agent to its backup.");
+
+    const spent = await send(spender.id, "usage-spent usage-empty case:spent-backup");
+    assert.equal(spent.status, "failed", "The message fails on the spent backup.");
+    assert.ok(
+      service.getRuntimeSnapshot().failedModels?.some((failed) => failed.model === CODEX_MODEL),
+      "The spent backup is held.",
+    );
+
+    await runCauseEffect(service.updateAgent({ agentId: spender.id, provider: "claude", model: PRIMARY }));
+    const beforeCodex = readLog<CodexTurn>(codexLog).length;
+    const before = turns().length;
+    const primaryFailed = await send(spender.id, "fail on the own model");
+    assert.equal(primaryFailed.status, "failed", "The message fails on the own model.");
+    const primaryModels = turns()
+      .slice(before)
+      .map((turn) => turn.model);
+    assert.deepEqual(primaryModels, [PRIMARY], "The message runs on the own model.");
+    assert.equal(readLog<CodexTurn>(codexLog).length, beforeCodex, "The spent backup does not take the message.");
+    assert.equal(agentOf(spender.id).model, PRIMARY, "The agent stays on its own model.");
+    failing([]);
+    await runCauseEffect(service.deleteAgent(spender.id));
+    await runCauseEffect(service.deleteAgent(warmUp.id));
+    return { primaryModels };
+  });
+
+  await check("a spend cap at a plan limit moves a pooled agent to another account", async () => {
+    const accounts = new ProviderAccountStore(
+      join(userData, "openbot-provider-accounts-v1.json"),
+      join(root, "provider-accounts"),
+    );
+    await runCauseEffect(accounts.load());
+    await runCauseEffect(accounts.setPool("claude", { leftOut: [] }));
+    await restart(accounts);
+    await waitFor("a second Claude account to connect", () =>
+      service
+        .getStatus()
+        .providers?.find((row) => row.id === "claude")
+        ?.accounts?.some((candidate) => candidate.state === "connected"),
+    );
+    const agent = await create("PooledSpender");
+    await waitFor("the first turn of PooledSpender to end", () =>
+      service.listQueue(agent.id).deliveries.every((delivery) => delivery.status === "completed"),
+    );
+    failing([]);
+    const since = events.length;
+    const before = turns().length;
+    const outcome = await send(agent.id, "capped-text work");
+    assert.equal(outcome.status, "completed", `The message completes on another account: ${outcome.error}`);
+    const ran = turns().slice(before);
+    assert.deepEqual(
+      ran.map((turn) => [turn.model, turn.config === defaultClaudeConfig]),
+      [
+        [PRIMARY, true],
+        [PRIMARY, false],
+      ],
+      "The spend cap refuses the first account once, then the same model answers on another account.",
+    );
+    assert.notEqual(agentOf(agent.id).providerAccountId, undefined, "The agent is on another account.");
+    assert.deepEqual(errorsFor(agent.id, since), [], "No error shows.");
+    await runCauseEffect(accounts.setPool("claude", null));
+    await restart();
+    return { models: ran.map((turn) => turn.model) };
+  });
+
+  await check("out of usage credits stays a spent balance and shows the reason", async () => {
+    const agent = await create("CreditsOut");
+    await waitFor("the first turn of CreditsOut to end", () =>
+      service.listQueue(agent.id).deliveries.every((delivery) => delivery.status === "completed"),
+    );
+    const since = events.length;
+    const outcome = await send(agent.id, "capped-credits-out work");
+    assert.equal(outcome.status, "failed", "The message fails.");
+    const shown = errorsFor(agent.id, since).map((event) => (event.type === "error" ? event.message : ""));
+    assert.equal(shown.length, 1, "The chat shows the reason once.");
+    assert.ok(shown[0]?.includes(CREDITS_OUT), "The chat shows Claude's text.");
+    assert.deepEqual(usageLimitNotices(agent.id, since), [], "No usage limit holds the agent.");
+    return { shown };
+  });
+
+  for (const [name, form] of [
+    ["HeldSpender", "capped-frame"],
+    ["EventFirstSpender", "capped-event-first"],
+    ["EventAfterSpender", "capped-event-after"],
+  ] as const) {
+    await check(`a spend cap refusal with a reset holds the message with no pool and no backup (${form})`, async () => {
+      const agent = await create(name);
+      await waitFor(`the first turn of ${name} to end`, () =>
+        service.listQueue(agent.id).deliveries.every((delivery) => delivery.status === "completed"),
+      );
+      const since = events.length;
+      const before = turns().length;
+      const receipt = await runCauseEffect(service.sendMessage({ agentId: agent.id, text: `${form} work` }));
+      const deliveryId = receipt.deliveries[0]?.id;
+      assert.ok(deliveryId, "The message has a delivery.");
+      await waitFor("the usage limit to hold the agent", () => usageLimitNotices(agent.id, since).length > 0);
+      await waitFor(
+        "the message to wait for the reset",
+        () => mailbox.getDelivery(deliveryId)?.delivery.status === "queued",
+      );
+      assert.equal(turns().length - before, 1, "The refused turn ran once.");
+      assert.deepEqual(errorsFor(agent.id, since), [], "No error shows.");
+      return { status: mailbox.getDelivery(deliveryId)?.delivery.status };
+    });
+  }
 
   report.passed = true;
 } catch (error) {

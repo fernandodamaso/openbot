@@ -5,15 +5,33 @@ export const messages = {
   "status.agent.followUpsFailedTitle": "Controles van {pull} herstellen",
   "status.agent.followUpsFailedReason": "Een GitHub-controle is mislukt bij de laatste commit.",
   "status.agent.mcpToolApproval": "De app {app} gebruiken: {tool}",
+  "status.agent.mcpConsentAllowOnce": "Eén keer toestaan",
+  "status.agent.mcpConsentAllowOnceDetail": "Dit verzoek van {name} toestaan.",
+  "status.agent.mcpConsentAllowAlways": "Altijd toestaan",
+  "status.agent.mcpConsentAllowAlwaysDetail": "Deze toegang onthouden voor volgende verzoeken van {name}.",
+  "status.agent.mcpConsentDecline": "Niet toestaan",
+  "status.agent.mcpConsentDeclineDetail": "De toegang blijft geblokkeerd.",
   "status.agent.claudeWriteOutside":
     "{path} schrijven, buiten de werkruimte van de agent, de gedeelde map en de tijdelijke mappen.",
   "status.agent.contextCleared": "Context gewist. Hier begint een nieuwe chat.",
   "status.agent.instructionsChanged": "Heeft zijn instructies bijgewerkt",
   "status.agent.modelSwitchedForLimit": "Gebruikslimiet bereikt. Overgeschakeld naar {model}.",
+  "status.agent.modelSwitchedForLimitStartedWork":
+    "Gebruikslimiet bereikt nadat het werk begon. Het werk ging verder op {model}, het eerste beschikbare model in de volgorde van reservemodellen.",
   "status.agent.modelReturnedAfterLimit": "Gebruikslimiet voorbij. Teruggeschakeld naar {model}.",
   "status.agent.modelTriedAfterLimit":
     "Teruggeschakeld naar {model} om het opnieuw te proberen. De provider laat niet zien of de gebruikslimiet voorbij is.",
   "status.agent.routineSkippedRunOpen": "Overgeslagen: de vorige uitvoering was nog niet klaar",
+  "status.agent.routineSkippedRunQueued": "Overgeslagen: de vorige uitvoering wacht nog in de wachtrij",
+  "status.agent.routineSkippedRunWaitsOtherWork":
+    "Overgeslagen: de vorige uitvoering wacht tot ander werk van de agent klaar is",
+  "status.agent.routineSkippedRunWaitsUsageLimit":
+    "Overgeslagen: de vorige uitvoering wacht tot de gebruikslimiet voorbij is",
+  "status.agent.routineSkippedRunWaitsSignIn":
+    "Overgeslagen: de vorige uitvoering wacht op aanmelding bij de aanbieder",
+  "status.agent.routineSkippedRunWaitsComputer":
+    "Overgeslagen: de vorige uitvoering wacht op vrije capaciteit op de computer waarop OpenBot draait",
+  "status.agent.routineSkippedRunWaitsProvider": "Overgeslagen: de vorige uitvoering wacht tot de aanbieder start",
   "status.agent.routineSkippedUsageLimit": "Overgeslagen: gebruikslimiet bereikt",
   "status.agent.modelSwitchedForError": "Fout bij de aanbieder. Overgeschakeld naar {model}.",
   "status.agent.modelSwitchedForSpentBalance":
@@ -51,6 +69,8 @@ export const messages = {
     "Het schermgebied op {x}, {y}, {width} × {height} punten vastleggen en de afbeelding naar het model van de agent sturen.",
   "status.agent.vaultCardFill":
     "De opgeslagen kaart {card} invullen op {site}. Na je goedkeuring kunnen agents deze kaart op deze site invullen zonder goedkeuring. Verwijder de site in Serverinstellingen > Kluis.",
+  "status.agent.solveSecurityCheck":
+    "Laat deze agent de beveiligingscontroles (CAPTCHA's) van {site} oplossen. Na je goedkeuring doet hij dit ook in latere taken en routines. Verwijder de herinnering voor {site} in de instellingen van de agent om dit te stoppen. Weiger om deze controle zelf op te lossen.",
   "status.agent.reportProblem":
     "Dit wordt een openbare GitHub-issue, met de appversie en je systeem. Je naam is niet zichtbaar.",
   "status.agent.reportPhoneProblem":
@@ -222,10 +242,14 @@ export const messages = {
   "status.agent.gmailSend.noSubject": "(geen onderwerp)",
   "status.agent.gmailSend.bodyCut": "De e-mail is langer. Open het concept in Gmail om alles te lezen.",
   "status.agent.outlookSend.bodyCut": "De e-mail is langer. Open het concept in Outlook om alles te lezen.",
+  "status.agent.gmailSend.redirectedLinks":
+    "Gmail heeft de links hieronder veranderd in doorstuurlinks van Google. De ontvanger krijgt de doorstuurlinks. Wil je de oorspronkelijke links versturen? Verstuur deze e-mail dan niet en pas het concept aan in Gmail.",
   "status.agent.gmailSend.textVersion": "Mail-apps die alleen platte tekst tonen, tonen deze versie:",
   "status.agent.gmailSend.send": "E-mail versturen",
   "status.agent.gmailSend.cancel": "Niet versturen",
   "status.agent.gmailSend.sendAlways": "Versturen, niet meer vragen",
   "status.agent.gmailSend.automaticTitle": "Deze e-mail wordt verstuurd",
   "status.agent.questionLateSkipped": "Ik heb deze vraag overgeslagen.",
+  "status.agent.channelAssignedTo": "Toegewezen aan {name}.",
+  "status.agent.channelContinuedWith": "{name} gaat verder met het bestaande werk.",
 } as const satisfies PartialTranslation<typeof source>;

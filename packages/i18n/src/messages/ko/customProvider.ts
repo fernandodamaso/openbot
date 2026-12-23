@@ -30,7 +30,7 @@ export const messages = {
   "customProvider.error.modelsLimit": "모델은 {max}개까지만 추가할 수 있어요.",
   "customProvider.error.modelIdRequired": "모델 ID를 입력해 주세요.",
   "customProvider.error.modelIdDuplicate": "이 제공자에 {id}이(가) 이미 있어요.",
-  "customProvider.error.modelIdInvalid": "이 모델 ID는 사용할 수 없어요. 공백, 따옴표, 기타 구두점을 제거해 주세요.",
+  "customProvider.error.modelIdInvalid": "이 모델 ID는 사용할 수 없어요. 따옴표와 기타 구두점을 제거해 주세요.",
   "customProvider.error.contextWindowInvalid": "{min}에서 {max} 사이의 정수 토큰 수를 입력해 주세요.",
   "customProvider.error.maxOutputInvalid": "{min}에서 {max} 사이의 정수 토큰 수를 입력해 주세요.",
   "customProvider.error.maxOutputNeedsWindow": "최대 출력에는 컨텍스트 창이 필요해요.",

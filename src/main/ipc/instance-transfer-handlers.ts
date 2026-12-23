@@ -62,6 +62,7 @@ export interface InstanceTransferIpcDependencies {
   getMainWindow: () => BrowserWindow | null;
   translate: AppTranslate;
   reportUploadProgress: (progress: InstanceTransferUploadProgress) => void;
+  reportDownloadProgress: (progress: InstanceTransferUploadProgress) => void;
 }
 
 export function instanceTransferIpcHandlers({
@@ -70,6 +71,7 @@ export function instanceTransferIpcHandlers({
   getMainWindow,
   translate,
   reportUploadProgress,
+  reportDownloadProgress,
 }: InstanceTransferIpcDependencies): Pick<IpcGroupHandlers, "instanceTransfer"> {
   const filters = [{ name: translate("dialog.filter.transfer"), extensions: ["zip"] }];
   let lastExport: string | null = null;
@@ -123,9 +125,12 @@ export function instanceTransferIpcHandlers({
     requireRemote(serverId);
     const path = await chooseDestination();
     if (!path) return { saved: false, fileName: null, warnings: [] };
+    reportDownloadProgress({ serverId, sent: 0, total: 0 });
     if (inParts(serverId)) {
       const { warnings } = await runCauseEffect(
-        downloadTransferInParts(remoteServers, serverId, input, path, exportRoute(serverId)),
+        downloadTransferInParts(remoteServers, serverId, input, path, exportRoute(serverId), (sent, total) =>
+          reportDownloadProgress({ serverId, sent, total }),
+        ),
       );
       lastExport = path;
       return { saved: true, fileName: basename(path), warnings };

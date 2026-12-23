@@ -14,7 +14,7 @@ import {
 import { translateFor } from "@openbot/i18n";
 import { notificationForAgentEvent } from "@openbot/team-client/agent-notifications";
 import { Effect } from "effect";
-import type { LearnedSkillDraft, SkillLearner } from "../src/backend/agent/skill-learning";
+import type { LearnedSkillDraft, SkillInstallSource, SkillLearner } from "../src/backend/agent/skill-learning";
 import type { LocalSkillTools } from "../src/backend/agent/skill-tools";
 import { THREAD_TITLE_MARKER } from "../src/backend/agent/thread-title";
 import type { AgentBrowserHost } from "../src/backend/agent/turn-lifecycle";
@@ -33,9 +33,11 @@ const SECRET = "sk-ant-api03-abcdefghijklmnopqrstuvwxyz0123456789";
 const IDLE_MS = 1_500;
 let followedAgent: string | null = null;
 const LOCAL_SKILL_ID = "local-skill-00000000-0000-4000-8000-000000000001";
+const UNSAVED_SKILL_ID = "local-skill-00000000-0000-4000-8000-000000000010";
 const REVIEW_SKILLS = [
-  { skillId: LOCAL_SKILL_ID, name: "Release notes", description: "How the user wants release notes." },
-  { skillId: "docs-style", name: "Docs style", description: "A Marketplace skill." },
+  { skillId: LOCAL_SKILL_ID, name: "Release notes", description: "How the user wants release notes.", updatable: true },
+  { skillId: "docs-style", name: "Docs style", description: "A Marketplace skill.", updatable: false },
+  { skillId: UNSAVED_SKILL_ID, name: "Old checklist", description: "Not in the skill library.", updatable: false },
 ];
 
 process.env.HOME = home;
@@ -253,7 +255,7 @@ const LOCAL_SKILL_TOOLS: LocalSkillTools = {
 };
 
 const LEARNED_SKILL_ID = "local-skill-00000000-0000-4000-8000-000000000002";
-const learned: { agentId: string; draft: LearnedSkillDraft }[] = [];
+const learned: { agentId: string; draft: LearnedSkillDraft; source: SkillInstallSource }[] = [];
 let saveFails = false;
 let localSkillInstructions = "Write release notes as a short list.";
 const SKILL_LEARNER: SkillLearner = {
@@ -265,11 +267,11 @@ const SKILL_LEARNER: SkillLearner = {
           revision: 1,
         })
       : Effect.fail(new Error("No such skill.")),
-  save: (agentId, draft) =>
+  save: (agentId, draft, source) =>
     saveFails
       ? Effect.fail(new Error("The install failed."))
       : Effect.sync((): SkillConversationEvent => {
-          learned.push({ agentId, draft });
+          learned.push({ agentId, draft, source });
           return draft.action === "create"
             ? { action: "created", skillId: LEARNED_SKILL_ID, revision: 1, skillName: draft.name }
             : { action: "revised", skillId: draft.skillId, revision: 2, skillName: "Release notes" };
@@ -883,6 +885,7 @@ try {
     assert.ok(prompt.includes(`"id":"${LOCAL_SKILL_ID}"`), "The prompt lists the local skill.");
     assert.ok(/"name":"Release notes"[^}]*"canUpdate":true/.test(prompt), "A local skill can take an update.");
     assert.ok(/"name":"Docs style"[^}]*"canUpdate":false/.test(prompt), "A Marketplace skill cannot.");
+    assert.ok(/"name":"Old checklist"[^}]*"canUpdate":false/.test(prompt), "A skill missing from the library cannot.");
     assert.ok(prompt.includes("<work_steps>"), "The prompt has the work steps.");
     assert.ok(prompt.includes("<earlier_skill_questions>\n[]\n"), "No question came before.");
     control({ operations: [] });
@@ -921,6 +924,16 @@ try {
           skillId: "local-skill-00000000-0000-4000-8000-000000000009",
           name: "Gone",
           message: "Add it to Gone?",
+        },
+      },
+      {
+        text: "The user checks the list twice.",
+        skill: {
+          action: "update",
+          signal: "technique",
+          skillId: UNSAVED_SKILL_ID,
+          name: "Old checklist",
+          message: "Add it to Old checklist?",
         },
       },
       {
@@ -1096,6 +1109,7 @@ try {
     assert.equal(learned.length, saves + 1, "The skill was saved once.");
     assert.deepEqual(learned.at(-1), {
       agentId: asker.id,
+      source: "manual",
       draft: { action: "create", name: "Worker deploys", ...WORKER_SKILL },
     });
     assert.equal(logged("turn").length, turns, "No agent turn ran.");
@@ -1179,6 +1193,7 @@ try {
     assert.equal(suggestionLines(auto.id).length, 0, "No question shows.");
     assert.deepEqual(learned.at(-1), {
       agentId: auto.id,
+      source: "automatic",
       draft: { action: "create", name: "Worker deploys", ...WORKER_SKILL },
     });
     assert.ok(
@@ -1227,6 +1242,7 @@ try {
     const line = await waitFor("the revised skill line", () => learnedLines(improver.id)[0]);
     assert.equal(line.itemType, `skill-event:revised:${LOCAL_SKILL_ID}:2`);
     assert.equal(line.text, "Release notes", "The line names the library skill.");
+    assert.equal(learned.at(-1)?.source, "automatic");
     assert.deepEqual(learned.at(-1)?.draft, {
       action: "update",
       skillId: LOCAL_SKILL_ID,

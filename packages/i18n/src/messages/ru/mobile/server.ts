@@ -2,6 +2,7 @@ import type { PartialTranslation } from "../../../message";
 import type { messages as source } from "../../en/mobile/server";
 
 export const messages = {
+  "mobile.server.incomingMcp.relayHint": "Запросы и ответы проходят через OpenBot. OpenBot их не хранит.",
   "mobile.server.drawer.local": "Локальный",
   "mobile.server.remoteDesktop.title": "Управление компьютером",
   "mobile.server.remoteDesktop.unlockPrompt": "Разблокируйте, чтобы управлять компьютером",
@@ -432,7 +433,7 @@ export const messages = {
   "mobile.server.settings.leave": "Выйти с сервера",
   "mobile.server.settings.removeTitle": "Удалить «{name}»?",
   "mobile.server.settings.removeBody":
-    "Сервер будет удалён из сервиса аккаунтов для всех участников. Файлы и чаты на его компьютере останутся. Чтобы снова использовать сервер, зарегистрируйте его с того компьютера.",
+    "Сервер будет удалён из вашего аккаунта на всех ваших устройствах и для всех участников. Файлы и чаты на его компьютере останутся. Чтобы снова использовать сервер, включите «Сделать этот сервер публичным» в разделе Параметры сервера > Участники в приложении OpenBot на том компьютере. Если на том компьютере нет окна OpenBot, запустите на нём openbot mobile-connect. Другим участникам понадобится новое приглашение.",
   "mobile.server.settings.remove": "Удалить сервер",
   "mobile.server.settings.hide": "Скрыть сервер",
   "mobile.server.settings.show": "Показать сервер",
@@ -1238,6 +1239,8 @@ export const messages = {
     "WhatsApp удалил этот сервер из связанных устройств. Привяжите номер заново.",
   "mobile.server.connectors.whatsapp.helpError":
     "OpenBot не может связаться с WhatsApp на этом номере. Переподключите или отключите номер.",
+  "mobile.server.connectors.whatsapp.helpReconnecting":
+    "OpenBot потерял связь с WhatsApp и сам подключается снова. Сообщения агентов ждут несколько минут.",
   "mobile.server.connectors.whatsapp.helpKeysUnreadable":
     "OpenBot не может прочитать сохранённые ключи этого номера. Привяжите номер заново.",
   "mobile.server.connectors.whatsapp.retryAt": "WhatsApp попросил OpenBot подождать. Следующая попытка в {time}.",
@@ -1556,6 +1559,8 @@ export const messages = {
   "mobile.server.providers.disconnectTitle": "Отключить {name}?",
   "mobile.server.providers.disconnectBody":
     "OpenBot выходит из {provider} на сервере. Агенты ждут, пока вы снова не подключите {provider}.",
+  "mobile.server.providers.disconnectUsesKeyBody":
+    "OpenBot выходит из {provider} на сервере. Затем агенты используют сохранённый API-ключ, и Anthropic списывает API-кредит ключа.",
   "mobile.server.providers.resetUsage": "Сбросить использование",
   "mobile.server.providers.resettingUsage": "Сброс…",
   "mobile.server.providers.resetUsageTitle": "Сбросить использование {name}?",
@@ -1580,11 +1585,14 @@ export const messages = {
   "mobile.server.providers.geminiKeyInUse":
     "Gemini использует этот ключ, а не ваш план Google AI. Расход по плану не показывается.",
   "mobile.server.providers.claudeKeyInUse":
-    "Anthropic списывает API-кредит ключа, а не ваш план Claude. Выберите аккаунт API-ключа в меню моделей агента. Если в Claude не выполнен вход, все агенты используют ключ.",
+    "Anthropic списывает API-кредит ключа, а не ваш план Claude. Выберите аккаунт API-ключа в меню моделей агента. Если вы никогда не входили в Claude или отключили его, все агенты используют ключ. Если срок входа в Claude истечёт, агенты этого аккаунта остановятся, пока вы не войдёте снова.",
   "mobile.server.providers.codexKeyInUse":
     "ChatGPT использует этот ключ, а не ваш план ChatGPT. OpenAI списывает оплату за каждый запрос с ключа. Расход по плану не показывается.",
   "mobile.server.providers.codexKeyAlternative":
     "Или войдите с API-ключом OpenAI. OpenAI списывает оплату за каждый запрос с ключа.",
+  "mobile.server.providers.claudeKeyAlternative":
+    "Или используйте ключ API Anthropic. Он работает без тарифа Claude. Anthropic списывает оплату за каждый запрос с ключа.",
+  "mobile.server.providers.claudePlanHint": "Для входа в Claude нужен тариф Claude, который включает Claude Code.",
   "mobile.server.providers.museKeyInUse":
     "Muse использует этот ключ, а не ваш вход. Чтобы использовать вход, удалите ключ.",
   "mobile.server.providers.sectionUse": "Использование",
@@ -1678,6 +1686,33 @@ export const messages = {
   "mobile.server.mcp.signInHere": "Этот сервер MCP просит войти. Нажмите «Войти», затем проверьте снова.",
   "mobile.server.mcp.signInNotOffered":
     "Этот сервер не позволяет OpenBot войти. Серверу, который принимает ключ в адресе или в заголовках, вход не нужен: нажмите «Проверить подключение», чтобы узнать, находит ли он инструменты. Если инструментов нет, подключитесь другим способом, например через локальный сервер MCP.",
+  "mobile.server.mcp.signInApp.needed":
+    "Сервер входа не может зарегистрировать OpenBot как приложение. Дело не в вашем аккаунте. Откройте «Приложение входа» на этой странице, добавьте своё приложение и нажмите «Войти».",
+  "mobile.server.mcp.signInApp.neededSaveFirst":
+    "Сервер входа не может зарегистрировать OpenBot как приложение. Дело не в вашем аккаунте. Сначала сохраните этот сервер. Затем откройте его снова, нажмите «Проверить подключение» и добавьте приложение входа.",
+  "mobile.server.mcp.signInApp.neededOnComputer":
+    "Сервер входа не может зарегистрировать OpenBot как приложение. Дело не в вашем аккаунте. В OpenBot на компьютере откройте этот сервер в разделе Каталог, Приложения, нажмите Проверить подключение и добавьте приложение входа. Затем войдите здесь.",
+  "mobile.server.mcp.signInApp.title": "Приложение входа",
+  "mobile.server.mcp.signInApp.description":
+    "Используйте OAuth-приложение, которое вы зарегистрировали у провайдера сервера. OpenBot использует его, когда сервер не может сам зарегистрировать OpenBot. Оставьте поле пустым, чтобы OpenBot зарегистрировался сам.",
+  "mobile.server.mcp.signInApp.loadFailed": "Не удалось прочитать приложение входа.",
+  "mobile.server.mcp.signInApp.callbackUrl": "URL обратного вызова",
+  "mobile.server.mcp.signInApp.callbackUrlHint":
+    "Добавьте именно этот URL в разрешённые URL перенаправления приложения.",
+  "mobile.server.mcp.signInApp.callbackUrlUnavailable": "URL обратного вызова недоступен.",
+  "mobile.server.mcp.signInApp.copyCallbackUrl": "Копировать URL обратного вызова",
+  "mobile.server.mcp.signInApp.clientId": "ID клиента",
+  "mobile.server.mcp.signInApp.clientSecret": "Секрет клиента",
+  "mobile.server.mcp.signInApp.clientSecretHint": "Необязательно. Только для приложения с секретом.",
+  "mobile.server.mcp.signInApp.clientSecretSaved": "Секрет сохранён. Введите новый секрет, чтобы заменить его.",
+  "mobile.server.mcp.signInApp.clientSecretRemoved": "Секрет будет удалён при сохранении приложения.",
+  "mobile.server.mcp.signInApp.removeClientSecret": "Удалить секрет",
+  "mobile.server.mcp.signInApp.scopes": "Области доступа",
+  "mobile.server.mcp.signInApp.scopesHint": "Необязательно. Разделяйте области доступа пробелами.",
+  "mobile.server.mcp.signInApp.save": "Сохранить приложение",
+  "mobile.server.mcp.signInApp.remove": "Удалить приложение",
+  "mobile.server.mcp.signInApp.removeTitle": "Удалить приложение входа?",
+  "mobile.server.mcp.signInApp.removeBody": "OpenBot также выйдет из этого сервера MCP.",
   "mobile.server.mcp.signedInDescription": "{server} выполнил вход на этот сервер MCP.",
   "mobile.server.mcp.signOut": "Выйти",
   "mobile.server.mcp.saveFailed": "Не удалось сохранить изменение. Повторите попытку.",
@@ -2090,7 +2125,7 @@ export const messages = {
   "mobile.server.transfer.loading": "Чтение агентов…",
   "mobile.server.transfer.loadFailed": "Не удалось прочитать агентов этого сервера.",
   "mobile.server.transfer.contains": "Что содержит файл",
-  "mobile.server.transfer.filesSize": "Файлы: {size}",
+  "mobile.server.transfer.filesSize": "Файлы рабочих пространств: {size}",
   "mobile.server.transfer.noFiles": "Нет файлов",
   "mobile.server.transfer.settings": "Настройки сервера",
   "mobile.server.transfer.noSettings": "Нет настроек сервера",

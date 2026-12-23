@@ -1,5 +1,11 @@
 import { isKnownAgentProvider } from "@openbot/contracts/agent-providers";
-import type { AgentRuntimeSnapshot, AttachmentSummary } from "@openbot/contracts/ipc";
+import type {
+  AgentApproval,
+  AgentRuntimeApproval,
+  AgentRuntimeSnapshot,
+  AttachmentSummary,
+  RespondToApprovalInput,
+} from "@openbot/contracts/ipc";
 import {
   type AgentStatus,
   type AgentTask,
@@ -39,6 +45,7 @@ import { AGENT_TASKS_CAPABILITY } from "@openbot/contracts/team-protocol/agent-t
 import { AGENT_THREAD_FILES_CAPABILITY } from "@openbot/contracts/team-protocol/agent-thread-files-v1";
 import { AGENT_THREAD_READS_CAPABILITY } from "@openbot/contracts/team-protocol/agent-thread-reads-v1";
 import { AGENT_WELCOME_CAPABILITY, TEAM_AGENT_CREATE_MODEL_CAPABILITY } from "@openbot/contracts/team-protocol/current";
+import { PENDING_APPROVAL_CAPABILITY } from "@openbot/contracts/team-protocol/pending-approval-v1";
 import {
   SIDEBAR_FOLDERS_CAPABILITY,
   SIDEBAR_FOLDERS_ROUTES,
@@ -56,12 +63,20 @@ import {
   type RemoteTeamEvent,
 } from "@openbot/team-client/remote-peer";
 import { retryOperationIds } from "@openbot/team-client/retry-operation-id";
+import {
+  approvalIsCut,
+  keepWholeApprovals,
+  reconcilePendingRequests,
+  withWholeApproval,
+} from "@openbot/team-client/runtime-attention";
 import { readSidebarPins, setAgentColor } from "@openbot/team-client/team-admin-requests";
 import {
   discardAttachmentDraft,
   listAgentTasks,
   markAgentThreadRead,
   readAgentTask,
+  readPendingApproval,
+  respondToApproval,
   sendAgentTaskMessage,
   startAgentTask,
   type TeamApiRequest,
@@ -113,6 +128,7 @@ interface WorkspaceFolder {
 }
 
 type PendingPrompt = AgentRuntimeSnapshot["pendingPrompts"][number];
+type PendingApproval = AgentApproval | AgentRuntimeApproval;
 
 export interface WorkspaceState {
   status: "loading" | "ready" | "failed";
@@ -130,6 +146,7 @@ export interface WorkspaceState {
   memberId: string | null;
   chat: OpenChat | null;
   prompts: PendingPrompt[];
+  approvals: PendingApproval[];
 }
 
 export const decodeAgents = guardedListDecoder(isClientAgentSummary, "agents");
@@ -187,6 +204,7 @@ export function createWorkspace(
     memberId: null,
     chat: null,
     prompts: [],
+    approvals: [],
   });
   const has = (capability: string) => capabilities.includes(capability);
   const sync = syncLink
@@ -819,6 +837,55 @@ export function createWorkspace(
     return true;
   }
 
+  let shownApprovalError: string | null = null;
+  async function answerApproval(input: RespondToApprovalInput): Promise<boolean> {
+    const generation = chatGeneration;
+    setState((draft) => {
+      if (draft.chat && draft.chat.error === shownApprovalError) draft.chat.error = null;
+    });
+    try {
+      await runTeamEffect(respondToApproval(request, input));
+    } catch (error) {
+      void track("agent_input_action", { kind: "approval", decision: input.decision, result: "failed" });
+      if (generation === chatGeneration) {
+        const text = currentText();
+        const reason = text.errorMessage(
+          error instanceof TeamRequestError ? error.cause : error,
+          text.t("prompt.approval.answerFailed"),
+        );
+        shownApprovalError = reason;
+        setState((draft) => {
+          if (draft.chat) draft.chat.error = reason;
+        });
+      }
+      return false;
+    }
+    void track("agent_input_action", { kind: "approval", decision: input.decision, result: "succeeded" });
+    setState((draft) => {
+      draft.approvals = draft.approvals.filter((approval) => String(approval.requestId) !== String(input.requestId));
+    });
+    return true;
+  }
+
+  const wholeApprovalReads = new Set<string>();
+  function readWholeApprovals(): void {
+    if (!has(PENDING_APPROVAL_CAPABILITY)) return;
+    for (const approval of state.approvals.filter(approvalIsCut)) {
+      const key = JSON.stringify([approval.agentId, approval.turnId, approval.requestId]);
+      if (wholeApprovalReads.has(key)) continue;
+      wholeApprovalReads.add(key);
+      void runTeamEffect(
+        readPendingApproval(request, { agentId: approval.agentId, requestId: approval.requestId }),
+      ).then(
+        (whole) =>
+          setState((draft) => {
+            draft.approvals = [...withWholeApproval(draft.approvals, whole)];
+          }),
+        () => wholeApprovalReads.delete(key),
+      );
+    }
+  }
+
   function handleEvent(event: RemoteTeamEvent): void {
     if (sync && !sync.hostEvent(event)) return;
     applyEvent(event);
@@ -891,12 +958,35 @@ export function createWorkspace(
         refreshReadsSoon();
         return;
       case "turn-completed":
+        setState((draft) => {
+          draft.approvals = draft.approvals.filter(
+            (approval) =>
+              approval.agentId !== event.agentId ||
+              approval.threadId !== event.threadId ||
+              approval.turnId !== event.turnId,
+          );
+        });
         if (chat && chat.agentId === event.agentId) void reloadChat();
         refreshReadsSoon();
         return;
       case "runtime-snapshot":
         setState((draft) => {
           draft.prompts = event.snapshot.pendingPrompts;
+          draft.approvals = reconcilePendingRequests(
+            draft.approvals,
+            keepWholeApprovals(draft.approvals, event.snapshot.pendingApprovals),
+            event.snapshot.attentionComplete,
+          );
+        });
+        flush();
+        readWholeApprovals();
+        return;
+      case "approval":
+        setState((draft) => {
+          draft.approvals = [
+            ...draft.approvals.filter((approval) => String(approval.requestId) !== String(event.approval.requestId)),
+            event.approval,
+          ];
         });
         return;
       case "prompt": {
@@ -907,10 +997,11 @@ export function createWorkspace(
         return;
       }
       case "agent-input-resolved":
-        if (event.kind === "prompt")
-          setState((draft) => {
+        setState((draft) => {
+          if (event.kind === "prompt")
             draft.prompts = draft.prompts.filter((entry) => String(entry.requestId) !== String(event.requestId));
-          });
+          else draft.approvals = draft.approvals.filter((entry) => String(entry.requestId) !== String(event.requestId));
+        });
         return;
       default:
         return;
@@ -951,6 +1042,7 @@ export function createWorkspace(
     syncAvailable: () => sync !== null,
     reloadChat,
     answerPrompt,
+    answerApproval,
     threadsAvailable: () => has(AGENT_TASKS_CAPABILITY),
     transcribe: has(VOICE_TRANSCRIPTION_CAPABILITY) ? transcribe : null,
     uploadImage,

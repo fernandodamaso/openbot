@@ -224,14 +224,18 @@ export class AccountLive extends DurableObject<WorkerBindings> {
   #copiedAt: number | null = null;
   #copying: Promise<void> | null = null;
   readonly #madeAt = Date.now();
-  readonly #hostListReads = new HostListReads();
+  readonly #hostListReads = new HostListReads(this.ctx.storage.sql);
   readonly #hostListCopy = new HostListCopy({
-    read: (user, bookmark) =>
+    read: (user, client) =>
       withHostD1Truth(this.env, () =>
-        this.#hostListReads.read(this.env.DB, newerAccountBookmark(this.#bookmark, bookmark), this.env.HOST_DB, () =>
-          runApiEffect(this.#remoteControlPlane().listHostsWithTransfers(user)),
+        this.#hostListReads.read(
+          this.env.DB,
+          newerAccountBookmark(this.#bookmark, client.main),
+          this.env.HOST_DB,
+          client,
+          () => runApiEffect(this.#remoteControlPlane().listHostsWithTransfers(user)),
         ),
-      ).then((listed) => ({ body: listed.value, bookmark: listed.bookmark })),
+      ).then((listed) => ({ body: listed.value, bookmark: listed.bookmark, hostBookmark: listed.hostBookmark })),
   });
 
   #countCall(method: string): void {
@@ -337,6 +341,7 @@ export class AccountLive extends DurableObject<WorkerBindings> {
           this.env.DB,
           newerAccountBookmark(this.#bookmark, request.bookmark),
           this.env.HOST_DB,
+          null,
           () => runApiEffect(this.#listHosts(account)),
         ),
       );
@@ -411,9 +416,9 @@ export class AccountLive extends DurableObject<WorkerBindings> {
     closeSocket(socket, 1011, "");
   }
 
-  hostList(user: AuthUser, bookmark: string | null): Promise<HostListCopyReply> {
+  hostList(user: AuthUser, bookmark: string | null, hostBookmark: string | null = null): Promise<HostListCopyReply> {
     this.#countCall("hostList");
-    return this.#hostListCopy.list(user, bookmark, Date.now());
+    return this.#hostListCopy.list(user, { main: bookmark, host: hostBookmark }, Date.now());
   }
 
   changed(topics: readonly AccountLiveTopic[], bookmark: string | null): number {

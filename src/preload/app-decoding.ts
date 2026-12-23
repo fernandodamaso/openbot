@@ -145,7 +145,11 @@ import {
   type RemoteDesktopTestStatus,
   type RemoteNetworkRouteState,
   type RemoteSessionReusePreference,
+  SETUP_HISTORY_LIMIT,
+  SETUP_HISTORY_ROLES,
+  SETUP_HISTORY_TOOLS,
   type SentMessageStats,
+  type SetupHistorySummary,
   type SpeechAudio,
   type SpeechModelStatus,
   type SpeechSettings,
@@ -194,6 +198,7 @@ import {
   isNumber,
   isOneOf,
   isString,
+  isValueArray,
 } from "@openbot/contracts/runtime-values";
 
 export function decodeAppInfo(value: unknown): AppInfo {
@@ -257,6 +262,26 @@ export function decodeAppSetupState(value: unknown): AppSetupState {
   if (preferredProvider !== null && !isAgentProvider(preferredProvider)) throw new Error("Invalid preferredProvider.");
   if (preferredModel !== null && !isAgentModel(preferredModel)) throw new Error("Invalid preferredModel.");
   return { completed: requiredBoolean(state, "completed"), preferredProvider, preferredModel };
+}
+
+export function decodeSetupHistory(value: unknown): SetupHistorySummary | null {
+  if (value === null) return null;
+  const summary = decodeRecord(value, "setup history");
+  const requests = requiredNumber(summary, "requests");
+  if (!Number.isInteger(requests) || requests < 0 || requests > SETUP_HISTORY_LIMIT)
+    throw new Error("Invalid setup history count.");
+  if (!isValueArray(summary.matches) || summary.matches.length > 3) throw new Error("Invalid setup history matches.");
+  const matches = decodeList(summary.matches, "setup history matches", (match) => {
+    const { role, tools } = match;
+    const count = requiredNumber(match, "count");
+    if (!isOneOf(SETUP_HISTORY_ROLES, role) || !Number.isInteger(count) || count < 1 || count > requests)
+      throw new Error("Invalid setup history match.");
+    if (!isValueArray(tools) || tools.length > 2 || !tools.every((tool) => isOneOf(SETUP_HISTORY_TOOLS, tool)))
+      throw new Error("Invalid setup history tools.");
+    return { role, count, tools };
+  });
+  if (new Set(matches.map((item) => item.role)).size !== matches.length) throw new Error("Duplicate setup role.");
+  return { requests, matches };
 }
 
 export function decodeAnalyticsPreference(value: unknown): AnalyticsPreference {

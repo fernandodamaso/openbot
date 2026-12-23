@@ -5,6 +5,7 @@ import {
   CONVERSATION_SNAPSHOT_MESSAGE_LIMIT,
   type ConversationMessage,
   type ConversationSnapshot,
+  type QueueDelivery,
   type QueueDeliveryStatus,
 } from "@openbot/contracts/ipc";
 import { sourceText } from "@openbot/i18n/source";
@@ -524,6 +525,17 @@ export class ConversationRuntime {
     }
     this.#keepSnapshot(agentId, snapshot);
     return this.#snapshots.get(agentId) ?? snapshot;
+  }
+
+  messageRepliedToByUser(
+    { agentId, threadId, messages }: ConversationSnapshot,
+    { sender, replyToMessageId }: Pick<QueueDelivery, "sender" | "replyToMessageId">,
+  ): ConversationMessage | undefined {
+    if (sender.kind !== "user" || !replyToMessageId) return undefined;
+    return (
+      messages.find((message) => message.id === replyToMessageId) ??
+      this.#store.database.readConversationMessages(agentId, threadId, [replyToMessageId])[0]
+    );
   }
 
   publicThreadId(agentId: string, fallback: string): string {

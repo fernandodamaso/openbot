@@ -1,8 +1,12 @@
-import { Effect, Schema } from "effect";
+import { Context, Effect, Schema } from "effect";
 
 export class BrowserOperationError extends Schema.TaggedError<BrowserOperationError>()("BrowserOperationError", {
   cause: Schema.Defect(),
 }) {}
+
+export const BrowserInputHold = Context.Reference<() => Error | null>("openbot/BrowserInputHold", {
+  defaultValue: () => () => null,
+});
 
 export function browserFailure(cause: unknown): BrowserOperationError {
   return cause instanceof BrowserOperationError ? cause : new BrowserOperationError({ cause });

@@ -10,6 +10,12 @@ export const messages = {
   "status.agent.mcpSignInPageDeclineDetail": "คำขอจะหยุด",
   "status.agent.mcpToolApproval": "ใช้แอป {app}: {tool}",
   "status.agent.elicitationMoreOptions": "ตัวเลือกเพิ่มเติม: {options} หากต้องการเลือก ให้พิมพ์เป็นคำตอบ",
+  "status.agent.mcpConsentAllowOnce": "อนุญาตครั้งเดียว",
+  "status.agent.mcpConsentAllowOnceDetail": "อนุญาตคำขอนี้ของ {name}",
+  "status.agent.mcpConsentAllowAlways": "อนุญาตเสมอ",
+  "status.agent.mcpConsentAllowAlwaysDetail": "จดจำสิทธิ์นี้สำหรับคำขอของ {name} ครั้งต่อไป",
+  "status.agent.mcpConsentDecline": "ไม่อนุญาต",
+  "status.agent.mcpConsentDeclineDetail": "การเข้าถึงยังถูกบล็อกอยู่",
   "status.agent.planApprovalHeader": "อนุมัติแผน",
   "status.agent.planApprovalEmpty": "เอเจนต์ไม่ได้เขียนแผน",
   "status.agent.planApprovalDetail": "อนุมัติแผนเพื่อให้เอเจนต์ลงมือทำ หากต้องการแก้ไข ให้เขียนสิ่งที่ต้องการเปลี่ยน",
@@ -20,9 +26,17 @@ export const messages = {
   "status.agent.contextCleared": "ล้างบริบทแล้ว แชทใหม่เริ่มต้นที่นี่",
   "status.agent.instructionsChanged": "อัปเดตคำสั่งของตัวเองแล้ว",
   "status.agent.modelSwitchedForLimit": "ถึงขีดจำกัดการใช้งานแล้ว สลับไปใช้ {model}",
+  "status.agent.modelSwitchedForLimitStartedWork":
+    "ถึงขีดจำกัดการใช้งานหลังจากเริ่มงานแล้ว จึงทำงานต่อด้วย {model} ซึ่งเป็นโมเดลแรกที่ใช้ได้ในลำดับโมเดลสำรอง",
   "status.agent.modelReturnedAfterLimit": "ขีดจำกัดการใช้งานสิ้นสุดแล้ว สลับกลับไปใช้ {model}",
   "status.agent.modelTriedAfterLimit": "สลับกลับไปใช้ {model} เพื่อลองอีกครั้ง ผู้ให้บริการไม่ได้แสดงว่าขีดจำกัดการใช้งานสิ้นสุดแล้วหรือไม่",
   "status.agent.routineSkippedRunOpen": "ข้าม: การรันครั้งก่อนยังไม่เสร็จ",
+  "status.agent.routineSkippedRunQueued": "ข้าม: การรันครั้งก่อนยังรออยู่ในคิว",
+  "status.agent.routineSkippedRunWaitsOtherWork": "ข้าม: การรันครั้งก่อนรอให้งานอื่นของเอเจนต์เสร็จ",
+  "status.agent.routineSkippedRunWaitsUsageLimit": "ข้าม: การรันครั้งก่อนรอให้ขีดจำกัดการใช้งานสิ้นสุด",
+  "status.agent.routineSkippedRunWaitsSignIn": "ข้าม: การรันครั้งก่อนรอการลงชื่อเข้าใช้ผู้ให้บริการ",
+  "status.agent.routineSkippedRunWaitsComputer": "ข้าม: การรันครั้งก่อนรอทรัพยากรว่างบนคอมพิวเตอร์ที่รัน OpenBot",
+  "status.agent.routineSkippedRunWaitsProvider": "ข้าม: การรันครั้งก่อนรอให้ผู้ให้บริการเริ่มทำงาน",
   "status.agent.routineSkippedUsageLimit": "ข้าม: ถึงขีดจำกัดการใช้งานแล้ว",
   "status.agent.modelSwitchedForError": "ผู้ให้บริการเกิดข้อผิดพลาด สลับไปใช้ {model}",
   "status.agent.modelSwitchedForSpentBalance":
@@ -58,6 +72,8 @@ export const messages = {
   "status.agent.screenCaptureRegion": "จับภาพพื้นที่หน้าจอที่ {x}, {y} ขนาด {width} × {height} จุด และส่งภาพไปยังโมเดลของเอเจนต์",
   "status.agent.vaultCardFill":
     "กรอกบัตรที่บันทึกไว้ {card} บน {site} หลังจากคุณอนุมัติ เอเจนต์จะกรอกบัตรนี้บนเว็บไซต์นี้ได้โดยไม่ต้องขออนุมัติ นำเว็บไซต์ออกได้ที่ การตั้งค่าเซิร์ฟเวอร์ > ห้องนิรภัย",
+  "status.agent.solveSecurityCheck":
+    "อนุญาตให้เอเจนต์นี้แก้การตรวจสอบความปลอดภัย (CAPTCHA) ของ {site} เมื่อคุณอนุมัติแล้ว เอเจนต์จะทำเช่นนี้ในงานและงานประจำครั้งต่อไปด้วย หากต้องการหยุด ให้ลบความจำของ {site} ในการตั้งค่าเอเจนต์ ปฏิเสธเพื่อแก้การตรวจสอบนี้ด้วยตัวเอง",
   "status.agent.reportProblem": "รายงานนี้จะกลายเป็น GitHub issue สาธารณะ พร้อมเวอร์ชันแอปและข้อมูลระบบของคุณ โดยไม่แสดงชื่อของคุณ",
   "status.agent.reportPhoneProblem":
     "รายงานนี้จะกลายเป็น GitHub issue สาธารณะ พร้อมเวอร์ชันแอป ข้อมูลระบบของคุณ รวมถึงเวอร์ชัน ระบบ และบันทึกการสนับสนุนของโทรศัพท์ โดยไม่แสดงชื่อของคุณ",
@@ -220,6 +236,8 @@ export const messages = {
   "status.agent.gmailSend.noSubject": "(ไม่มีหัวเรื่อง)",
   "status.agent.gmailSend.bodyCut": "อีเมลยาวกว่านี้ เปิดฉบับร่างใน Gmail เพื่ออ่านทั้งหมด",
   "status.agent.outlookSend.bodyCut": "อีเมลยาวกว่านี้ เปิดฉบับร่างใน Outlook เพื่ออ่านทั้งหมด",
+  "status.agent.gmailSend.redirectedLinks":
+    "Gmail เปลี่ยนลิงก์ด้านล่างเป็นลิงก์เปลี่ยนเส้นทางของ Google ผู้รับจะได้รับลิงก์เปลี่ยนเส้นทาง หากต้องการส่งลิงก์เดิม อย่าส่งอีเมลนี้ และแก้ไขฉบับร่างใน Gmail",
   "status.agent.gmailSend.textVersion": "แอปอีเมลที่แสดงเฉพาะข้อความธรรมดาจะแสดงเวอร์ชันนี้:",
   "status.agent.gmailSend.send": "ส่งอีเมล",
   "status.agent.gmailSend.cancel": "ไม่ส่ง",
@@ -229,4 +247,6 @@ export const messages = {
   "status.agent.takeoverLateCompleted": "ฉันควบคุมเบราว์เซอร์แทนในแท็บ {tabId} เสร็จแล้ว ถ่ายสแนปช็อตใหม่แล้วทำต่อ",
   "status.agent.takeoverLateCancelled": "ฉันยกเลิกการควบคุมเบราว์เซอร์แทนในแท็บ {tabId} แล้ว อย่าลองอีกจนกว่าฉันจะขอ",
   "status.agent.questionLateSkipped": "ฉันข้ามคำถามนี้",
+  "status.agent.channelAssignedTo": "มอบหมายให้ {name} แล้ว",
+  "status.agent.channelContinuedWith": "{name} ทำงานที่มีอยู่ต่อ",
 } as const satisfies PartialTranslation<typeof source>;

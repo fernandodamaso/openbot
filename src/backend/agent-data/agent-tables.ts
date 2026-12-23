@@ -19,11 +19,13 @@ import type { AgentDatabaseSupervisor } from "./agent-database-supervisor";
 export interface AgentTablesOptions {
   sharedRoot: string;
   supervisor: AgentDatabaseSupervisor;
+  agentExists: (agentId: string) => boolean;
 }
 
 export interface AgentTableSummary {
   name: string;
   ownerAgentId: string | null;
+  ownerDeleted: boolean;
   rowCount: number | null;
   sql: string;
 }
@@ -48,6 +50,7 @@ export class AgentTables {
   readonly #directory: string;
   readonly #path: string;
   readonly #supervisor: AgentDatabaseSupervisor;
+  readonly #agentExists: (agentId: string) => boolean;
   readonly #schemaLock = Semaphore.makeUnsafe(1);
   #ready: Effect.Effect<AgentDatabaseCheck<true>, AgentTablesError> | null = null;
 
@@ -55,6 +58,7 @@ export class AgentTables {
     this.#directory = join(options.sharedRoot, DIRECTORY);
     this.#path = join(this.#directory, FILE_NAME);
     this.#supervisor = options.supervisor;
+    this.#agentExists = options.agentExists;
   }
 
   list(): Effect.Effect<AgentDatabaseCheck<AgentTableSummary[]>, AgentTablesError> {
@@ -82,9 +86,11 @@ export class AgentTables {
         ok: true,
         value: schema.value.map((row) => {
           const name = String(row[0]);
+          const ownerAgentId = owners.get(name) ?? null;
           return {
             name,
-            ownerAgentId: owners.get(name) ?? null,
+            ownerAgentId,
+            ownerDeleted: ownerAgentId !== null && !this.#agentExists(ownerAgentId),
             rowCount: counts.get(name) ?? null,
             sql: row[1] === null ? "" : String(row[1]),
           };
@@ -152,7 +158,7 @@ export class AgentTables {
       if (!table.ok) return table;
 
       const owner = table.value.ownerAgentId;
-      if (owner !== null && owner !== agentId) {
+      if (owner !== null && this.#isProtectedFrom(agentId, owner)) {
         return {
           ok: false,
           message: `${table.value.name} was created by another agent. Ask that agent to remove it, or the user can remove it in agent settings.`,
@@ -202,7 +208,7 @@ export class AgentTables {
           message: `There are already ${INPUT_LIMITS.sharedTables} tables. Add columns or rows to a table that exists, or remove one you created.`,
         };
       }
-      const protectedTables = yield* this.#tablesNotOwnedBy(agentId);
+      const protectedTables = yield* this.#tablesProtectedFrom(agentId);
       return yield* Effect.uninterruptible(
         Effect.gen({ self: this }, function* (): Effect.fn.Return<
           AgentDatabaseCheck<AgentDatabaseWriteResult>,
@@ -353,10 +359,14 @@ export class AgentTables {
     });
   }
 
-  #tablesNotOwnedBy(agentId: string): Effect.Effect<string[], AgentTablesError> {
+  #isProtectedFrom(agentId: string, ownerAgentId: string): boolean {
+    return ownerAgentId !== agentId && this.#agentExists(ownerAgentId);
+  }
+
+  #tablesProtectedFrom(agentId: string): Effect.Effect<string[], AgentTablesError> {
     return Effect.gen({ self: this }, function* (): Effect.fn.Return<string[], AgentTablesError> {
       const owners = yield* this.#owners();
-      return [...owners].filter(([, owner]) => owner !== agentId).map(([table]) => table);
+      return [...owners].filter(([, owner]) => this.#isProtectedFrom(agentId, owner)).map(([table]) => table);
     });
   }
 

@@ -2,6 +2,7 @@ import type { PartialTranslation } from "../../../message";
 import type { messages as source } from "../../en/mobile/server";
 
 export const messages = {
+  "mobile.server.incomingMcp.relayHint": "הבקשות והתשובות עוברות דרך OpenBot. OpenBot לא שומר אותן.",
   "mobile.server.drawer.local": "מקומי",
   "mobile.server.remoteDesktop.title": "שליטה במחשב",
   "mobile.server.remoteDesktop.unlockPrompt": "יש לבטל את הנעילה כדי לשלוט במחשב",
@@ -398,7 +399,7 @@ export const messages = {
   "mobile.server.settings.leave": "עזיבת השרת",
   "mobile.server.settings.removeTitle": "להסיר את {name}?",
   "mobile.server.settings.removeBody":
-    "הפעולה מסירה את השרת משירות החשבונות עבור כל החברים. הקבצים והצ'אטים במחשב שלו נשמרים. כדי להשתמש בו שוב, יש לרשום אותו מאותו מחשב.",
+    "הפעולה מסירה את השרת מהחשבון שלך בכל המכשירים שלך ועבור כל החברים. הקבצים והצ'אטים במחשב שלו נשמרים. כדי להשתמש בו שוב, יש להפעיל את פרסום השרת הזה בהגדרות השרת > חברים באפליקציית OpenBot באותו מחשב. אם באותו מחשב אין חלון של OpenBot, יש להריץ בו openbot mobile-connect. חברים אחרים יצטרכו הזמנה חדשה.",
   "mobile.server.settings.remove": "הסרת השרת",
   "mobile.server.settings.hide": "הסתרת השרת",
   "mobile.server.settings.show": "הצגת השרת",
@@ -1285,6 +1286,8 @@ export const messages = {
     "WhatsApp הסיר את השרת הזה ממכשירים מקושרים. יש לקשר את המספר שוב.",
   "mobile.server.connectors.whatsapp.helpError":
     "OpenBot לא מצליח להגיע ל-WhatsApp במספר הזה. אפשר לחבר מחדש, או לנתק את המספר.",
+  "mobile.server.connectors.whatsapp.helpReconnecting":
+    "OpenBot איבד את החיבור ל-WhatsApp ומתחבר מחדש לבד. פרסומים של סוכנים ממתינים כמה דקות.",
   "mobile.server.connectors.whatsapp.helpKeysUnreadable":
     "OpenBot לא מצליח לקרוא את המפתחות השמורים של המספר הזה. יש לקשר את המספר שוב.",
   "mobile.server.connectors.whatsapp.retryAt": "WhatsApp ביקש מ-OpenBot להמתין. הוא ינסה שוב בשעה {time}.",
@@ -1599,6 +1602,8 @@ export const messages = {
   "mobile.server.providers.disconnectTitle": "לנתק את {name}?",
   "mobile.server.providers.disconnectBody":
     "OpenBot מתנתק מ-{provider} בשרת. הסוכנים שלו ממתינים עד שיתבצע חיבור מחדש ל-{provider}.",
+  "mobile.server.providers.disconnectUsesKeyBody":
+    "OpenBot מתנתק מ-{provider} בשרת. לאחר מכן הסוכנים שלו משתמשים במפתח ה-API השמור, ו-Anthropic מחייבת את קרדיט ה-API של המפתח.",
   "mobile.server.providers.resetUsage": "איפוס שימוש",
   "mobile.server.providers.resettingUsage": "מאפס…",
   "mobile.server.providers.resetUsageTitle": "לאפס את השימוש של {name}?",
@@ -1623,10 +1628,13 @@ export const messages = {
   "mobile.server.providers.geminiKeyInUse":
     "Gemini משתמש במפתח הזה, ולא בתוכנית Google AI שלך. השימוש בתוכנית לא מוצג.",
   "mobile.server.providers.claudeKeyInUse":
-    "Anthropic מחייבת את קרדיט ה-API של המפתח, ולא את מינוי Claude. יש לבחור את חשבון מפתח ה-API בתפריט המודל של סוכן. כש-Claude לא מחובר, כל הסוכנים משתמשים במפתח.",
+    "Anthropic מחייבת את קרדיט ה-API של המפתח, ולא את מינוי Claude. יש לבחור את חשבון מפתח ה-API בתפריט המודל של סוכן. אם מעולם לא הייתה התחברות אל Claude, או לאחר ניתוק שלו, כל הסוכנים משתמשים במפתח. אם ההתחברות אל Claude פגה, הסוכנים בחשבון הזה נעצרים עד להתחברות מחדש.",
   "mobile.server.providers.codexKeyInUse":
     "ChatGPT משתמש במפתח הזה, ולא בתוכנית ChatGPT שלך. OpenAI מחייבת כל בקשה במפתח. השימוש בתוכנית לא מוצג.",
   "mobile.server.providers.codexKeyAlternative": "או להתחבר עם מפתח OpenAI API. OpenAI מחייבת כל בקשה במפתח.",
+  "mobile.server.providers.claudeKeyAlternative":
+    "או להשתמש במפתח Anthropic API. הוא עובד בלי תוכנית Claude, ו-Anthropic מחייבת כל בקשה למפתח.",
+  "mobile.server.providers.claudePlanHint": "כניסה ל-Claude דורשת תוכנית Claude שכוללת את Claude Code.",
   "mobile.server.providers.museKeyInUse":
     "Muse משתמש במפתח הזה, לא בהתחברות שלך. כדי להשתמש בהתחברות, יש להסיר את המפתח.",
   "mobile.server.providers.sectionUse": "שימוש",
@@ -1779,8 +1787,7 @@ export const messages = {
   "mobile.server.customProviders.addModel": "הוספת מודל",
   "mobile.server.customProviders.modelIdRequired": "יש להזין מזהה מודל.",
   "mobile.server.customProviders.modelIdDuplicate": "הספק הזה כבר מפרט את {id}.",
-  "mobile.server.customProviders.modelIdInvalid":
-    "אי אפשר להשתמש במזהה המודל הזה. יש להסיר רווחים, מרכאות וסימני פיסוק אחרים.",
+  "mobile.server.customProviders.modelIdInvalid": "אי אפשר להשתמש במזהה המודל הזה. יש להסיר מרכאות וסימני פיסוק אחרים.",
   "mobile.server.customProviders.headers": "כותרות",
   "mobile.server.customProviders.headersHint": "אופציונלי. השרת שולח אותן עם כל בקשה לנקודת הקצה.",
   "mobile.server.customProviders.headersKeptHint":
@@ -1864,6 +1871,32 @@ export const messages = {
   "mobile.server.mcp.signInHere": "שרת MCP זה מבקש ממך להתחבר. הקש על התחברות ואז בדוק שוב.",
   "mobile.server.mcp.signInNotOffered":
     "השרת הזה לא מאפשר ל-OpenBot להתחבר. שרת שמקבל מפתח בכתובת שלו או בכותרות לא צריך התחברות: הקש על בדיקת חיבור כדי לראות אם הוא מוצא את הכלים. אם הוא לא מוצא כלים, התחבר בדרך אחרת, למשל דרך שרת MCP מקומי.",
+  "mobile.server.mcp.signInApp.needed":
+    "שרת ההתחברות אינו יכול לרשום את OpenBot כאפליקציה. החשבון שלך אינו הסיבה. יש לפתוח את אפליקציית התחברות בדף הזה, להוסיף אפליקציה משלך ואז להקיש על התחברות.",
+  "mobile.server.mcp.signInApp.neededSaveFirst":
+    "שרת ההתחברות אינו יכול לרשום את OpenBot כאפליקציה. החשבון שלך אינו הסיבה. יש לשמור קודם את השרת הזה. אחר כך יש לפתוח אותו שוב, להקיש על בדיקת חיבור ולהוסיף אפליקציית התחברות.",
+  "mobile.server.mcp.signInApp.neededOnComputer":
+    "שרת ההתחברות אינו יכול לרשום את OpenBot כאפליקציה. החשבון שלך אינו הסיבה. ב-OpenBot במחשב, יש לפתוח את השרת הזה בחנות, אפליקציות, ללחוץ על בדיקת חיבור ולהוסיף אפליקציית התחברות. אחר כך יש להתחבר כאן.",
+  "mobile.server.mcp.signInApp.title": "אפליקציית התחברות",
+  "mobile.server.mcp.signInApp.description":
+    "אפשר להשתמש באפליקציית OAuth שנרשמה אצל הספק של השרת. OpenBot משתמש בה כשהשרת לא יכול לרשום את OpenBot בעצמו. אם משאירים ריק, OpenBot נרשם בעצמו.",
+  "mobile.server.mcp.signInApp.loadFailed": "לא ניתן היה לקרוא את אפליקציית ההתחברות.",
+  "mobile.server.mcp.signInApp.callbackUrl": "URL של Callback",
+  "mobile.server.mcp.signInApp.callbackUrlHint": "יש להוסיף את ה-URL המדויק הזה ל-URL של ההפניה המותרים באפליקציה.",
+  "mobile.server.mcp.signInApp.callbackUrlUnavailable": "אין URL של Callback זמין.",
+  "mobile.server.mcp.signInApp.copyCallbackUrl": "העתקת URL של Callback",
+  "mobile.server.mcp.signInApp.clientId": "Client ID",
+  "mobile.server.mcp.signInApp.clientSecret": "Client secret",
+  "mobile.server.mcp.signInApp.clientSecretHint": "אופציונלי. רק לאפליקציה שיש לה סוד.",
+  "mobile.server.mcp.signInApp.clientSecretSaved": "הסוד נשמר. כדי להחליף אותו יש להזין סוד חדש.",
+  "mobile.server.mcp.signInApp.clientSecretRemoved": "הסוד יוסר עם שמירת האפליקציה.",
+  "mobile.server.mcp.signInApp.removeClientSecret": "הסרת הסוד",
+  "mobile.server.mcp.signInApp.scopes": "היקפים",
+  "mobile.server.mcp.signInApp.scopesHint": "אופציונלי. יש להפריד בין היקפים ברווחים.",
+  "mobile.server.mcp.signInApp.save": "שמירת האפליקציה",
+  "mobile.server.mcp.signInApp.remove": "הסרת האפליקציה",
+  "mobile.server.mcp.signInApp.removeTitle": "להסיר את אפליקציית ההתחברות?",
+  "mobile.server.mcp.signInApp.removeBody": "הפעולה גם מנתקת את OpenBot משרת ה-MCP הזה.",
   "mobile.server.mcp.signedInDescription": "{server} מחובר לשרת ה-MCP הזה.",
   "mobile.server.mcp.signOut": "התנתקות",
   "mobile.server.mcp.saveFailed": "לא ניתן לשמור את השינוי. אפשר לנסות שוב.",
@@ -2212,7 +2245,7 @@ export const messages = {
   "mobile.server.transfer.loading": "קורא את הסוכנים…",
   "mobile.server.transfer.loadFailed": "לא ניתן לקרוא את הסוכנים של השרת הזה.",
   "mobile.server.transfer.contains": "מה יש בקובץ",
-  "mobile.server.transfer.filesSize": "{size} של קבצים",
+  "mobile.server.transfer.filesSize": "{size} של קבצי סביבת עבודה",
   "mobile.server.transfer.noFiles": "אין קבצים",
   "mobile.server.transfer.settings": "הגדרות שרת",
   "mobile.server.transfer.noSettings": "אין הגדרות שרת",

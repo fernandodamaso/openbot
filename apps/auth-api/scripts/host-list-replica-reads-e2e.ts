@@ -3,10 +3,16 @@ import { mkdir, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { DatabaseSync, type SQLInputValue } from "node:sqlite";
 import { ACCOUNT_BOOKMARK_HEADER, ACCOUNT_HOST_BOOKMARK_HEADER } from "@openbot/contracts/account-bookmark";
+import {
+  accountBookmarkHeaders,
+  adoptAccountBookmark,
+  rememberAccountBookmark,
+} from "@openbot/team-client/account-bookmark";
 import { Effect, Exit } from "effect";
 import { withD1RequestSession } from "../src/server/d1-request-session";
 import { HOST_D1_TABLES } from "../src/server/host-d1-tables";
-import { HostListReads } from "../src/server/host-list-reads";
+import { copiedListResponse, HostListCopy, requestBookmarks } from "../src/server/host-list-copy";
+import { type HostListChangeSql, type HostListClientBookmarks, HostListReads } from "../src/server/host-list-reads";
 import { RemoteControlPlane } from "../src/server/remote-control-plane";
 import type { AuthUser } from "../src/server/types";
 import { sqliteD1 } from "./sqlite-d1";
@@ -276,18 +282,136 @@ async function workerEmptyReplicaRechecksPrimary() {
   );
 }
 
+function objectStorage(): HostListChangeSql {
+  const database = new DatabaseSync(":memory:");
+  return {
+    exec: (query, ...bindings) => {
+      const statement = database.prepare(query);
+      if (!query.startsWith("SELECT")) {
+        statement.run(...bindings);
+        return { toArray: () => [] };
+      }
+      const rows = statement.all(...bindings).map((row) => ({ at: Number(row.at ?? 0) }));
+      return { toArray: () => rows };
+    },
+  };
+}
+
+function objectList(target: World, reads: HostListReads, client: HostListClientBookmarks | null) {
+  return reads.read(target.mainD1, client?.main ?? null, target.host.binding, client, () =>
+    run(target.plane.listHostsWithTransfers(OWNER)),
+  );
+}
+
+const NO_BOOKMARKS: HostListClientBookmarks = { main: null, host: null };
+
+async function accountLiveColdReads() {
+  const target = await world();
+  await target.register("host-a", "Alpha");
+  target.sync();
+  const storage = objectStorage();
+  let now = NOW;
+  const started = () => new HostListReads(storage, () => now);
+  const hostBookmark = () => bookmarkAt(target.host.state.primaryAt);
+
+  target.reset();
+  const synced = await objectList(target, started(), { main: bookmarkAt(1), host: hostBookmark() });
+  check(
+    "AccountLive after a start, client host bookmark that the replica has reached: the list reads the replica",
+    names(synced.value).join(",") === "Alpha" &&
+      target.host.sessions.join(",") === hostBookmark() &&
+      target.host.reads.length > 0 &&
+      target.host.reads.every((read) => read === "replica"),
+    { names: names(synced.value), ...trace(target) },
+  );
+
+  target.reset();
+  const bare = await objectList(target, started(), NO_BOOKMARKS);
+  check(
+    "AccountLive after a start, client without bookmarks: the list reads a replica",
+    names(bare.value).join(",") === "Alpha" &&
+      target.host.reads.length > 0 &&
+      target.host.reads.every((read) => read === "replica"),
+    { names: names(bare.value), ...trace(target) },
+  );
+
+  target.reset();
+  const old = await objectList(target, started(), { main: bookmarkAt(1), host: null });
+  check(
+    "AccountLive after a start, client with only the main bookmark (before v0.91): the list reads the primary",
+    names(old.value).join(",") === "Alpha" &&
+      target.host.sessions.join(",") === "first-primary" &&
+      target.host.reads.every((read) => read === "primary"),
+    { names: names(old.value), ...trace(target) },
+  );
+
+  await target.register("host-b", "Bravo");
+  target.reset();
+  const written = await objectList(target, started(), { main: bookmarkAt(1), host: hostBookmark() });
+  check(
+    "AccountLive after a start, before the change notice: a client host bookmark newer than the replica shows the new server",
+    names(written.value).join(",") === "Alpha,Bravo",
+    { names: names(written.value), ...trace(target) },
+  );
+
+  const noticed = started();
+  noticed.changed();
+  now += 59_000;
+  noticed.changed();
+  target.reset();
+  const restarted = await objectList(target, started(), NO_BOOKMARKS);
+  check(
+    "AccountLive that got a change notice and then restarted: the list reads the primary while the replica lags",
+    names(restarted.value).join(",") === "Alpha,Bravo" &&
+      target.host.sessions.join(",") === "first-primary" &&
+      target.host.reads.every((read) => read === "primary"),
+    { names: names(restarted.value), ...trace(target) },
+  );
+
+  now += 5 * 60_000 - 1;
+  target.reset();
+  const kept = await objectList(target, started(), NO_BOOKMARKS);
+  check(
+    "AccountLive that restarted: the list reads the primary for 5 minutes after the last of two change notices in one minute",
+    names(kept.value).join(",") === "Alpha,Bravo" && target.host.sessions.join(",") === "first-primary",
+    { names: names(kept.value), ...trace(target) },
+  );
+
+  target.sync();
+  now += 60_000;
+  target.reset();
+  const later = await objectList(target, started(), NO_BOOKMARKS);
+  check(
+    "AccountLive that started 6 minutes after the last change notice: the list reads the replica again",
+    names(later.value).join(",") === "Alpha,Bravo" &&
+      target.host.reads.length > 0 &&
+      target.host.reads.every((read) => read === "replica"),
+    { names: names(later.value), ...trace(target) },
+  );
+
+  const first = await world();
+  await first.register("host-a", "Alpha");
+  const reads = new HostListReads(objectStorage(), () => now);
+  first.reset();
+  const lists = [await objectList(first, reads, NO_BOOKMARKS), await objectList(first, reads, NO_BOOKMARKS)];
+  check(
+    "AccountLive after a start, client without bookmarks and a replica without the first server: each list shows the server",
+    lists.every((listed) => names(listed.value).join(",") === "Alpha"),
+    { names: lists.map((listed) => names(listed.value)), ...trace(first) },
+  );
+}
+
 async function accountLiveReads() {
   const target = await world();
   await target.register("host-a", "Alpha");
   target.sync();
-  const reads = new HostListReads();
-  const list = () =>
-    reads.read(target.mainD1, null, target.host.binding, () => run(target.plane.listHostsWithTransfers(OWNER)));
+  const reads = new HostListReads(objectStorage(), () => NOW);
+  const list = () => objectList(target, reads, null);
 
   target.reset();
   const cold = await list();
   check(
-    "AccountLive: the first server list after the object starts reads the HOST_DB primary",
+    "AccountLive: the first server list over the live socket after the object starts reads the HOST_DB primary",
     names(cold.value).join(",") === "Alpha" &&
       target.host.sessions.join(",") === "first-primary" &&
       target.host.reads.every((read) => read === "primary"),
@@ -338,7 +462,7 @@ async function accountLiveReads() {
 
   await target.register("host-c", "Charlie");
   target.reset();
-  await reads.read(target.mainD1, null, target.host.binding, async () => {
+  await reads.read(target.mainD1, null, target.host.binding, null, async () => {
     const listed = await run(target.plane.listHostsWithTransfers(OWNER));
     reads.changed();
     return listed;
@@ -354,12 +478,97 @@ async function accountLiveReads() {
   );
 }
 
+function listCopy(target: World, reads: HostListReads): HostListCopy {
+  return new HostListCopy({
+    read: (_user, client) =>
+      objectList(target, reads, client).then(({ value, ...bookmarks }) => ({ body: value, ...bookmarks })),
+  });
+}
+
+async function keptListFollowsHostBookmark() {
+  const target = await world();
+  await target.register("host-a", "Alpha");
+  target.sync();
+  const object = listCopy(target, new HostListReads(objectStorage(), () => NOW));
+  const list = async (client: HostListClientBookmarks) => {
+    target.reset();
+    const reply = await object.list(OWNER, client, NOW);
+    if (reply.kind !== "list") throw new Error("The host list did not run.");
+    return { text: reply.text, hostBookmark: reply.hostBookmark ?? null, reads: [...target.host.reads] };
+  };
+  await target.register("host-b", "Bravo");
+  const written = bookmarkAt(target.host.state.primaryAt);
+  const other = await list(NO_BOOKMARKS);
+  const writer = await list({ main: null, host: written });
+  const again = await list({ main: null, host: written });
+  check(
+    "a kept list from a lagging replica is not given to the client that wrote the newer server row",
+    !other.text.includes("Bravo") &&
+      other.reads.length > 0 &&
+      other.reads.every((read) => read === "replica") &&
+      writer.text.includes("Bravo") &&
+      writer.hostBookmark === written,
+    { other, writer },
+  );
+  check(
+    "a kept list that has the client's host bookmark is given again without a HOST_DB read",
+    again.text === writer.text && again.reads.length === 0,
+    again,
+  );
+}
+
+async function clientLearnsHostBookmark() {
+  const target = await world();
+  await target.register("host-a", "Alpha");
+  target.sync();
+  const storage = objectStorage();
+  const url = "https://account.test/v2/remote/hosts/";
+  const send = async () => {
+    const object = listCopy(target, new HostListReads(storage, () => NOW));
+    const request = new Request(url, {
+      headers: { Authorization: "Bearer session", ...accountBookmarkHeaders(url) },
+    });
+    const response = await withD1RequestSession(
+      request,
+      target.mainD1,
+      async () => {
+        const client = requestBookmarks(request);
+        const reply = await object.list(OWNER, client, NOW);
+        if (reply.kind !== "list") throw new Error("The host list did not run.");
+        return copiedListResponse({ text: reply.text, hostBookmark: reply.hostBookmark ?? null });
+      },
+      target.host.binding,
+    );
+    rememberAccountBookmark(url, response);
+    return response.text();
+  };
+  adoptAccountBookmark(url, bookmarkAt(1));
+  target.reset();
+  const first = await send();
+  const firstReads = [...target.host.reads];
+  target.reset();
+  const second = await send();
+  check(
+    "a client that has only the main bookmark gets the host bookmark with its first list, so its next list reads a replica in a new object",
+    first === second &&
+      first.includes("Alpha") &&
+      firstReads.length > 0 &&
+      firstReads.every((read) => read === "primary") &&
+      target.host.reads.length > 0 &&
+      target.host.reads.every((read) => read === "replica"),
+    { firstReads, ...trace(target) },
+  );
+}
+
 const scenarios: [string, () => Promise<void>][] = [
   ["worker replica", workerReadsReplicaWithoutBookmarks],
   ["worker old client", workerOldClientReadsPrimary],
   ["worker host bookmark", workerHostBookmark],
   ["worker empty replica", workerEmptyReplicaRechecksPrimary],
   ["AccountLive", accountLiveReads],
+  ["AccountLive after a start", accountLiveColdReads],
+  ["kept list", keptListFollowsHostBookmark],
+  ["client host bookmark", clientLearnsHostBookmark],
 ];
 
 await mkdir(OUT, { recursive: true });

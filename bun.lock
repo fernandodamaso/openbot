@@ -123,6 +123,7 @@
         "@kobalte/core": "catalog:",
         "@openbot/brand": "workspace:*",
         "@openbot/contracts": "workspace:*",
+        "@openbot/logging": "workspace:*",
         "@openbot/telemetry": "workspace:*",
         "@openbot/ui": "workspace:*",
         "@openpanel/web": "catalog:",
@@ -549,6 +550,7 @@
     "expo-sharing@58.0.24": "patches/expo-sharing@58.0.24.patch",
     "@modelcontextprotocol/sdk@1.32.1": "patches/@modelcontextprotocol%2Fsdk@1.32.1.patch",
     "@openpanel/react-native@1.5.0": "patches/@openpanel%2Freact-native@1.5.0.patch",
+    "@legendapp/list@3.9.4": "patches/@legendapp%2Flist@3.9.4.patch",
     "@expo/cli@58.1.24": "patches/@expo%2Fcli@58.1.24.patch",
     "solid-recharts@1.0.1": "patches/solid-recharts@1.0.1.patch",
     "@react-native-masked-view/masked-view@0.3.2": "patches/@react-native-masked-view%2Fmasked-view@0.3.2.patch",
@@ -610,7 +612,7 @@
     "@kobalte/core": "2.0.0-alpha.0",
     "@noble/curves": "2.4.0",
     "@noble/hashes": "2.5.0",
-    "@norbert_bodziony/bloub": "0.7.1",
+    "@norbert_bodziony/bloub": "0.9.0",
     "@openpanel/web": "1.4.2",
     "@paper-design/shaders": "0.0.80",
     "@solidjs/signals": "2.0.3",
@@ -1354,7 +1356,7 @@
 
     "@node-datachannel/win32-x64-msvc": ["@node-datachannel/win32-x64-msvc@0.33.6", "", { "os": "win32", "cpu": "x64" }, "sha512-N5GW6XH11Iuu+kyHLTiCMcCHdwWwpKqvtYril0LzQm6xBgmGQN3JXxFmgi4g4usw1nLy6WhBWADjbhSXJiiEMA=="],
 
-    "@norbert_bodziony/bloub": ["@norbert_bodziony/bloub@0.7.1", "", { "peerDependencies": { "@solidjs/web": "^2.0.0-rc.0", "solid-js": "^2.0.0-rc.0" } }, "sha512-BXBJL7/RVmNW8tSjkmXGM66M7cxLtYmS4MPlezWaXGRC/r/uFXCI+zIPD1+iUBak3LLkT8PjgI21zYWJdwvWWQ=="],
+    "@norbert_bodziony/bloub": ["@norbert_bodziony/bloub@0.9.0", "", { "peerDependencies": { "@solidjs/web": "^2.0.0-rc.0", "solid-js": "^2.0.0-rc.0" } }, "sha512-GZaP/3mDkVQG5JNpuLXbEy7Wd8ju9zNDTBw+WCwmH5L7lfPzUpX/mhLuKJ/hVAz2tXt3xc6tKDXg+K6R6YAq6A=="],
 
     "@nornagon/put": ["@nornagon/put@0.0.8", "", {}, "sha512-ugvXJjwF5ldtUpa7D95kruNJ41yFQDEKyF5CW4TgKJnh+W/zmlBzXXeKTyqIgwMFrkePN2JqOBqcF0M0oOunow=="],
 

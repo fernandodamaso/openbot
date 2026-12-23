@@ -54,6 +54,7 @@ import type {
   SetAppLogoColorPreferenceInput,
   SetDynamicIslandInteractiveInput,
   SetEnabledSkillInput,
+  SetupHistoryProvider,
   SubmitMarketplaceAgentInput,
   SubmitSkillInput,
   TelemetryPreference,
@@ -101,6 +102,7 @@ import {
   MAC_AUTOMATION_TARGETS,
   QUIT_GUARDS,
   RENDERER_TIMING_LIMITS,
+  SETUP_HISTORY_PROVIDERS,
 } from "@openbot/contracts/ipc";
 import { isReferralCode } from "@openbot/contracts/referral";
 import {
@@ -114,6 +116,11 @@ import {
 import { validateProfileName } from "@openbot/contracts/validation";
 import { parseAvatarImage } from "./avatar-inputs";
 import { isObject, optionalBoolean, requireString } from "./validation";
+
+export function parseSetupHistoryProvider(input: unknown): SetupHistoryProvider {
+  if (!isOneOf(SETUP_HISTORY_PROVIDERS, input)) throw new Error("Invalid setup history provider.");
+  return input;
+}
 
 export function parseSetup(input: unknown): SaveSetupInput {
   if (!isDynamicRecord(input)) throw new Error("Setup input is required.");

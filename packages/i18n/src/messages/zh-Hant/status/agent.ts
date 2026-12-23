@@ -6,13 +6,27 @@ export const messages = {
   "status.agent.followUpsFailedTitle": "修復 {pull} 的檢查",
   "status.agent.followUpsFailedReason": "最新提交的 GitHub 檢查失敗。",
   "status.agent.mcpToolApproval": "使用 {app} 應用：{tool}",
+  "status.agent.mcpConsentAllowOnce": "允許一次",
+  "status.agent.mcpConsentAllowOnceDetail": "允許 {name} 的這次請求。",
+  "status.agent.mcpConsentAllowAlways": "始終允許",
+  "status.agent.mcpConsentAllowAlwaysDetail": "為以後的 {name} 請求記住此存取權限。",
+  "status.agent.mcpConsentDecline": "不允許",
+  "status.agent.mcpConsentDeclineDetail": "繼續阻止訪問。",
   "status.agent.claudeWriteOutside": "寫入 {path}，它位於助手的工作區、共享資料夾和臨時資料夾之外。",
   "status.agent.contextCleared": "上下文已清除。新的聊天從這裡開始。",
   "status.agent.instructionsChanged": "更新了它的指令",
   "status.agent.modelSwitchedForLimit": "已達到用量上限。已切換到 {model}。",
+  "status.agent.modelSwitchedForLimitStartedWork":
+    "工作開始後已達到用量上限，因此已在備用模型先後順序中第一個可用的 {model} 上繼續工作。",
   "status.agent.modelReturnedAfterLimit": "用量上限已結束。已切換回 {model}。",
   "status.agent.modelTriedAfterLimit": "已切換回 {model} 以重試。供應商未顯示用量上限是否已結束。",
   "status.agent.routineSkippedRunOpen": "已跳過：上一次執行尚未結束",
+  "status.agent.routineSkippedRunQueued": "已跳過：上一次執行仍在佇列中等待",
+  "status.agent.routineSkippedRunWaitsOtherWork": "已跳過：上一次執行在等待智慧體的其他工作完成",
+  "status.agent.routineSkippedRunWaitsUsageLimit": "已跳過：上一次執行在等待用量上限結束",
+  "status.agent.routineSkippedRunWaitsSignIn": "已跳過：上一次執行在等待登入供應商",
+  "status.agent.routineSkippedRunWaitsComputer": "已跳過：上一次執行在等待執行 OpenBot 的電腦空出資源",
+  "status.agent.routineSkippedRunWaitsProvider": "已跳過：上一次執行在等待供應商啟動",
   "status.agent.routineSkippedUsageLimit": "已跳過：已達到使用額度上限",
   "status.agent.modelSwitchedForError": "供應商出錯。已切換到 {model}。",
   "status.agent.modelSwitchedForSpentBalance":
@@ -45,6 +59,8 @@ export const messages = {
     "擷取位於 {x}, {y}、大小為 {width} × {height} 點的螢幕區域，並把圖片傳送給該助手的模型。",
   "status.agent.vaultCardFill":
     "在 {site} 上填寫已儲存的銀行卡 {card}。你批准後，助手可以在此網站上填寫此卡而無需再次批准。可在「伺服器設定 > 保險庫」中移除該網站。",
+  "status.agent.solveSecurityCheck":
+    "允許此助手完成 {site} 的安全驗證（CAPTCHA）。批准後，它在以後的任務和自動化任務中也會這樣做。要停止，請在助手的設定中刪除 {site} 的記憶。如果想自己完成此驗證，請拒絕。",
   "status.agent.reportProblem": "這會成為一個公開的 GitHub issue，附帶應用版本和你的系統資訊。不會顯示你的名字。",
   "status.agent.reportPhoneProblem":
     "這會成為一個公開的 GitHub issue，附帶應用版本、你的系統資訊，以及手機的版本、系統資訊和支援日誌。不會顯示你的名字。",
@@ -206,10 +222,14 @@ export const messages = {
   "status.agent.gmailSend.noSubject": "(無主題)",
   "status.agent.gmailSend.bodyCut": "郵件更長。請在 Gmail 中開啟草稿閱讀全文。",
   "status.agent.outlookSend.bodyCut": "郵件更長。請在 Outlook 中開啟草稿閱讀全文。",
+  "status.agent.gmailSend.redirectedLinks":
+    "Gmail 把下面的連結改成了 Google 重定向連結。收件人會收到重定向連結。要傳送原始連結，不要傳送這封郵件，並在 Gmail 中修改草稿。",
   "status.agent.gmailSend.textVersion": "只顯示純文字的郵件應用會顯示這個版本：",
   "status.agent.gmailSend.send": "傳送郵件",
   "status.agent.gmailSend.cancel": "不傳送",
   "status.agent.gmailSend.sendAlways": "傳送，不再詢問",
   "status.agent.gmailSend.automaticTitle": "正在傳送此郵件",
   "status.agent.questionLateSkipped": "我跳過了這個問題。",
+  "status.agent.channelAssignedTo": "已分配給 {name}。",
+  "status.agent.channelContinuedWith": "{name} 繼續進行現有工作。",
 } as const satisfies PartialTranslation<typeof source>;

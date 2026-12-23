@@ -212,6 +212,7 @@ export const downloadTransferInParts = Effect.fn("RemoteInstanceTransfer.downloa
   input: ExportInstanceInput,
   destination: string,
   route: TransferExportRoute = "chunks",
+  onProgress?: (received: number, total: number) => void,
 ): Effect.fn.Return<{ warnings: string[] }, TransferError> {
   const begin = transferExportBegin(input, route);
   const file = yield* remote.request(serverId, begin.route, decodeExportState, {
@@ -220,10 +221,12 @@ export const downloadTransferInParts = Effect.fn("RemoteInstanceTransfer.downloa
     timeoutMs: AGENT_IMPORT_UPLOAD_TIMEOUT_MS,
   });
   const part = `${destination}.part`;
+  const report = progressReporter(file.size, onProgress);
   yield* Effect.gen(function* () {
     const handle = yield* archiveCall(() => open(part, "w"));
     yield* Effect.gen(function* () {
       const whole = createHash("sha256");
+      report(0, true);
       for (const [index, expected] of file.chunks.entries()) {
         const length = Math.min(file.chunkBytes, file.size - index * file.chunkBytes);
         const bytes = yield* retryPart(
@@ -239,6 +242,7 @@ export const downloadTransferInParts = Effect.fn("RemoteInstanceTransfer.downloa
         );
         whole.update(bytes);
         yield* archiveCall(() => writeFully(handle, bytes, index * file.chunkBytes));
+        report(index * file.chunkBytes + bytes.length, true);
       }
       if (whole.digest("hex") !== file.sha256) return yield* invalidPart();
     }).pipe(Effect.ensuring(archiveCall(() => handle.close()).pipe(Effect.ignore)));

@@ -29,6 +29,8 @@ const RELEASED_SOURCE_KEYS = new Set([
   "error.agent.noStartingModel",
   "error.agent.queueEditRejected",
   "error.agent.claudeSandboxUnavailable",
+  "error.provider.claudeSafetyBlocked",
+  "error.provider.claudeSafetyBlockedKept",
   "error.provider.cliBusyUpdate",
   "error.provider.startStopped",
   "error.backend.taskNotFound",
@@ -50,6 +52,8 @@ const RELEASED_SOURCE_KEYS = new Set([
   "error.remote.fileSetTooLarge",
   "error.connector.onePasswordRateLimited",
   "error.voice.prepareRequired",
+  "error.skill.disableModified",
+  "error.provider.codeLoginRefused",
 ]);
 
 const logger = createOpenBotLogger("i18n-check");

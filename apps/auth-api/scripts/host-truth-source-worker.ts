@@ -6,6 +6,7 @@ import {
   AUTH_EVENT_STORED_HEADER,
 } from "@openbot/contracts/signal-protocol/auth-events";
 import { Effect } from "effect";
+import { decodeJwt } from "jose";
 import { NO_ACCOUNT_ANALYTICS } from "../src/server/account-analytics";
 import { withAccountLiveCredits } from "../src/server/account-live";
 import { ACTIVITY_COPY_GAP_MS } from "../src/server/activity-truth";
@@ -352,6 +353,7 @@ export type ProbeRequest =
   | { op: "host"; hostId: string; token: string }
   | { op: "credential"; hostId: string; token: string }
   | { op: "host-ticket"; hostId: string; token: string }
+  | { op: "peer-ticket"; hostId: string; token: string; targetHostId: string; bookmark: boolean }
   | { op: "revoke-host"; hostId: string; token: string }
   | { op: "object"; hostId: string }
   | { op: "flush"; hostId: string }
@@ -690,6 +692,25 @@ async function run(
     case "host-ticket": {
       const result = await outcome(plane.issueHostTicket(request.hostId, request.token));
       return result.ok ? { ok: true } : result;
+    }
+    case "peer-ticket": {
+      const bookmark = request.bookmark ? await probeBookmark(env) : null;
+      const peerRequest = new Request("http://probe.test/peer-ticket", {
+        method: bookmark ? "GET" : "POST",
+        headers: bookmark ? { [ACCOUNT_BOOKMARK_HEADER]: bookmark } : {},
+      });
+      const response = await withD1RequestSession(peerRequest, context.bindings.DB, async () => {
+        const result = await outcome(
+          plane.issuePeerTicket(request.hostId, request.token, {
+            targetHostId: request.targetHostId,
+            clientPublicKey: "probe-client-public-key",
+          }),
+        );
+        if (!result.ok) return Response.json(result);
+        const ticket = result.value.sessionTicket?.ticket;
+        return Response.json({ ok: true, ...(ticket ? { authEpoch: Number(decodeJwt(ticket).authEpoch) } : {}) });
+      });
+      return await response.json<Awaited<ReturnType<typeof outcome>> & { authEpoch?: number }>();
     }
     case "revoke-host": {
       const result = await outcome(
