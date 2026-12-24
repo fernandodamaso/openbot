@@ -3,11 +3,8 @@ import { createScrollFades } from "@openbot/ui/components/createScrollFades";
 import type { JSX } from "@solidjs/web";
 import { createEffect, createMemo, createSignal, For, onCleanup, onSettled, Show } from "solid-js";
 import { useText } from "../../text";
-<<<<<<< HEAD
-import { threadWantsUser } from "../conversation/threads/fork-thread-attention";
-=======
 import { CopyChatLinkItems } from "../chat-links/CopyChatLinkItems";
->>>>>>> v0.96.2
+import { threadWantsUser } from "../conversation/threads/fork-thread-attention";
 import { ThreadStatusText, ThreadTabIcon } from "../conversation/threads/ThreadStatusMark";
 import { ThreadTitle } from "../conversation/threads/ThreadTitle";
 import { type ThreadItem, threadBusy } from "../conversation/threads/thread-types";

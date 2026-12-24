@@ -1652,16 +1652,9 @@ const IMAGE_FILE_LIMIT = INPUT_LIMITS.attachments;
 export type MessageImageFile = FileDirectoryContext;
 export type MessageFileTarget = MessageImageFile & { asWritten?: string };
 
-<<<<<<< HEAD
 function bodyFileTargets(body: string, files: Map<string, MessageFileTarget>, includeTables: boolean) {
   if (!body.includes("`") && !body.includes("[")) return;
   const tokens = lexBlockTokens(body, replyMarkdown);
-=======
-export function messageImageFiles(body: string): MessageImageFile[] {
-  if (!body.includes("`") && !body.includes("[")) return [];
-  const files = new Map<string, MessageImageFile>();
-  const tokens = lexBlockTokens(body, replyMarkdown, true);
->>>>>>> v0.96.2
   const directories = replyFileDirectories(tokens);
   for (const [index, block] of tokens.entries()) {
     if (block.type === "code" || (block.type === "table" && !includeTables)) continue;

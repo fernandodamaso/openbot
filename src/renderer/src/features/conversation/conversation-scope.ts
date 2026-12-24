@@ -67,11 +67,8 @@ import { createShortcut, insideOverlay, popupOpenIn } from "../../keyboard-short
 import { linkSourceShown } from "../../link-source-preference";
 import { holdNativeBrowserPage, reserveNativeBrowserPageInset } from "../../native-browser-page";
 import { createScopeGuard } from "../../scope-lifetime";
-<<<<<<< HEAD
 import { forkTabShortcut } from "../agent-threads/fork-tab-actions";
-=======
 import { openChatLink } from "../chat-links/chat-link-requests";
->>>>>>> v0.96.2
 import { openEmailLink } from "../email/email-link-requests";
 import { serverSupportsCapability } from "../servers/server-capabilities";
 import { defaultPreferredLanguages } from "../settings/voice-model-catalog";
@@ -1546,7 +1543,6 @@ export function createConversationViewScope(props: ConversationProps) {
     focusComposer();
     void startVoiceRecording(threadComposer.openDraftKey());
   };
-<<<<<<< HEAD
   const handleForkTabShortcut = (event: KeyboardEvent) => {
     if (event.defaultPrevented || insideOverlay(event.target)) return;
     const shortcut = forkTabShortcut(event);
@@ -1565,17 +1561,12 @@ export function createConversationViewScope(props: ConversationProps) {
     event.stopPropagation();
     header.onClose(active.id);
   };
-  function besideDraftKey(): string | undefined {
-    const id = activeRightPanel() === "thread" ? shownPanelThreadId() : null;
-    return id === null ? undefined : threadComposer.sideDraftKey(id);
-=======
   function besideThreadOf(key: string): SideThread | undefined {
     const threadId = activeRightPanel() === "thread" ? shownPanelThreadId() : null;
     if (threadId !== null && threadComposer.sideDraftKey(threadId) === key) return props.threads?.side.thread(threadId);
     const teammate = shownTeammateThread();
     if (teammate === null || threadComposer.sideDraftKey(teammate.taskId) !== key) return undefined;
     return props.teammateThreads?.threads(teammate.agentId)?.side.thread(teammate.taskId);
->>>>>>> v0.96.2
   }
   function requestDraftFocus(key: string): void {
     if (threadComposer.openDraftKey() === key) setThreadFocusRequest((current) => current + 1);

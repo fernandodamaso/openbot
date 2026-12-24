@@ -156,10 +156,7 @@ export function ConversationHeader() {
   return (
     <SharedConversationHeader
       agent={props.agent}
-<<<<<<< HEAD
       mood={props.agentMood}
-      title={channel ? <channel.HeaderTitle onOpenSettings={() => setActiveRightPanel("settings")} /> : undefined}
-=======
       title={
         channel ? (
           <channel.HeaderTitle
@@ -169,7 +166,6 @@ export function ConversationHeader() {
           />
         ) : undefined
       }
->>>>>>> v0.96.2
       onSettingsIntent={() => void loadAgentSettingsPanel()}
       onOpenSettings={() => setActiveRightPanel("settings")}
       onOpenChat={openMainChat()}

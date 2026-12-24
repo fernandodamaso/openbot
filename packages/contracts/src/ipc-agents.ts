@@ -1,5 +1,4 @@
 import { type AgentProviderRef, isAgentProviderRef } from "./agent-providers";
-<<<<<<< HEAD
 import {
   AVATAR_STATE_SLOTS,
   type AvatarFrame,
@@ -7,12 +6,10 @@ import {
   isAvatarFrame,
   isAvatarStateSlot,
 } from "./avatar-images";
+import type { StudioStarter } from "./game-studio";
 
 export { AVATAR_FRAMES, type AvatarFrame, isAvatarFrame } from "./avatar-images";
 
-=======
-import type { StudioStarter } from "./game-studio";
->>>>>>> v0.96.2
 import { INPUT_LIMITS } from "./input-limits";
 import { isAgentAdditionalFolders } from "./ipc-agent-folders";
 import {

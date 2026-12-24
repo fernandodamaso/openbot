@@ -131,16 +131,11 @@ import {
 import { ChatRunDock, createChatRunDock } from "../ChatRunDock";
 import { ChatScrollRail } from "../ChatScrollRail";
 import { createComposerRowsResize } from "../createComposerRowsResize";
-<<<<<<< HEAD
+import type { MessagePages } from "../MarkdownMessageText";
 import type { MessageFileTarget } from "../message-file-target";
 import { type AgentThreadBranchSource, BranchDivider } from "./BranchDivider";
 import { createThreadScrollRail } from "./ThreadScrollRail";
-import { canSendToThread, MAIN_THREAD_ID, type ThreadReadingPlace, type ThreadReadingPlaces } from "./thread-types";
-=======
-import type { MessagePages } from "../MarkdownMessageText";
-import { type AgentThreadBranchSource, BranchDivider } from "./BranchDivider";
 import { MAIN_THREAD_ID, type ThreadReadingPlace, type ThreadReadingPlaces } from "./thread-types";
->>>>>>> v0.96.2
 
 const HOLD_TEXT = {
   "agent-restarting": "conversation.threads.hold.agentRestarting",
@@ -615,11 +610,8 @@ export function AgentThreadView(props: AgentThreadViewProps) {
       if (element.scrollHeight - scrollTop - element.clientHeight < STICK_DISTANCE) atEnd = true;
       else if (scrollTop < lastTop && readerMovesUp()) atEnd = false;
       else if (scrollTop < lastTop && atEnd) element.scrollTop = element.scrollHeight;
-<<<<<<< HEAD
-      setAwayFromEnd(element.scrollHeight - element.scrollTop - element.clientHeight >= STICK_DISTANCE);
-=======
       threadHold.noteScroll(atEnd);
->>>>>>> v0.96.2
+      setAwayFromEnd(element.scrollHeight - element.scrollTop - element.clientHeight >= STICK_DISTANCE);
       lastTop = scrollTop;
       rememberPlace(element);
       loadOlderNearTop(element);
@@ -867,17 +859,13 @@ export function AgentThreadView(props: AgentThreadViewProps) {
     const pinned = pins.isPinned(message.id);
     return { pinned, onToggle: () => pins.onToggle(message.id, !pinned) };
   }
-<<<<<<< HEAD
-  function menuItems(message: AgentMessage, onCopy: (message: AgentMessage) => void): MessageMenuItemsProps {
-    const openFile = props.onOpenFileExternally;
-    const revealFile = props.onRevealFileExternally;
-=======
   function menuItems(
     message: AgentMessage,
     onCopy: (message: AgentMessage) => void,
     steps: MessageStepsMenu | undefined,
   ): MessageMenuItemsProps {
->>>>>>> v0.96.2
+    const openFile = props.onOpenFileExternally;
+    const revealFile = props.onRevealFileExternally;
     return {
       message,
       reactions: false,
@@ -956,20 +944,15 @@ export function AgentThreadView(props: AgentThreadViewProps) {
       </Show>
     );
   }
-<<<<<<< HEAD
-  function messageMenu(message: AgentMessage): ((file: MessageFileTarget | null) => JSX.Element) | undefined {
-    const onCopy = props.onCopyMessage;
-    if (!onCopy || message.streaming || message.itemType === "commentary") return undefined;
-    return (file) => <MessageMenu {...menuItems(message, onCopy)} file={file} authorName={author(message).name} />;
-=======
   function messageMenu(
     message: AgentMessage,
     steps: () => MessageStepsMenu | undefined,
-  ): (() => JSX.Element) | undefined {
+  ): ((file: MessageFileTarget | null) => JSX.Element) | undefined {
     const onCopy = props.onCopyMessage;
     if (!onCopy || message.streaming || message.itemType === "commentary") return undefined;
-    return () => <MessageMenu {...menuItems(message, onCopy, steps())} authorName={author(message).name} />;
->>>>>>> v0.96.2
+    return (file) => (
+      <MessageMenu {...menuItems(message, onCopy, steps())} file={file} authorName={author(message).name} />
+    );
   }
   const shownRow = (message: AgentMessage) =>
     shownInThread(message) || (message.kind === "thinking" && props.stepsAbove?.(message.id) !== undefined);

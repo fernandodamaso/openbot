@@ -142,12 +142,9 @@ export function conversationThreads(input: ConversationThreadsInput): Conversati
     readOnly,
     header: {
       ...lists,
-<<<<<<< HEAD
       tabs: threadsWantingUserFirst(lists.tabs),
-=======
       agentId,
       chatLinks: input.chatLinks,
->>>>>>> v0.96.2
       activeId,
       canStartNew: !readOnly,
       onOpen: (id) => tabs.open(agentId, id),

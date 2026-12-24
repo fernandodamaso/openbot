@@ -130,10 +130,10 @@ export interface AccountUsagePaceChoice {
   onChange: (key: string, shown: boolean) => void;
 }
 
-<<<<<<< HEAD
 export function usagePaceLineShown(pace: AccountUsagePaceChoice | undefined, key: string): boolean {
   return pace !== undefined && !pace.hidden.includes(key);
-=======
+}
+
 const MONEY_LABELS = {
   balance: "account.usage.money.balance",
   spentThisMonth: "account.usage.money.spentThisMonth",
@@ -141,7 +141,6 @@ const MONEY_LABELS = {
 
 export function accountUsageRowHasReading(row: AccountUsageProviderRow): boolean {
   return row.windows.length > 0 || row.money.length > 0;
->>>>>>> v0.96.2
 }
 
 function usageRow(

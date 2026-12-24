@@ -12,13 +12,9 @@ import {
 import { createScrollFades } from "@openbot/ui/components/createScrollFades";
 import { sidebarMessageTime } from "@openbot/ui/features/sidebar/sidebar-filtering";
 import { useText } from "@openbot/ui/text";
-<<<<<<< HEAD
-import { createSignal, For, onCleanup, onSettled, Show } from "solid-js";
-import { ThreadListFilter, threadMatchesQuery } from "./ThreadListFilter";
-=======
-import { createEffect, createSignal, For, onSettled, Show, untrack } from "solid-js";
+import { createEffect, createSignal, For, onCleanup, onSettled, Show, untrack } from "solid-js";
 import { ThreadArchiveMenu } from "./ThreadArchiveMenu";
->>>>>>> v0.96.2
+import { ThreadListFilter, threadMatchesQuery } from "./ThreadListFilter";
 import {
   ThreadStatusMark,
   ThreadStatusText,
@@ -44,21 +40,20 @@ export function ThreadStemMark(props: { stem: ThreadStem }) {
   );
 }
 
-<<<<<<< HEAD
-function ThreadMenuList(props: ThreadHeaderProps & { query: string }) {
-  const { t, format } = useText();
-=======
 function ThreadMenuList(
-  props: ThreadHeaderProps & { preview: ReadonlySet<string> | null; onActions: OpenThreadActions },
+  props: ThreadHeaderProps & {
+    query: string;
+    archivePreview: ReadonlySet<string> | null;
+    onActions: OpenThreadActions;
+  },
 ) {
-  const { format } = useText();
->>>>>>> v0.96.2
+  const { t, format } = useText();
   const fades = createScrollFades();
   let list: HTMLDivElement | undefined;
   onSettled(() => fades.stop);
-  const stays = (id: string) => (props.preview !== null && !props.preview.has(id) ? "" : undefined);
+  const stays = (id: string) => (props.archivePreview !== null && !props.archivePreview.has(id) ? "" : undefined);
   createEffect(
-    () => props.preview,
+    () => props.archivePreview,
     (preview) => {
       if (!preview || !list) return;
       const row =
@@ -75,10 +70,6 @@ function ThreadMenuList(
     props.threads.filter((thread) => threadMatchesQuery(props.query, thread.title, props.preview?.(thread.id)));
   const openTab = (id: string) => props.tabs.some((tab) => tab.id === id);
   return (
-<<<<<<< HEAD
-    <div class={["agent-threads-menu-list", fades.classes()]} ref={fades.bind} onScroll={fades.measure}>
-      <For each={matching()}>
-=======
     <div
       class={["agent-threads-menu-list", fades.classes()]}
       ref={(element) => {
@@ -87,8 +78,7 @@ function ThreadMenuList(
       }}
       onScroll={fades.measure}
     >
-      <For each={props.threads}>
->>>>>>> v0.96.2
+      <For each={matching()}>
         {(thread) => (
           <DropdownMenu.Item
             class="agent-threads-menu-item"
@@ -202,14 +192,10 @@ function ThreadMenuTrigger(
           title={allLabel()}
         >
           <ChevronDown aria-hidden="true" />
-<<<<<<< HEAD
-          <Show when={dotLit()}>
-=======
           <Show when={counted()}>
             <span>{notShownText()}</span>
           </Show>
-          <Show when={unreadInMenu()}>
->>>>>>> v0.96.2
+          <Show when={dotLit()}>
             <span class="agent-threads-menu-unread" aria-hidden="true" />
           </Show>
         </DropdownMenu.Trigger>
@@ -313,11 +299,7 @@ export function ThreadMenu(props: ThreadHeaderProps & { mode: ThreadRowMode }) {
             </DropdownMenu.Item>
             <Show when={props.threads.length > 0}>
               <DropdownMenu.Separator />
-<<<<<<< HEAD
-              <ThreadMenuList {...props} query={query()} />
-=======
-              <ThreadMenuList {...props} preview={preview()} onActions={openRowActions} />
->>>>>>> v0.96.2
+              <ThreadMenuList {...props} query={query()} archivePreview={preview()} onActions={openRowActions} />
             </Show>
             <Show when={(props.threads.length > 0 && props.archiveFinished) || hasArchived()}>
               <DropdownMenu.Separator />

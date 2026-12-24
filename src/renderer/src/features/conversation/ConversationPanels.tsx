@@ -88,11 +88,8 @@ import { useConversationController } from "./conversation-controller-context";
 import { type AgentNotificationLevelCalls, conversationRuntime } from "./conversation-runtime";
 import { useConversationViewScope } from "./conversation-scope";
 import { agentSkillsMode } from "./installed-skills-source";
-<<<<<<< HEAD
-import { createMessageImageFiles } from "./message-image-files";
-=======
 import { codexKnownMissing, rememberCodexMissing } from "./live-voice-fallback";
->>>>>>> v0.96.2
+import { createMessageImageFiles } from "./message-image-files";
 import { desktopChatEventRoutinesApi } from "./routine-webhooks-api";
 import type { RoutineResultsCalls } from "./routines-port";
 import { pageTabsShown, showPageTabs } from "./side-panel-page-tabs";

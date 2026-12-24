@@ -794,7 +794,7 @@ export function createPanelsStore(deps: PanelsStoreDeps) {
     agentId: string | undefined,
     action: "open" | "reveal",
   ) {
-    const ownerAgentId = conversationOwnerId(deps.props);
+    const ownerAgentId = panelOwnerId(deps.props);
     if (!ownerAgentId) return;
     const target = { agentId: ownerAgentId, serverId: deps.props.server?.id ?? "local" };
     const agent = conversationRuntime(deps.props).agent;

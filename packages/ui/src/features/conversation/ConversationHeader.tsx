@@ -1,9 +1,5 @@
-<<<<<<< HEAD
 import type { AvatarMood } from "@openbot/brand/bloub-avatar-motion";
-import { Badge, Button, badgeVariants, Clock3, Lock, Popover } from "@openbot/ui";
-=======
 import { Badge, Button, badgeVariants, Clock3, Lock, Popover, Spinner } from "@openbot/ui";
->>>>>>> v0.96.2
 import { ProviderModelPicker } from "@openbot/ui/components/ProviderModelPicker";
 import type { AgentProfile } from "@openbot/ui/data";
 import { AgentAvatar } from "@openbot/ui/features/agents/AgentAvatar";

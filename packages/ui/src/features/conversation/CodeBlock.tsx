@@ -6,7 +6,8 @@ import { createEffect, createMemo, createSignal, For, onCleanup, onSettled, Show
 import { ScrollEdges } from "../../components/ScrollEdges";
 import { observeNearScreen, observeOnScreen } from "../../on-screen";
 import { useText } from "../../text";
-<<<<<<< HEAD
+import { keepHighlightRanges, selectionEndsIn } from "./code-highlight-ranges";
+import { type SettledCode, settledCodeStart } from "./code-highlight-settled";
 import {
   CODE_FOLD_MIN_LINES,
   CODE_FOLD_PREVIEW_LINES,
@@ -14,10 +15,6 @@ import {
   isCodeBlockExpanded,
   setCodeBlockExpanded,
 } from "./fork-fold";
-=======
-import { keepHighlightRanges, selectionEndsIn } from "./code-highlight-ranges";
-import { type SettledCode, settledCodeStart } from "./code-highlight-settled";
->>>>>>> v0.96.2
 
 export interface MessageCodeBlock {
   type: "code";

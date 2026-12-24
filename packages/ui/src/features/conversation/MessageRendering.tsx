@@ -73,17 +73,13 @@ import {
   isLightboxImage,
 } from "./ImageLightbox";
 import { IMAGE_LOAD_RETRY_DELAYS_MS } from "./image-load-retry";
-<<<<<<< HEAD
-import { MarkdownMessageText, type MessageImageFile, messageImageFiles } from "./MarkdownMessageText";
-import type { MessageFileTarget } from "./message-file-target";
-=======
 import {
   MarkdownMessageText,
   type MessageImageFile,
   type MessagePages,
   messageImageFiles,
 } from "./MarkdownMessageText";
->>>>>>> v0.96.2
+import type { MessageFileTarget } from "./message-file-target";
 import { emptyEndedAnswerLabel } from "./new-message-tally";
 import { ReplyQuote } from "./ReplyQuote";
 import { ResultWave } from "./ResultWave";
