@@ -9,7 +9,7 @@ if (scenario?.startsWith("broken") && opens() > 0) process.exit(1);
 if (scenario === "repaired" && opens() === 2 && !existsSync(`${log}.repaired`)) process.exit(1);
 
 if (process.argv.includes("--version")) {
-  process.stdout.write("2.4.5\n");
+  process.stdout.write(scenario === "small-context" ? "Hermes Agent v0.23.3\n" : "2.4.5\n");
   process.exit(0);
 }
 
@@ -20,6 +20,8 @@ const models = {
   availableModels: [{ modelId: model, name: grok ? "Grok 4.6" : "Big Pickle" }],
 };
 const ownProcess = process.env.GROK_HOME?.startsWith(process.env.FAKE_ACCOUNTS_ROOT ?? "-") === true;
+const SMALL_CONTEXT =
+  "Model qwen2.5-coder:14b has a context window of 32,768 tokens, which is below the minimum 64,000 required by Hermes Agent.  Choose a model with at least 64K context.";
 let count = 0;
 
 serveFakeAcpAgent({
@@ -29,6 +31,11 @@ serveFakeAcpAgent({
       agentCapabilities: { loadSession: true, sessionCapabilities: { resume: {} } },
     }),
   "session/new": (request, peer) => {
+    if (existsSync(`${log}.small-context`)) {
+      logEntry({ event: "refused" });
+      peer.fail(request, { code: -32603, message: "Internal error", data: { details: SMALL_CONTEXT } });
+      return;
+    }
     if (scenario === "catalog") {
       const finish = () => peer.reply(request, { sessionId: `grok_${++count}`, models });
       if (!existsSync(log) || readFileSync(log, "utf8").includes('"models"')) return finish();

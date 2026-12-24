@@ -53,6 +53,10 @@ export function absentSentMessageIds(
   return messageIds.filter((messageId) => !pageIds.has(messageId));
 }
 
+export function pendingSendRestorable({ draft }: PendingSend): boolean {
+  return draft.text.trim() !== "" || draft.attachments.length > 0;
+}
+
 export function pendingSendHoldsQueue(send: PendingSend): boolean {
   return send.state !== "sent" && !send.unconfirmed;
 }

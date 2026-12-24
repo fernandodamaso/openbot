@@ -1,6 +1,6 @@
 import { TRANSLATED_LOCALES } from "@openbot/i18n/locale";
 import { fixedErrorTexts, sourceTranslateOnce } from "@openbot/i18n/source";
-import { CANCEL_TEXT, chatFailureReason } from "../messaging-types";
+import { CANCEL_TEXT, chatFailureReason, FREE_LIMIT_RESET_KEYS } from "../messaging-types";
 import { whatsAppText } from "./whatsapp-render";
 
 const OLD_SPACER = /\n⠀{8,}\s*$/u;
@@ -8,6 +8,7 @@ const OLD_QUEUED = "Waiting: OpenBot is working on another request. The answer c
 export const GROUP_FAILURE_PREFIX = "OpenBot · ";
 export const FAILURE_NOTICE_SUFFIX = Buffer.from("OB-Notice").toString("hex").toUpperCase();
 const NAMED_POSTS = ["status.messaging.delegatedTo", "status.messaging.delegatedToBusy"] as const;
+const EACH_PLURAL_FORM = [1, 2, 3, 11, 100] as const;
 const SELF_CHAT_SPAN_MS = 10_000;
 const SELF_CHAT_LIMITS = [
   { windowMs: 10 * 60_000, maxSpans: 30 },
@@ -61,6 +62,13 @@ function openBotPosts() {
       const [start, end] = whatsAppText(template).split("{name}");
       if (start !== undefined && end !== undefined && (start || end)) named.push({ start, end });
     }
+    for (const key of FREE_LIMIT_RESET_KEYS)
+      for (const count of EACH_PLURAL_FORM) {
+        const post = whatsAppText(t(key, { count }));
+        const [start, end] = post.split(String(count));
+        if (start !== undefined && end !== undefined) named.push({ start, end });
+        else posts.add(post);
+      }
     menus.add(`\n\n${t("status.messaging.whatsappStopMenu")}`);
     menus.add(`\n\n${t("status.messaging.whatsappApprovalMenu")}`);
   }

@@ -79,6 +79,10 @@ export const messages = defineMessages("workflow", {
   "workflow.node.result.title": "Result",
   "workflow.node.result.copy": "Copy result",
   "workflow.node.result.empty": "No output",
+  "workflow.node.startWait.retry": "{provider} did not start. OpenBot tries again at {time}.",
+  "workflow.node.startWait.notReady":
+    "{provider} is not ready. This step starts when {provider} is ready. To check it, open Providers on the computer that runs OpenBot.",
+  "workflow.node.result.inputShortened": "The input was too long. This step did not get all of it.",
   "workflow.node.result.yes": "Yes",
   "workflow.node.result.no": "No",
   "workflow.node.result.list": "Results",
@@ -111,6 +115,7 @@ export const messages = defineMessages("workflow", {
   "workflow.agent.run": "Run step",
   "workflow.agent.task": "Task",
   "workflow.agent.taskPlaceholder": "Tell the agent what to do",
+  "workflow.agent.runInThread": "Run in a separate thread",
   "workflow.agent.pill": "Agent: {name}",
   "workflow.agent.choose": "Choose agent",
   "workflow.agent.removed": "Agent removed",
@@ -399,7 +404,7 @@ export const messages = defineMessages("workflow", {
   "workflow.github.event.issue.closed": "Issue closed",
   "workflow.github.event.issue.labeled": "Issue labeled",
   "workflow.github.event.pr.opened": "Pull request opened",
-  "workflow.github.event.pr.updated": "New commits",
+  "workflow.github.event.pr.updated": "Pull request commits",
   "workflow.github.event.pr.reviewRequested": "Review requested",
   "workflow.github.event.pr.reviewSubmitted": "Review submitted",
   "workflow.github.event.pr.checksFailed": "Checks failed",
@@ -425,6 +430,8 @@ export const messages = defineMessages("workflow", {
   "workflow.github.alert.missing": "OpenBot cannot see {repository} on GitHub.",
   "workflow.github.alert.readOnly": "OpenBot cannot change issues and pull requests in {repository}.",
   "workflow.github.alert.eventsOff": "GitHub does not send events from {repository} yet.",
+  "workflow.github.alert.notReceiving":
+    "OpenBot does not get events from {repository} now. New events do not start runs until it connects again.",
   "workflow.github.alert.noEvent":
     "The trigger is not a GitHub event. Choose a repository, and take the number from the input.",
   "workflow.github.alert.pullRequestOnly": "{action} works only on pull requests. The trigger starts on issues.",

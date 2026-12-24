@@ -66,7 +66,7 @@ export const HOST_D1_KEPT_STATEMENTS: readonly HostD1KeptStatement[] = [
     writeModeTest: MOBILE_REVOKE_ORDER_TEST,
   },
   {
-    key: "src/server/d1-auth-repository.ts#batch:93c2ffa9163d",
+    key: "src/server/d1-auth-repository.ts#batch:c55bfc2924c9",
     reason: CLOSE_ACCOUNT,
     writeModeTest: MOBILE_REVOKE_ORDER_TEST,
   },

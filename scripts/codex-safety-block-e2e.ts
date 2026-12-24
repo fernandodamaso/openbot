@@ -131,6 +131,7 @@ interface StepReport {
   deliveryError: string | null;
   phoneText: string;
   historyText: string | null;
+  reverts: number;
   passed: boolean;
 }
 
@@ -158,12 +159,12 @@ const browser: AgentBrowserHost = {
   agentTab: () => null,
 };
 
-function turnStartCount(): number {
+function requestCount(method: string): number {
   try {
     return completeLines(readFileSync(logPath, "utf8"))
       .filter(Boolean)
       .map((line) => JSON.parse(line))
-      .filter((entry) => isRecord(entry) && getString(entry, "method") === "turn/start").length;
+      .filter((entry) => isRecord(entry) && getString(entry, "method") === method).length;
   } catch {
     return 0;
   }
@@ -203,10 +204,28 @@ const PHONE_FALLBACK = "The phone shows its generic failure text.";
 const HISTORY_FALLBACK = sourceText("error.provider.acpRefusedNoReason", { provider: "ChatGPT" });
 const SAFETY = "blocked this message because of its safety rules";
 const UNINTENDED = "This request was blocked by our safety systems. Reason: Potentially unintended activity.";
+const COMPACTION_UNINTENDED = `Error running remote compact task: ${UNINTENDED}`;
+const USAGE_POLICY = "Invalid prompt: your prompt was flagged as potentially violating our usage policy.";
+const USAGE_POLICY_WITH_LINK = `${USAGE_POLICY} Please try again with a different prompt: https://platform.openai.com/docs/guides/reasoning#advice-on-prompting`;
+const REJECTED_REPLAY = "Request blocked.";
+const REFUSAL_REMOVED = sourceText("error.provider.codexSafetyBlocked", { provider: "ChatGPT", reason: USAGE_POLICY });
+const REFUSAL_KEPT = sourceText("error.provider.codexSafetyBlockedKept", { provider: "ChatGPT", reason: USAGE_POLICY });
 const STOPPED_CHAT = sourceText("error.provider.codexChatStopped", { provider: "ChatGPT", reason: UNINTENDED });
 const STOPPED_SIDE_THREAD = sourceText("error.provider.codexConversationStopped", {
   provider: "ChatGPT",
   reason: UNINTENDED,
+});
+const STOPPED_CHAT_COMPACTION = sourceText("error.provider.codexChatStopped", {
+  provider: "ChatGPT",
+  reason: COMPACTION_UNINTENDED,
+});
+const STOPPED_SIDE_THREAD_COMPACTION = sourceText("error.provider.codexConversationStopped", {
+  provider: "ChatGPT",
+  reason: COMPACTION_UNINTENDED,
+});
+const STOPPED_LINKED_CHAT_COMPACTION = sourceText("error.provider.codexLinkedChatStopped", {
+  provider: "ChatGPT",
+  reason: COMPACTION_UNINTENDED,
 });
 const STOPPED_LINKED_CHAT = sourceText("error.provider.codexLinkedChatStopped", {
   provider: "ChatGPT",
@@ -228,11 +247,12 @@ try {
     const busy = agents
       .listQueue(agent.id)
       .deliveries.some((delivery) => ["queued", "starting", "running"].includes(delivery.status));
-    return turnStartCount() > 0 && !busy;
+    return requestCount("turn/start") > 0 && !busy;
   });
 
   const step = async (name: string, text: string, control: Control, taskId?: string) => {
     await writeFile(controlPath, JSON.stringify(control));
+    const revertsBefore = requestCount("thread/revert");
     const receipt = await runCauseEffect(
       agents.sendMessage({ agentId: agent.id, text, ...(taskId ? { taskId } : {}) }),
     );
@@ -254,6 +274,7 @@ try {
       deliveryError,
       phoneText: userErrorMessage(deliveryError, PHONE_FALLBACK),
       historyText,
+      reverts: requestCount("thread/revert") - revertsBefore,
       passed: false,
     };
     report.steps.push(result);
@@ -292,6 +313,40 @@ try {
       failures.push(error instanceof Error ? error.message : String(error));
     }
   }
+  const refused = { block: USAGE_POLICY, info: "other" };
+  const refusals: Array<[string, Control, string, number]> = [
+    ["a removed usage policy refusal", { ...refused, revert: true }, REFUSAL_REMOVED, 1],
+    [
+      "a removed usage policy refusal with a link",
+      { ...refused, block: USAGE_POLICY_WITH_LINK, revert: true },
+      REFUSAL_REMOVED,
+      1,
+    ],
+    ["a usage policy refusal that Codex kept", refused, REFUSAL_KEPT, 1],
+    ["a usage policy refusal after a step", { ...refused, tool: true, revert: true }, REFUSAL_KEPT, 0],
+    [
+      "a usage policy refusal reported only when the turn ends",
+      { ...refused, onlyCompleted: true, revert: true },
+      REFUSAL_REMOVED,
+      1,
+    ],
+  ];
+  for (const [name, control, expected, reverts] of refusals) {
+    const result = await step(name, "Separate the artwork.", control);
+    try {
+      expectSafetyText(result, expected);
+      assert.equal(result.reverts, reverts, `${name}: OpenBot sent ${result.reverts} reverts`);
+    } catch (error) {
+      result.passed = false;
+      failures.push(error instanceof Error ? error.message : String(error));
+    }
+  }
+  const replay = await step("a rejected replay", "Hello.", { block: REJECTED_REPLAY, info: "other", revert: true });
+  assert.equal(replay.deliveryStatus, "failed", `${replay.name}: the turn did not fail`);
+  assert.ok(!replay.deliveryError?.includes(SAFETY), `${replay.name}: the chat shows ${replay.deliveryError}`);
+  assert.equal(replay.reverts, 0, `${replay.name}: OpenBot removed the message`);
+  replay.passed = true;
+
   const stopped = { block: UNINTENDED, info: "misalignmentPolicyViolation" };
   const stoppedChats: Array<[string, Control]> = [
     ["a stopped chat after OpenBot removed the message", { ...stopped, revert: true }],
@@ -301,6 +356,19 @@ try {
   ];
   for (const [name, control] of stoppedChats) expectSafetyText(await step(name, "Hello.", control), STOPPED_CHAT);
 
+  const stoppedCompaction = { ...stopped, block: COMPACTION_UNINTENDED, revert: true };
+  const compactionStops: Array<[string, Control]> = [
+    ["a chat stopped in a compaction", stoppedCompaction],
+    ["a chat stopped in a compaction, reported at the end", { ...stoppedCompaction, onlyCompleted: true }],
+  ];
+  for (const [name, control] of compactionStops) {
+    const turnsBefore = requestCount("turn/start");
+    const result = await step(name, "Hello.", control);
+    expectSafetyText(result, STOPPED_CHAT_COMPACTION);
+    assert.equal(result.reverts, 0, `${name}: OpenBot removed the message`);
+    assert.equal(requestCount("turn/start") - turnsBefore, 1, `${name}: OpenBot sent the message again`);
+  }
+
   await writeFile(controlPath, JSON.stringify({}));
   const task = await runCauseEffect(agents.startTask({ agentId: agent.id, text: "Look at this on the side." }));
   await waitFor("the side thread to answer", () =>
@@ -309,11 +377,32 @@ try {
   const sideThread = await step("a stopped side thread", "Hello.", { ...stopped, revert: true }, task.id);
   expectDeliveryText(sideThread, STOPPED_SIDE_THREAD);
   sideThread.passed = true;
+  const sideCompaction = await step("a side thread stopped in a compaction", "Hello.", stoppedCompaction, task.id);
+  expectDeliveryText(sideCompaction, STOPPED_SIDE_THREAD_COMPACTION);
+  assert.equal(sideCompaction.reverts, 0, `${sideCompaction.name}: OpenBot removed the message`);
+  sideCompaction.passed = true;
+
+  await writeFile(controlPath, JSON.stringify({}));
+  const sideTask = await runCauseEffect(agents.startTask({ agentId: agent.id, text: "Look at this too." }));
+  await waitFor("the second side thread to answer", () =>
+    agents.readTask(agent.id, sideTask.id).messages.some((message) => message.text === "Done."),
+  );
+  const turnsBefore = requestCount("turn/start");
+  const sideBlock = await step(
+    "a side thread with a blocked compaction",
+    "Hello.",
+    { block: `Error running remote compact task: ${SHORT}`, revert: true },
+    sideTask.id,
+  );
+  expectDeliveryText(sideBlock, sourceText("error.provider.codexCompactionRefused", { provider: "ChatGPT" }));
+  assert.equal(sideBlock.reverts, 0, `${sideBlock.name}: OpenBot removed the message`);
+  assert.equal(requestCount("turn/start") - turnsBefore, 2, `${sideBlock.name}: the message did not run twice`);
+  sideBlock.passed = true;
 
   await writeFile(controlPath, JSON.stringify(stopped));
   const connection = agents.messaging.store.ensureConnection("whatsapp", "48100000000", "Phone");
   agents.messaging.store.updateConnection(connection.connectionId, { enabled: true });
-  const received = await runCauseEffect(
+  const receive = (key: string) =>
     agents.messaging.receive({
       connectionId: connection.connectionId,
       agentId: agent.id,
@@ -323,15 +412,20 @@ try {
       title: "Client",
       text: "Hello.",
       sourcePaths: [],
-      origin: { authorId: "48200000000", authorName: "Client", platformMessageId: "client-message" },
-      idempotencyKey: "whatsapp:client",
-    }),
-  );
+      origin: { authorId: "48200000000", authorName: "Client", platformMessageId: key },
+      idempotencyKey: `whatsapp:${key}`,
+    });
+  const received = await runCauseEffect(receive("client-message"));
   assert.equal(received.status, "queued");
   const linkedError = await waitFor("the linked chat to fail", () =>
     errors.find((text) => text.includes("linked chat")),
   );
   assert.equal(linkedError, STOPPED_LINKED_CHAT);
+  await writeFile(controlPath, JSON.stringify(stoppedCompaction));
+  const linkedReverts = requestCount("thread/revert");
+  assert.equal((await runCauseEffect(receive("client-message-2"))).status, "queued");
+  await waitFor("the linked chat to stop in a compaction", () => errors.includes(STOPPED_LINKED_CHAT_COMPACTION));
+  assert.equal(requestCount("thread/revert"), linkedReverts, "OpenBot removed the message of the linked chat");
 
   const after = await step("the chat continues after that", "Something else.", {});
   assert.equal(after.deliveryStatus, "completed", `${after.name}: ${after.deliveryError}`);

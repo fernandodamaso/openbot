@@ -262,9 +262,25 @@ export const messages = {
   "customProvider.list.label": "Endpoints próprios",
   "customProvider.list.apiKeySaved": "Chave da API salva",
   "customProvider.list.runsOn": "Executa em {name}",
+  "customProvider.list.tooManyModels":
+    "Um endpoint pode ter no máximo {max} modelos. Edite este e remova os modelos de que você não precisa.",
   "customProvider.list.editLabel": "Editar {name}",
   "customProvider.list.deleteLabel": "Excluir {name}",
   "customProvider.list.confirmTitle": "Remover {name}?",
   "customProvider.list.confirmDescription":
     "A chave de API dele é descartada, os modelos dele somem do seletor e qualquer agente que use um deles volta para um modelo padrão.",
+  "customProvider.unreadable.unnamed": "Endpoint sem nome",
+  "customProvider.unreadable.summary": "Não é possível ler: {names}",
+  "customProvider.unreadable.description":
+    "O OpenBot não consegue ler este endpoint salvo, então os agentes não podem usar os modelos dele. Remova-o e adicione-o de novo.",
+  "customProvider.unreadable.confirmDescription":
+    "O endereço, os modelos e a chave de API salvos são excluídos. Você não pode desfazer isso.",
+  "customProvider.unreadableList.title": "Não é possível ler os endpoints salvos",
+  "customProvider.unreadableList.description":
+    "O OpenBot não consegue ler o arquivo com seus endpoints salvos, então os agentes não podem usar os modelos deles. Comece uma nova lista e adicione seus endpoints de novo. O OpenBot mantém o arquivo antigo.",
+  "customProvider.unreadableList.start": "Começar uma nova lista",
+  "customProvider.unreadableList.confirmTitle": "Começar uma nova lista?",
+  "customProvider.unreadableList.confirmDescription":
+    "A nova lista fica vazia, então você precisa adicionar de novo seus endpoints e as chaves de API deles. O OpenBot mantém o arquivo antigo.",
+  "customProvider.unreadableList.failed": "Não foi possível começar uma nova lista.",
 } as const satisfies PartialTranslation<typeof source>;

@@ -12,7 +12,7 @@ import {
 import { translateFor } from "@openbot/i18n";
 import { Effect, Schema } from "effect";
 import { app, BrowserWindow, ipcMain, screen } from "electron";
-import { DynamicIslandWindowController } from "../src/main/dynamic-island-window";
+import { DynamicIslandFailed, DynamicIslandWindowController } from "../src/main/dynamic-island-window";
 import { registerIpcGroup } from "../src/main/ipc/define-ipc-group";
 import { dynamicIslandIpcHandlers } from "../src/main/ipc/dynamic-island-handlers";
 import { aboveAppsWindowKind, usesX11Windows } from "../src/main/linux-wayland-output";
@@ -35,6 +35,7 @@ const CONTENT_TYPES: Record<string, string> = {
   ".wasm": "application/wasm",
 };
 
+const REFUSED_REQUEST_ID = "refused-request";
 const actions: DynamicIslandAction[] = [];
 const regions: { at: number; rects: AgentDockInputRect[] }[] = [];
 const interactive: { at: number; interactive: boolean; keyboard: boolean }[] = [];
@@ -189,7 +190,10 @@ async function start(): Promise<void> {
     getFocusedWindow: () => BrowserWindow.getFocusedWindow(),
     presentMainWindow: () => undefined,
     performHaptic: () => undefined,
-    performCriticalAction: () => Effect.void,
+    performCriticalAction: (action) =>
+      action.type === "answer-prompt" && action.requestId === REFUSED_REQUEST_ID
+        ? Effect.fail(new DynamicIslandFailed({ cause: new Error("The server is offline.") }))
+        : Effect.void,
   });
   const handlers = dynamicIslandIpcHandlers({
     dynamicIsland: {

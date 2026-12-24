@@ -127,6 +127,7 @@ export const messages = {
     other: "{count} taneden fazla atlandı: planlanan saatte çalışmadı",
   },
   "routine.history.ranLate": "Geç çalıştı: {time}",
+  "routine.history.nothingNew": "Yeni bir şey yok",
   "routine.history.range": "{from} – {until}",
   "routine.history.activityFailed": "Webhook istekleri getirilemedi.",
   "routine.card.running": { one: "{count} rutin çalışıyor", other: "{count} rutin çalışıyor" },
@@ -362,6 +363,9 @@ export const messages = {
   "routine.settings.instructionPlaceholderChannel": "Bu kanalın ne yapması gerektiğini anlatın.",
   "routine.settings.instructionNoUpdateHint":
     "Bildirilecek bir şey olmadığında sessiz kalmak için ajandan [[no-update]] yanıtını vermesini isteyin.",
+  "routine.settings.model.agent": "Ajanla aynı ({model}, {effort})",
+  "routine.settings.model.own": "Başka model",
+  "routine.settings.model.saveFailed": "Rutin kaydedildi ama modeli kaydedilmedi. Tekrar deneyin.",
   "routine.settings.limitPolicy": "Hesap sınırındaysa",
   "routine.settings.limitPolicy.wait": "Bekle ve sıfırlamadan sonra çalıştır",
   "routine.settings.limitPolicy.skip": "Bu çalıştırmayı atla",

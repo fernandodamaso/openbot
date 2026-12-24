@@ -25,11 +25,14 @@ import { inlineContentDisposition } from "./content-disposition";
 import { buildContentSecurityPolicy, readSelfHostedSignalOrigin } from "./content-security-policy";
 import { filePreviewPages } from "./file-preview-pages";
 import { byteRange, bytesResponse, fileResponse, pieceResponse } from "./file-response";
+import type { GameEngine } from "./game-engine";
+import { GAME_ENGINE_SCHEME, gameEngineResponse } from "./game-engine-protocol";
 import { canAnswerRemoteRanges, type RemoteAttachment } from "./remote-attachment-cache";
 import { REMOTE_ATTACHMENT_BUFFER_PIECES, REMOTE_ATTACHMENT_PIECE_BYTES } from "./remote-attachment-pieces";
 import { RemoteRequestError } from "./remote-server-errors";
 import type { RemoteServerManager } from "./remote-server-manager";
 import { parseRemoteAvatarUrl, remoteAttachmentPreviewSize } from "./remote-server-urls";
+import type { RendererEntryHold } from "./renderer-entry-hold";
 import { canCheckRendererPermission, canRequestRendererPermission } from "./renderer-permissions";
 import type { TeamStore } from "./team-store";
 import { isTrustedRendererUrl } from "./trusted-renderer";
@@ -346,6 +349,12 @@ export function configureAttachmentProtocol({
   });
 }
 
+export function configureGameEngineProtocol(engine: GameEngine): void {
+  session.defaultSession.protocol.handle(GAME_ENGINE_SCHEME, (request) =>
+    gameEngineResponse(engine, "web", request.url),
+  );
+}
+
 export interface ServerLogoProtocolDependencies {
   teamStore: TeamStore;
   remoteServers: RemoteServerManager;
@@ -390,19 +399,23 @@ export function configureServerLogoProtocols({ teamStore, remoteServers }: Serve
   });
 }
 
-export function configureApplicationProtocol(): void {
-  const rendererRoot = resolve(__dirname, "../renderer");
+export const RENDERER_ROOT = resolve(__dirname, "../renderer");
+
+export function configureApplicationProtocol(entryHold: RendererEntryHold | null = null): void {
+  if (session.defaultSession.protocol.isProtocolHandled("openbot-app")) return;
   session.defaultSession.protocol.handle("openbot-app", async (request) => {
     try {
       const url = new URL(request.url);
       if (url.host !== "app") return new Response("Not found", { status: 404 });
       const pathname = decodeURIComponent(url.pathname === "/" ? "/index.html" : url.pathname);
-      const filePath = resolve(rendererRoot, `.${pathname}`);
-      const candidate = relative(rendererRoot, filePath);
+      const filePath = resolve(RENDERER_ROOT, `.${pathname}`);
+      const candidate = relative(RENDERER_ROOT, filePath);
       if (candidate.startsWith("..") || isAbsolute(candidate)) {
         return new Response("Not found", { status: 404 });
       }
-      return new Response(await readFile(filePath), {
+      const body = await readFile(filePath);
+      if (filePath === entryHold?.entryPath) await entryHold.released;
+      return new Response(body, {
         headers: {
           "Content-Type": applicationContentType(filePath),
           "Cache-Control": "no-store",

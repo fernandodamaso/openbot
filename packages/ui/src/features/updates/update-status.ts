@@ -22,6 +22,13 @@ export function needsManualDownload(status: UpdateStatus): boolean {
   );
 }
 
+export function waitsForIdleInstall(status: UpdateStatus): boolean {
+  const restart = status.idleRestart;
+  return (
+    status.phase === "ready" && !status.managedByHost && restart?.target === "update" && restart.error === undefined
+  );
+}
+
 export function presentUpdateStatus(
   status: UpdateStatus,
   text: Pick<TextValue, "t" | "format"> = currentText(),

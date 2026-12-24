@@ -5,6 +5,7 @@ export const messages = {
   "channel.retry.backupModel": "Model cadangan",
   "channel.parallel.label": "Agen secara bersamaan",
   "channel.parallel.default": "{count} (bawaan)",
+  "channel.handoffs.label": "Pengalihan per permintaan",
   "channel.retry.when": "Tidak ada balasan dari agen",
   "channel.retry.wait": "Tunggu saya",
   "channel.retry.backup": "Coba lagi, lalu gunakan model cadangan",
@@ -34,10 +35,10 @@ export const messages = {
   "channel.stoppedTask.label": "Tugas yang dihentikan untuk {name}",
   "channel.stoppedTask.reassignLabel": "Alihkan tugas {name} yang dihentikan",
   "channel.stoppedTask.cancel": "Batalkan tugas",
-  "channel.stoppedTask.assignmentLoop":
-    "{names} terlalu sering saling mengalihkan tugas ini. Tugas dihentikan untuk mencegah pengulangan tanpa akhir.",
-  "channel.stoppedTask.assignmentLoopMembers":
-    "Anggota terlalu sering saling mengalihkan tugas ini. Tugas dihentikan untuk mencegah pengulangan tanpa akhir.",
+  "channel.stoppedTask.handoffs": { other: "Dihentikan setelah {count} pengalihan" },
+  "channel.stoppedTask.continueLonger": "Lanjutkan lebih lama",
+  "channel.stoppedTask.handoffMenu": "Pengalihan sebelum saluran ini berhenti",
+  "channel.stoppedTask.handoffsNow": { other: "Saluran ini sekarang berhenti setelah {count} pengalihan." },
   "channel.conversation.noMembers": "Tambahkan agen di pengaturan saluran untuk memulai pekerjaan.",
   "channel.conversation.waitFull": "Menunggu - {name} mulai saat ada tugas yang selesai",
   "channel.conversation.waitPlace": "Menunggu - {name} mulai saat ada tempat kosong. Sedang bekerja: {working}",
@@ -99,6 +100,8 @@ export const messages = {
   "channel.settings.compact.description":
     "Anggota menyimpan ringkasan singkat sesi saluran dan menggunakan lebih sedikit token.",
   "channel.settings.compact.failed": "Gagal memadatkan konteks saluran.",
+  "channel.settings.compact.started":
+    "Pemadatan dimulai. Anggota mempersingkat konteks saluran mereka di latar belakang.",
   "channel.settings.deleteHistory.title": "Hapus riwayat",
   "channel.settings.deleteHistory.description":
     "Pesan dihapus dan anggota melupakannya. Konfigurasi saluran tetap sama.",

@@ -1,4 +1,5 @@
 .composer-wrap {
+  container: composer / inline-size;
   position: relative;
   flex: 0 0 auto;
   padding: 0 var(--openbot-space-1-5) var(--openbot-space-1-5);
@@ -198,7 +199,7 @@
 }
 
 .composer[data-compact] {
-  grid-template-columns: 28px minmax(0, 1fr) auto;
+  grid-template-columns: auto minmax(0, 1fr) auto;
   min-height: 48px;
   align-items: center;
   gap: 8px;
@@ -253,10 +254,17 @@
   color: var(--openbot-text-primary);
 }
 
+.composer-add-actions,
 .composer-primary-actions {
   display: flex;
   align-items: center;
   gap: 6px;
+}
+
+@container composer (width < 520px) {
+  .composer:has(.voice-recording-status, .voice-model-progress, .composer-upload-cancel) .composer-attach-button {
+    display: none;
+  }
 }
 
 .voice-model-progress {
@@ -587,7 +595,7 @@
   display: contents;
 }
 
-.composer[data-compact] .composer-toolbar > .composer-button {
+.composer[data-compact] .composer-toolbar > .composer-add-actions {
   grid-column: 1;
   grid-row: 1;
 }
@@ -1235,8 +1243,23 @@
   border-style: dashed;
 }
 
+.composer-attachment[data-stalled] {
+  width: 320px;
+}
+
 .composer-attachment[data-upload="failed"] {
   border-color: var(--openbot-danger);
+}
+
+.composer-attachment[data-refused] {
+  width: 320px;
+  height: auto;
+  min-height: 52px;
+}
+
+.composer-attachment[data-refused] .composer-attachment-copy small {
+  overflow-wrap: anywhere;
+  white-space: normal;
 }
 
 .composer-attachment[data-upload="failed"] .composer-attachment-copy small {

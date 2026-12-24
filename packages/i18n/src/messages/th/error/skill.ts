@@ -3,9 +3,9 @@ import type { messages as source } from "../../en/error/skill";
 
 export const messages = {
   "error.skill.symlinks": "แพ็กเกจสกิลต้องไม่มีลิงก์สัญลักษณ์",
-  "error.skill.expandedTooLarge": "สกิลที่แตกไฟล์แล้วต้องมีขนาดไม่ถึง 10 MB",
+  "error.skill.expandedTooLarge": "สกิลที่แตกไฟล์แล้วต้องมีขนาดไม่ถึง {limit} MB",
   "error.skill.irregularEntry": "แพ็กเกจสกิลมีได้เฉพาะไฟล์และโฟลเดอร์ปกติ",
-  "error.skill.packageTooLarge": "แพ็กเกจสกิลต้องมีขนาดไม่ถึง 10 MB",
+  "error.skill.packageTooLarge": "แพ็กเกจสกิลต้องมีขนาดไม่ถึง {limit} MB",
   "error.skill.missingSkillFile": "แพ็กเกจสกิลต้องมี SKILL.md ที่รูท",
   "error.skill.frontmatterMissing": "SKILL.md ต้องเริ่มต้นด้วย YAML frontmatter",
   "error.skill.metadataInvalid": "เมทาดาทาของ SKILL.md ไม่ถูกต้อง",
@@ -37,6 +37,7 @@ export const messages = {
   "error.skill.chooseLocalAgent": "เลือกเอเจนต์ในเครื่องก่อน",
   "error.skill.localLibraryUnavailable": "คลังสกิลในเครื่องไม่พร้อมใช้งาน",
   "error.skill.lockInvalid": "ระเบียนสกิลที่ติดตั้งไม่ถูกต้อง จึงไม่มีการเปลี่ยนแปลง",
+  "error.skill.recordDamaged": "ระเบียนการติดตั้งของสกิลนี้เสียหาย ซ่อมแซมสกิลหรือนำออก",
   "error.skill.installPathSymlink": "พาธการติดตั้งสกิลต้องไม่มีลิงก์สัญลักษณ์",
   "error.skill.duplicateSlug": "มีสกิลสองรายการชื่อ “{slug}” เปลี่ยนชื่อรายการหนึ่งก่อนเผยแพร่",
   "error.skill.publishNeedsRepair": "{name} มีการเปลี่ยนแปลงในเครื่องหรือต้องซ่อมแซมก่อนเผยแพร่",

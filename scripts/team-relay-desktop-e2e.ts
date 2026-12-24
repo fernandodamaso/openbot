@@ -26,6 +26,7 @@ interface BridgeMessage {
   remoteFingerprint?: string;
   candidates?: number;
   data?: string;
+  received?: number;
 }
 
 async function connectDesktop({ scenario, signalUrl, host, client }: DesktopConnection) {
@@ -135,6 +136,19 @@ async function connectDesktop({ scenario, signalUrl, host, client }: DesktopConn
   if ((await next("data", incoming.peerId)).data !== "first") throw new Error("The RPC changed.");
   send({ type: "send", peerId: incoming.peerId, channel: "events", data: "response" });
   if ((await next("data", "client")).data !== "response") throw new Error("The event changed.");
+  const readLink = async () => {
+    const earlier = messages.findIndex((event) => event.type === "link-reading");
+    if (earlier >= 0) messages.splice(earlier, 1);
+    send({ type: "read-link", peerId: "client" });
+    return (await next("link-reading", "client")).received ?? 0;
+  };
+  const firstReading = await readLink();
+  send({ type: "send", peerId: "client", channel: "events", data: "link check" });
+  const readingLimit = Date.now() + 10_000;
+  while ((await readLink()) <= firstReading || !messages.some((event) => event.data === "link check")) {
+    if (Date.now() > readingLimit) throw new Error("A working link gave no new packets.");
+    await new Promise((resolveWait) => setTimeout(resolveWait, 100));
+  }
   if (scenario === "candidate-before-answer") {
     const checkRemoteCandidates = () => {
       if (

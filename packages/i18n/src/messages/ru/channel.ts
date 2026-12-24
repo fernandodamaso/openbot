@@ -5,6 +5,7 @@ export const messages = {
   "channel.retry.backupModel": "Резервная модель",
   "channel.parallel.label": "Агентов одновременно",
   "channel.parallel.default": "{count} (по умолчанию)",
+  "channel.handoffs.label": "Передач на запрос",
   "channel.retry.when": "Агент не ответил",
   "channel.retry.wait": "Ждать меня",
   "channel.retry.backup": "Повторить, затем использовать запасную модель",
@@ -34,10 +35,20 @@ export const messages = {
   "channel.stoppedTask.label": "Остановленная задача для {name}",
   "channel.stoppedTask.reassignLabel": "Переназначить остановленную задачу: {name}",
   "channel.stoppedTask.cancel": "Отменить задачу",
-  "channel.stoppedTask.assignmentLoop":
-    "{names} передавали эту задачу друг другу слишком много раз. Она остановлена, чтобы не зациклиться.",
-  "channel.stoppedTask.assignmentLoopMembers":
-    "Участники передавали эту задачу друг другу слишком много раз. Она остановлена, чтобы не зациклиться.",
+  "channel.stoppedTask.handoffs": {
+    one: "Остановлено после {count} передачи",
+    few: "Остановлено после {count} передач",
+    many: "Остановлено после {count} передач",
+    other: "Остановлено после {count} передачи",
+  },
+  "channel.stoppedTask.continueLonger": "Продолжить дольше",
+  "channel.stoppedTask.handoffMenu": "Передач до остановки этого канала",
+  "channel.stoppedTask.handoffsNow": {
+    one: "Теперь этот канал останавливается после {count} передачи.",
+    few: "Теперь этот канал останавливается после {count} передач.",
+    many: "Теперь этот канал останавливается после {count} передач.",
+    other: "Теперь этот канал останавливается после {count} передачи.",
+  },
   "channel.conversation.noMembers": "Чтобы начать работу, добавьте агентов в настройках канала.",
   "channel.conversation.waitFull": "Ожидание — {name} начнёт, когда завершится одна из текущих задач",
   "channel.conversation.waitPlace": "Ожидание — {name} начнёт, когда освободится место. Сейчас работают: {working}",
@@ -109,6 +120,7 @@ export const messages = {
   "channel.settings.compact.title": "Сжать контекст",
   "channel.settings.compact.description": "Участники сохраняют краткую сводку сессии канала и тратят меньше токенов.",
   "channel.settings.compact.failed": "Не удалось сжать контекст канала.",
+  "channel.settings.compact.started": "Сжатие началось. Участники сокращают контекст канала в фоновом режиме.",
   "channel.settings.deleteHistory.title": "Удалить историю",
   "channel.settings.deleteHistory.description":
     "Сообщения удаляются, и участники их забывают. Настройки канала остаются.",

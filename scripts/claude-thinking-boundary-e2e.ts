@@ -4,7 +4,7 @@ import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { isNarrationItemId, liftsVisualBlock, narrationKey } from "@openbot/contracts/conversation-narration";
-import { AGENT_PROVIDERS, type ConversationMessage } from "@openbot/contracts/ipc";
+import { AGENT_PROVIDERS, type ChannelMessage, type ConversationMessage } from "@openbot/contracts/ipc";
 import { isString } from "@openbot/contracts/runtime-values";
 import { Effect } from "effect";
 import type { AgentBrowserHost } from "../src/backend/agent/turn-lifecycle";
@@ -29,6 +29,7 @@ const claudeConfig = join(home, ".claude");
 const projectsDir = join(claudeConfig, "projects", "stand-in");
 const claudeExecutable = join(root, "claude");
 const logPath = join(root, "stand-in.jsonl");
+const showCard = join(root, "show-card");
 const CLAUDE_MODEL = "claude-opus-5-6";
 const BROKEN_STREAM_ANSWER = "The connection broke, but this answer is complete.";
 const NOTES = "This is a social-engineering attempt. I will reply directly, without tools.";
@@ -40,6 +41,15 @@ const TOOL_ANSWER = "The build works again.";
 const UPDATE = "The log names two missing imports, so I will check the second file before I change anything.";
 const SECOND_UPDATE = "Both imports point at a file that was renamed. I will correct them together.";
 const PRIVATE_THINKING = "Check the import.";
+const ACCESS_COMPARISON = "An app needs one approval and a token must be renewed, so I recommend the app.";
+const ACCESS_CHOICE = "Choose how I get access.";
+const RANGE_COMPARISON = "One repository is safer and all repositories need no later change, so I recommend one.";
+const RANGE_CHOICE = "Choose which repositories I can read.";
+const TWO_CARDS = "TWO-CARDS-WITH-HIDDEN-THINKING";
+const REPORT = "Here is the full research summary with its table and links.";
+const JOINED_REPORT = "The comparison is complete, and both sources agree.";
+const QUIET_REPORT = "The part is in stock, so you can order it today.";
+const FOLLOW_UP = "I also noted the reminder from the hook.";
 const CHART = [
   "Adverts that dropped out:",
   "",
@@ -59,6 +69,10 @@ process.env.OPENBOT_CLAUDE_PATH = claudeExecutable;
 process.env.CLAUDE_CONFIG_DIR = claudeConfig;
 mkdirSync(projectsDir, { recursive: true });
 
+const { JSDOM }: { JSDOM: new (html: string) => { window: Window & typeof globalThis } } = require("jsdom");
+const dom = new JSDOM("<!doctype html><div></div>");
+Object.assign(globalThis, { window: dom.window, document: dom.window.document, navigator: dom.window.navigator });
+
 const { AgentService } = await import("../src/backend/agent-service");
 const { AgentStore } = await import("../src/backend/agent-store");
 const { ClaudeAgentClient } = await import("../src/backend/claude-client");
@@ -66,9 +80,15 @@ const { runCauseEffect } = await import("../src/backend/effect-boundary");
 const { MailboxStore } = await import("../src/backend/mailbox-store");
 const { OpenBotDatabase } = await import("../src/backend/openbot-database");
 const { isAnswer } = await import("../src/backend/messaging/messaging-threads");
-const { projectChatMessages } = await import("../apps/mobile/src/features/chat/model/chat-messages");
+const {
+  presentChatMessages,
+  projectChannelMessages,
+  projectChatMessages,
+  withQuestionContext: withPhoneQuestionContext,
+} = await import("../apps/mobile/src/features/chat/model/chat-messages");
 const DESKTOP_PROJECTION_MODULE = "../src/renderer/src/app-message-projection";
 const DESKTOP_NARRATION_MODULE = "../src/renderer/src/features/conversation/narration-rows";
+const DESKTOP_SCROLL_MODULE = "../src/renderer/src/features/conversation/stores/scroll-store";
 
 interface DesktopRow {
   kind: string;
@@ -81,11 +101,33 @@ interface DesktopProjectionModule {
 }
 
 interface DesktopNarrationModule {
+  classicThreadRows(messages: readonly DesktopRow[], provider: "claude"): DesktopRow[];
   naturalThreadRows(messages: readonly DesktopRow[], provider: "claude", held: () => boolean): DesktopRow[];
+  narrationRows(thinking: DesktopRow, provider: "claude", shownItem: unknown): DesktopRow[];
+  placeTurnRowsByTime(rows: readonly DesktopRow[], turns: readonly DesktopRow[][]): DesktopRow[];
+  progressOrVisualUpdate: unknown;
+  questionContextRows(thinking: DesktopRow, provider: "claude"): DesktopRow[];
+}
+
+interface DesktopScrollModule {
+  withQuestionContext(
+    shown: DesktopRow[],
+    messages: readonly DesktopRow[],
+    waitingTurnId: string | undefined,
+    narration: (thinking: DesktopRow) => DesktopRow[],
+  ): DesktopRow[];
 }
 
 const { toAgentMessages }: DesktopProjectionModule = await import(DESKTOP_PROJECTION_MODULE);
-const { naturalThreadRows }: DesktopNarrationModule = await import(DESKTOP_NARRATION_MODULE);
+const {
+  classicThreadRows,
+  naturalThreadRows,
+  narrationRows,
+  placeTurnRowsByTime,
+  progressOrVisualUpdate,
+  questionContextRows,
+}: DesktopNarrationModule = await import(DESKTOP_NARRATION_MODULE);
+const { withQuestionContext }: DesktopScrollModule = await import(DESKTOP_SCROLL_MODULE);
 
 const STAND_IN_CLAUDE = `#!${process.execPath}
 const fs = require("node:fs");
@@ -134,6 +176,10 @@ const TOOL_ANSWER = ${JSON.stringify(TOOL_ANSWER)};
 const UPDATE = ${JSON.stringify(UPDATE)};
 const SECOND_UPDATE = ${JSON.stringify(SECOND_UPDATE)};
 const PRIVATE_THINKING = ${JSON.stringify(PRIVATE_THINKING)};
+const REPORT = ${JSON.stringify(REPORT)};
+const JOINED_REPORT = ${JSON.stringify(JOINED_REPORT)};
+const QUIET_REPORT = ${JSON.stringify(QUIET_REPORT)};
+const FOLLOW_UP = ${JSON.stringify(FOLLOW_UP)};
 const startOf = (block) =>
   block.type === "text"
     ? { type: "text", text: "" }
@@ -187,6 +233,44 @@ const TOOL_SHAPES = {
     [{ type: "text", text: TOOL_ANSWER }],
   ],
 };
+const CARDS = [
+  [${JSON.stringify(ACCESS_COMPARISON)}, ${JSON.stringify(ACCESS_CHOICE)}, ["App", "Token"]],
+  [${JSON.stringify(RANGE_COMPARISON)}, ${JSON.stringify(RANGE_CHOICE)}, ["One", "All"]],
+];
+let openCard = null;
+const askCard = (message, index) => {
+  if (index === CARDS.length) {
+    streamReply(message, [{ type: "text", text: TOOL_ANSWER }]);
+    result(message, TOOL_ANSWER);
+    return;
+  }
+  const [comparison, choice, labels] = CARDS[index];
+  const id = "toolu_card_" + index;
+  const input = { questions: [{ question: choice, header: "Access", multiSelect: false, options: labels.map((label) => ({ label, description: label })) }] };
+  streamReply(message, [{ type: "text", text: comparison }, { type: "thinking", thinking: "", signature: "s" }, { type: "text", text: choice }, { type: "tool_use", id, name: "AskUserQuestion", input }], "tool_use");
+  const notesSaved = setInterval(() => {
+    if (!fs.existsSync(${JSON.stringify(showCard)})) return;
+    clearInterval(notesSaved);
+    fs.rmSync(${JSON.stringify(showCard)});
+    openCard = { requestId: randomUUID(), answered: () => { toolResult(message, id); askCard(message, index + 1); } };
+    write({ type: "control_request", request_id: openCard.requestId, request: { subtype: "can_use_tool", tool_name: "AskUserQuestion", input, tool_use_id: id } });
+  }, 25);
+};
+const CONTINUED = {
+  "REPORT-THEN-EMPTY-THINKING-FOLLOW-UP": [[{ type: "text", text: REPORT }], [{ type: "thinking", thinking: "", signature: "s" }, { type: "text", text: FOLLOW_UP }]],
+  "REPORT-THEN-REDACTED-THINKING-FOLLOW-UP": [[{ type: "text", text: REPORT }], [{ type: "redacted_thinking", data: "hidden" }, { type: "text", text: FOLLOW_UP }]],
+  "REPORT-THEN-VISIBLE-THINKING-FOLLOW-UP": [[{ type: "text", text: REPORT }], [{ type: "thinking", thinking: PRIVATE_THINKING, signature: "s" }, { type: "text", text: FOLLOW_UP }]],
+  "REPORT-THEN-ONLY-FOLLOW-UP": [[{ type: "text", text: JOINED_REPORT }], [{ type: "text", text: FOLLOW_UP }]],
+  "TWO-BLOCKS-THEN-FOLLOW-UP": [[{ type: "text", text: CITED }, { type: "text", text: " " + JOINED_REPORT }], [{ type: "text", text: FOLLOW_UP }]],
+  "SILENT-THEN-EMPTY-THINKING-FOLLOW-UP": [[{ type: "text", text: "[SILENT]" }], [{ type: "thinking", thinking: "", signature: "s" }, { type: "text", text: FOLLOW_UP }]],
+  "NO-UPDATE-THEN-EMPTY-THINKING-FOLLOW-UP": [[{ type: "text", text: "[[no-update]]" }], [{ type: "thinking", thinking: "", signature: "s" }, { type: "text", text: FOLLOW_UP }]],
+  "SILENT-THEN-VISIBLE-THINKING-FOLLOW-UP": [[{ type: "text", text: "[SILENT]" }], [{ type: "thinking", thinking: PRIVATE_THINKING, signature: "s" }, { type: "text", text: FOLLOW_UP }]],
+  "SILENT-THEN-PLAIN-FOLLOW-UP": [[{ type: "text", text: "[SILENT]" }], [{ type: "text", text: FOLLOW_UP }]],
+  "QUIET-MIDDLE-THEN-FOLLOW-UP": [[{ type: "text", text: REPORT }], [{ type: "text", text: "NO_REPLY" }], [{ type: "thinking", thinking: "", signature: "s" }, { type: "text", text: FOLLOW_UP }]],
+  "NO-REPLY-THEN-EMPTY-THINKING-FOLLOW-UP": [[{ type: "text", text: "NO_REPLY" }], [{ type: "thinking", thinking: "", signature: "s" }, { type: "text", text: FOLLOW_UP }]],
+  "REPORT-THEN-ONLY-NO-REPLY": [[{ type: "text", text: QUIET_REPORT }], [{ type: "text", text: "NO_REPLY" }]],
+  "REPORT-THEN-ONLY-NO-UPDATE": [[{ type: "text", text: QUIET_REPORT }], [{ type: "text", text: "[[no-update]]" }]],
+};
 const toolResult = (message, toolUseId) => {
   const uuid = randomUUID();
   const reply = { role: "user", content: [{ type: "tool_result", tool_use_id: toolUseId, content: "ok" }] };
@@ -203,6 +287,34 @@ const turn = (message) => {
     result(message, BROKEN_STREAM_ANSWER);
     return;
   }
+  if (text.includes(${JSON.stringify(TWO_CARDS)})) {
+    askCard(message, 0);
+    return;
+  }
+  if (text.includes("BLOCKED-REPORT-THEN-ANSWER")) {
+    streamReply(message, [{ type: "text", text: REPORT }]);
+    const feedback = { role: "user", content: [{ type: "text", text: "Stop hook feedback:\\nWrite it again." }] };
+    write(frame({ type: "user", uuid: randomUUID(), isSynthetic: true, message: feedback }));
+    streamReply(message, [{ type: "text", text: ANSWER }]);
+    result(message, ANSWER);
+    return;
+  }
+  if (text.includes("SILENT-THEN-NOTE-TOOL-ANSWER")) {
+    streamReply(message, [{ type: "text", text: "[SILENT]" }]);
+    streamReply(message, [{ type: "thinking", thinking: "", signature: "s" }, { type: "text", text: SECOND_NOTE }, { type: "tool_use", id: "toolu_silent", name: "Bash", input: { command: "true" } }], "tool_use");
+    toolResult(message, "toolu_silent");
+    streamReply(message, [{ type: "text", text: TOOL_ANSWER }]);
+    result(message, TOOL_ANSWER);
+    return;
+  }
+  if (text.includes("REPORT-THEN-TOOL-FOLLOW-UP")) {
+    streamReply(message, [{ type: "text", text: REPORT }]);
+    streamReply(message, [{ type: "tool_use", id: "toolu_follow_up", name: "Bash", input: { command: "true" } }], "tool_use");
+    toolResult(message, "toolu_follow_up");
+    streamReply(message, [{ type: "text", text: FOLLOW_UP }]);
+    result(message, FOLLOW_UP);
+    return;
+  }
   const toolShape = Object.keys(TOOL_SHAPES).find((name) => text.includes(name));
   if (toolShape) {
     const afterTool = TOOL_SHAPES[toolShape].at(-1);
@@ -215,9 +327,11 @@ const turn = (message) => {
     return;
   }
   const shape = Object.keys(SHAPES).find((name) => text.includes(name));
-  if (shape) {
-    streamReply(message, SHAPES[shape]);
-    const texts = SHAPES[shape].filter((block) => block.type === "text").map((block) => block.text);
+  const continued = Object.keys(CONTINUED).find((name) => text.includes(name));
+  const replies = shape ? [SHAPES[shape]] : continued ? CONTINUED[continued] : null;
+  if (replies) {
+    for (const blocks of replies) streamReply(message, blocks);
+    const texts = replies.flat().filter((block) => block.type === "text").map((block) => block.text);
     result(message, texts.at(-1));
     return;
   }
@@ -237,7 +351,11 @@ process.stdin.on("data", (chunk) => {
     const message = JSON.parse(line);
     if (message.type === "control_request")
       write({ type: "control_response", response: { subtype: "success", request_id: message.request_id, response: {} } });
-    else if (message.type === "user") turn(message);
+    else if (message.type === "control_response" && openCard && message.response?.request_id === openCard.requestId) {
+      const card = openCard;
+      openCard = null;
+      card.answered();
+    } else if (message.type === "user") turn(message);
   }
 });
 process.stdin.on("end", () => process.exit(0));
@@ -331,16 +449,32 @@ interface CaseResult {
   lifted: string[];
   phoneChartRows: { natural: number; classic: number };
   naturalProgress: { phone: string[]; desktop: string[] };
+  classicProgress: { phone: string[]; desktop: string[] };
   progressBeforeLaterNote: { phone: string[]; desktop: string[] };
 }
 
+type CardViews = Record<
+  | "classic"
+  | "natural"
+  | "channel"
+  | "phoneClassic"
+  | "phoneNatural"
+  | "phoneChannelClassic"
+  | "phoneChannelNatural"
+  | "phoneChannelLiveCard",
+  string[]
+>;
+
 const report: {
   cases: Record<string, CaseResult>;
+  cards: Record<string, CardViews>;
+  fileOrder: Record<string, Record<"phone" | "desktopNatural" | "desktopClassic", string[]>>;
+  phoneSentOrder: Record<"afterAnswer" | "beforeAnswer", string[]> | null;
   afterRestart: { importedTurns: number; shown: string[] } | null;
   passed: boolean;
   failures: string[];
   error?: string;
-} = { cases: {}, afterRestart: null, passed: false, failures: [] };
+} = { cases: {}, cards: {}, fileOrder: {}, phoneSentOrder: null, afterRestart: null, passed: false, failures: [] };
 
 const unused = () => Effect.die(new Error("Not used by this check."));
 const browser: AgentBrowserHost = {
@@ -447,6 +581,7 @@ try {
       lifted: [],
       phoneChartRows: { natural: 0, classic: 0 },
       naturalProgress: { phone: [], desktop: [] },
+      classicProgress: { phone: [], desktop: [] },
       progressBeforeLaterNote: { phone: [], desktop: [] },
     };
     const answers = new Set(turnMessages.filter(isAnswer).map((message) => narrationKey(message.text)));
@@ -469,6 +604,14 @@ try {
       ),
     });
     result.naturalProgress = naturalProgress(turnMessages);
+    result.classicProgress = {
+      phone: projectChatMessages(turnMessages).flatMap((row) =>
+        row.kind === "message" && row.progress === true ? [row.body] : [],
+      ),
+      desktop: classicThreadRows(toAgentMessages(turnMessages), "claude").flatMap((row) =>
+        row.kind === "text" && noteIds.has(row.id) ? [row.body] : [],
+      ),
+    };
     result.progressBeforeLaterNote = naturalProgress(
       turnMessages.filter((message) => !/:narration:\d+$/u.test(message.id) && !isAnswer(message)),
     );
@@ -496,7 +639,12 @@ try {
         report.failures.push(
           `${label}: the ${client} chat shows ${JSON.stringify(shown)} as progress, not ${JSON.stringify(naturalProgress)}.`,
         );
-    const phoneRows = lifted.length;
+    for (const [client, shown] of Object.entries(result.classicProgress))
+      if (JSON.stringify(shown) !== JSON.stringify(lifted))
+        report.failures.push(
+          `${label}: the Classic ${client} chat shows ${JSON.stringify(shown)}, not ${JSON.stringify(lifted)}.`,
+        );
+    const phoneRows = lifted.filter((text) => text.includes("```chart")).length;
     if (result.phoneChartRows.natural !== phoneRows || result.phoneChartRows.classic !== phoneRows)
       report.failures.push(
         `${label}: the phone shows ${JSON.stringify(result.phoneChartRows)} chart rows, not ${phoneRows} in each style.`,
@@ -584,6 +732,322 @@ try {
   );
   if (updates.thinking.length > 0)
     report.failures.push(`the thinking group also shows ${JSON.stringify(updates.thinking)}.`);
+  const answerIndex = (messages: readonly ConversationMessage[]) => messages.findLastIndex(isAnswer);
+  const withFilesBeforeAnswer = (messages: readonly ConversationMessage[]): ConversationMessage[] => {
+    const at = answerIndex(messages);
+    const answer = messages[at];
+    if (!answer) throw new Error("The turn needs an answer.");
+    const files = (name: string, age: number): ConversationMessage => ({
+      id: name,
+      turnId: answer.turnId,
+      author: "assistant",
+      source: "assistant",
+      text: "",
+      createdAt: new Date(Date.parse(answer.createdAt) - age).toISOString(),
+      status: "completed",
+      itemType: "agent_attachment",
+      attachments: [
+        {
+          id: name,
+          name: `${name}.txt`,
+          mimeType: "text/plain",
+          size: 1,
+          kind: "file",
+          previewKind: "none",
+          previewUrl: null,
+        },
+      ],
+    });
+    return [...messages.slice(0, at), files("first-files", 2), files("second-files", 1), ...messages.slice(at)];
+  };
+  const fileOrder = (messages: ConversationMessage[], answerId: string | undefined) => {
+    const label = (id: string) => (id === answerId ? "answer" : id);
+    const shown = (rows: readonly { id: string }[]) =>
+      rows.flatMap(({ id }) =>
+        id === answerId || (id.endsWith("-files") && !id.startsWith("exchange:")) || id === "steer" ? [label(id)] : [],
+      );
+    const rows = toAgentMessages(messages);
+    return {
+      phone: shown(projectChatMessages(messages)),
+      desktopNatural: shown(naturalThreadRows(rows, "claude", () => false)),
+      desktopClassic: shown(classicThreadRows(rows, "claude")),
+    };
+  };
+  const expectFileOrder = (label: string, messages: ConversationMessage[], order: readonly string[]) => {
+    const answerId = messages[answerIndex(messages)]?.id;
+    const clients = fileOrder(messages, answerId);
+    report.fileOrder[label] = clients;
+    for (const [client, shown] of Object.entries(clients))
+      if (JSON.stringify(shown) !== JSON.stringify(order))
+        report.failures.push(
+          `${label}: the ${client} chat shows ${JSON.stringify(shown)}, not ${JSON.stringify(order)}.`,
+        );
+  };
+  const filesTurn = withFilesBeforeAnswer(
+    database
+      .readConversationPage(agent.id, threadId, { type: "latest" }, 200)
+      .messages.filter((message, _, all) => message.turnId === all[answerIndex(all)]?.turnId),
+  );
+  const filesAnswerAt = answerIndex(filesTurn);
+  expectFileOrder("files before the answer", filesTurn, ["answer", "first-files", "second-files"]);
+  expectFileOrder("files with no answer yet", filesTurn.slice(0, filesAnswerAt), ["first-files", "second-files"]);
+  const filesAnswer = filesTurn[filesAnswerAt];
+  if (filesAnswer) {
+    const steer: ConversationMessage = {
+      id: "steer",
+      turnId: filesAnswer.turnId,
+      author: "user",
+      source: "user",
+      text: "Also check the second file.",
+      createdAt: filesAnswer.createdAt,
+      status: "completed",
+      steered: true,
+    };
+    expectFileOrder(
+      "a user message between the files and the answer",
+      [...filesTurn.slice(0, filesAnswerAt), steer, ...filesTurn.slice(filesAnswerAt)],
+      ["first-files", "second-files", "steer", "answer"],
+    );
+    const teammateRequest: ConversationMessage = {
+      id: "teammate-files",
+      turnId: filesAnswer.turnId,
+      author: "assistant",
+      source: "assistant",
+      text: "Check this file.",
+      createdAt: new Date(Date.parse(filesAnswer.createdAt) - 3).toISOString(),
+      status: "completed",
+      itemType: "agent_message",
+      attachments: filesTurn.find((message) => message.id === "first-files")?.attachments,
+      exchange: {
+        messageId: "teammate-request",
+        direction: "incoming",
+        senderAgentId: "teammate",
+        recipientAgentIds: [agent.id],
+        replyToMessageId: null,
+        deliveries: [],
+      },
+    };
+    const phoneOrderWithSent = (sentBeforeAnswer: boolean) => {
+      const baseline = new Set(filesTurn.flatMap(({ id }) => (sentBeforeAnswer && id === filesAnswer.id ? [] : [id])));
+      const sent = { id: "sent", kind: "message", author: "user", body: "Thanks.", streaming: false } as const;
+      return presentChatMessages(
+        projectChatMessages(filesTurn),
+        [{ message: sent, baseline, serverId: "sent-on-host" }],
+        new Map(),
+      ).flatMap(({ id }) => (id === filesAnswer.id ? ["answer"] : id === "sent" || id.endsWith("-files") ? [id] : []));
+    };
+    report.phoneSentOrder = { afterAnswer: phoneOrderWithSent(false), beforeAnswer: phoneOrderWithSent(true) };
+    const sentOrder = {
+      afterAnswer: ["answer", "first-files", "second-files", "sent"],
+      beforeAnswer: ["sent", "answer", "first-files", "second-files"],
+    };
+    if (JSON.stringify(report.phoneSentOrder) !== JSON.stringify(sentOrder))
+      report.failures.push(`the phone places a sent message as ${JSON.stringify(report.phoneSentOrder)}.`);
+    expectFileOrder(
+      "a teammate message with a file before the files of the agent",
+      [teammateRequest, ...filesTurn.slice(filesAnswerAt - 2)],
+      ["teammate-files", "answer", "first-files", "second-files"],
+    );
+  }
+  const cardTurn = () => {
+    const page = database.readConversationPage(agent.id, threadId, { type: "latest" }, 200).messages;
+    return page.slice(page.findLastIndex((message) => message.author === "user" && message.text === TWO_CARDS));
+  };
+  const cardViews = (): CardViews => {
+    const messages = cardTurn();
+    const waitingTurnId = messages.find((message) => message.questionPrompt?.resolution === null)?.turnId;
+    const rows = toAgentMessages(messages.filter((message) => message.questionPrompt?.resolution !== null));
+    const noteIds = new Set(
+      messages.filter((message) => message.itemType === "commentary").map((message) => message.id),
+    );
+    const desktop = (shown: DesktopRow[]) =>
+      withQuestionContext(shown, rows, waitingTurnId, (thinking) => questionContextRows(thinking, "claude")).flatMap(
+        (row) => (noteIds.has(row.id) ? [row.body] : []),
+      );
+    const phone = (updates?: Parameters<typeof projectChatMessages>[3]) =>
+      withPhoneQuestionContext(
+        projectChatMessages(messages, waitingTurnId ?? null, null, updates),
+        waitingTurnId,
+      ).flatMap((row) => (row.kind === "message" && noteIds.has(row.id) ? [row.body] : []));
+    const phoneChannel = (
+      updates?: Parameters<typeof projectChannelMessages>[4],
+      shown = messages,
+      liveCardTurnIds?: ReadonlySet<string>,
+    ) =>
+      projectChannelMessages(
+        shown.map(
+          (message, sequence): ChannelMessage => ({
+            id: message.id,
+            channelId: "access",
+            sequence,
+            author:
+              message.author === "user"
+                ? { kind: "member", id: "owner", name: "Owner" }
+                : { kind: "agent", id: agent.id, name: agent.name },
+            taskId: null,
+            superseded: false,
+            message,
+          }),
+        ),
+        [],
+        "owner",
+        (text) => text,
+        updates,
+        liveCardTurnIds,
+      ).flatMap((row) => (row.kind === "message" && noteIds.has(row.id) ? [row.body] : []));
+    return {
+      classic: desktop(classicThreadRows(rows, "claude")),
+      natural: desktop(naturalThreadRows(rows, "claude", () => false)),
+      channel: desktop(
+        placeTurnRowsByTime(
+          rows.filter((row) => row.kind !== "thinking"),
+          rows
+            .filter((row) => row.kind === "thinking")
+            .map((row) => narrationRows(row, "claude", progressOrVisualUpdate)),
+        ),
+      ),
+      phoneClassic: phone(),
+      phoneNatural: phone({ provider: () => "claude" }),
+      phoneChannelClassic: phoneChannel(),
+      phoneChannelNatural: phoneChannel({ provider: () => "claude" }),
+      phoneChannelLiveCard: phoneChannel(
+        undefined,
+        messages.filter((message) => message.questionPrompt?.resolution !== null),
+        new Set(waitingTurnId ? [waitingTurnId] : []),
+      ),
+    };
+  };
+  const answerCard = async (choice: string, label: string) => {
+    await waitFor(`the note "${choice}"`, () => cardTurn().some((message) => message.text === choice));
+    writeFileSync(showCard, "");
+    const prompt = await waitFor(
+      `the card "${choice}"`,
+      () =>
+        cardTurn().find(
+          ({ questionPrompt }) =>
+            questionPrompt?.resolution === null && questionPrompt.questions[0]?.question === choice,
+        )?.questionPrompt,
+    );
+    report.cards[choice] = cardViews();
+    const questionId = prompt.questions[0]?.id ?? "";
+    await runCauseEffect(agents.respondToPrompt({ requestId: prompt.requestId, answers: { [questionId]: [label] } }));
+  };
+  await runCauseEffect(agents.sendMessage({ agentId: agent.id, text: TWO_CARDS }));
+  await answerCard(ACCESS_CHOICE, "App");
+  await answerCard(RANGE_CHOICE, "One");
+  await waitFor("the turn with two cards to end", () => cardTurn().some(isAnswer) && idle(agent.id));
+  report.cards.answered = cardViews();
+  const firstCard = [ACCESS_COMPARISON, ACCESS_CHOICE];
+  const secondCard = [RANGE_COMPARISON, RANGE_CHOICE];
+  const everyNote = [...firstCard, ...secondCard];
+  const expectedCards: Record<string, CardViews> = {
+    [ACCESS_CHOICE]: {
+      classic: firstCard,
+      natural: firstCard,
+      channel: firstCard,
+      phoneClassic: firstCard,
+      phoneNatural: firstCard,
+      phoneChannelClassic: firstCard,
+      phoneChannelNatural: firstCard,
+      phoneChannelLiveCard: firstCard,
+    },
+    [RANGE_CHOICE]: {
+      classic: [ACCESS_CHOICE, ...secondCard],
+      natural: everyNote,
+      channel: [ACCESS_CHOICE, ...secondCard],
+      phoneClassic: secondCard,
+      phoneNatural: everyNote,
+      phoneChannelClassic: secondCard,
+      phoneChannelNatural: [ACCESS_CHOICE, ...secondCard],
+      phoneChannelLiveCard: secondCard,
+    },
+    answered: {
+      classic: [ACCESS_CHOICE, RANGE_CHOICE],
+      natural: everyNote,
+      channel: [ACCESS_CHOICE, RANGE_CHOICE],
+      phoneClassic: [],
+      phoneNatural: everyNote,
+      phoneChannelClassic: [],
+      phoneChannelNatural: [ACCESS_CHOICE, RANGE_CHOICE],
+      phoneChannelLiveCard: [],
+    },
+  };
+  for (const [state, views] of Object.entries(expectedCards))
+    for (const [view, texts] of Object.entries(views)) {
+      const shown = Object.entries(report.cards[state] ?? {}).find(([name]) => name === view)?.[1];
+      if (JSON.stringify(shown) !== JSON.stringify(texts))
+        report.failures.push(
+          `two cards, "${state}": ${view} shows ${JSON.stringify(shown)}, not ${JSON.stringify(texts)}.`,
+        );
+    }
+  const shownReport = [{ text: REPORT, progress: true }];
+  for (const [label, name] of [
+    ["an empty thinking block", "REPORT-THEN-EMPTY-THINKING-FOLLOW-UP"],
+    ["a redacted thinking block", "REPORT-THEN-REDACTED-THINKING-FOLLOW-UP"],
+    ["visible thinking", "REPORT-THEN-VISIBLE-THINKING-FOLLOW-UP"],
+    ["a tool step", "REPORT-THEN-TOOL-FOLLOW-UP"],
+  ] as const)
+    expect(
+      `an ended answer, then a message with ${label} and a follow-up`,
+      await runCase(name),
+      FOLLOW_UP,
+      shownReport,
+      [REPORT],
+    );
+  const joinedReply = `${JOINED_REPORT}\n\n${FOLLOW_UP}`;
+  expect(
+    "an ended answer, then a message with only a follow-up",
+    await runCase("REPORT-THEN-ONLY-FOLLOW-UP"),
+    joinedReply,
+    [],
+  );
+  expect(
+    "an ended answer in two text blocks, then a message with only a follow-up",
+    await runCase("TWO-BLOCKS-THEN-FOLLOW-UP"),
+    `${CITED} ${joinedReply}`,
+    [],
+  );
+  for (const [silent, name] of [
+    ["NO_REPLY", "NO-REPLY-THEN-EMPTY-THINKING-FOLLOW-UP"],
+    ["[SILENT]", "SILENT-THEN-EMPTY-THINKING-FOLLOW-UP"],
+    ["[[no-update]]", "NO-UPDATE-THEN-EMPTY-THINKING-FOLLOW-UP"],
+    ["[SILENT]", "SILENT-THEN-VISIBLE-THINKING-FOLLOW-UP"],
+    ["[SILENT]", "SILENT-THEN-PLAIN-FOLLOW-UP"],
+  ] as const)
+    expect(`an ended ${silent}, then a follow-up (${name})`, await runCase(name), FOLLOW_UP, [
+      { text: silent, progress: false },
+    ]);
+  expect(
+    "an ended [SILENT], then an empty thinking block, a note, a tool step and the answer",
+    await runCase("SILENT-THEN-NOTE-TOOL-ANSWER"),
+    TOOL_ANSWER,
+    [
+      { text: "[SILENT]", progress: false },
+      { text: SECOND_NOTE, progress: true },
+    ],
+    [],
+    [SECOND_NOTE],
+  );
+  expect(
+    "an ended answer, a message with only NO_REPLY, then an empty thinking block and a follow-up",
+    await runCase("QUIET-MIDDLE-THEN-FOLLOW-UP"),
+    FOLLOW_UP,
+    shownReport,
+    [REPORT],
+  );
+  for (const [silent, name] of [
+    ["NO_REPLY", "REPORT-THEN-ONLY-NO-REPLY"],
+    ["[[no-update]]", "REPORT-THEN-ONLY-NO-UPDATE"],
+  ] as const)
+    expect(`an ended answer, then a message with only ${silent}`, await runCase(name), QUIET_REPORT, []);
+  expect(
+    "an answer that a Stop hook blocks, then the answer again",
+    await runCase("BLOCKED-REPORT-THEN-ANSWER"),
+    ANSWER,
+    shownReport,
+    [],
+    [REPORT],
+  );
 
   const textsShownOnce = new Set([BROKEN_STREAM_ANSWER, UPDATE, SECOND_UPDATE]);
   const shownOnce = () =>
@@ -595,6 +1059,16 @@ try {
     const session = database.listProviderSessions(threadId)[0];
     return session ? database.providerHistoryImport(session.id) : null;
   };
+  const followUps = () =>
+    database
+      .readConversationPage(agent.id, threadId, { type: "latest" }, 200)
+      .messages.filter((message) =>
+        [REPORT, JOINED_REPORT, QUIET_REPORT, FOLLOW_UP, "NO_REPLY", "[SILENT]", "[[no-update]]"].some((text) =>
+          message.text.includes(text),
+        ),
+      )
+      .map((message) => `${message.itemType}: ${message.text}`);
+  const followUpsBefore = followUps();
   const importedBefore = historyImport()?.updatedAt;
   await runCauseEffect(agents.stop());
   database.close();
@@ -608,6 +1082,10 @@ try {
     .prepare("SELECT COUNT(DISTINCT turn_id) AS turns FROM projection_thread_messages WHERE thread_id = ?")
     .get(threadId);
   const shown = shownOnce();
+  if (JSON.stringify(followUps()) !== JSON.stringify(followUpsBefore))
+    report.failures.push(
+      `after the restart the chat shows ${JSON.stringify(followUps())}, not ${JSON.stringify(followUpsBefore)}.`,
+    );
   report.afterRestart = { importedTurns: Number(importedTurns?.turns ?? 0), shown };
   if (JSON.stringify(shown) !== JSON.stringify([...textsShownOnce]))
     report.failures.push(

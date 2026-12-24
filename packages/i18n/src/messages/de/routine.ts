@@ -126,6 +126,7 @@ export const messages = {
     other: "Mehr als {count} übersprungen: nicht zur geplanten Zeit ausgeführt",
   },
   "routine.history.ranLate": "Verspätet ausgeführt um {time}",
+  "routine.history.nothingNew": "Nichts Neues",
   "routine.history.range": "{from} – {until}",
   "routine.history.activityFailed": "Die Webhook-Anfragen konnten nicht geladen werden.",
   "routine.card.running": { one: "{count} Routine läuft", other: "{count} Routinen laufen" },
@@ -362,6 +363,9 @@ export const messages = {
   "routine.settings.instructionPlaceholderChannel": "Beschreibe, was dieser Kanal tun soll.",
   "routine.settings.instructionNoUpdateHint":
     "Damit der Agent still bleibt, wenn es nichts zu berichten gibt, bitte ihn, mit [[no-update]] zu antworten.",
+  "routine.settings.model.agent": "Wie der Agent ({model}, {effort})",
+  "routine.settings.model.own": "Anderes Modell",
+  "routine.settings.model.saveFailed": "Die Routine ist gespeichert, ihr Modell aber nicht. Versuche es erneut.",
   "routine.settings.limitPolicy": "Wenn die Kontogrenze erreicht ist",
   "routine.settings.limitPolicy.wait": "Warten und nach dem Zurücksetzen ausführen",
   "routine.settings.limitPolicy.skip": "Diese Ausführung überspringen",

@@ -1,4 +1,5 @@
 import { parseAgentTemplateUrl } from "@openbot/contracts/agent-template-links";
+import { type ChatLink, parseOpenBotChatUrl } from "@openbot/contracts/chat-links";
 import { type EmailLink, parseOpenBotEmailUrl } from "@openbot/contracts/email-links";
 import { type InviteLinkOptions, parseInviteUrl } from "@openbot/contracts/invite-links";
 import { type MarketplaceListingLink, parseMarketplaceUrl } from "@openbot/contracts/marketplace-links";
@@ -11,6 +12,7 @@ export type DeepLink =
   | { kind: "agent-template"; id: string }
   | { kind: "marketplace"; link: MarketplaceListingLink }
   | { kind: "email"; link: EmailLink }
+  | { kind: "chat"; link: ChatLink }
   | { kind: "mcp-install"; request: McpInstallRequest }
   | { kind: "mcp-auth"; state: string; code: string }
   | { kind: "slack-workspace"; nonce: string; grant: string }
@@ -47,6 +49,9 @@ export function parseDeepLink(value: string, options: InviteLinkOptions = {}): D
 
   const email = parseOpenBotEmailUrl(value);
   if (email) return { kind: "email", link: email };
+
+  const chat = parseOpenBotChatUrl(value);
+  if (chat) return { kind: "chat", link: chat };
 
   return parseMcpAuthUrl(value) ?? parseSlackUrl(value);
 }

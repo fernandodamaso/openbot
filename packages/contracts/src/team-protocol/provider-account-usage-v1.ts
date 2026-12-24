@@ -1,4 +1,5 @@
 import { isDynamicRecord } from "../runtime-values";
+import { MEMBER_ACCOUNT_USAGE_ROUTES } from "./member-account-usage-v1";
 import { PROVIDER_ACCOUNTS_ROUTES } from "./provider-accounts-v1";
 import { teamRoutePathname } from "./route-pathname";
 import { withUsageGroups } from "./usage-groups-v1";
@@ -16,7 +17,8 @@ export function providerAccountUsageSendMode(peerHasCapability: boolean): Provid
 }
 
 export function isProviderAccountUsageRoute(path: string): boolean {
-  return teamRoutePathname(path) === PROVIDER_ACCOUNTS_ROUTES.usage;
+  const pathname = teamRoutePathname(path);
+  return pathname === PROVIDER_ACCOUNTS_ROUTES.usage || pathname === MEMBER_ACCOUNT_USAGE_ROUTES.list;
 }
 
 function requireReadFailedReasons(decoded: TeamProtocolV8BaseJsonValue, source: unknown): void {

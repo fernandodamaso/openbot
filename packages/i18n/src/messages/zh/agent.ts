@@ -116,6 +116,7 @@ export const messages = {
   "agent.error.providerNamed": "{provider} 出错",
   "agent.modelSwitch.toastTitle": "{agent} 已切换到 {model}",
   "agent.modelSwitch.toastBody": "上一个模型出现了服务商错误。",
+  "agent.modelSwitch.toastBodyReturns": { other: "上一个模型出现了服务商错误。约 {count} 分钟后会切换回来。" },
   "agent.modelSwitch.toastBodyNoLicense": "Google 表示你的账户无法使用上一个模型。",
   "agent.modelSwitch.showError": "显示错误",
   "agent.color.red": "红色",

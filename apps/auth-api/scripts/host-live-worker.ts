@@ -36,6 +36,7 @@ function probeLimiter(env: ProbeBindings): RateLimit {
 }
 
 export class MeasuredHostState extends HostState {
+  readonly #instance = crypto.randomUUID();
   #alarms = 0;
 
   constructor(ctx: DurableObjectState, env: ProbeBindings) {
@@ -52,6 +53,10 @@ export class MeasuredHostState extends HostState {
     return this.#alarms;
   }
 
+  instance(): string {
+    return this.#instance;
+  }
+
   queries(): number {
     return measuredQueries(this.ctx);
   }
@@ -64,6 +69,18 @@ export class MeasuredHostState extends HostState {
 export class PushHostState extends MeasuredHostState {
   constructor(ctx: DurableObjectState, env: ProbeBindings) {
     super(ctx, { ...env, HOST_LIVE_PUSH: "on" });
+  }
+}
+
+export class SourceHostState extends PushHostState {
+  constructor(ctx: DurableObjectState, env: ProbeBindings) {
+    super(ctx, { ...env, ...objectSource });
+  }
+}
+
+export class RolledBackHostState extends PushHostState {
+  constructor(ctx: DurableObjectState, env: ProbeBindings) {
+    super(ctx, { ...env, ...objectSource, HOST_TRUTH_MODE: "off" });
   }
 }
 
@@ -83,6 +100,8 @@ export class ThrowingHostState extends HostState {
 interface ProbeBindings extends WorkerBindings {
   readonly HOST_STATE: DurableObjectNamespace<MeasuredHostState>;
   readonly HOST_STATE_PUSH: DurableObjectNamespace<PushHostState>;
+  readonly HOST_STATE_SOURCE: DurableObjectNamespace<SourceHostState>;
+  readonly HOST_STATE_ROLLED_BACK: DurableObjectNamespace<RolledBackHostState>;
   readonly HOST_STATE_THROWS: DurableObjectNamespace<ThrowingHostState>;
   readonly ACCOUNT_LIVE: DurableObjectNamespace<MeasuredAccountLive>;
   readonly TRUTH_COUNTERS: DurableObjectNamespace<ProbeTruthCounterSink>;
@@ -93,6 +112,7 @@ interface ProbeBindings extends WorkerBindings {
 
 export type ProbeRequest =
   | { op: "sync"; id: string }
+  | { op: "sync-source"; hostId: string; rolledBack?: boolean }
   | { op: "live-calls" }
   | { op: "live-failures"; held?: boolean }
   | { op: "held-failure" }
@@ -116,6 +136,7 @@ export interface ProbeResult {
   generationKept?: boolean;
   rowsWritten?: number;
   alarms?: number;
+  instance?: string;
   closed?: number;
   releasedDecoderDrops?: boolean;
   presenceDecoded?: boolean;
@@ -142,6 +163,16 @@ async function probe(request: ProbeRequest, env: ProbeBindings, context: Executi
       "SELECT kind, SUM(count) AS count FROM host_truth_differences WHERE kind LIKE 'live.host.%' GROUP BY kind",
     ).all<{ kind: string; count: number }>();
     return { ok: true, failures: Object.fromEntries(results.map(({ kind, count }) => [kind, count])) };
+  }
+  if (request.op === "sync-source") {
+    const hosts = hostTruthStore({
+      ...env,
+      ...objectSource,
+      HOST_STATE: request.rolledBack ? env.HOST_STATE_ROLLED_BACK : env.HOST_STATE_SOURCE,
+    });
+    if (!hosts) throw new Error("The host source is off.");
+    await Effect.runPromise(hosts.sync([request.hostId], Date.now(), true));
+    return { ok: true };
   }
   if (request.op === "sync") {
     const bindings = { ...env, ...objectSource };
@@ -242,7 +273,12 @@ async function probe(request: ProbeRequest, env: ProbeBindings, context: Executi
   if (request.op === "host") {
     const objects = hostObjects(env, request.push);
     const stub = objects.get(objects.idFromName(request.hostId));
-    return { ok: true, rowsWritten: await stub.rowsWritten(), alarms: await stub.alarms() };
+    return {
+      ok: true,
+      rowsWritten: await stub.rowsWritten(),
+      alarms: await stub.alarms(),
+      instance: await stub.instance(),
+    };
   }
   const stub = env.ACCOUNT_LIVE.get(env.ACCOUNT_LIVE.idFromName(request.userId));
   return { ok: true, rowsWritten: await stub.rowsWritten() };
@@ -368,7 +404,13 @@ export default {
     if (mode === "overload") rememberD1Overload();
     if (mode === "fetch-throws" || mode === "overload")
       return handler.fetch(request, { ...env, HOST_STATE: env.HOST_STATE_THROWS });
-    const objects = hostObjects(env, request.headers.get("x-probe-push") === "on");
+    const push = request.headers.get("x-probe-push");
+    const objects =
+      push === "source"
+        ? env.HOST_STATE_SOURCE
+        : push === "rolled-back"
+          ? env.HOST_STATE_ROLLED_BACK
+          : hostObjects(env, push === "on");
     return handler.fetch(request, { ...env, HOST_STATE: objects });
   },
 };

@@ -53,6 +53,7 @@ export const messages = {
   "onboarding.provider.copilotAccount": "نماذج كثيرة مع خطة Copilot",
   "onboarding.provider.mistralAccount": "نماذج Mistral مع حساب Mistral",
   "onboarding.provider.hermesNous": "خطة Nous Portal أو إعداد Hermes الخاص بك",
+  "onboarding.provider.museCodePlan": "خطة Muse Code أو مفتاح Meta API",
   "onboarding.provider.inceptionKey": "نماذج Mercury مع مفتاح API من Inception",
   "onboarding.provider.deepseekKey": "نماذج DeepSeek مع مفتاح API من DeepSeek",
   "onboarding.provider.openrouterKey": "نماذج كثيرة مع مفتاح API من OpenRouter",
@@ -128,8 +129,9 @@ export const messages = {
   "onboarding.chat.placeholder": "الاسم (اختياري)",
   "onboarding.chat.greet": "سعدت بلقائك يا {name}!",
   "onboarding.history.privacy":
-    "يمكنني استخدام اشتراكك. أنظر أيضًا إلى محادثاتك الأخيرة على هذا الكمبيوتر لأقترح مساعدين بالذكاء الاصطناعي. تبقى محادثاتك هنا.",
+    "يمكنني استخدام اشتراكك. يقرأ الذكاء الاصطناعي في اشتراكك أيضًا محادثاتك الأخيرة من هذا الكمبيوتر لينشئ لك مساعدين. لا يحصل عليها أحد آخر.",
   "onboarding.history.question": "من تريد أن أضيف إلى فريقك؟",
+  "onboarding.history.preparing": "أجهّز فريقك…",
   "onboarding.history.found":
     "اخترتهم بناءً على محادثاتك الأخيرة في {provider}. كل وكيل هو مساعد ذكاء اصطناعي لنوع واحد من العمل.",
   "onboarding.history.mixed": "اخترتهم بناءً على محادثاتك الأخيرة في {provider} وعلى هدفك.",

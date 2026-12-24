@@ -54,6 +54,7 @@ const RAIL_PINNED_BY_DEFAULT: ReadonlySet<PageRailPinnablePage> = new Set([
   "workflows",
   "usage",
   "library",
+  "game-studio",
   "crm",
   "email",
 ]);

@@ -18,9 +18,10 @@ import { showConfirmSheet } from "@/shared/lib/state-feedback";
 import { useText } from "@/shared/lib/text";
 import { MIRROR_IN_RTL } from "@/shared/lib/text-direction";
 import { ArrowUpToLine, CornerDownRight, ExternalLink, GitBranch, Pencil, Trash2 } from "@/shared/ui/icons";
-import { AttachmentThumbnail, showsAsImage, useAttachmentFile } from "../components/attachment-preview";
+import { AttachmentThumbnail, useAttachmentFile } from "../components/attachment-preview";
 import { useQueuedChat } from "../context/queued-messages-context";
-import { queuedMessageLocks, queuedMessagePreview } from "../model/queued-message-view";
+import { showsAsImage } from "../model/attachment-groups";
+import { queuedMessageLocks, queuedMessagePreview, queueWait } from "../model/queued-message-view";
 
 const TASK_ROUTE = "task/[taskId]";
 
@@ -52,6 +53,7 @@ export function QueuedMessageActionsScreen() {
     online: queue.online,
     held,
   });
+  const wait = heldForEdit ? null : queueWait(delivery, queue);
   const head = queue.queued[0];
   const headEdited = Boolean(head && head.id !== delivery.id && (head.editing || held?.id === head.id));
   const finish = (action: Promise<boolean>) => {
@@ -159,6 +161,7 @@ export function QueuedMessageActionsScreen() {
         </SettingsSection>
       )}
 
+      {wait ? <SettingsNote>{t(wait.reason)}</SettingsNote> : null}
       {editedElsewhere ? <SettingsNote>{t("mobile.chat.queue.editedElsewhere")}</SettingsNote> : null}
       {queue.activeTurnId ? null : (
         <SettingsNote>

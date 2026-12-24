@@ -78,6 +78,10 @@ export const messages = {
   "workflow.node.result.title": "Resultaat",
   "workflow.node.result.copy": "Resultaat kopiëren",
   "workflow.node.result.empty": "Geen uitvoer",
+  "workflow.node.startWait.retry": "{provider} is niet gestart. OpenBot probeert het om {time} opnieuw.",
+  "workflow.node.startWait.notReady":
+    "{provider} is niet klaar voor gebruik. Deze stap start zodra {provider} klaar is. Open Aanbieders op de computer waarop OpenBot draait om dit te controleren.",
+  "workflow.node.result.inputShortened": "De invoer was te lang. Deze stap kreeg niet alles.",
   "workflow.node.result.yes": "Ja",
   "workflow.node.result.no": "Nee",
   "workflow.node.result.list": "Resultaten",
@@ -108,6 +112,7 @@ export const messages = {
   "workflow.agent.run": "Stap uitvoeren",
   "workflow.agent.task": "Taak",
   "workflow.agent.taskPlaceholder": "Vertel de agent wat hij moet doen",
+  "workflow.agent.runInThread": "Uitvoeren in een aparte thread",
   "workflow.agent.pill": "Agent: {name}",
   "workflow.agent.choose": "Kies agent",
   "workflow.agent.removed": "Agent verwijderd",
@@ -388,7 +393,7 @@ export const messages = {
   "workflow.github.event.issue.closed": "Issue gesloten",
   "workflow.github.event.issue.labeled": "Issue gelabeld",
   "workflow.github.event.pr.opened": "Pull request geopend",
-  "workflow.github.event.pr.updated": "Nieuwe commits",
+  "workflow.github.event.pr.updated": "Pull request-commits",
   "workflow.github.event.pr.reviewRequested": "Review gevraagd",
   "workflow.github.event.pr.reviewSubmitted": "Review ingediend",
   "workflow.github.event.pr.checksFailed": "Checks mislukt",
@@ -414,6 +419,8 @@ export const messages = {
   "workflow.github.alert.missing": "OpenBot kan {repository} niet zien op GitHub.",
   "workflow.github.alert.readOnly": "OpenBot kan issues en pull requests in {repository} niet wijzigen.",
   "workflow.github.alert.eventsOff": "GitHub stuurt nog geen events van {repository}.",
+  "workflow.github.alert.notReceiving":
+    "OpenBot ontvangt nu geen events van {repository}. Nieuwe events starten geen runs tot de verbinding terug is.",
   "workflow.github.alert.noEvent":
     "De trigger is geen GitHub-event. Kies een repository en neem het nummer uit de invoer.",
   "workflow.github.alert.pullRequestOnly": "{action} werkt alleen bij pull requests. De trigger start bij issues.",

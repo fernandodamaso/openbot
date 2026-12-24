@@ -154,13 +154,14 @@ interface MentionContext {
   trigger: "@" | "$";
 }
 
-const DICTATION_INTERIM_WORDS = 2;
+const DICTATION_INTERIM_WORDS = 6;
 const EMPTY_TABS: ComposerBrowserTab[] = [];
 const EMPTY_THREADS: ComposerThread[] = [];
 const THREAD_SEARCH_MIN_QUERY = 3;
 const THREAD_SEARCH_DELAY_MS = 150;
 const THREAD_SEARCH_ROWS = 5;
 const APP_ROWS = 3;
+const SKILL_ROW_STEP = 200;
 const PASTED_TEXT_FILE_NAME = "pasted-text.txt";
 const OFFICE_CLIPBOARD_HTML_MARKER = "urn:schemas-microsoft-com:office";
 
@@ -224,6 +225,7 @@ export function ComposerEditor(props: ComposerEditorProps) {
   const tokenText = createMemo(resolve);
   const [mention, setMention] = createSignal<MentionContext | null>(null);
   const [activeOption, setActiveOption] = createSignal(0);
+  const [skillRows, setSkillRows] = createSignal(SKILL_ROW_STEP);
   const [requestedMentionStart, setRequestedMentionStart] = createSignal<number | null>(null);
   const [attachmentTooltip, setAttachmentTooltip] = createSignal<{
     anchor: HTMLElement;
@@ -381,7 +383,7 @@ export function ComposerEditor(props: ComposerEditorProps) {
           options: [
             ...matchingSkills().map((match) => ({ type: "skill" as const, ...match })),
             ...matchingMcpServers().map((server) => ({ type: "mcp" as const, server })),
-          ],
+          ].slice(0, skillRows()),
         },
       ].filter((section) => section.options.length > 0);
     if (trigger !== "@") return [];
@@ -424,6 +426,14 @@ export function ComposerEditor(props: ComposerEditorProps) {
   });
   const titledSections = () => (pickerSections().length > 1 ? pickerSections().length : 0);
   const matchingOptions = createMemo(() => pickerSections().flatMap((section) => section.options));
+  const optionIndexes = createMemo(
+    () => new Map(matchingOptions().map((option, index) => [pickerOptionKey(option), index])),
+  );
+  const hasMoreSkillRows = () =>
+    mention()?.trigger === "$" && matchingSkills().length + matchingMcpServers().length > skillRows();
+  function showMoreSkillRows() {
+    if (hasMoreSkillRows()) setSkillRows((rows) => rows + SKILL_ROW_STEP);
+  }
   const activePickerValue = createMemo(() => {
     const option = matchingOptions()[activeOption()];
     return option ? new Set([pickerOptionKey(option)]) : new Set<string>();
@@ -448,9 +458,15 @@ export function ComposerEditor(props: ComposerEditorProps) {
   const descriptionMatchQuery = (option: PickerOption) =>
     option.type === "tab" || (option.type === "thread" && option.snippet !== undefined) ? pickerQuery() : "";
   let releasePickerList: (() => void) | undefined;
+  let pickerList: HTMLElement | undefined;
   const bindPickerList = (list: HTMLElement) => {
     releasePickerList?.();
-    const stops = [trackPickerScrollFades(list), trackEnteringPickerRows(list)];
+    pickerList = list;
+    const stops = [
+      trackPickerScrollFades(list),
+      trackEnteringPickerRows(list),
+      onScrollNearEnd(list, showMoreSkillRows),
+    ];
     releasePickerList = () => {
       for (const stop of stops) stop();
     };
@@ -767,6 +783,8 @@ export function ComposerEditor(props: ComposerEditorProps) {
       return;
     setMention(next);
     setActiveOption(0);
+    setSkillRows(SKILL_ROW_STEP);
+    if (pickerList) pickerList.scrollTop = 0;
   }
 
   function openSkillPicker() {
@@ -1278,7 +1296,7 @@ export function ComposerEditor(props: ComposerEditorProps) {
                 <span
                   class="composer-dictation-word"
                   data-interim={
-                    !props.dictation?.final && index() >= dictationWords().length - DICTATION_INTERIM_WORDS
+                    props.dictation?.final || index() >= dictationWords().length - DICTATION_INTERIM_WORDS
                       ? ""
                       : undefined
                   }
@@ -1349,8 +1367,7 @@ export function ComposerEditor(props: ComposerEditorProps) {
                 }}
                 renderItem={(item) => {
                   const option = item.rawValue;
-                  const optionIndex = () =>
-                    matchingOptions().findIndex((candidate) => pickerOptionKey(candidate) === item.key);
+                  const optionIndex = () => optionIndexes().get(pickerOptionKey(option)) ?? -1;
                   const badge = pickerOptionBadge(option, t);
                   return (
                     <Listbox.Item
@@ -1435,7 +1452,7 @@ export function ComposerEditor(props: ComposerEditorProps) {
             </Show>
             <Show when={skillProblems().length > 0}>
               <div class="mention-picker-problems" role="status">
-                <For each={skillProblems()}>
+                <For each={skillProblems().slice(0, SKILL_ROW_STEP)}>
                   {(skill) => (
                     <p class="mention-picker-skill-problem">
                       {t("composer.picker.skillProblem", {
@@ -1457,6 +1474,14 @@ export function ComposerEditor(props: ComposerEditorProps) {
       </Show>
     </div>
   );
+}
+
+function onScrollNearEnd(list: HTMLElement, showMore: () => void): () => void {
+  const check = () => {
+    if (list.scrollHeight - list.scrollTop < 3 * list.clientHeight) showMore();
+  };
+  list.addEventListener("scroll", check, { passive: true });
+  return () => list.removeEventListener("scroll", check);
 }
 
 function threadMessagePreview(body: string): string {

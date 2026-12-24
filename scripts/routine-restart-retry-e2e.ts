@@ -4,7 +4,8 @@ import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { DatabaseSync } from "node:sqlite";
-import { AGENT_PROVIDERS, type RoutineRun } from "@openbot/contracts/ipc";
+import { AGENT_PROVIDERS, isNoAnswerNotice, type RoutineRun } from "@openbot/contracts/ipc";
+import { sourceText } from "@openbot/i18n/source";
 import { Effect } from "effect";
 import type { AgentBrowserHost } from "../src/backend/agent/turn-lifecycle";
 import { completeLines } from "./complete-lines";
@@ -460,6 +461,23 @@ try {
   );
   pass("The cut-off skip routine run stays interrupted", skipped.status === "interrupted", skipped.status);
   pass("The skip routine does not run again", turns(SKIP_INSTRUCTION).length === 1);
+  pass(
+    "The cut-off skip routine run says that OpenBot restarted",
+    skipped.error === sourceText("error.agent.routineRestarted"),
+    String(skipped.error),
+  );
+  const skipThread = service.agents.listTasks(mail.id).tasks.find((task) => task.routineId === skip.id);
+  assert.ok(skipThread);
+  const stopNotices = service.agents.readTask(mail.id, skipThread.id).messages.filter(isNoAnswerNotice);
+  const skipTurnId = service.mailbox.getDelivery(skipped.deliveryId ?? "")?.delivery.turnId;
+  pass(
+    "The thread shows the reason one time, in the turn that stopped",
+    stopNotices.length === 1 &&
+      stopNotices[0]?.text === skipped.error &&
+      !!skipTurnId &&
+      stopNotices[0]?.turnId === skipTurnId,
+    JSON.stringify(stopNotices.map(({ text, turnId }) => ({ text, turnId }))),
+  );
   pass("The cut-off one-time routine run finishes after the restart", reminderDone.status === "succeeded");
   pass(
     "The one-time routine runs one more time, with the note",

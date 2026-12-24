@@ -11,6 +11,8 @@ export const messages = {
   "error.attachment.unavailable": "File ini sudah tidak tersedia.",
   "error.attachment.noApp":
     "Tidak ada aplikasi di komputer ini yang membuka file ini. Unduh, lalu buka dari pengelola file.",
+  "error.attachment.downloadsUnavailable":
+    "OpenBot tidak dapat menemukan atau membuat folder Unduhan. Periksa folder tersebut, lalu coba lagi.",
   "error.attachment.tooMany": "Pilih maksimal {limit} file.",
   "error.attachment.mediaUnsupported":
     "Server ini tidak mendukung lampiran MP3 atau MOV. Perbarui OpenBot di host dan coba lagi.",

@@ -223,7 +223,7 @@ function review(pair: ReturnType<typeof prepare>, variant: Variant, index: numbe
     const result = run(headSha, {
       ...pullRequest,
       exitCode: null,
-      env: { FULL_REVIEW: "true", GITHUB_REPOSITORY: "offline/review", REVIEW_TIMEOUT_MS: "900000" },
+      env: { FULL_REVIEW: "true", GITHUB_REPOSITORY: "offline/review", REVIEW_TIMEOUT_MS: "2700000" },
     });
     const { data, meta } = result.posted();
     const { tokens, seconds, toolCalls } = meta;

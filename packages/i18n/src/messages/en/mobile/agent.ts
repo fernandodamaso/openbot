@@ -59,6 +59,8 @@ export const messages = defineMessages("mobile.agent", {
   "mobile.agent.menu.actionFailed": "The server could not complete this action. Please try again.",
   "mobile.agent.menu.deleteTitle": "Delete {name}?",
   "mobile.agent.menu.deleteBody": "This removes the agent from this server.",
+  "mobile.agent.menu.deleteBodyWithProviderHistory":
+    "This removes the agent and its OpenBot conversation from the app. Its queue, memories, routines, and workspace are deleted. The connected CLI provider's history of its chats is deleted too. Codex only archives its chats, and some provider history can stay.",
   "mobile.agent.menu.markRead": "Mark read",
   "mobile.agent.menu.markUnread": "Mark unread",
   "mobile.agent.menu.mute": "Mute",
@@ -187,6 +189,8 @@ export const messages = defineMessages("mobile.agent", {
   "mobile.agent.record.saveFailed": "Could not save changes. Try again.",
   "mobile.agent.record.testFailed": "Could not start the test run.",
   "mobile.agent.record.memory": "Memory",
+  "mobile.agent.record.memoryTooLong":
+    "Shorten the memory to {limit} characters, or split it into several memories. A longer memory is not saved.",
   "mobile.agent.record.deleteMemoryTitle": "Delete memory?",
   "mobile.agent.record.deleteMemoryBody": "This memory will be removed.",
   "mobile.agent.record.deleteMemory": "Delete memory",
@@ -348,6 +352,8 @@ export const messages = defineMessages("mobile.agent", {
   "mobile.agent.runtime.accountApiKeyNumbered": "API key {number}",
   "mobile.agent.runtime.accountApiKey": "API key",
   "mobile.agent.runtime.accountUnsupported": "This host cannot change the agent account from a remote device.",
+  "mobile.agent.record.model.agent": "Same as agent ({model}, {effort})",
+  "mobile.agent.record.model.own": "Another model",
   "mobile.agent.runtime.model": "Model",
   "mobile.agent.runtime.reasoning": "Reasoning",
   "mobile.agent.runtime.effort.none": "None",
@@ -359,6 +365,7 @@ export const messages = defineMessages("mobile.agent", {
   "mobile.agent.runtime.effort.max": "Max",
   "mobile.agent.runtime.effort.ultra": "Ultra",
   "mobile.agent.runtime.effort.persistent": "Persistent",
+  "mobile.agent.runtime.effortFixed": "{effort}, set by {provider}",
   "mobile.agent.runtime.loadingModels": "Loading models…",
   "mobile.agent.runtime.noModels": "No models available for this provider.",
   "mobile.agent.runtime.searchModels": "Search models",
@@ -407,8 +414,13 @@ export const messages = defineMessages("mobile.agent", {
   "mobile.agent.backupModels.intro":
     "When {model} reaches its usage limit before {name} starts to write, {name} asks you which model to use.",
   "mobile.agent.backupModels.introAutomatic":
-    "When {model} reaches its usage limit or spending limit, {name} switches to the first available model in the order. {name} also switches when {model} fails with a provider error before {name} starts to write.",
+    "When {model} reaches its usage limit or spending limit, {name} switches to the first available model in the order. {name} can also switch when {model} fails with a provider error.",
+  "mobile.agent.backupModels.introLowUsage":
+    "When {model} has {percent} or less of a usage limit left, {name} starts the next message on the first available model in the order. It goes back to {model} after the reset. {name} can also switch when {model} fails with a provider error.",
   "mobile.agent.backupModels.ask": "Ask before switching",
+  "mobile.agent.backupModels.switchAt": "Switch at",
+  "mobile.agent.backupModels.switchAtLimit": "At the limit",
+  "mobile.agent.backupModels.switchAtPercent": "{percent} left",
   "mobile.agent.backupModels.order": "Order",
   "mobile.agent.backupModels.empty": "No order set. {name} offers each available model.",
   "mobile.agent.backupModels.add": "Add backup model",
@@ -426,7 +438,7 @@ export const messages = defineMessages("mobile.agent", {
     "When a usage limit stops {name} after it starts to work, {name} continues the same work on the first available model in the order. It goes back to {model} when the limit ends, or 10 minutes after a provider error.",
   "mobile.agent.busyMessage.label": "While working",
   "mobile.agent.busyMessage.footer":
-    "What a message from you or another agent does when it arrives while the agent works. Queue keeps it until the turn ends. Steer gives it to the agent during the turn.",
+    "What a message from you or another agent does when it arrives while the agent works. Queue keeps it until the turn ends. Steer gives it to the agent during the turn. While the agent works on another agent’s request, your message waits in the queue.",
   "mobile.agent.busyMessage.queue": "Queue",
   "mobile.agent.busyMessage.steer": "Steer",
   "mobile.agent.busyMessage.hostDefaultQueue": "Host default (Queue)",

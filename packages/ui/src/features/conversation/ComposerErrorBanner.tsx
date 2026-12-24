@@ -4,6 +4,7 @@ import { ComposerNotice } from "./ComposerNotice";
 
 export function ComposerErrorBanner(props: {
   message: string;
+  detail?: string | undefined;
   title?: string | undefined;
   tone?: "warning" | "danger";
   reference?: string | null | undefined;
@@ -22,7 +23,7 @@ export function ComposerErrorBanner(props: {
     <ComposerNotice
       tone={props.tone ?? "danger"}
       title={props.title}
-      body={props.message}
+      body={props.detail ? `${props.message} ${props.detail}` : props.message}
       reference={props.reference}
       conversationKey={props.conversationKey}
       action={props.action}

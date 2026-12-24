@@ -65,13 +65,15 @@ export function useVoiceRecording(
   const chunks = useRef<Uint8Array[]>([]);
   const stopper = useRef<((keep: boolean) => void) | null>(null);
   const busy = useRef(false);
+  const closed = useRef(false);
 
-  useEffect(
-    () => () => {
+  useEffect(() => {
+    closed.current = false;
+    return () => {
+      closed.current = true;
       stopper.current?.(false);
-    },
-    [],
-  );
+    };
+  }, []);
 
   const save = async (pcm: Uint8Array) => {
     const { t } = currentText();
@@ -105,7 +107,14 @@ export function useVoiceRecording(
     if (!native || !startCapture || busy.current) return;
     busy.current = true;
     onError(null);
-    const permission = await speechRecognition?.requestMicrophonePermissionsAsync();
+    const permission = await speechRecognition?.requestMicrophonePermissionsAsync().catch((cause: unknown) => {
+      busy.current = false;
+      throw cause;
+    });
+    if (closed.current) {
+      busy.current = false;
+      return;
+    }
     if (!permission?.granted) {
       busy.current = false;
       showPermissionSheet("microphone");

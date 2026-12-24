@@ -13,7 +13,9 @@ export const SETTING_NAME_KEYS = [
   "server.settings.membersTitle",
   "server.settings.memoryTitle",
   "server.settings.providersTitle",
+  "server.settings.rolesTitle",
   "server.settings.transferTitle",
+  "server.settings.updatesTitle",
   "server.settings.vaultTitle",
 ] as const satisfies readonly (keyof AppMessages)[];
 
@@ -22,10 +24,12 @@ export const PHONE_SETTING_NAME_KEYS = [
   "mobile.server.drawer.serverSettings",
   "mobile.server.incomingMcp.title",
   "mobile.server.route.agents",
+  "mobile.server.route.roles",
   "mobile.server.settings.importAgents",
   "mobile.server.settings.members",
   "mobile.server.settings.providers",
   "mobile.server.settings.transfer",
+  "mobile.server.settings.updates",
   "mobile.server.settings.vault",
 ] as const satisfies readonly (keyof AppMobileMessages)[];
 

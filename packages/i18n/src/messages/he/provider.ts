@@ -144,7 +144,7 @@ export const messages = {
     "{name} מפעיל את נקודות הקצה המותאמות שלך. המודלים שלהן נמצאים בכרטיסייה מותאם אישית.",
   "provider.picker.showCustomModels": "הצגת מודלים",
   "provider.picker.museNoModels":
-    "Muse לא שלח מודלים עבור החשבון הזה. ייתכן ש-Muse אינו זמין במדינה שבה הסוכן הזה פועל. בחר מודל מספק אחר.",
+    "Muse Code לא שלח מודלים עבור החשבון הזה. ייתכן ש-Muse Code אינו זמין במדינה שבה הסוכן הזה פועל. בחר מודל מספק אחר.",
   "provider.picker.customEmpty":
     "אפשר להוסיף נקודת קצה תואמת OpenAI — שרת מודלים במחשב הזה, או כל שירות עם כתובת בסיס ומפתח.",
   "provider.picker.customPending":
@@ -157,6 +157,7 @@ export const messages = {
   "provider.picker.usageLimitResets": "{limit} · מתאפס {time}",
   "provider.picker.usageLimitLabel": "{name}, הגעת למגבלת השימוש",
   "provider.picker.usageLimitResetsLabel": "{name}, הגעת למגבלת השימוש, מתאפס {time}",
+  "provider.picker.thinking": "חשיבה",
   "provider.picker.effort": "מאמץ",
   "provider.picker.effortLabel": "מאמץ החשיבה של הסוכן",
   "provider.picker.effortFixed": "{effort}, נקבע על ידי {provider}",
@@ -186,8 +187,8 @@ export const messages = {
   "provider.effort.max": "מרבי",
   "provider.effort.ultra": "אולטרה",
   "provider.effort.persistent": "מתמשך",
-  "provider.museKey.title": "מפתח Meta API עבור Muse",
-  "provider.museKey.description": "אפשר לשמור מפתח Meta API במארח, או להתחבר באמצעות ה-CLI של Muse.",
+  "provider.museKey.title": "מפתח Meta API עבור Muse Code",
+  "provider.museKey.description": "אפשר לשמור מפתח Meta API במארח, או להתחבר באמצעות ה-CLI של Muse Code.",
   "provider.museKey.label": "מפתח Meta API",
   "provider.geminiKey.title": "מפתח Gemini API",
   "provider.geminiKey.description":
@@ -315,6 +316,9 @@ export const messages = {
   "provider.settings.noMatch": "אין ספק שתואם ל-״{query}״.",
   "provider.settings.noConnectedMatch": "אין ספק מחובר שתואם ל-״{query}״.",
   "provider.settings.defaultHint": "סוכנים חדשים מתחילים עם הספק הזה.",
+  "provider.settings.defaultModel": "מודל ברירת מחדל",
+  "provider.settings.defaultModelHint": "סוכנים חדשים מתחילים עם המודל הזה.",
+  "provider.settings.useRecommended": "שימוש במומלץ",
   "provider.settings.accountsWaiting": {
     one: "{accounts} · אחד דורש התחברות",
     two: "{accounts} · שניים דורשים התחברות",
@@ -365,7 +369,8 @@ export const messages = {
   "provider.settings.claudeKeyAlternative":
     "או להשתמש במפתח Anthropic API. הוא עובד בלי תוכנית Claude, ו-Anthropic מחייבת כל בקשה למפתח.",
   "provider.settings.claudePlanHint": "כניסה ל-Claude דורשת תוכנית Claude שכוללת את Claude Code.",
-  "provider.settings.museKeyInUse": "Muse משתמש במפתח הזה, לא בהתחברות שלך. כדי להשתמש בהתחברות, יש להסיר את המפתח.",
+  "provider.settings.museKeyInUse":
+    "Muse Code משתמש במפתח הזה, לא בהתחברות שלך. כדי להשתמש בהתחברות, יש להסיר את המפתח.",
   "provider.settings.addKey": "הוספת מפתח",
   "provider.settings.changeKey": "החלפת מפתח",
   "provider.settings.runtime": "סביבת ריצה",
@@ -464,8 +469,7 @@ export const messages = {
   "provider.settings.useTitle": "שימוש ב-{name}",
   "provider.settings.deleteTitle": "מחיקת {name}",
   "provider.settings.deleteOn": "מכבה את {name} ומוחק את ה-CLI ש-OpenBot הוריד. חשבונות, התחברויות וסוכנים נשארים.",
-  "provider.settings.deleteOff":
-    "מוחק את ה-CLI ש-OpenBot הוריד עבור {name} ({size}). חשבונות, התחברויות וסוכנים נשארים.",
+  "provider.settings.deleteOff": "מוחק את ה-CLI ש-OpenBot הוריד ({size}). חשבונות, התחברויות וסוכנים נשארים.",
   "provider.settings.removeDownloadFailed": "לא ניתן להסיר את ההורדה.",
   "provider.settings.endpoints": "נקודות קצה",
   "provider.settings.noEndpoints": "אין נקודות קצה.",

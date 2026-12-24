@@ -124,6 +124,10 @@ export const messages = {
   "agent.error.providerNamed": "{provider} hatası",
   "agent.modelSwitch.toastTitle": "{agent}, {model} modeline geçti",
   "agent.modelSwitch.toastBody": "Önceki modelde sağlayıcı hatası oluştu.",
+  "agent.modelSwitch.toastBodyReturns": {
+    one: "Önceki modelde sağlayıcı hatası oluştu. Yaklaşık {count} dakika sonra bu modele geri dönülür.",
+    other: "Önceki modelde sağlayıcı hatası oluştu. Yaklaşık {count} dakika sonra bu modele geri dönülür.",
+  },
   "agent.modelSwitch.toastBodyNoLicense": "Google, hesabınızın önceki modeli kullanamayacağını söylüyor.",
   "agent.modelSwitch.showError": "Hatayı göster",
   "agent.color.red": "Kırmızı",

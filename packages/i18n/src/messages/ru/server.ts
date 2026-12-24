@@ -33,6 +33,7 @@ export const messages = {
   "server.connection.panelsFailed": "Не удалось загрузить некоторые панели рабочего пространства. Повторите попытку.",
   "server.connection.retry": "Повторить",
   "server.connection.manage": "Открыть настройки",
+  "server.connection.switchAccount": "Сменить аккаунт",
   "server.connection.restored": "Подключение к {name} восстановлено",
   "server.connection.details": "Подробности",
 
@@ -381,6 +382,10 @@ export const messages = {
   "server.settings.experimentalCrm": "CRM",
   "server.settings.experimentalCrmDescription":
     "Показывать страницу CRM владельцам и администраторам, разрешить агентам читать CRM и синхронизировать Stripe. При выключении данные сохраняются.",
+  "server.settings.appStudio": "App Studio",
+  "server.settings.appStudioDescription":
+    "Показывать App Studio всем участникам этого сервера. Там можно создавать приложения в чате. При выключении приложения сохраняются. Участники на других компьютерах увидят изменение после повторного подключения.",
+  "server.settings.appStudioLoadFailed": "Не удалось загрузить настройку App Studio этого сервера.",
   "server.settings.backgroundCompaction": "Фоновое сжатие",
   "server.settings.backgroundCompactionDescription":
     "Агенты Claude и Pi готовят сжатие во время работы, поэтому длинный чат его не ждёт. Каждое подготовленное сжатие — это ещё один вызов модели.",
@@ -502,6 +507,9 @@ export const messages = {
     other: "Каждые {count} хода",
   },
   "server.settings.memoryReviewLoadFailed": "Не удалось загрузить настройку проверки памяти.",
+  "server.settings.skillLimit": "Навыков на агента",
+  "server.settings.skillLimitDescription": "Сколько навыков может быть у каждого агента на этом сервере.",
+  "server.settings.skillLimitLoadFailed": "Не удалось загрузить лимит навыков этого сервера.",
   "server.settings.skillLearning": "Обучение навыкам",
   "server.settings.skillLearningDescription": "Сохраняют ли агенты на этом сервере то, чему научились, как навыки.",
   "server.settings.skillLearningAutomatic": "Автоматически",
@@ -533,6 +541,14 @@ export const messages = {
   "server.settings.hostKeyChanged": "Последнее изменение",
   "server.settings.hostKeyChangedDescription": "{date}. Предыдущий и новый ключи подписали это изменение.",
   "server.settings.hostKeyOwnerOnly": "Сменить ключ сервера может только владелец.",
+  "server.settings.newServerTitle": "Сделать новым сервером",
+  "server.settings.newServerDescription":
+    "Используйте это, если этот компьютер скопирован с другого компьютера, например Ассистентом миграции, и два компьютера не видят серверы друг друга.",
+  "server.settings.newServerAction": "Новый сервер",
+  "server.settings.newServerConfirmTitle": "Сделать этот компьютер новым сервером?",
+  "server.settings.newServerConfirmDescription":
+    "Этот компьютер получит новую идентификацию сервера. Его агенты, чаты и файлы останутся здесь. Старый сервер останется на другом компьютере вместе с участниками, приглашениями, кредитами, размещёнными сайтами, ссылками вебхуков, связями с другими серверами и подключениями к Slack, Discord и Telegram. На новом сервере снова пригласите людей, разместите сайты и подключите серверы и чат-приложения.",
+  "server.settings.newServerDone": "Этот компьютер теперь новый сервер",
   "server.settings.removeTitle": "Удалить сервер",
   "server.settings.removeDescription":
     "Удалить этот сервер из сервиса аккаунтов для всех участников. Используйте, когда его компьютер больше недоступен.",
@@ -676,6 +692,22 @@ export const messages = {
     other:
       "На этом сервере максимальное число участников: {count}. Удалите участника, чтобы пригласить нового человека.",
   },
+  "server.invite.planFull": {
+    one: "Лимит участников по тарифу этого сервера, включая владельца: {count}. Чтобы пригласить больше людей, смените тариф в разделе «Платежи».",
+    few: "Лимит участников по тарифу этого сервера, включая владельца: {count}. Чтобы пригласить больше людей, смените тариф в разделе «Платежи».",
+    many: "Лимит участников по тарифу этого сервера, включая владельца: {count}. Чтобы пригласить больше людей, смените тариф в разделе «Платежи».",
+    other:
+      "Лимит участников по тарифу этого сервера, включая владельца: {count}. Чтобы пригласить больше людей, смените тариф в разделе «Платежи».",
+  },
+  "server.invite.planFullAskOwner": {
+    one: "Лимит участников по тарифу этого сервера, включая владельца: {count}. Чтобы пригласить больше людей, попросите владельца сменить тариф.",
+    few: "Лимит участников по тарифу этого сервера, включая владельца: {count}. Чтобы пригласить больше людей, попросите владельца сменить тариф.",
+    many: "Лимит участников по тарифу этого сервера, включая владельца: {count}. Чтобы пригласить больше людей, попросите владельца сменить тариф.",
+    other:
+      "Лимит участников по тарифу этого сервера, включая владельца: {count}. Чтобы пригласить больше людей, попросите владельца сменить тариф.",
+  },
+  "server.invite.planFullLicense":
+    "В вашей лицензии нет свободных мест, поэтому новый человек также добавит в лицензию 1 пользователя.",
   "server.invite.qrLabel": "QR-код для приглашения",
   "server.invite.qrDescription": "Чтобы вступить на этот сервер, отсканируйте код в OpenBot Mobile.",
   "server.invite.accepted": "Вы приняли приглашение",
@@ -822,6 +854,8 @@ export const messages = {
   "server.update.dialog.downloadPreparing": "Подготовка к скачиванию…",
   "server.update.dialog.downloadRunning": "{progress} · Агенты продолжают работать.",
   "server.update.dialog.downloadDone": "Скачано.",
+  "server.update.dialog.downloadFailed":
+    "Последнее скачивание не удалось. Если ошибка повторится, обратитесь к администратору хоста.",
   "server.update.dialog.restartStep": "Перезапустить {name}",
   "server.update.dialog.restartPending": "Участники потеряют соединение примерно на минуту.",
   "server.update.dialog.restartWaiting": "Ожидание завершения: {reasons}.",

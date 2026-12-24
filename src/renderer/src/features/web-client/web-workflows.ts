@@ -167,7 +167,6 @@ export interface WebWorkflowHostOptions {
   request: () => TeamApiRequest;
   capabilities: () => readonly string[];
   admin: () => boolean;
-  hostName: () => string | undefined;
   onHostEvent: (listener: (event: AgentEvent | TeamRealtimeEvent) => void) => () => void;
   onReconnect: (listener: () => void) => () => void;
   setSpot: (input: WorkflowSpotInput) => void;
@@ -605,7 +604,6 @@ export function webWorkflowHost(options: WebWorkflowHostOptions): WorkflowHost {
       return loaded(previews, attachmentId, "image", "thumbnail", key);
     },
     githubConnector: options.githubConnector,
-    hostName: options.hostName,
     remote: () => true,
     openUrl: openWebLink,
   };

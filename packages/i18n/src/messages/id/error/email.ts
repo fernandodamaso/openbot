@@ -7,6 +7,8 @@ export const messages = {
   "error.email.auth": "Server email tidak menerima nama pengguna dan kata sandi ini.",
   "error.email.appPassword":
     "Penyedia ini memerlukan kata sandi aplikasi, bukan kata sandi biasa. Buat kata sandi aplikasi di pengaturan akun dan gunakan di sini.",
+  "error.email.appPasswordRefused":
+    "Penyedia tidak menerima nama pengguna atau kata sandi aplikasi. Periksa keduanya: kata sandi biasa tidak berfungsi, dan nama pengguna di Pengaturan server bisa berbeda dari alamat email.",
   "error.email.oauthOnly":
     "Penyedia ini hanya menerima metode masuknya sendiri, bukan kata sandi. OpenBot belum dapat terhubung dengannya.",
   "error.email.network":

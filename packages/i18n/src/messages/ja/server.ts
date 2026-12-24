@@ -32,6 +32,7 @@ export const messages = {
   "server.connection.panelsFailed": "一部のワークスペースパネルを読み込めませんでした。もう一度お試しください。",
   "server.connection.retry": "再試行",
   "server.connection.manage": "設定を開く",
+  "server.connection.switchAccount": "アカウントを切替",
   "server.connection.restored": "{name} への接続が回復しました",
   "server.connection.details": "詳細",
 
@@ -367,6 +368,10 @@ export const messages = {
   "server.settings.experimentalCrm": "CRM",
   "server.settings.experimentalCrmDescription":
     "オーナーと管理者に CRM ページを表示し、エージェントが CRM を読めるようにして、Stripe と同期します。オフにしてもデータは残ります。",
+  "server.settings.appStudio": "App Studio",
+  "server.settings.appStudioDescription":
+    "このサーバーのすべてのメンバーに App Studio を表示します。チャットでアプリを作れます。オフにしてもアプリは残ります。ほかのコンピューターのメンバーには、次に接続したときに反映されます。",
+  "server.settings.appStudioLoadFailed": "このサーバーの App Studio の設定を読み込めませんでした。",
   "server.settings.backgroundCompaction": "バックグラウンド圧縮",
   "server.settings.backgroundCompactionDescription":
     "Claude と Pi のエージェントは作業中に圧縮を準備するため、長いチャットが圧縮を待ちません。準備した圧縮ごとにモデル呼び出しが 1 回増えます。",
@@ -479,6 +484,9 @@ export const messages = {
   "server.settings.memoryReviewOff": "オフ",
   "server.settings.memoryReviewTurns": { other: "{count} ターンごと" },
   "server.settings.memoryReviewLoadFailed": "メモリーの見直しの設定を読み込めませんでした。",
+  "server.settings.skillLimit": "エージェントごとのスキル数",
+  "server.settings.skillLimitDescription": "このサーバーの各エージェントが持てるスキルの数です。",
+  "server.settings.skillLimitLoadFailed": "このサーバーのスキル数の上限を読み込めませんでした。",
   "server.settings.skillLearning": "スキル学習",
   "server.settings.skillLearningDescription": "このサーバーのエージェントが学んだことをスキルとして保存するかどうか。",
   "server.settings.skillLearningAutomatic": "自動",
@@ -510,6 +518,14 @@ export const messages = {
   "server.settings.hostKeyChanged": "最終変更",
   "server.settings.hostKeyChangedDescription": "{date}。以前のキーと新しいキーの両方がこの変更に署名しました。",
   "server.settings.hostKeyOwnerOnly": "サーバーキーを変更できるのはオーナーだけです。",
+  "server.settings.newServerTitle": "新しいサーバーにする",
+  "server.settings.newServerDescription":
+    "このコンピューターが移行アシスタントなどで別のコンピューターからコピーされ、2 台のコンピューターが互いのサーバーを表示しない場合に使います。",
+  "server.settings.newServerAction": "新しいサーバーにする",
+  "server.settings.newServerConfirmTitle": "このコンピューターを新しいサーバーにしますか？",
+  "server.settings.newServerConfirmDescription":
+    "このコンピューターに新しいサーバー ID が作成されます。エージェント、チャット、ファイルはこのコンピューターに残ります。古いサーバーは、メンバー、招待、クレジット、公開済みのサイト、Webhook リンク、他のサーバーとのリンク、Slack・Discord・Telegram との接続とともにもう一方のコンピューターに残ります。新しいサーバーでは、メンバーの招待、サイトの公開、サーバーとチャットアプリの接続をもう一度行ってください。",
+  "server.settings.newServerDone": "このコンピューターは新しいサーバーになりました",
   "server.settings.removeTitle": "サーバーを削除",
   "server.settings.removeDescription":
     "すべてのメンバーについて、このサーバーをアカウントサービスから削除します。サーバーのコンピューターが使えなくなったときに使います。",
@@ -623,6 +639,16 @@ export const messages = {
   "server.invite.full": {
     other: "このサーバーのメンバーは上限の {count} 人です。新しい人を招待するには、メンバーを削除してください。",
   },
+  "server.invite.planFull": {
+    other:
+      "このサーバーのプランのメンバー数は、オーナーを含めて {count} 人までです。さらに招待するには、「お支払い」でプランを変更してください。",
+  },
+  "server.invite.planFullAskOwner": {
+    other:
+      "このサーバーのプランのメンバー数は、オーナーを含めて {count} 人までです。さらに招待するには、オーナーにプランの変更を依頼してください。",
+  },
+  "server.invite.planFullLicense":
+    "ライセンスのユーザーに空きがないため、新しい人を招待するとライセンスにもユーザーが 1 人追加されます。",
   "server.invite.qrLabel": "招待の QR コード",
   "server.invite.qrDescription": "OpenBot Mobile でこのコードをスキャンすると、このサーバーに参加できます。",
   "server.invite.accepted": "招待が承諾されました",
@@ -766,6 +792,8 @@ export const messages = {
   "server.update.dialog.downloadPreparing": "ダウンロードを準備しています…",
   "server.update.dialog.downloadRunning": "{progress} · エージェントは作業を続けています。",
   "server.update.dialog.downloadDone": "ダウンロードしました。",
+  "server.update.dialog.downloadFailed":
+    "前回のダウンロードは失敗しました。もう一度失敗した場合は、ホストの管理者に連絡してください。",
   "server.update.dialog.restartStep": "{name} を再起動",
   "server.update.dialog.restartPending": "メンバーの接続が約 1 分間切れます。",
   "server.update.dialog.restartWaiting": "{reasons} の完了を待っています。",

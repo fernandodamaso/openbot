@@ -1,10 +1,10 @@
 {
-  "version": "1.4.18",
+  "version": "1.4.19",
   "highlights": [
-    "Ask an agent to make a Home Screen widget for you, such as the weather, a goal or a daily count. It can update itself with no agent tokens.",
-    "Agents can check in before a deadline, find a schedule conflict and draft the next step. Choose Quiet, Normal or Active in Settings > Proactivity.",
-    "Read, search, write and archive your email in the app (experimental, for servers with Email on).",
-    "On Android, make OpenBot your default digital assistant and talk to your agent over any app.",
-    "Share text, links, pictures and files from other apps to a channel, not only to an agent."
+    "Open the Dashboard pages that your agents made, ask for changes, comment on a part of a page and publish it, all from your phone.",
+    "Chats open with their messages in place, directly at the first new message, with no flash or jump.",
+    "End a voice conversation hands-free: say \"bye\" or \"hang up\", and the agent says goodbye and ends the call.",
+    "Auto low power mode saves battery at 15% or less. Choose the level and what it reduces in Settings > Low power mode.",
+    "Proactivity can check your Google or Outlook calendar for meetings, and you choose how much it alerts you (update your server first)."
   ]
 }

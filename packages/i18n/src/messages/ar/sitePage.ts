@@ -42,6 +42,8 @@ export const messages = {
   "sitePage.connect.restartHint": "في OpenBot، افتح {marketplace}، ثم {apps}، ثم {name}، واختر {connect}.",
   "sitePage.connect.notOpened":
     "شغّل OpenBot، ثم أعد المحاولة. إذا لم يكن OpenBot على هذا الحاسوب، فنزّله واربط {name} من التطبيق.",
+  "sitePage.connect.notOpenedCopy":
+    "إذا كان OpenBot مفتوحًا، فاختر نسخ الرابط، ثم الصق الرابط في نافذة {name} في OpenBot. إذا لم يكن OpenBot على هذا الكمبيوتر، فنزّله واربط {name} من التطبيق.",
   "sitePage.mcpReturn.sending": "جارٍ إرسال تسجيل الدخول إلى OpenBot…",
   "sitePage.mcpReturn.sent": "تُكمل علامة تبويب OpenBot تسجيل الدخول. يمكنك إغلاق علامة التبويب هذه.",
   "sitePage.mcpReturn.pasteTitle": "أكمل تسجيل الدخول في OpenBot",

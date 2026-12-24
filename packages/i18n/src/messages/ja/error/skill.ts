@@ -3,9 +3,9 @@ import type { messages as source } from "../../en/error/skill";
 
 export const messages = {
   "error.skill.symlinks": "スキルパッケージにシンボリックリンクを含めることはできません。",
-  "error.skill.expandedTooLarge": "展開後のスキルは 10 MB 未満である必要があります。",
+  "error.skill.expandedTooLarge": "展開後のスキルは {limit} MB 未満である必要があります。",
   "error.skill.irregularEntry": "スキルパッケージに含められるのは通常のファイルとフォルダーのみです。",
-  "error.skill.packageTooLarge": "スキルパッケージは 10 MB 未満である必要があります。",
+  "error.skill.packageTooLarge": "スキルパッケージは {limit} MB 未満である必要があります。",
   "error.skill.missingSkillFile": "スキルパッケージのルートに SKILL.md が必要です。",
   "error.skill.frontmatterMissing": "SKILL.md は YAML フロントマターで始まる必要があります。",
   "error.skill.metadataInvalid": "SKILL.md のメタデータが無効です。",
@@ -40,6 +40,7 @@ export const messages = {
   "error.skill.chooseLocalAgent": "先にローカルエージェントを選択してください。",
   "error.skill.localLibraryUnavailable": "ローカルスキルライブラリを利用できません。",
   "error.skill.lockInvalid": "インストール済みスキルの記録が無効です。変更せずにそのままにしました。",
+  "error.skill.recordDamaged": "このスキルのインストール記録が壊れています。スキルを修復するか、削除してください。",
   "error.skill.installPathSymlink": "スキルのインストールパスにシンボリックリンクを含めることはできません。",
   "error.skill.duplicateSlug":
     "「{slug}」という名前のスキルが 2 つあります。公開する前にどちらかの名前を変更してください。",

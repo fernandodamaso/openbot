@@ -38,6 +38,7 @@ import {
   type OpenVoiceStreamSocket,
   ScribeRealtimeSession,
   scribeRealtimeUrl,
+  transcribeScribeRecording,
   VoiceStreamFailure,
 } from "./voice-cloud-stream";
 import {
@@ -282,6 +283,7 @@ export class VoiceTranscriptionService extends EventEmitter<VoiceTranscriptionEv
                   return yield* this.#transcribeAtGroq(recording, modelId, language);
                 }
                 if (meetModel === ELEVENLABS_VOICE_MODEL_ID) return yield* this.#transcribeMeetAtScribe(audio);
+                if (modelId === ELEVENLABS_VOICE_MODEL_ID) return yield* this.#transcribeAtElevenLabs(audio, language);
                 if (!isLocalVoiceModelId(modelId))
                   return yield* new VoiceOperationError({
                     cause: new Error(sourceText("error.voice.transcriptionFailed")),
@@ -540,6 +542,51 @@ export class VoiceTranscriptionService extends EventEmitter<VoiceTranscriptionEv
           return Effect.fail(
             new VoiceOperationError({ cause: new Error(sourceText("error.voice.transcriptionFailed")) }),
           );
+        return upload;
+      }),
+    );
+  }
+
+  #transcribeAtElevenLabs(
+    audio: Uint8Array,
+    language: VoiceSettings["language"],
+  ): Effect.Effect<VoiceTranscriptionResult, VoiceOperationError> {
+    const apiKey = this.#apiKeys.elevenlabs.get();
+    if (!apiKey)
+      return Effect.fail(
+        new VoiceOperationError({
+          cause: new Error(
+            sourceText("error.voice.cloud.keyRequired", { provider: VOICE_KEY_PROVIDER_NAMES.elevenlabs }),
+          ),
+        }),
+      );
+    const startedAt = Date.now();
+    const seconds = Math.max(0, audio.byteLength - WAV_HEADER_BYTES) / BYTES_PER_SECOND;
+    const upload = Effect.tryPromise({
+      try: (signal) => transcribeScribeRecording(this.#fetch, apiKey, audio, language, signal),
+      catch: streamError,
+    }).pipe(
+      Effect.timeoutOrElse({
+        duration: Math.max(TRANSCRIPTION_TIMEOUT_MS, seconds * TRANSCRIPTION_TIMEOUT_PER_AUDIO_SECOND_MS),
+        orElse: () =>
+          Effect.fail(new VoiceOperationError({ cause: new Error(sourceText("error.voice.transcriptionTimedOut")) })),
+      }),
+      Effect.flatMap((text) =>
+        text.length > INPUT_LIMITS.messageText
+          ? Effect.fail(new VoiceOperationError({ cause: new Error("The voice transcript is too long.") }))
+          : Effect.succeed({ text } satisfies VoiceTranscriptionResult),
+      ),
+      Effect.tap(() =>
+        Effect.sync(() =>
+          logger.info(`ElevenLabs transcription of ${seconds.toFixed(1)}s completed in ${Date.now() - startedAt}ms.`),
+        ),
+      ),
+    );
+    return this.#hasSpeech(audio.slice(WAV_HEADER_BYTES)).pipe(
+      Effect.flatMap((speech) => {
+        if (!speech) return Effect.succeed({ text: "" });
+        if (this.#apiKeys.elevenlabs.get() !== apiKey)
+          return Effect.fail(streamError(new Error("Speech provider changed.")));
         return upload;
       }),
     );

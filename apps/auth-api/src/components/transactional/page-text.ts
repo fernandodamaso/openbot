@@ -80,6 +80,9 @@ export function messagingConnectText(t: AppTranslate, platform: WebMessagingInst
       connect,
     }),
     openAppFallback: openAppFallbackText(t, t("sitePage.connect.notOpened", { name })),
+    openAppFallbackCopy: openAppFallbackText(t, t("sitePage.connect.notOpenedCopy", { name })),
+    copyLink: t("sitePage.marketplace.copyLink"),
+    copied: t("sitePage.marketplace.copied"),
   };
 }
 

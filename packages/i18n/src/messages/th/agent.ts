@@ -117,6 +117,7 @@ export const messages = {
   "agent.error.providerNamed": "ข้อผิดพลาดของ {provider}",
   "agent.modelSwitch.toastTitle": "{agent} เปลี่ยนไปใช้ {model}",
   "agent.modelSwitch.toastBody": "โมเดลก่อนหน้ามีข้อผิดพลาดจากผู้ให้บริการ",
+  "agent.modelSwitch.toastBodyReturns": { other: "โมเดลก่อนหน้ามีข้อผิดพลาดจากผู้ให้บริการ จะสลับกลับในอีกประมาณ {count} นาที" },
   "agent.modelSwitch.toastBodyNoLicense": "Google แจ้งว่าบัญชีของคุณใช้โมเดลก่อนหน้าไม่ได้",
   "agent.modelSwitch.showError": "แสดงข้อผิดพลาด",
   "agent.color.red": "แดง",

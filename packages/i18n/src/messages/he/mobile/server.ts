@@ -311,6 +311,7 @@ export const messages = {
   "mobile.server.routines.status.paused": "מושהית",
   "mobile.server.routines.status.failed": "נכשלה",
   "mobile.server.routines.status.completed": "הושלמה",
+  "mobile.server.routines.zoneTime": "שעון {city}",
   "mobile.server.threads.unsupported": "המארח הזה לא תומך בשרשורים. יש לעדכן את OpenBot במארח.",
   "mobile.server.threads.agentLabel": "התחלת השרשור עם {name}",
   "mobile.server.threads.section.needsYou": "דורשים אותך",
@@ -367,13 +368,24 @@ export const messages = {
   "mobile.server.threads.actions": "פעולות שרשור",
   "mobile.server.threads.stop": "עצירת השרשור",
   "mobile.server.threads.close": "העברה לארכיון",
+  "mobile.server.threads.archiveFinished.title": "העברת שרשורים שהסתיימו לארכיון",
+  "mobile.server.threads.archiveFinished.day": "ישנים מיום אחד",
+  "mobile.server.threads.archiveFinished.threeDays": "ישנים מ-3 ימים",
+  "mobile.server.threads.archiveFinished.week": "ישנים משבוע אחד",
+  "mobile.server.threads.archiveFinished.all": "כל אלה שהסתיימו",
+  "mobile.server.threads.archiveFinished.done": {
+    one: "שרשור אחד הועבר לארכיון",
+    two: "שני שרשורים הועברו לארכיון",
+    other: "{count} שרשורים הועברו לארכיון",
+  },
+  "mobile.server.threads.archiveFinished.undo": "ביטול",
   "mobile.server.threads.reopen": "שחזור",
-  "mobile.server.threads.closedNote": "השרשור הזה בארכיון. יש לשחזר אותו כדי לשלוח הודעה.",
   "mobile.server.threads.queued": "הודעות שממתינות בשרשור הזה",
   "mobile.server.threads.failedTitle": "השרשור נכשל",
   "mobile.server.threads.failedBody": "הספק לא מסר סיבה. אפשר לשלוח הודעה כדי לנסות שוב.",
   "mobile.server.threads.messagePlaceholder": "הודעה לשרשור",
   "mobile.server.threads.continuePlaceholder": "המשך השרשור",
+  "mobile.server.threads.restorePlaceholder": "יש לשלוח הודעה כדי לשחזר את השרשור",
   "mobile.server.threads.notFound": "השרשור הזה כבר לא נמצא בשרת.",
   "mobile.server.threads.error.start": "לא ניתן להתחיל את השרשור.",
   "mobile.server.threads.error.send": "לא ניתן לשלוח את ההודעה לשרשור.",
@@ -439,6 +451,18 @@ export const messages = {
   "mobile.server.members.create": "יצירת קישור הזמנה",
   "mobile.server.members.permanentLimit": "יש לבטל קישור הזמנה קבוע לפני שיוצרים קישור נוסף.",
   "mobile.server.members.full": "בשרת הזה יש המספר המרבי של חברים: {limit}. כדי להזמין אדם חדש, יש להסיר חבר.",
+  "mobile.server.members.planFull": {
+    one: "התוכנית של השרת הזה מאפשרת חבר אחד, כולל הבעלים. כדי להזמין עוד אנשים, יש לשנות את התוכנית ב-OpenBot במחשב.",
+    two: "התוכנית של השרת הזה מאפשרת שני חברים, כולל הבעלים. כדי להזמין עוד אנשים, יש לשנות את התוכנית ב-OpenBot במחשב.",
+    other:
+      "התוכנית של השרת הזה מאפשרת {count} חברים, כולל הבעלים. כדי להזמין עוד אנשים, יש לשנות את התוכנית ב-OpenBot במחשב.",
+  },
+  "mobile.server.members.planFullAskOwner": {
+    one: "התוכנית של השרת הזה מאפשרת חבר אחד, כולל הבעלים. כדי להזמין עוד אנשים, יש לבקש מהבעלים לשנות את התוכנית.",
+    two: "התוכנית של השרת הזה מאפשרת שני חברים, כולל הבעלים. כדי להזמין עוד אנשים, יש לבקש מהבעלים לשנות את התוכנית.",
+    other:
+      "התוכנית של השרת הזה מאפשרת {count} חברים, כולל הבעלים. כדי להזמין עוד אנשים, יש לבקש מהבעלים לשנות את התוכנית.",
+  },
   "mobile.server.members.inviteUsed": "ההזמנה התקבלה. החבר הצטרף לשרת הזה.",
   "mobile.server.members.inviteSent": "ההזמנה נשלחה אל {email}.",
   "mobile.server.members.permanentCreated":
@@ -620,6 +644,9 @@ export const messages = {
   "mobile.server.settings.signalHomePlaceSaoPaulo": "סאו פאולו",
   "mobile.server.settings.voiceModelDescription":
     "הסוכנים בשרת הזה משתמשים במודל הזה כדי לתמלל את הקול של סרטונים שאין להם כתוביות.",
+  "mobile.server.settings.voiceLanguageModelOnly":
+    "השפה שבה מדברים. המודל הזה מכיר רק את השפות האלה ואינו מזהה את השפה בעצמו.",
+  "mobile.server.settings.voiceLanguageAutomatic": "השפה שבה מדברים. אוטומטי מזהה אותה מההקלטה.",
   "mobile.server.settings.voiceModelLoading": "טוען את זיהוי הדיבור…",
   "mobile.server.settings.voiceModelLoadFailed": "לא ניתן לטעון את מודל זיהוי הדיבור של השרת.",
   "mobile.server.settings.voiceModelSaveFailed": "לא ניתן לשנות את מודל זיהוי הדיבור. יש לנסות שוב.",
@@ -689,6 +716,11 @@ export const messages = {
   "mobile.server.settings.memoryReviewOff": "כבוי",
   "mobile.server.settings.memoryReviewTurns": { one: "כל תור", two: "כל 2 תורות", other: "כל {count} תורות" },
   "mobile.server.settings.memoryReviewLoadFailed": "לא ניתן לטעון את הגדרת סקירת הזיכרון.",
+  "mobile.server.settings.skillLimit": "מיומנויות לכל סוכן",
+  "mobile.server.settings.skillLimitDescription": "כמה מיומנויות יכולות להיות לכל סוכן בשרת הזה.",
+  "mobile.server.settings.skillLimitLoadFailed": "לא ניתן לטעון את מגבלת המיומנויות של השרת הזה.",
+  "mobile.server.settings.skillLimitSaveFailed": "לא ניתן לשמור את מגבלת המיומנויות. אפשר לנסות שוב.",
+  "mobile.server.settings.skillLimitUnsupported": "יש לעדכן את OpenBot בשרת הזה כדי לשנות כאן את מגבלת המיומנויות שלו.",
   "mobile.server.settings.skillLearning": "למידת מיומנויות",
   "mobile.server.settings.skillLearningDescription": "האם הסוכנים בשרת הזה שומרים את מה שהם לומדים כמיומנויות.",
   "mobile.server.settings.skillLearningAutomatic": "אוטומטי",
@@ -886,8 +918,14 @@ export const messages = {
   "mobile.server.vault.billingContact": "כתובת לחיוב",
   "mobile.server.vault.billingNone": "ללא",
   "mobile.server.vault.fillSites": "אתרים מאושרים",
-  "mobile.server.vault.fillSitesFooter":
-    "סוכנים ממלאים את הכרטיס הזה באתרים האלה ללא אישור. יש להסיר אתר כדי שהבעלים יישאל שוב.",
+  "mobile.server.vault.payWithoutAsking": "תשלום בלי לשאול",
+  "mobile.server.vault.cardLimitPayment": "מגבלה לתשלום (בדולר)",
+  "mobile.server.vault.cardLimitDay": "מגבלה ליום (בדולר)",
+  "mobile.server.vault.cardLimitInvalid": "הזן סכום גדול מ-0, למשל 50 או 12.50.",
+  "mobile.server.vault.cardLimitOverDay": "זה יותר מהמגבלה היומית.",
+  "mobile.server.vault.cardSpent": "{spent} מתוך {limit} היום",
+  "mobile.server.vault.cardAsks": "הסוכנים שואלים לפני כל תשלום",
+  "mobile.server.vault.fillSitesFooter": "סוכנים שואלים את הבעלים לפני שהם משתמשים בכרטיס הזה באתר אחר.",
   "mobile.server.vault.remove": "הסרה",
   "mobile.server.vault.removeSite": "הסרת {site}",
   "mobile.server.vault.fullName": "שם מלא",
@@ -1027,7 +1065,7 @@ export const messages = {
     "{host} מסיר את מפתח ה-API ואת הסיסמה הראשית. סוכנים ב-{host} לא יוכלו עוד למלא התחברויות מ-Bitwarden.",
   "mobile.server.connectors.github.title": "GitHub",
   "mobile.server.connectors.github.description":
-    "כל סוכן ב-{host} יכול להשתמש במאגרי GitHub, בבעיות ובבקשות המשיכה שלך, וב-gh וב-git.",
+    "סוכנים ב-{host} יכולים להשתמש במאגרי GitHub, בבעיות ובבקשות המשיכה שלך, וב-gh וב-git.",
   "mobile.server.connectors.github.unavailable": "OpenBot בשרת הזה לא יכול לחבר את GitHub.",
   "mobile.server.connectors.github.connect": "חיבור GitHub",
   "mobile.server.connectors.github.codeTitle": "יש להקליד את הקוד הזה ב-GitHub",
@@ -1036,6 +1074,8 @@ export const messages = {
   "mobile.server.connectors.github.copyAndOpen": "העתקת הקוד ופתיחת GitHub",
   "mobile.server.connectors.github.accountTitle": "חשבון",
   "mobile.server.connectors.github.connectedAs": "מחובר בתור @{login}",
+  "mobile.server.connectors.github.agentsFooter":
+    "חל על כלי GitHub, על gh ועל git. סוכן עדיין יכול למצוא פרטי כניסה ל-GitHub ששמורים במחשב שבו הוא פועל.",
   "mobile.server.connectors.github.chooseRepositories": "בחירת מאגרים",
   "mobile.server.connectors.github.repositoriesFooter":
     "סוכנים יכולים להשתמש רק במאגרים שבהם מותקנת אפליקציית OpenBot GitHub App.",
@@ -1340,6 +1380,8 @@ export const messages = {
   "mobile.server.connectors.whatsapp.failedBusy": "קישור אחר מתבצע. יש להמתין לסיומו ולנסות שוב.",
   "mobile.server.connectors.whatsapp.failedUnavailable":
     "OpenBot לא מצליח להגיע ל-WhatsApp. יש לבדוק את חיבור האינטרנט.",
+  "mobile.server.connectors.whatsapp.failedDeclined":
+    "WhatsApp לא קיבל את החיבור מ-OpenBot. יש להמתין כמה דקות ולנסות שוב.",
   "mobile.server.connectors.whatsapp.tryAgain": "ניסיון חוזר",
   "mobile.server.connectors.whatsapp.agentStepDescription":
     "הסוכן החדש הזה עונה על ההודעות ל-OpenBot ב-{number} ובכל מספר שיקושר בהמשך.",
@@ -1599,6 +1641,9 @@ export const messages = {
   "mobile.server.environment.loadFailed": "לא ניתן לטעון את המשתנים של {name}.",
   "mobile.server.environment.invalid": "תקנו קודם את השמות.",
   "mobile.server.providers.disconnect": "ניתוק",
+  "mobile.server.providers.deleteTitle": "מחיקת {name}",
+  "mobile.server.providers.deleteBody":
+    "מוחק את ה-CLI ש-OpenBot הוריד עבור {name} ({size}). חשבונות, התחברויות וסוכנים נשארים.",
   "mobile.server.providers.disconnectTitle": "לנתק את {name}?",
   "mobile.server.providers.disconnectBody":
     "OpenBot מתנתק מ-{provider} בשרת. הסוכנים שלו ממתינים עד שיתבצע חיבור מחדש ל-{provider}.",
@@ -1636,7 +1681,7 @@ export const messages = {
     "או להשתמש במפתח Anthropic API. הוא עובד בלי תוכנית Claude, ו-Anthropic מחייבת כל בקשה למפתח.",
   "mobile.server.providers.claudePlanHint": "כניסה ל-Claude דורשת תוכנית Claude שכוללת את Claude Code.",
   "mobile.server.providers.museKeyInUse":
-    "Muse משתמש במפתח הזה, לא בהתחברות שלך. כדי להשתמש בהתחברות, יש להסיר את המפתח.",
+    "Muse Code משתמש במפתח הזה, לא בהתחברות שלך. כדי להשתמש בהתחברות, יש להסיר את המפתח.",
   "mobile.server.providers.sectionUse": "שימוש",
   "mobile.server.providers.useProvider": "שימוש ב-{name}",
   "mobile.server.providers.turnOnToUse": "יש להפעיל את {name} כדי להשתמש בו.",
@@ -1785,6 +1830,8 @@ export const messages = {
   "mobile.server.customProviders.modelNameLabel": "שם לתצוגה של מודל {position}",
   "mobile.server.customProviders.removeModel": "הסרת מודל {position}",
   "mobile.server.customProviders.addModel": "הוספת מודל",
+  "mobile.server.customProviders.tooManyModels":
+    "בנקודת קצה יכולים להיות עד {max} מודלים. יש לערוך את נקודת הקצה הזו ולהסיר את המודלים שאינם נחוצים.",
   "mobile.server.customProviders.modelIdRequired": "יש להזין מזהה מודל.",
   "mobile.server.customProviders.modelIdDuplicate": "הספק הזה כבר מפרט את {id}.",
   "mobile.server.customProviders.modelIdInvalid": "אי אפשר להשתמש במזהה המודל הזה. יש להסיר מרכאות וסימני פיסוק אחרים.",
@@ -1810,6 +1857,18 @@ export const messages = {
   "mobile.server.customProviders.removeBody": "סוכנים בשרת הזה לא יוכלו עוד להשתמש במודלים שלה.",
   "mobile.server.customProviders.removeFailed": "OpenBot לא הצליח להסיר את נקודת הקצה הזו.",
   "mobile.server.customProviders.removeFailedTitle": "לא ניתן להסיר את נקודת הקצה",
+  "mobile.server.customProviders.unreadableUnnamed": "נקודת קצה ללא שם",
+  "mobile.server.customProviders.unreadable":
+    "OpenBot לא יכול לקרוא את נקודת הקצה השמורה הזו, ולכן סוכנים לא יכולים להשתמש במודלים שלה. יש להסיר אותה ואז להוסיף אותה שוב.",
+  "mobile.server.customProviders.unreadableRemoveBody":
+    "הכתובת, המודלים ומפתח ה-API השמורים שלה יימחקו. אי אפשר לבטל את הפעולה.",
+  "mobile.server.customProviders.unreadableList":
+    "OpenBot לא יכול לקרוא את הקובץ עם נקודות הקצה השמורות, ולכן סוכנים לא יכולים להשתמש במודלים שלהן. יש להתחיל רשימה חדשה ואז להוסיף שוב את נקודות הקצה. OpenBot שומר את הקובץ הישן.",
+  "mobile.server.customProviders.newList": "התחלת רשימה חדשה",
+  "mobile.server.customProviders.newListTitle": "להתחיל רשימה חדשה?",
+  "mobile.server.customProviders.newListBody":
+    "הרשימה החדשה ריקה, ולכן צריך להוסיף שוב את נקודות הקצה ואת מפתחות ה-API שלהן. OpenBot שומר את הקובץ הישן.",
+  "mobile.server.customProviders.newListFailed": "לא ניתן היה להתחיל רשימה חדשה.",
   "mobile.server.mcp.unsupported": "יש לעדכן את OpenBot בשרת הזה כדי לנהל כאן את שרתי ה-MCP שלו.",
   "mobile.server.mcp.accessUnsupported": "יש לעדכן את OpenBot בשרת הזה כדי לבחור מי מקבל את שרתי ה-MCP שלו.",
   "mobile.server.mcp.loading": "טוען שרתי MCP…",
@@ -1826,7 +1885,7 @@ export const messages = {
   "mobile.server.mcp.http": "URL (HTTP)",
   "mobile.server.mcp.stdioDescription": "השרת מפעיל את הפקודה הזו במחשב של השרת.",
   "mobile.server.mcp.httpDescription": "כל ספק יכול להשתמש בשרת MCP מסוג HTTP.",
-  "mobile.server.mcp.providerLimit": "Claude ו-Codex בלבד: ספקים אחרים לא מקבלים שרת שיש לו ספריית עבודה.",
+  "mobile.server.mcp.providerLimit": "חלק מהספקים לא מקבלים את השרת הזה, כי הם לא יכולים להפעיל אותו בספריית עבודה.",
   "mobile.server.mcp.command": "פקודה",
   "mobile.server.mcp.commandHint": "התוכנית בלבד. כל מילה אחריה נכנסת לארגומנטים.",
   "mobile.server.mcp.arguments": "ארגומנטים",
@@ -1953,6 +2012,8 @@ export const messages = {
   "mobile.server.planLimits.window.total": "סך הכול",
   "mobile.server.planLimits.window.cursorModels": "מודלים של Cursor",
   "mobile.server.planLimits.window.otherModels": "מודלים אחרים",
+  "mobile.server.planLimits.money.balance": "יתרה",
+  "mobile.server.planLimits.money.spentThisMonth": "הוצאה החודש",
   "mobile.server.settings.updates": "עדכונים",
   "mobile.server.settings.updateAvailable": "עדכון זמין",
   "mobile.server.route.updates": "עדכונים",
@@ -2213,6 +2274,8 @@ export const messages = {
   "mobile.server.import.importAgents": "ייבוא {agents}",
   "mobile.server.import.importBoth": "ייבוא {agents} ו-{channels}",
   "mobile.server.import.importing": "מייבא…",
+  "mobile.server.import.waitForResult":
+    "הסוכנים עשויים להופיע לפני ש־OpenBot יסיים לייבא את הקבצים, המיומנויות, הזיכרונות והערוצים. יש להמתין לתוצאה ולא להתחיל את הייבוא שוב.",
   "mobile.server.import.applyFailed": "הייבוא לא הסתיים.",
   "mobile.server.import.duplicatesTitle": "לייבא סוכנים כפולים?",
   "mobile.server.import.duplicatesBody":
@@ -2394,6 +2457,9 @@ export const messages = {
   "mobile.server.dashboard.askUpdatePrompt": "עדכן את כרטיס לוח המחוונים „{title}” (מזהה {id}) בנתונים עדכניים.",
   "mobile.server.dashboard.changeFailed": "השינוי בלוח המחוונים לא נשמר.",
   "mobile.server.dashboard.tryAgain": "נסו שוב.",
+  "mobile.server.dashboard.dataTable": "טבלת נתונים",
+  "mobile.server.dashboard.pageStatic": "מוצג בלי סקריפטים ובלי תוכן מרוחק כי תוכן מרוחק כבוי בשרת הזה.",
+  "mobile.server.dashboard.quote": "ציטוט",
   "mobile.server.providers.updateAllFailedTitle": "חלק מהעדכונים לא התחילו",
   "mobile.server.route.googleApps": "אפליקציות Google",
   "mobile.server.googleApps.unsupported":
@@ -2420,6 +2486,7 @@ export const messages = {
   "mobile.server.googleApps.balance": "יתרה",
   "mobile.server.googleApps.addCredits": "הוספת קרדיטים",
   "mobile.server.googleApps.addCreditsHint": "העברת קרדיטים מהחשבון שלך לשרת הזה.",
+  "mobile.server.googleApps.noBuyInApp": "אי אפשר לקנות קרדיטים באפליקציה.",
   "mobile.server.googleApps.limitSection": "מגבלת קרדיטים חודשית",
   "mobile.server.googleApps.limit": "מגבלת קרדיטים חודשית",
   "mobile.server.googleApps.limitAmount": "מגבלה",

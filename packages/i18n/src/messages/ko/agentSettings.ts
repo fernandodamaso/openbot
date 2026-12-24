@@ -81,8 +81,13 @@ export const messages = {
   "agentSettings.backupModels.intro":
     "{name}이(가) 글을 쓰기 시작하기 전에 {model}의 사용 한도에 도달하면, 어떤 모델을 사용할지 {name}이(가) 물어봐요.",
   "agentSettings.backupModels.introAutomatic":
-    "{model}의 사용 한도나 지출 한도에 도달하면 {name}이(가) 순서상 사용 가능한 첫 번째 모델로 전환해요. {name}이(가) 글을 쓰기 시작하기 전에 {model}이(가) 제공자 오류로 실패해도 전환해요.",
+    "{model}의 사용 한도나 지출 한도에 도달하면 {name}이(가) 순서상 사용 가능한 첫 번째 모델로 전환해요. {model}이(가) 제공자 오류로 실패해도 전환할 수 있어요.",
+  "agentSettings.backupModels.introLowUsage":
+    "{model}의 사용 한도가 {percent} 이하로 남으면 {name}이(가) 다음 메시지를 순서상 사용 가능한 첫 번째 모델로 시작해요. 한도가 재설정되면 {model}(으)로 돌아가요. {model}이(가) 제공자 오류로 실패해도 전환할 수 있어요.",
   "agentSettings.backupModels.ask": "전환 전에 묻기",
+  "agentSettings.backupModels.switchAt": "전환 시점",
+  "agentSettings.backupModels.switchAtLimit": "한도 도달 시",
+  "agentSettings.backupModels.switchAtPercent": "{percent} 남음",
   "agentSettings.backupModels.order": "순서",
   "agentSettings.backupModels.listLabel": "백업 모델 (순서대로)",
   "agentSettings.backupModels.position": "백업 모델 {position}",
@@ -181,8 +186,7 @@ export const messages = {
     "{provider}은(는) 실행 중인 턴에 방향을 지시할 수 없어요. 작업 중에 보낸 메시지는 대기열에서 기다려요.",
   "agentSettings.notificationLevel.title": "내 알림",
   "agentSettings.notificationLevel.server": "서버 기본값 ({level})",
-  "agentSettings.notificationLevel.note":
-    "이 설정은 나에게만 적용되며 내 모든 기기에 적용돼요. 서버가 음소거되었거나 '없음'으로 설정되면 이 에이전트도 알리지 않아요.",
+  "agentSettings.notificationLevel.note": "이 설정은 나에게만 적용되며 내 모든 기기에 적용돼요.",
   "agentSettings.newChat.title": "새 채팅",
   "agentSettings.newChat.description":
     "에이전트가 메인 채팅에서 새로 시작하지만, 필요하면 이전 메시지를 찾아볼 수 있어요. 사이드 스레드와 설정은 그대로 유지돼요.",
@@ -214,7 +218,7 @@ export const messages = {
   "agentSettings.fullAccess.askConfirm": "먼저 묻기 사용",
   "agentSettings.links.usage": "사용량",
   "agentSettings.links.apps": "앱",
-  "agentSettings.links.appsScope": "모든 에이전트",
+  "agentSettings.links.appsCount": { other: "앱 {count}개 중 {used}개" },
   "agentSettings.links.memories": "메모리",
   "agentSettings.links.memoriesCount": { other: "{count}개 저장됨" },
   "agentSettings.links.skills": "스킬",
@@ -229,7 +233,10 @@ export const messages = {
   "agentSettings.checkIn.failed": "정기 확인을 변경할 수 없습니다. 다시 시도하세요.",
   "agentSettings.runtime.workspaceNote":
     "워크스페이스만 선택하면 쓰기가 이 에이전트의 워크스페이스, 공유 폴더, 임시 폴더로 제한돼요. 읽기와 네트워크는 계속 사용할 수 있어요.",
-  "agentSettings.runtime.workspaceEnforcedCommand": "밖에 써야 하는 명령은 먼저 물어봐요.",
+  "agentSettings.runtime.workspaceNoteClaude":
+    "워크스페이스만 선택하면 쓰기가 이 에이전트의 워크스페이스, 공유 폴더, 임시 폴더로 제한돼요. 읽기는 계속 사용할 수 있지만, 명령은 ssh나 데이터베이스처럼 다른 컴퓨터에 직접 연결할 수 없어요. 이런 연결에는 전체 접근 권한을 선택하세요.",
+  "agentSettings.runtime.workspaceEnforcedCommand":
+    "밖에 써야 하거나 Mac에서 GPU가 필요한 명령은 먼저 물어봐요. 허용하면 그 명령 하나만 샌드박스 밖에서 실행돼요.",
   "agentSettings.runtime.workspaceEnforcedClaude":
     "밖에 있는 파일을 편집할 때는 먼저 물어봐요. 명령은 밖에 쓸 수 없어요.",
   "agentSettings.runtime.workspaceUnlimited":

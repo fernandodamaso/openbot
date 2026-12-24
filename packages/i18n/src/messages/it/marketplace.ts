@@ -101,6 +101,8 @@ export const messages = {
   "marketplace.app.reconnect": "Riconnetti",
   "marketplace.app.connectNamed": "Connetti {name}",
   "marketplace.app.reconnectNamed": "Riconnetti {name}",
+  "marketplace.app.addAgent": "Aggiungi agente",
+  "marketplace.app.addAgentNamed": "Aggiungi agente per {name}",
   "marketplace.app.connected": "Connesso",
   "marketplace.app.attention": "Da controllare",
 
@@ -503,7 +505,8 @@ export const messages = {
   "marketplace.plugin.obsidian.prompt.save": "Salva questa decisione come nuova nota nel mio vault.",
   "marketplace.plugin.obsidian.prompt.log":
     "Aggiungi un riepilogo del lavoro di oggi alla mia nota Registro di lavoro.",
-  "marketplace.plugin.obsidian.hint.apiKey": "In Obsidian, apri Settings > Local REST API e copia la chiave API.",
+  "marketplace.plugin.obsidian.hint.apiKey":
+    'In Obsidian, apri Impostazioni > Plugin della comunità > Sfoglia, poi installa e attiva "Local REST API with MCP" di Adam Coddington. Copia la chiave API dalle impostazioni del plugin.',
   "marketplace.plugin.resend.tagline": "Email di tipo transazionale",
   "marketplace.plugin.resend.description":
     "Resend permette agli agenti di inviare email transazionali e controllarne la consegna tramite un'unica API. Una chiave API dalla dashboard di Resend viene passata al server locale come un'unica variabile d'ambiente.",
@@ -776,6 +779,7 @@ export const messages = {
   "marketplace.skills.github.openName": "Apri {repository} su GitHub",
   "marketplace.skills.status.notAdded": "Non aggiunta",
   "marketplace.skills.status.on": "Attiva su {agents}",
+  "marketplace.skills.status.newAgents": "Sui nuovi agenti",
   "marketplace.skills.agentCount": { one: "{count} agente", other: "{count} agenti" },
   "marketplace.skills.allAgents": "tutti gli agenti",
   "marketplace.skills.agentsTitle": "Agenti · {total}",
@@ -795,6 +799,11 @@ export const messages = {
   "marketplace.skills.addToAgents": "Aggiungi agli agenti",
   "marketplace.skills.onOf": "Attiva su {have} di {total}",
   "marketplace.skills.chooseAgents": "{name} è su {agents}. Scegli gli agenti",
+  "marketplace.skills.newAgents.choice": "Aggiungi anche ai nuovi agenti",
+  "marketplace.skills.newAgents.title": "Nuovi agenti",
+  "marketplace.skills.newAgents.description": "Gli agenti creati in seguito ricevono questa skill",
+  "marketplace.skills.newAgents.inline": "nuovi agenti",
+  "marketplace.skills.newAgents.removeName": "Rimuovi {name} dai nuovi agenti",
   "marketplace.skills.dialog.list": "Agenti con {name}",
   "marketplace.skills.dialog.search": { one: "Cerca tra {count} agente", other: "Cerca tra {count} agenti" },
   "marketplace.skills.dialog.all": { one: "{count} agente", other: "Tutti i {count} agenti" },
@@ -844,6 +853,8 @@ export const messages = {
     many: "{name} è stata rimossa da {count} di agenti.",
     other: "{name} è stata rimossa da {count} agenti.",
   },
+  "marketplace.notice.newAgentsOn": "{name} viene aggiunta a ogni nuovo agente.",
+  "marketplace.notice.newAgentsOff": "{name} non viene più aggiunta ai nuovi agenti.",
   "marketplace.error.skillPartial": "Per questi agenti {name} è rimasta invariata: {agents}. {reason}",
   "marketplace.error.openLink": "Il link non si è aperto.",
   "marketplace.error.copyLink": "Il link non è stato copiato.",

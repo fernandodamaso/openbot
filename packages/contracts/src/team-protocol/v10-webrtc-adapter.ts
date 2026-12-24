@@ -1,7 +1,5 @@
 import { isDynamicRecord } from "../runtime-values";
 import { TEAM_API_ROUTES } from "../team-api-routes";
-import { decodeAgentQuietStart } from "./agent-quiet-start-v1";
-import { decodeApprovalAnswerScope } from "./approval-request-scope-v1";
 import { withQueueResponseWelcome } from "./queue-welcome-v1";
 import {
   decodeTeamProtocolV9WebRtcHttpRequest,
@@ -9,6 +7,7 @@ import {
   encodeTeamProtocolV9WebRtcHttpRequest,
 } from "./v9-webrtc-adapter";
 import { decodeTeamProtocolSupportV10, hasTeamProtocolV10Lists } from "./v10";
+import { requestFieldsV10 } from "./v10-request-fields";
 import { decodeTeamProtocolV2Json } from "./webrtc-framing";
 
 export function decodeTeamProtocolV10WebRtcHttpResponse(
@@ -33,9 +32,9 @@ export function encodeTeamProtocolV10WebRtcHttpRequest(
   options: RequestOptions = {},
 ) {
   const encoded = encodeTeamProtocolV9WebRtcHttpRequest(method, path, value, options);
-  const added = { ...decodeApprovalAnswerScope(method, path, value), ...decodeAgentQuietStart(method, path, value) };
-  if (!Object.keys(added).length || !isDynamicRecord(encoded)) return encoded;
-  return decodeTeamProtocolV2Json({ ...encoded, ...added });
+  const fields = requestFieldsV10(method, path, value);
+  if (!fields || !isDynamicRecord(encoded)) return encoded;
+  return decodeTeamProtocolV2Json({ ...encoded, ...fields });
 }
 
 export function decodeTeamProtocolV10WebRtcHttpRequest(
@@ -45,7 +44,7 @@ export function decodeTeamProtocolV10WebRtcHttpRequest(
   options: RequestOptions = {},
 ) {
   const decoded = decodeTeamProtocolV9WebRtcHttpRequest(method, path, value, options);
-  const added = { ...decodeApprovalAnswerScope(method, path, value), ...decodeAgentQuietStart(method, path, value) };
-  if (!Object.keys(added).length || !isDynamicRecord(decoded)) return decoded;
-  return decodeTeamProtocolV2Json({ ...decoded, ...added });
+  const fields = requestFieldsV10(method, path, value);
+  if (!fields || !isDynamicRecord(decoded)) return decoded;
+  return decodeTeamProtocolV2Json({ ...decoded, ...fields });
 }

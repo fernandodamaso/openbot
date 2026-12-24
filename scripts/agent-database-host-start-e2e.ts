@@ -1,9 +1,15 @@
 import assert from "node:assert/strict";
-import { type ChildProcess, spawn } from "node:child_process";
+import { type ChildProcess, execFileSync, spawn } from "node:child_process";
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { createInterface } from "node:readline";
+import {
+  type ReadSharedTableInput,
+  SHARED_TABLE_READ_LIMITS,
+  type SharedTableCell,
+  type SharedTableFilter,
+} from "@openbot/contracts/ipc";
 import { registerSecretValue } from "@openbot/logging";
 import { Effect } from "effect";
 import { z } from "zod";
@@ -55,13 +61,17 @@ interface Report {
   repeatedFailure?: { failures: string[]; starts: number; reasons: string[]; recovered: string[] };
   triggers?: TriggerStep[];
   pages?: Awaited<ReturnType<typeof checkQueryPages>>;
+  userPages?: Awaited<ReturnType<typeof checkUserPages>>;
   deletedOwner?: { refusedWhileOwnerExists: string[]; listed: unknown; afterDelete: string[] };
   twoProfiles?: { refusedForOtherProfile: string; afterDelete: string };
   deadlines?: Awaited<ReturnType<typeof checkDeadlines>>;
   concurrentCatalog?: { createdOwner: string | null; afterRemoval: number };
+  unreadOwners?: Awaited<ReturnType<typeof checkUnreadOwners>>;
+  failedProvision?: Awaited<ReturnType<typeof checkFailedProvision>>;
   failure?: string;
 }
 
+const OWNERS_UNREAD = "The owners could not be read.";
 const root = await mkdtemp(join(tmpdir(), "openbot-agent-database-host-start-e2e-"));
 const report: Report = { passed: false };
 const children: ChildProcess[] = [];
@@ -73,6 +83,138 @@ const queryPage = z.object({
   limit: z.enum(["bytes", "rows"]).optional(),
   note: z.string().optional(),
 });
+
+async function checkUserPages(tables: AgentTables) {
+  const savedSecret = "saved-table-secret-value-4821";
+  registerSecretValue(savedSecret);
+  const write = async (sql: string, parameters: (string | number | null)[] = []) => {
+    const result = await Effect.runPromise(tables.execute("A", sql, parameters));
+    assert.ok(result.ok, result.ok ? "" : result.message);
+  };
+  const read = (name: string, input: Partial<ReadSharedTableInput> = {}) =>
+    Effect.runPromise(tables.readPage({ name, offset: 0, search: "", sort: null, filters: [], ...input }));
+  const filter = (column: string, rest: Partial<SharedTableFilter>): SharedTableFilter => ({
+    column,
+    text: null,
+    min: null,
+    max: null,
+    ...rest,
+  });
+  await write('CREATE TABLE "user ""rows""" (id INTEGER PRIMARY KEY, "full name" TEXT, score, note TEXT, file BLOB)');
+  const table = 'user "rows"';
+  await write(
+    `INSERT INTO "user ""rows""" (id, "full name", score, note)
+     WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 450)
+     SELECT i, 'Person ' || i, i % 10, NULL FROM n`,
+  );
+  await write(`UPDATE "user ""rows""" SET "full name" = ?, score = NULL, note = ?, file = x'010203' WHERE id = 7`, [
+    "Łukasz 100%_done",
+    `anna@example.com uses ${savedSecret}`,
+  ]);
+  const first = await read(table);
+  assert.deepEqual(first.columns, ["id", "full name", "score", "note", "file"]);
+  assert.deepEqual([first.rows.length, first.total, first.next], [200, 450, 200]);
+  const seen: unknown[] = [];
+  for (let offset: number | null = 0; offset !== null; ) {
+    const page = await read(table, { offset, sort: { column: "score", descending: true } });
+    seen.push(...page.rows.map((row) => row[0]));
+    offset = page.next;
+  }
+  assert.equal(new Set(seen).size, 450, "pages of a sort with equal values lost or repeated a row");
+  assert.equal(seen.at(-1), 7, "an empty value was not last");
+  const special = first.rows[6];
+  assert.deepEqual(special?.[4], { bytes: 3 });
+  assert.equal(special?.[3], "anna@example.com uses [redacted]");
+  const ids = async (input: Partial<ReadSharedTableInput>) => (await read(table, input)).rows.map((row) => row[0]);
+  assert.deepEqual(await ids({ search: "łukasz" }), [7], "a search ignored the case of a letter outside ASCII");
+  assert.deepEqual(await ids({ search: "100%_" }), [7], "a search used % or _ as a wildcard");
+  assert.deepEqual(
+    await ids({ filters: [filter("full name", { text: "person 44" })] }),
+    [44, 440, 441, 442, 443, 444, 445, 446, 447, 448, 449],
+  );
+  assert.deepEqual(
+    await ids({ filters: [filter("score", { min: 9 }), filter("id", { max: 30 }), filter("gone", { text: "x" })] }),
+    [9, 19, 29],
+  );
+  assert.deepEqual(await ids({ search: "'; DROP TABLE item_revisions; --" }), []);
+  await write("CREATE TABLE user_keys (key TEXT PRIMARY KEY, value TEXT) WITHOUT ROWID");
+  await write("INSERT INTO user_keys VALUES ('b', '2'), ('a', '1')");
+  assert.deepEqual((await read("user_keys")).rows, [
+    ["a", "1"],
+    ["b", "2"],
+  ]);
+  await write("CREATE TABLE user_numbers (constructor INTEGER, amount REAL)");
+  await write(
+    "INSERT INTO user_numbers VALUES (1234567890123456789, 0.5), (1234567890123456, 2), (-9223372036854775808, 3)",
+  );
+  const numbers = await read("user_numbers", { sort: { column: "constructor", descending: true } });
+  assert.deepEqual(numbers.rows, [
+    ["1234567890123456789", 0.5],
+    [1234567890123456, 2],
+    ["-9223372036854775808", 3],
+  ]);
+  await write("CREATE TABLE user_long (body TEXT)");
+  await write("INSERT INTO user_long SELECT hex(randomblob(7000)) FROM sqlite_master, item_revisions LIMIT 1");
+  await write(
+    "INSERT INTO user_long WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 99) SELECT hex(randomblob(7000)) FROM n",
+  );
+  const long = await read("user_long");
+  assert.ok(long.rows.length < 100 && long.next === long.rows.length, "a page over the byte limit did not continue");
+  await write("CREATE TABLE user_cut (body TEXT)");
+  const cutAt = SHARED_TABLE_READ_LIMITS.cellText;
+  for (const start of [cutAt - 10, cutAt - savedSecret.length - 1, cutAt + 5])
+    await write("INSERT INTO user_cut VALUES (?)", [
+      `${"word ".repeat(cutAt).slice(0, start - 1)} ${savedSecret}${" more".repeat(40)}`,
+    ]);
+  const cut = await read("user_cut");
+  assert.ok(
+    cut.rows.every(([body]) => typeof body === "string" && body.length === cutAt + 1 && !body.includes("saved-")),
+    "a secret at the cut of a long text was shown in part",
+  );
+  const wide: Record<string, { rows: number; pageBytes: number }> = {};
+  for (const [name, columnCount, letter] of [
+    ["user_wide_text", 20, "a"],
+    ["user_wide_cjk", 20, "漢"],
+    ["user_wide_most", 1_500, "\u0001"],
+  ] as const) {
+    const columns = Array.from({ length: columnCount }, (_, index) => `c${index}`);
+    const body = `${letter.repeat(cutAt - 10)} ${savedSecret} ${letter.repeat(cutAt * 2)}`;
+    await write(`CREATE TABLE ${name} (${columns.join(", ")})`);
+    await write(`INSERT INTO ${name} (c0) VALUES ('before')`);
+    await write(`INSERT INTO ${name} SELECT ${columns.map(() => "?1").join(", ")}`, [body]);
+    await write(`INSERT INTO ${name} (c0) VALUES ('after')`);
+    const rows: SharedTableCell[][] = [];
+    for (let offset: number | null = 0; offset !== null; ) {
+      const page = await read(name, { offset });
+      const bytes = Buffer.byteLength(JSON.stringify(page.rows));
+      assert.ok(bytes <= SHARED_TABLE_READ_LIMITS.pageBytes, `${name}: a page has ${bytes} bytes`);
+      wide[name] = { rows: rows.push(...page.rows), pageBytes: Math.max(bytes, wide[name]?.pageBytes ?? 0) };
+      offset = page.next;
+    }
+    assert.deepEqual(
+      [rows.length, rows[0]?.[0], rows[2]?.[0]],
+      [3, "before", "after"],
+      `${name}: a row was not reached`,
+    );
+    assert.ok(
+      rows[1]?.every((cell) => typeof cell === "string" && cell.endsWith("…") && !cell.includes("saved-")),
+      `${name}: a long text was not marked as cut, or showed a part of a secret`,
+    );
+    if (columnCount === 20) assert.ok(rows[1]?.every((cell) => typeof cell === "string" && cell.length > 4_000));
+  }
+  const refusals: string[] = [];
+  for (const name of ["openbot_metadata", "sqlite_master", "not_there"])
+    refusals.push(
+      await read(name).then(
+        () => "read",
+        (error: unknown) => (error instanceof Error ? error.message : String(error)),
+      ),
+    );
+  assert.deepEqual(new Set(refusals), new Set(["This table no longer exists."]));
+  for (const name of [table, "user_keys", "user_long", "user_cut", "user_numbers", ...Object.keys(wide)])
+    await Effect.runPromise(tables.removeAsUser(name));
+  return { rows: seen.length, longPageRows: long.rows.length, wide, refusals };
+}
 
 async function checkDeletedOwner(tables: AgentTables, deletedAgents: Set<string>) {
   const call = async (agent: string, tool: string, args: Record<string, string>) => {
@@ -89,6 +231,7 @@ async function checkDeletedOwner(tables: AgentTables, deletedAgents: Set<string>
   const changes: [string, Record<string, string>][] = [
     ["execute_data", { sql: "ALTER TABLE left_alter ADD COLUMN note TEXT" }],
     ["execute_data", { sql: "CREATE TRIGGER left_trigger AFTER INSERT ON left_alter BEGIN SELECT 1; END" }],
+    ["execute_data", { sql: "CREATE INDEX left_index ON left_alter (id)" }],
     ["execute_data", { sql: "ALTER TABLE left_rename RENAME TO taken_over" }],
     ["execute_data", { sql: "DROP TABLE left_drop" }],
     ["delete_table", { name: "left_delete" }],
@@ -162,6 +305,73 @@ async function checkTwoProfiles(home: string) {
       profile.tables.dispose();
       profile.store.database.close();
     }
+  }
+}
+
+class UnreadOwnersSupervisor extends AgentDatabaseSupervisor {
+  refusesOwners = false;
+
+  override send(...[request]: Parameters<AgentDatabaseSupervisor["send"]>) {
+    if (
+      this.refusesOwners &&
+      request.kind === "statement" &&
+      request.sql.startsWith("SELECT table_name, owner_agent_id")
+    )
+      return Effect.succeed<AgentDatabaseOutcome>({ ok: false, failure: { kind: "busy", message: OWNERS_UNREAD } });
+    return super.send(request);
+  }
+}
+
+async function checkUnreadOwners() {
+  const supervisor = new UnreadOwnersSupervisor({
+    spawnHost: () => stdioHost(["--disable-warning=ExperimentalWarning", HOST]),
+  });
+  const tables = new AgentTables({ sharedRoot: join(root, "unread-owners"), agentExists: () => true, supervisor });
+  try {
+    for (const name of ["kept_remove", "kept_drop"]) {
+      const created = await Effect.runPromise(tables.execute("A", `CREATE TABLE ${name} (id INTEGER PRIMARY KEY)`, []));
+      assert.ok(created.ok);
+    }
+    supervisor.refusesOwners = true;
+    const refused = {
+      remove: await Effect.runPromise(tables.remove("B", "kept_remove")),
+      drop: await Effect.runPromise(tables.execute("B", "DROP TABLE kept_drop", [])),
+      list: await Effect.runPromise(tables.list()),
+    };
+    supervisor.refusesOwners = false;
+    const listed = await Effect.runPromise(tables.list());
+    assert.ok(listed.ok);
+    const kept = listed.value.map((table) => `${table.name}:${table.ownerAgentId}`).sort();
+    assert.deepEqual(kept, ["kept_drop:A", "kept_remove:A"], "a table was removed while its owner could not be read");
+    for (const [call, result] of Object.entries(refused))
+      assert.ok(!result.ok && result.message === OWNERS_UNREAD, `${call} did not report the failed owner read`);
+    const removed = await Effect.runPromise(tables.remove("A", "kept_remove"));
+    assert.ok(removed.ok, "the owner could not remove its table after the owners were readable again");
+    return { refused: Object.keys(refused), kept };
+  } finally {
+    tables.dispose();
+  }
+}
+
+async function checkFailedProvision() {
+  const sharedRoot = join(root, "blocked-root");
+  await writeFile(sharedRoot, "");
+  const tables = new AgentTables({
+    sharedRoot,
+    agentExists: () => true,
+    supervisor: new AgentDatabaseSupervisor({
+      spawnHost: () => stdioHost(["--disable-warning=ExperimentalWarning", HOST]),
+    }),
+  });
+  const create = () => Effect.runPromise(tables.execute("A", "CREATE TABLE later (id INTEGER PRIMARY KEY)", []));
+  try {
+    await assert.rejects(create());
+    await rm(sharedRoot);
+    const created = await create();
+    assert.ok(created.ok, "the shared tables stayed unavailable after the folder was repaired");
+    return { afterRepair: "ok" };
+  } finally {
+    tables.dispose();
   }
 }
 
@@ -501,7 +711,7 @@ try {
     steps.push({ agent, sql, result: text });
     return text;
   };
-  const OTHER_AGENT = "given a trigger";
+  const OTHER_AGENT = "a table another agent created cannot";
   try {
     assert.equal(await execute("A", "CREATE TABLE item_revisions (id INTEGER PRIMARY KEY, body TEXT NOT NULL)"), "ok");
     assert.equal(
@@ -562,6 +772,7 @@ try {
     const owner = listed.value.find((table) => table.name === "b_table")?.ownerAgentId;
     assert.equal(owner, "B", "a trigger in OpenBot's own DROP TABLE reassigned the owner of another agent's table");
     report.pages = await checkQueryPages(tables);
+    report.userPages = await checkUserPages(tables);
     const listDuring = async (change: () => Promise<string>) => {
       const started = Promise.withResolvers<void>();
       onStatement = started.resolve;
@@ -585,6 +796,46 @@ try {
     report.concurrentCatalog = { createdOwner: added.ownerAgentId, afterRemoval: after.length };
     report.deletedOwner = await checkDeletedOwner(tables, deletedAgents);
     report.twoProfiles = await checkTwoProfiles(join(root, "profiles"));
+    report.unreadOwners = await checkUnreadOwners();
+    report.failedProvision = await checkFailedProvision();
+
+    assert.equal(
+      await execute("A", "CREATE TABLE notes (id INTEGER PRIMARY KEY, code TEXT UNIQUE, title TEXT, body TEXT)"),
+      "ok",
+      "a table with a UNIQUE column was refused",
+    );
+    assert.equal(await execute("A", "CREATE INDEX notes_title ON notes (title)"), "ok", "the owner could not index");
+    assert.equal(await execute("A", "INSERT INTO notes (title, body) VALUES ('x', 'a')"), "ok");
+    assert.match(await execute("B", "CREATE UNIQUE INDEX b_unique ON notes (title)"), new RegExp(OTHER_AGENT));
+    assert.match(await execute("B", "DROP INDEX notes_title"), new RegExp(OTHER_AGENT));
+    assert.equal(
+      await execute("B", "INSERT INTO notes (title, body) VALUES ('x', 'b')"),
+      "ok",
+      "another agent could not add a row, or its unique index was made",
+    );
+    assert.match(await execute("B", "CREATE VIEW b_view AS SELECT body FROM notes"), /new views/);
+    assert.match(await execute("A", "CREATE VIEW a_view AS SELECT body FROM notes"), /new views/);
+    assert.match(await execute("A", "CREATE TEMP VIEW a_temp_view AS SELECT body FROM notes"), /new views/);
+    const joined = await Effect.runPromise(
+      tables.query("SELECT count(*) FROM notes JOIN b_table ON b_table.id = notes.id", []),
+    );
+    steps.push({ agent: "B", sql: "join notes and b_table", result: joined.ok ? "ok" : joined.message });
+    assert.ok(joined.ok, "a join across the tables of two agents was refused");
+
+    execFileSync(process.platform === "win32" ? "node.exe" : "node", [
+      "--disable-warning=ExperimentalWarning",
+      "-e",
+      'new (require("node:sqlite").DatabaseSync)(process.argv[1]).exec("CREATE VIEW legacy_view AS SELECT body FROM notes")',
+      join(root, "triggers", "Data", "agent-data.db"),
+    ]);
+    assert.match(await execute("A", "ALTER TABLE notes DROP COLUMN body"), /legacy_view/);
+    assert.equal(
+      await execute("B", "DROP VIEW legacy_view"),
+      "ok",
+      "a view from an older version could not be removed",
+    );
+    assert.equal(await execute("A", "ALTER TABLE notes DROP COLUMN body"), "ok");
+    assert.equal(await execute("A", "DROP INDEX notes_title"), "ok", "the owner could not remove its index");
   } finally {
     tables.dispose();
   }

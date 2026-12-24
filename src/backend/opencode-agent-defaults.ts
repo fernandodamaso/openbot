@@ -218,19 +218,48 @@ function configHasMediaSetup(text: string, paysForMedia: (provider: string) => b
   );
 }
 
+export function openCodeUserConfigFiles(env: NodeJS.ProcessEnv, home = homedir()): string[] {
+  const userFile = env.OPENCODE_CONFIG?.trim();
+  return [
+    ...globalConfigFolders(env, home).flatMap((folder) => GLOBAL_CONFIG_FILES.map((name) => join(folder, name))),
+    ...(userFile ? [userFile] : []),
+  ];
+}
+
 export function openCodeUserConfigHasMediaSetup(
   env: NodeJS.ProcessEnv,
   paysForMedia: (provider: string) => boolean,
   home = homedir(),
 ): boolean {
-  const userFile = env.OPENCODE_CONFIG?.trim();
-  const files = [
-    ...globalConfigFolders(env, home).flatMap((folder) => GLOBAL_CONFIG_FILES.map((name) => join(folder, name))),
-    ...(userFile ? [userFile] : []),
-  ];
-  return files.some((file) => {
+  return openCodeUserConfigFiles(env, home).some((file) => {
     const text = readTextOrNull(file);
     return text !== null && configHasMediaSetup(text, paysForMedia);
+  });
+}
+
+const UserProviderModels = Schema.optional(
+  Schema.Record(
+    Schema.String,
+    Schema.Struct({ models: Schema.optional(Schema.Record(Schema.String, Schema.Unknown)) }),
+  ),
+);
+
+const decodeUserModels = Schema.decodeUnknownOption(
+  Schema.fromJsonString(Schema.Struct({ provider: UserProviderModels, providers: UserProviderModels })),
+);
+
+export function openCodeUserConfigSetsModel(env: NodeJS.ProcessEnv, modelId: string, projectFolder: string): boolean {
+  const separator = modelId.indexOf("/");
+  const service = modelId.slice(0, separator);
+  const model = modelId.slice(separator + 1);
+  const projectFiles = OPENCODE_SECOND_MAJOR_CONFIG_FILES.map((name) => join(projectFolder, name));
+  return [...openCodeUserConfigFiles(env), ...projectFiles].some((file) => {
+    const text = readTextOrNull(file);
+    if (text === null) return false;
+    const config = decodeUserModels(stripJsonc(text));
+    if (Option.isNone(config)) return true;
+    const { provider, providers } = config.value;
+    return [provider, providers].some((entries) => entries?.[service]?.models?.[model] !== undefined);
   });
 }
 

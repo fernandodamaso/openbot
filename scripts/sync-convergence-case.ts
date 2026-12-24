@@ -133,15 +133,26 @@ function createHost(random: Random, readRandom: Random, onError: (error: unknown
     else rows.delete(id);
     return id;
   };
+  const recordMessage = (key: string) => {
+    sequence += 1;
+    changes.push({ sequence, key });
+  };
   const writeMessage = (step: number) => {
     const existing = random(5) < 2 ? [...messages.keys()][random(Math.max(1, messages.size))] : undefined;
     created += existing ? 0 : 1;
     const key = existing ?? `m${created}`;
     if (existing && random(5) < 2) messages.delete(key);
     else messages.set(key, { id: key, step });
-    sequence += 1;
+    recordMessage(key);
     metaStep = step;
-    changes.push({ sequence, key });
+    hub.changedLog(`${LOG_NAME}:${LOG_PARAM}`);
+  };
+  const deleteNewestMessages = (step: number) => {
+    for (const { key } of logRows().slice(-LOG_LIMIT - random(LOG_LIMIT))) {
+      messages.delete(key);
+      recordMessage(key);
+    }
+    metaStep = step;
     hub.changedLog(`${LOG_NAME}:${LOG_PARAM}`);
   };
   return {
@@ -156,6 +167,7 @@ function createHost(random: Random, readRandom: Random, onError: (error: unknown
       hub.changed("whole");
     },
     writeMessage,
+    deleteNewestMessages,
     forgetChanges: () => {
       oldestSequence = sequence;
     },
@@ -222,6 +234,7 @@ function createPeer(host: Host, viewerKey: string, onError: (error: unknown) => 
     setSlow: (slow: boolean) => {
       buffered = slow ? SYNC_SLOW_CLIENT_BYTES : 0;
     },
+    hasEmptyWindow: () => log.hasOlder() && log.rows().length === 0,
     assertCurrent(label: string) {
       assert.deepEqual([keyed.status(), whole.status(), log.status()], ["synced", "synced", "synced"], label);
       assert.deepEqual(byId(keyed.values()), byId(host.keyed.values()), `${label}: keyed collection`);
@@ -255,6 +268,9 @@ async function runSequence(seed: number): Promise<number> {
     host.writeMessage,
     host.writeMessage,
     host.writeMessage,
+    host.writeMessage,
+    host.writeMessage,
+    host.deleteNewestMessages,
     () => anyPeer()?.toggle(),
     () => anyPeer()?.setSlow(random(2) === 1),
     () => anyPeer()?.loadOlder(),
@@ -273,6 +289,7 @@ async function runSequence(seed: number): Promise<number> {
   for (const [index, peer] of peers.entries()) {
     const label = `seed ${seed}, client ${index}`;
     assert.equal(await peer.client.barrier(), true, `${label}: barrier`);
+    if (peer.hasEmptyWindow()) assert.equal(await peer.client.barrier(), true, `${label}: new window`);
     peer.assertCurrent(label);
   }
   assert.deepEqual(errors, [], `seed ${seed}`);

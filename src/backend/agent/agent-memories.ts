@@ -4,6 +4,7 @@ import type {
   AgentEvent,
   AgentMemory,
   AgentMemoryArchiveInput,
+  AgentMemorySelection,
   AgentMemorySelectionState,
   ArchivedAgentMemory,
   ConversationMemoryChange,
@@ -62,6 +63,11 @@ type PendingMemoryMutation =
       expectedUpdatedAt: string;
       expectedSelectionRevision: number;
     };
+
+const SELECTION_WRITE_TOOLS: ReadonlySet<string> = new Set(["set_memory_inclusion", "remember", "forget_memory"]);
+
+const STAGED_MEMORY_EFFECT =
+  "Only if this turn completes. Until then, list_memories and search_memories show only saved memories, without this change. Do not repeat this same call because a read in this turn does not show it.";
 
 interface StagedMemoryFields {
   memoryId?: string | null;
@@ -142,6 +148,12 @@ export class AgentMemories {
   initializeSelection(agentId: string): void {
     this.#conversation.requireKnownAgent(agentId);
     this.#memories.initializeSelection(agentId);
+    this.stateChanged(agentId);
+  }
+
+  restoreSelection(agentId: string, selections: readonly Omit<AgentMemorySelection, "revision">[]): void {
+    this.#conversation.requireKnownAgent(agentId);
+    this.#memories.restoreSelection(agentId, selections);
     this.stateChanged(agentId);
   }
 
@@ -246,6 +258,7 @@ export class AgentMemories {
     turnId: string,
   ): ConversationMemoryChange[] {
     if (base.epoch !== this.#epoch(agentId)) return [];
+    this.#memories.restoreMissingSelections(agentId);
     const read = new Map(base.memories.map((entry) => [entry.memory.id, entry]));
     const reviewed = (memoryId: string) => {
       const entry = read.get(memoryId);
@@ -344,6 +357,7 @@ export class AgentMemories {
       this.#emitRecallProgress(params, senderAgentId, result.count);
       return result.response;
     }
+    if (SELECTION_WRITE_TOOLS.has(params.tool)) this.#memories.restoreMissingSelections(senderAgentId);
     if (params.tool === "set_memory_inclusion") {
       const parsed = setMemoryInclusionInput.safeParse(params.arguments);
       if (!parsed.success) return openBotToolFailure("Provide 1 to 25 memory selections with their current revisions.");
@@ -539,7 +553,7 @@ export class AgentMemories {
     applied: "saved" | "forgotten",
     fields: StagedMemoryFields,
   ): OpenBotToolResponse {
-    if (turnRunning) return openBotToolResult({ status: "staged", ...fields });
+    if (turnRunning) return openBotToolResult({ status: "staged", ...fields, takesEffect: STAGED_MEMORY_EFFECT });
     const before = this.#storedState(agentId);
     this.finishTurn(turnId, "completed");
     return openBotToolResult({ status: this.#storedState(agentId) === before ? "unchanged" : applied, ...fields });

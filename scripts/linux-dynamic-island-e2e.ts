@@ -57,6 +57,19 @@ const GREETING_COLOR_PIXELS = `(async () => {
 })()`;
 const EXPANDED = 'document.querySelector(\'[data-slot="dynamic-island"][data-state="expanded"]\') !== null';
 const REPLY = ".dynamic-island-reply-input";
+const QUESTION_SHOWN =
+  "document.querySelector('.dynamic-island-surface-question-badge, .dynamic-island-surface-question-panel') !== null";
+const SCROLL_QUESTION_DOWN =
+  "document.querySelector('.dynamic-island-surface-question-text > [data-edge=\"end\"][data-visible] button')";
+const ANSWER_ERROR_SHOWN = "document.querySelector('.dynamic-island-surface-question-panel [role=alert]') !== null";
+const QUESTION_END_VISIBLE = `(() => {
+  const view = document.querySelector('.dynamic-island-surface-question-text > section');
+  const text = view.querySelector('p').firstChild;
+  const range = document.createRange();
+  range.setStart(text, text.data.lastIndexOf(' ') + 1);
+  range.setEnd(text, text.data.length);
+  return range.getBoundingClientRect().bottom <= view.getBoundingClientRect().bottom + 1;
+})()`;
 const AWAY = fromPixels(300, 700);
 
 const AGENT: DynamicIslandAgentIdentity = {
@@ -97,6 +110,14 @@ const APPROVAL: DynamicIslandPresentation = {
     },
   },
 };
+const QUESTION_END = "shop-verify=ZEBRA-4417";
+const QUESTION_TEXT = [
+  "Open the settings page of the shop, select Domains, select Add record, choose the type TXT and leave the name empty.",
+  "Then wait a moment, because the page needs some time to save the record and to show it in the list.",
+  `Paste this text in the value field: ${QUESTION_END}`,
+].join(" ");
+const QUESTION = longQuestion("request-2", ["Done", "I need help", "Skip this step"]);
+const REFUSED_QUESTION = longQuestion("refused-request", ["Done", "I need help"]);
 const WORKING: DynamicIslandPresentation = {
   serverId: "local",
   mode: "working",
@@ -252,12 +273,62 @@ try {
   steps.push({ step: "click on Approve answers the request" });
 
   await leave(app, desktop);
-  await checkOtherWorkspace(session, desktop, island.xid, "05-workspace-2");
+  await app.publish(QUESTION);
+  await until(async () => await app.eval("island", QUESTION_SHOWN, decodeBoolean), "the question");
+  await hoverOpen(app, desktop, island);
+  screenshot(session, "05-question");
+  assert.equal(
+    await app.eval("island", QUESTION_END_VISIBLE, decodeBoolean),
+    false,
+    "the question is longer than its area",
+  );
+  const scrollDown = centreOf(await screenBoxOf(app, island, SCROLL_QUESTION_DOWN, "the scroll down button"));
+  desktop.move(scrollDown.x, scrollDown.y);
+  await until(async () => {
+    if (await app.eval("island", QUESTION_END_VISIBLE, decodeBoolean)) return true;
+    desktop.click();
+    await sleep(400);
+    return false;
+  }, "the end of the question");
+  screenshot(session, "06-question-end");
+  const done = centreOf(await screenBoxOf(app, island, optionByText("Done"), "the Done option"));
+  desktop.move(done.x, done.y);
+  await settle(app);
+  desktop.click();
+  await until(
+    async () => (await app.stats()).actions.some((action) => action.type === "answer-prompt"),
+    "the question answer",
+  );
+  steps.push({ step: "a long question scrolls to its end and takes the answer" });
+
+  await leave(app, desktop);
+  await app.publish(REFUSED_QUESTION);
+  await until(async () => await app.eval("island", QUESTION_SHOWN, decodeBoolean), "the second question");
+  await hoverOpen(app, desktop, island);
+  const optionBefore = await screenBoxOf(app, island, optionByText("Done"), "the Done option");
+  const refused = centreOf(optionBefore);
+  desktop.move(refused.x, refused.y);
+  await settle(app);
+  desktop.click();
+  await until(async () => await app.eval("island", ANSWER_ERROR_SHOWN, decodeBoolean), "the answer error");
+  await settle(app);
+  screenshot(session, "07-question-error");
+  const optionAfter = await screenBoxOf(app, island, optionByText("Done"), "the Done option");
+  assert.deepEqual(optionAfter, optionBefore, "the answers stay in place after a failed answer");
+  const openChat = await screenBoxOf(app, island, buttonByText("Answer in OpenBot"), "the Answer in OpenBot button");
+  assert.ok(
+    openChat.y + openChat.height <= island.bounds.y + island.bounds.height,
+    `the buttons stay in the window after a failed answer (${openChat.y + openChat.height})`,
+  );
+  steps.push({ step: "a failed answer keeps the answers in place and the buttons in the window", detail: openChat });
+
+  await leave(app, desktop);
+  await checkOtherWorkspace(session, desktop, island.xid, "08-workspace-2");
   steps.push({ step: "all workspaces" });
 
   await app.publish(WORKING);
   await sleep(2_000);
-  screenshot(session, "06-working");
+  screenshot(session, "09-working");
   cpu.working = await cpuOf(island.mainPid, IDLE_SECONDS);
   await app.publish(IDLE);
   await until(
@@ -273,7 +344,7 @@ try {
   assert.ok(greetingColorPixels > 100, `the greeting emoji has colors (${greetingColorPixels} pixels)`);
   steps.push({ step: "greeting emoji in color", detail: { pixels: greetingColorPixels } });
   await settle(app);
-  screenshot(session, "07-idle");
+  screenshot(session, "10-idle");
   await settle(app);
   await app.eval(
     "island",
@@ -319,7 +390,7 @@ try {
     drawnPixels <= Math.ceil(SCALE) ** 2,
     `the hidden idle island draws at most one point (${drawnPixels} pixels)`,
   );
-  screenshot(session, "08-idle-hidden");
+  screenshot(session, "11-idle-hidden");
   steps.push({ step: "hidden idle island keeps a drawing shape", detail: hidden });
 
   stats = await app.stats();
@@ -417,6 +488,33 @@ async function settle(app: App): Promise<void> {
   await app.eval("island", TWO_FRAMES, () => undefined);
   await until(async () => await app.eval("island", MOTION_DONE, decodeBoolean), "the end of the island motion");
   await app.eval("island", TWO_FRAMES, () => undefined);
+}
+
+function longQuestion(requestId: string, labels: string[]): DynamicIslandPresentation {
+  return {
+    serverId: "local",
+    mode: "question",
+    remainingCount: 0,
+    item: {
+      requestId,
+      agent: AGENT,
+      title: "Next step",
+      detail: QUESTION_TEXT,
+      questions: [
+        {
+          id: "step",
+          header: "Next step",
+          question: QUESTION_TEXT,
+          isSecret: false,
+          options: labels.map((label) => ({ label, description: label })),
+        },
+      ],
+    },
+  };
+}
+
+function optionByText(text: string): string {
+  return `[...document.querySelectorAll('.dynamic-island-surface-question-options button')].find((button) => button.querySelector('strong')?.textContent === ${JSON.stringify(text)})`;
 }
 
 function buttonByText(text: string): string {

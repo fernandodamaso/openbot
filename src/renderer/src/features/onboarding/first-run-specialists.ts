@@ -1,4 +1,10 @@
-import type { AvatarHue, SetupHistoryMatch, SetupHistoryRole, SetupHistorySummary } from "@openbot/contracts/ipc";
+import type {
+  AvatarHue,
+  SetupAgentRole,
+  SetupAgentSuggestion,
+  SetupHistorySummary,
+  SetupHistoryTool,
+} from "@openbot/contracts/ipc";
 import type { AppFormat, AppTextKey, AppTranslate } from "@openbot/i18n";
 import { avatarSeedForFace } from "@openbot/ui/bloub-avatar";
 import type { OnboardingFocus } from "./first-run-profile";
@@ -10,7 +16,12 @@ const square = { shape: "carre", expression: "curieux", avatarHue: 185 } as cons
 const jellyfish = { shape: "meduse", expression: "excite", avatarHue: 30 } as const;
 const portraits = [octopus, ghost, cloud, square, jellyfish] as const;
 
-export type SpecialistRole = SetupHistoryRole | "shop" | "sales";
+export const specialistFaces = portraits.map((face) => ({
+  avatarHue: face.avatarHue,
+  avatarSeed: avatarSeedForFace("setup-team-loading", face),
+}));
+
+export type SpecialistRole = SetupAgentRole;
 
 const roles = {
   debug: {
@@ -182,52 +193,75 @@ const followUpRole = {
 
 const SUGGESTION_COUNT = 3;
 
-type SpecialistMatch = Omit<SetupHistoryMatch, "role"> & { role: SpecialistRole };
+interface SpecialistMatch {
+  role: SpecialistRole;
+  count: number;
+  tools: readonly SetupHistoryTool[];
+  generated?: SetupAgentSuggestion;
+}
+
+function historyMatches(
+  summary: SetupHistorySummary | null,
+  generated: readonly SetupAgentSuggestion[],
+): SpecialistMatch[] {
+  if (generated.length) return generated.map((agent) => ({ ...agent, tools: [], generated: agent }));
+  return summary?.matches ?? [];
+}
+
+function templateSpecialist({ role, tools }: SpecialistMatch, t: AppTranslate, format: AppFormat) {
+  const { name, copy, instruction } = roles[role];
+  const intro = t(copy);
+  return {
+    name,
+    intro,
+    job: t(jobs[role]),
+    description: tools.length ? t("onboarding.history.label", { name: format.list(tools), detail: intro }) : intro,
+    instruction: tools.length
+      ? `${instruction}\nAdapt examples and checks to ${tools.join(" and ")} when relevant. Do not assume access to these tools.`
+      : instruction,
+    seedId: templateSeedId(role),
+  };
+}
+
+function generatedSpecialist({ role, name, job, intro, instruction }: SetupAgentSuggestion) {
+  return { name, intro, job, description: intro, instruction, seedId: generatedSeedId(role) };
+}
 
 export function suggestedSpecialists(
   summary: SetupHistorySummary | null,
+  generated: readonly SetupAgentSuggestion[],
   focuses: readonly OnboardingFocus[],
   t: AppTranslate,
   format: AppFormat,
 ) {
-  const found = (summary?.matches ?? []).slice(0, SUGGESTION_COUNT);
+  const found = historyMatches(summary, generated).slice(0, SUGGESTION_COUNT);
   const leads: SpecialistRole[] = focuses.map((focus) => startingRoles[focus][0]);
   const goalMissing = leads.length > 0 && !found.some((item) => leads.includes(item.role));
   const history = goalMissing ? found.slice(0, SUGGESTION_COUNT - 1) : found;
   const matches: SpecialistMatch[] = [...history];
+  const names = new Set(history.map((item) => (item.generated?.name ?? roles[item.role].name).toLowerCase()));
   const goals = focuses.length ? focuses.map((focus) => startingRoles[focus]) : [startingRoles.other];
   const related = history.map((item) => followUpRole[item.role]);
   for (const role of [...goals.map(([lead]) => lead), ...related, ...goals.flat()]) {
     if (matches.length === SUGGESTION_COUNT) break;
-    if (matches.some((item) => item.role === role)) continue;
+    if (matches.some((item) => item.role === role) || names.has(roles[role].name.toLowerCase())) continue;
     const source = history.find((item) => followUpRole[item.role] === role);
     matches.push({ role, count: 0, tools: source?.tools.slice(0, 1) ?? [] });
   }
   const preferred = matches.map(({ role }) => roles[role].portrait);
   const spares = portraits.filter((portrait) => !preferred.includes(portrait));
-  const suggestions = matches.map(({ role, count, tools }, index) => {
-    const { name, portrait, copy, instruction } = roles[role];
+  const suggestions = matches.map((match, index) => {
+    const { portrait } = roles[match.role];
     const face = preferred.indexOf(portrait) === index ? portrait : (spares.shift() ?? portrait);
-    const intro = t(copy);
-    const description = tools.length
-      ? t("onboarding.history.label", { name: format.list(tools), detail: intro })
-      : intro;
-    const specialist = {
-      name,
-      avatarHue: face.avatarHue,
-      avatarSeed: avatarSeedForFace(`setup-${role}`, face),
-      description,
-      intro,
-      instruction: tools.length
-        ? `${instruction}\nAdapt examples and checks to ${tools.join(" and ")} when relevant. Do not assume access to these tools.`
-        : instruction,
-    };
+    const { job, seedId, ...profile } = match.generated
+      ? generatedSpecialist(match.generated)
+      : templateSpecialist(match, t, format);
     return {
-      role,
-      count,
-      specialist,
-      label: t("onboarding.history.label", { name: t(jobs[role]), detail: name }),
-      description,
+      role: match.role,
+      count: match.count,
+      specialist: { ...profile, avatarHue: face.avatarHue, avatarSeed: avatarSeedForFace(seedId, face) },
+      label: t("onboarding.history.label", { name: job, detail: profile.name }),
+      description: profile.description,
     };
   });
   const fitsGoal = (role: SpecialistRole) => Number(leads.includes(role));
@@ -245,14 +279,21 @@ export interface FirstRunSpecialist {
 
 const specialistRoles = Object.keys(roles).filter((role): role is SpecialistRole => role in roles);
 
-export function specialistRole(seed: string): SpecialistRole | undefined {
+const templateSeedId = (role: SpecialistRole) => `setup-${role}`;
+const generatedSeedId = (role: SpecialistRole) => `setup-history-${role}`;
+
+function roleOfSeed(seed: string, seedId: (role: SpecialistRole) => string) {
   return specialistRoles.find((role) => {
-    const id = `setup-${role}`;
+    const id = seedId(role);
     return seed.startsWith(`${id}:`) && portraits.some((face) => avatarSeedForFace(id, face) === seed);
   });
 }
 
+export function specialistRole(seed: string): SpecialistRole | undefined {
+  return roleOfSeed(seed, templateSeedId) ?? roleOfSeed(seed, generatedSeedId);
+}
+
 export function isSuggestedSpecialist(name: string, seed: string) {
-  const role = specialistRole(seed);
-  return role !== undefined && roles[role].name === name;
+  const template = roleOfSeed(seed, templateSeedId);
+  return template ? roles[template].name === name : roleOfSeed(seed, generatedSeedId) !== undefined;
 }

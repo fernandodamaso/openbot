@@ -3,7 +3,11 @@ import { createScrollFades } from "@openbot/ui/components/createScrollFades";
 import type { JSX } from "@solidjs/web";
 import { createEffect, createMemo, createSignal, For, onCleanup, onSettled, Show } from "solid-js";
 import { useText } from "../../text";
+<<<<<<< HEAD
 import { threadWantsUser } from "../conversation/threads/fork-thread-attention";
+=======
+import { CopyChatLinkItems } from "../chat-links/CopyChatLinkItems";
+>>>>>>> v0.96.2
 import { ThreadStatusText, ThreadTabIcon } from "../conversation/threads/ThreadStatusMark";
 import { ThreadTitle } from "../conversation/threads/ThreadTitle";
 import { type ThreadItem, threadBusy } from "../conversation/threads/thread-types";
@@ -36,7 +40,9 @@ function ThreadRowItem(props: {
   children: JSX.Element;
 }) {
   const { t } = useText();
+  const { props: sidebar } = useSidebarScope();
   const busy = () => threadBusy(props.thread);
+  const chatLinks = () => (props.model.withoutChatLinks ? undefined : sidebar.chatLinks);
   let menuOpen = false;
   const menuChange = (open: boolean) => {
     menuOpen = open;
@@ -48,7 +54,7 @@ function ThreadRowItem(props: {
   const style = () => (props.index === undefined ? undefined : { "--sidebar-thread-index": props.index });
   return (
     <Show
-      when={props.model.onArchive || props.model.onDelete}
+      when={chatLinks() || props.model.onArchive || props.model.onDelete}
       fallback={
         <li class={props.class} style={style()}>
           {props.children}
@@ -61,6 +67,19 @@ function ThreadRowItem(props: {
         </ContextMenu.Trigger>
         <ContextMenu.Portal>
           <ContextMenu.Content class="agent-context-menu" aria-label={t("conversation.threads.actions")}>
+            <Show when={chatLinks()}>
+              {(links) => (
+                <>
+                  <CopyChatLinkItems
+                    links={links()}
+                    onCopy={(form) => links().copy(props.agentId, props.thread.id, form)}
+                  />
+                  <Show when={props.model.onArchive || props.model.onDelete}>
+                    <ContextMenu.Separator />
+                  </Show>
+                </>
+              )}
+            </Show>
             <Show when={props.model.onArchive}>
               {(archive) => (
                 <ContextMenu.Item disabled={busy()} onSelect={() => archive()(props.agentId, props.thread.id)}>

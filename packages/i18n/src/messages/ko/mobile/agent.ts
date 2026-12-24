@@ -60,6 +60,8 @@ export const messages = {
   "mobile.agent.menu.actionFailed": "서버가 이 작업을 완료하지 못했어요. 다시 시도해 주세요.",
   "mobile.agent.menu.deleteTitle": "{name}을(를) 삭제할까요?",
   "mobile.agent.menu.deleteBody": "이 서버에서 에이전트가 제거돼요.",
+  "mobile.agent.menu.deleteBodyWithProviderHistory":
+    "앱에서 에이전트와 OpenBot 대화가 삭제돼요. 에이전트의 대기열, 메모리, 루틴, 워크스페이스도 삭제돼요. 연결된 CLI 제공자가 저장한 채팅 기록도 삭제돼요. Codex는 채팅을 보관만 하고, 제공자 기록 일부가 남을 수 있어요.",
   "mobile.agent.menu.markRead": "읽음으로 표시",
   "mobile.agent.menu.markUnread": "읽지 않음으로 표시",
   "mobile.agent.menu.mute": "음소거",
@@ -189,6 +191,8 @@ export const messages = {
   "mobile.agent.record.saveFailed": "변경 사항을 저장할 수 없어요. 다시 시도해 주세요.",
   "mobile.agent.record.testFailed": "테스트 실행을 시작할 수 없어요.",
   "mobile.agent.record.memory": "메모리",
+  "mobile.agent.record.memoryTooLong":
+    "메모리를 {limit}자 이하로 줄이거나 여러 메모리로 나누세요. 더 긴 메모리는 저장되지 않습니다.",
   "mobile.agent.record.deleteMemoryTitle": "메모리를 삭제할까요?",
   "mobile.agent.record.deleteMemoryBody": "이 메모리가 삭제돼요.",
   "mobile.agent.record.deleteMemory": "메모리 삭제",
@@ -352,6 +356,8 @@ export const messages = {
   "mobile.agent.runtime.accountApiKeyNumbered": "API 키 {number}",
   "mobile.agent.runtime.accountApiKey": "API 키",
   "mobile.agent.runtime.accountUnsupported": "이 호스트는 원격 기기에서 에이전트 계정을 변경할 수 없어요.",
+  "mobile.agent.record.model.agent": "에이전트와 동일 ({model}, {effort})",
+  "mobile.agent.record.model.own": "다른 모델",
   "mobile.agent.runtime.model": "모델",
   "mobile.agent.runtime.reasoning": "추론",
   "mobile.agent.runtime.effort.none": "없음",
@@ -363,6 +369,7 @@ export const messages = {
   "mobile.agent.runtime.effort.max": "최대",
   "mobile.agent.runtime.effort.ultra": "울트라",
   "mobile.agent.runtime.effort.persistent": "지속",
+  "mobile.agent.runtime.effortFixed": "{effort} ({provider}에서 고정)",
   "mobile.agent.runtime.loadingModels": "모델 불러오는 중…",
   "mobile.agent.runtime.noModels": "이 제공자에서 사용할 수 있는 모델이 없어요.",
   "mobile.agent.runtime.searchModels": "모델 검색",
@@ -411,8 +418,13 @@ export const messages = {
   "mobile.agent.backupModels.intro":
     "{name}이(가) 글을 쓰기 시작하기 전에 {model}의 사용 한도에 도달하면, 어떤 모델을 사용할지 {name}이(가) 물어봐요.",
   "mobile.agent.backupModels.introAutomatic":
-    "{model}의 사용 한도나 지출 한도에 도달하면 {name}이(가) 순서상 사용 가능한 첫 번째 모델로 전환해요. {name}이(가) 글을 쓰기 시작하기 전에 {model}이(가) 제공자 오류로 실패해도 전환해요.",
+    "{model}의 사용 한도나 지출 한도에 도달하면 {name}이(가) 순서상 사용 가능한 첫 번째 모델로 전환해요. {model}이(가) 제공자 오류로 실패해도 전환할 수 있어요.",
+  "mobile.agent.backupModels.introLowUsage":
+    "{model}의 사용 한도가 {percent} 이하로 남으면 {name}이(가) 다음 메시지를 순서상 사용 가능한 첫 번째 모델로 시작해요. 한도가 재설정되면 {model}(으)로 돌아가요. {model}이(가) 제공자 오류로 실패해도 전환할 수 있어요.",
   "mobile.agent.backupModels.ask": "전환 전에 묻기",
+  "mobile.agent.backupModels.switchAt": "전환 시점",
+  "mobile.agent.backupModels.switchAtLimit": "한도 도달 시",
+  "mobile.agent.backupModels.switchAtPercent": "{percent} 남음",
   "mobile.agent.backupModels.order": "순서",
   "mobile.agent.backupModels.empty": "설정된 순서가 없어요. {name}이(가) 사용 가능한 모든 모델을 제안해요.",
   "mobile.agent.backupModels.add": "백업 모델 추가",
@@ -430,7 +442,7 @@ export const messages = {
     "작업을 시작한 뒤 사용 한도로 {name}이(가) 멈추면, 순서에서 처음으로 사용 가능한 모델로 같은 작업을 이어가요. 한도가 끝나거나 제공자 오류 후 10분이 지나면 {model}(으)로 돌아가요.",
   "mobile.agent.busyMessage.label": "작업 중일 때",
   "mobile.agent.busyMessage.footer":
-    "에이전트가 작업하는 중에 내가 보내거나 다른 에이전트가 보낸 메시지가 도착할 때의 동작이에요. 대기열은 턴이 끝날 때까지 메시지를 보관해요. 방향 지시는 턴이 진행되는 동안 에이전트에게 메시지를 전달해요.",
+    "에이전트가 작업하는 중에 내가 보내거나 다른 에이전트가 보낸 메시지가 도착할 때의 동작이에요. 대기열은 턴이 끝날 때까지 메시지를 보관해요. 방향 지시는 턴이 진행되는 동안 에이전트에게 메시지를 전달해요. 에이전트가 다른 에이전트의 요청을 처리하는 동안에는 내 메시지가 대기열에서 기다려요.",
   "mobile.agent.busyMessage.queue": "대기열",
   "mobile.agent.busyMessage.steer": "방향 지시",
   "mobile.agent.busyMessage.hostDefaultQueue": "호스트 기본값 (대기열)",

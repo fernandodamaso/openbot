@@ -8,6 +8,7 @@ import { resolve } from "node:path";
 import { createHostGrantKeyPair } from "@openbot/contracts/host-grant";
 import { isDynamicRecord } from "@openbot/contracts/runtime-values";
 import { decodeSignalServerMessage } from "@openbot/contracts/signal-protocol/decode";
+import { DISCORD_ROUTE_AUDIENCE } from "@openbot/contracts/signal-protocol/discord-route";
 import {
   GITHUB_DELIVERY_BODY_BYTES_LIMIT,
   GITHUB_DELIVERY_HEADER,
@@ -74,6 +75,7 @@ import { createOpenBotLogger } from "@openbot/logging";
 import { createRemoteTeamPeer } from "@openbot/team-client/remote-peer";
 import { TeamRelay } from "@openbot/team-client/team-relay";
 import { decodeJwt, exportJWK, type JWTPayload, SignJWT } from "jose";
+import { WebSocketServer } from "ws";
 
 const ROOT = resolve(import.meta.dirname, "..");
 const OUT = resolve(ROOT, ".openbot-build/signal-security-e2e");
@@ -91,6 +93,8 @@ const SLACK_SECRET = randomBytes(32).toString("hex");
 const HOST_ID = "host-e2e";
 const ROUTED_CHAT = "-100";
 const SECOND_CHAT = "-300";
+const UPGRADED_GROUP_TEXT = "post to an upgraded group";
+const UPGRADED_GROUP_ID = -1001234567890;
 const WEBHOOK_ROUTE = "route-e2e";
 const STANDARD_HOST_ID = "host-standard-e2e";
 const STANDARD_ROUTE = "route-standard-e2e";
@@ -103,6 +107,15 @@ const GITHUB_WEBHOOK_SECRET = randomBytes(32).toString("hex");
 const GITHUB_HOST_ID = "host-github-e2e";
 const GITHUB_INSTALLATION = 7;
 const GITHUB_REPOSITORY = 77;
+const DISCORD_APPLICATION_ID = "123456789012345678";
+const DISCORD_BOT_USER_ID = "900000000000000001";
+const DISCORD_BOT_TOKEN = [randomBytes(18), randomBytes(6), randomBytes(27)]
+  .map((part) => part.toString("base64url"))
+  .join(".");
+const TWIN_HOST_ID = "host-twin-e2e";
+const TWIN_ROUTES = { slackTeam: "T0E2ETWIN", telegramChat: "-900", discordGuild: "910000000000000001" };
+const RELINKED_HOST_ID = "host-relinked-e2e";
+const RELINKED_ROUTES = { slackTeam: "T0E2ERELINK", telegramChat: "-901", discordGuild: "910000000000000002" };
 const LINK_HOST_ID = "host-link-e2e";
 const LINK_CHAT = "-500";
 const LINK_CODE = randomBytes(32).toString("base64url");
@@ -386,6 +399,9 @@ function startControlPlane(port: number): Promise<Server> {
       return answer(refusedLink.status, { error: { code: refusedLink.error, message: "refused" } });
     if (path === "/v2/remote/slack-route/validate")
       return answer(200, { teams: payload.teams.map((team: { id: string }) => team.id) });
+    if (path === "/v2/remote/discord-route/validate")
+      return answer(200, { guilds: payload.guilds.map((guild: { id: string }) => guild.id) });
+    if (path === "/v2/remote/discord-route/reconcile") return answer(200, {});
     if (path === "/v2/remote/slack-route/removed") {
       slackRemovals.push({ appId: payload.appId, teamId: payload.teamId, removedAt: payload.removedAt });
       return answer(payload.teamId === FAILED_SLACK_REMOVAL_TEAM ? 500 : 204);
@@ -461,11 +477,82 @@ function startBotApi(port: number): Promise<Server> {
     response.writeHead(200, { "Content-Type": "application/json" });
     if (method?.[1] !== BOT_TOKEN)
       return response.end(JSON.stringify({ ok: false, error_code: 401, description: "Unauthorized" }));
+    if (body.includes(UPGRADED_GROUP_TEXT))
+      return response.end(
+        JSON.stringify({
+          ok: false,
+          error_code: 400,
+          description: "Bad Request: group chat was upgraded to a supergroup chat",
+          parameters: { migrate_to_chat_id: UPGRADED_GROUP_ID },
+        }),
+      );
     const chatId = body.match(/"chat_id":(-?[0-9]+)/u)?.[1];
     botApiCalls.push({ method: method[2] ?? "", body, chatId: chatId === undefined ? null : Number(chatId) });
     response.end(JSON.stringify({ ok: true, result: { message_id: botApiCalls.length } }));
   });
   return new Promise((resolveServer) => server.listen(port, "127.0.0.1", () => resolveServer(server)));
+}
+
+interface DiscordGateway {
+  server: Server;
+  ready: Promise<void>;
+  mention(guildId: string, text: string): void;
+}
+
+function startDiscord(port: number): Promise<DiscordGateway> {
+  const server = createServer((request, response) => {
+    const found = request.method === "GET" && request.url?.startsWith("/api/v10/gateway/bot");
+    response.writeHead(found ? 200 : 404, { "Content-Type": "application/json" });
+    response.end(
+      JSON.stringify(
+        found
+          ? {
+              url: `ws://127.0.0.1:${port}`,
+              shards: 1,
+              session_start_limit: { total: 1000, remaining: 1000, reset_after: 0, max_concurrency: 1 },
+            }
+          : {},
+      ),
+    );
+  });
+  const ready = Promise.withResolvers<void>();
+  let dispatch: (type: string, data: unknown) => void = () => {
+    throw new Error("Signal is not connected to the Discord Gateway.");
+  };
+  new WebSocketServer({ server }).on("connection", (socket) => {
+    let sequence = 0;
+    socket.on("message", (raw) => {
+      const frame: { op: number } = JSON.parse(String(raw));
+      if (frame.op === 1) socket.send(JSON.stringify({ op: 11 }));
+      if (frame.op !== 2) return;
+      dispatch = (type, data) => socket.send(JSON.stringify({ op: 0, t: type, s: ++sequence, d: data }));
+      dispatch("READY", {
+        v: 10,
+        session_id: "discord-session-e2e",
+        resume_gateway_url: `ws://127.0.0.1:${port}`,
+        user: { id: DISCORD_BOT_USER_ID, username: "openbot", discriminator: "0", avatar: null },
+        guilds: [TWIN_ROUTES, RELINKED_ROUTES].map((routes) => ({ id: routes.discordGuild, unavailable: true })),
+        application: { id: DISCORD_APPLICATION_ID, flags: 0 },
+        shard: [0, 1],
+      });
+      ready.resolve();
+    });
+    socket.send(JSON.stringify({ op: 10, d: { heartbeat_interval: 30_000 } }));
+  });
+  const mention = (guildId: string, text: string) =>
+    dispatch("MESSAGE_CREATE", {
+      id: "920000000000000001",
+      channel_id: "930000000000000001",
+      guild_id: guildId,
+      content: `<@${DISCORD_BOT_USER_ID}> ${text}`,
+      timestamp: new Date().toISOString(),
+      author: { id: "940000000000000001", username: "sender" },
+      mentions: [{ id: DISCORD_BOT_USER_ID }],
+      attachments: [],
+    });
+  return new Promise((resolveGateway) =>
+    server.listen(port, "127.0.0.1", () => resolveGateway({ server, ready: ready.promise, mention })),
+  );
 }
 
 const { privateKey, publicKey } = generateKeyPairSync("ec", { namedCurve: "P-256" });
@@ -653,7 +740,8 @@ async function waitForReady(url: string, child: ChildProcess) {
   throw new Error("Signal did not become ready.");
 }
 
-const [signalPort, healthPort, controlPlanePort, botApiPort, googlePort] = await Promise.all([
+const [signalPort, healthPort, controlPlanePort, botApiPort, googlePort, discordPort] = await Promise.all([
+  freePort(),
   freePort(),
   freePort(),
   freePort(),
@@ -663,6 +751,7 @@ const [signalPort, healthPort, controlPlanePort, botApiPort, googlePort] = await
 const controlPlane = await startControlPlane(controlPlanePort);
 const google = await startGoogle(googlePort);
 const botApi = await startBotApi(botApiPort);
+const discord = await startDiscord(discordPort);
 const turnServer = await startTurnServer();
 const serviceOutput: string[] = [];
 const ISSUED_BEFORE_START = Math.floor(Date.now() / 1_000) - 5;
@@ -689,6 +778,9 @@ const child = spawn("bun", [resolve(ROOT, "remote/api/src/index.ts")], {
     GITHUB_WEBHOOK_SECRET,
     TELEGRAM_BOT_TOKENS: BOT_TOKEN,
     TELEGRAM_WEBHOOK_SECRET,
+    DISCORD_BOT_TOKEN,
+    DISCORD_APPLICATION_ID,
+    DISCORD_TEST_API_ORIGIN: `http://127.0.0.1:${discordPort}`,
     GOOGLE_OAUTH_CLIENTS: `${GOOGLE_CLIENT_ID}:${GOOGLE_CLIENT_SECRET}`,
     GOOGLE_OAUTH_TOKEN_URL: `http://127.0.0.1:${googlePort}/token`,
     TELEGRAM_TEST_API_ORIGIN: `http://127.0.0.1:${botApiPort}`,
@@ -776,6 +868,83 @@ function answerGitHub(peer: Peer, status: number) {
         JSON.stringify({ type: "github-delivery-result", version: 1, requestId: frame.requestId, status }),
       );
   });
+}
+
+async function chatIngress(hostId: string, routes: typeof TWIN_ROUTES, linkedAt: number): Promise<Peer> {
+  const peer = await connect(signalUrl);
+  peer.socket.addEventListener("message", (event) => {
+    const frame = JSON.parse(String(event.data));
+    if (frame.type === "slack-delivery")
+      peer.socket.send(
+        JSON.stringify({ type: "slack-delivery-result", version: 1, requestId: frame.requestId, status: 200 }),
+      );
+  });
+  const [token, slackRoute, telegramRoute, discordRoute] = await Promise.all([
+    remoteTicket({ hostId, membershipId: `${hostId}:host` }),
+    sign({ hid: hostId, teams: [{ id: routes.slackTeam, appId: SLACK_APP_ID, linkedAt }] }, SLACK_ROUTE_AUDIENCE),
+    sign({ hid: hostId, chats: [{ id: routes.telegramChat, botId: BOT_ID, linkedAt }] }, TELEGRAM_ROUTE_AUDIENCE),
+    sign({ hid: hostId, guilds: [{ id: routes.discordGuild, linkedAt }] }, DISCORD_ROUTE_AUDIENCE),
+  ]);
+  peer.socket.send(
+    JSON.stringify({
+      type: "hello",
+      version: 1,
+      peer: "ingress",
+      token,
+      slackRoute,
+      telegramRoute,
+      discordRoute,
+      ingressResume: true,
+    }),
+  );
+  await peer.next((frame) => frame.includes('"type":"ingress-resume"'), "ingress-resume after a chat hello");
+  return peer;
+}
+
+const chatDeliveries = (peer: Peer, type: string, text: string) =>
+  peer.frames.filter((frame) => {
+    const parsed = JSON.parse(frame);
+    if (parsed.type !== type) return false;
+    return (type === "discord-delivery" ? frame : Buffer.from(parsed.bodyBase64, "base64").toString()).includes(text);
+  }).length;
+
+const chatPlatforms = [
+  {
+    name: "Slack",
+    type: "slack-delivery",
+    async send(routes: typeof TWIN_ROUTES, text: string) {
+      const body = JSON.stringify({
+        type: "event_callback",
+        api_app_id: SLACK_APP_ID,
+        team_id: routes.slackTeam,
+        event: { type: "app_mention", channel_type: "channel", text },
+      });
+      const time = nowSeconds();
+      return (await postSlack(body, time, slackSignature(body, time))).status;
+    },
+  },
+  {
+    name: "Telegram",
+    type: "telegram-delivery",
+    send: async (routes: typeof TWIN_ROUTES, text: string) =>
+      (await postUpdate(update(routes.telegramChat, text))).status,
+  },
+  {
+    name: "Discord",
+    type: "discord-delivery",
+    async send(routes: typeof TWIN_ROUTES, text: string) {
+      await withDeadline(discord.ready, "Signal on the Discord Gateway");
+      discord.mention(routes.discordGuild, text);
+      return null;
+    },
+  },
+];
+
+async function endSession(hostId: string, sessionId: string) {
+  const event = JSON.stringify({ type: "remote-session-ended", hostId, sessionId });
+  const timestamp = nowSeconds();
+  const result = await postAuthEvent(event, timestamp, hmac(AUTH_WEBHOOK_SECRET, `${timestamp}.${event}`, "base64url"));
+  expect(result.status === 204, `The signed session end: ${result.status}`);
 }
 
 async function hello(url: string, token: string): Promise<Peer> {
@@ -1338,14 +1507,7 @@ try {
         const replacement = await teamRelayPeer(hostId, "client", true, client.sessionId);
         replacement.socket.close();
       } else {
-        const event = JSON.stringify({ type: "remote-session-ended", hostId, sessionId: client.sessionId });
-        const timestamp = nowSeconds();
-        const result = await postAuthEvent(
-          event,
-          timestamp,
-          hmac(AUTH_WEBHOOK_SECRET, `${timestamp}.${event}`, "base64url"),
-        );
-        expect(result.status === 204, "Signal rejected the signed session end.");
+        await endSession(hostId, client.sessionId);
       }
       await withDeadline(Promise.all([clientData.closed, hostData.closed]), "Team relay teardown");
       client.socket.close();
@@ -1353,6 +1515,59 @@ try {
     }
     return "Replacement and revocation each closed both sockets.";
   });
+
+  await check(
+    "The end of a session closes only its own sockets and connections, and refuses a later hello",
+    async () => {
+      const hostId = `ended-${randomUUID()}`;
+      const otherHostId = `ended-${randomUUID()}`;
+      const host = await teamRelayPeer(hostId, "host", false);
+      const otherHost = await teamRelayPeer(otherHostId, "host", false);
+      const ended = await teamRelayPeer(hostId, "client", false);
+      const away = await teamRelayPeer(hostId, "client", false);
+      const kept = await teamRelayPeer(hostId, "client", false);
+      const other = await teamRelayPeer(otherHostId, "client", false);
+      const connections = () => signalMetric(healthPort, "openbot_remote_peer_connections");
+      const before = await connections();
+      await closeOnSignal(healthPort, away, "socket of the session that is away");
+      expect((await connections()) === before, "The connection of the session that is away did not wait for it.");
+      for (const session of [ended, away]) {
+        await endSession(hostId, session.sessionId);
+        await host.next(
+          (frame) => frame.includes('"type":"disconnect"') && frame.includes(`"${session.ready.connectionId}"`),
+          "disconnect of the ended session on the host",
+        );
+        await host.next(
+          (frame) => frame.includes('"type":"sessions-ended"') && frame.includes(session.sessionId),
+          "sessions-ended on the host",
+        );
+      }
+      const code = await withDeadline(ended.closed, "socket of the ended session");
+      expect(code === 1008, `close code of the ended session: ${code}`);
+      const after = await connections();
+      expect(after === before - 2, `connections: ${before} before, ${after} after`);
+      for (const [name, peer] of Object.entries({ host, otherHost, kept, other }))
+        expect(peer.socket.readyState === WebSocket.OPEN, `The end of a session closed ${name}.`);
+      const late = await connect(signalUrl);
+      late.socket.send(
+        JSON.stringify({
+          type: "hello",
+          version: 1,
+          peer: "client",
+          token: await remoteTicket({
+            hostId,
+            sessionId: ended.sessionId,
+            membershipId: `${hostId}:client`,
+            role: "member",
+          }),
+        }),
+      );
+      const lateCode = await withDeadline(late.closed, "late hello of the ended session");
+      expect(lateCode === 1008, `close code of a late hello: ${lateCode}`);
+      for (const peer of [host, otherHost, kept, other]) peer.socket.close();
+      return `connections ${before} to ${after}; the ended socket and a later hello closed with 1008; the other session and host stayed`;
+    },
+  );
 
   const ingress = await connect(signalUrl);
   ingress.socket.send(
@@ -1419,6 +1634,32 @@ try {
     const answer = JSON.parse(await ingress.next((frame) => frame.includes('"call-unrouted"'), "telegram-call-result"));
     expect(answer.ok === false && answer.errorCode === 403, `answer: ${JSON.stringify(answer)}`);
     return `ok=false errorCode=${answer.errorCode} description=${answer.description}`;
+  });
+
+  await check("A refused call to an upgraded Telegram group gives the host the new chat id", async () => {
+    ingress.socket.send(
+      JSON.stringify({
+        type: "telegram-call",
+        version: 1,
+        requestId: "call-upgraded",
+        botId: BOT_ID,
+        method: "sendMessage",
+        params: { chat_id: Number(ROUTED_CHAT), text: UPGRADED_GROUP_TEXT },
+      }),
+    );
+    const frame = await ingress.next((next) => next.includes('"call-upgraded"'), "upgraded telegram-call-result");
+    const answer = decodeSignalServerMessage(JSON.parse(frame));
+    expect(
+      answer?.type === "telegram-call-result" && !answer.ok && answer.migratedTo === String(UPGRADED_GROUP_ID),
+      `answer: ${frame}`,
+    );
+    const { migratedTo: _migratedTo, ...older } = JSON.parse(frame);
+    const olderAnswer = decodeSignalServerMessage(older);
+    expect(
+      olderAnswer?.type === "telegram-call-result" && !olderAnswer.ok && olderAnswer.migratedTo === undefined,
+      "A refusal without the new chat id did not decode.",
+    );
+    return `errorCode=${answer.errorCode} migratedTo=${answer.migratedTo}; a frame without it decodes too`;
   });
 
   await check("A Telegram link that lands while its host connects again reaches the next socket", async () => {
@@ -2247,6 +2488,58 @@ try {
       return "the newest copy of the host got the event; after it quit, the older copy got the next event with no reconnect";
     },
   );
+
+  const olderCopy = await chatIngress(TWIN_HOST_ID, TWIN_ROUTES, 1_000);
+  const newerCopy = await chatIngress(TWIN_HOST_ID, TWIN_ROUTES, 1_000);
+  const olderLink = await chatIngress(RELINKED_HOST_ID, RELINKED_ROUTES, 1_000);
+  const newerLink = await chatIngress(RELINKED_HOST_ID, RELINKED_ROUTES, 2_000);
+  const resumeTokens = (peer: Peer) => peer.frames.filter((frame) => frame.includes('"type":"ingress-resume"')).length;
+  const tokensBefore = resumeTokens(olderCopy);
+  for (const { name, type, send } of chatPlatforms) {
+    await check(`The copy of a host that connected last gets its ${name} events`, async () => {
+      for (const [routes, older, newer] of [
+        [TWIN_ROUTES, olderCopy, newerCopy],
+        [RELINKED_ROUTES, olderLink, newerLink],
+      ] as const) {
+        await send(routes, `${name}-held`);
+        await newer.next(() => chatDeliveries(newer, type, `${name}-held`) === 1, `${name} event on the newer copy`);
+        expect(chatDeliveries(older, type, `${name}-held`) === 0, "The older copy got the event too.");
+      }
+      return "the newer copy got the event, the older copy did not";
+    });
+  }
+  await closeOnSignal(healthPort, newerCopy, "newer copy of the twin host closed");
+  await closeOnSignal(healthPort, newerLink, "newer copy of the relinked host closed");
+  for (const { name, type, send } of chatPlatforms) {
+    await check(
+      `When the copy of a host that holds a ${name} route quits, the other live copy gets the events`,
+      async () => {
+        const status = await send(TWIN_ROUTES, `${name}-moved`);
+        await olderCopy.next(
+          () => chatDeliveries(olderCopy, type, `${name}-moved`) === 1,
+          `${name} event on the older copy (HTTP status ${status})`,
+        );
+        return `the older copy got the next event with no reconnect (HTTP status ${status})`;
+      },
+    );
+    await check(`A copy with an older ${name} link does not get the route of a newer link`, async () => {
+      await send(RELINKED_ROUTES, `${name}-stale`);
+      await send(TWIN_ROUTES, `${name}-after-stale`);
+      await olderCopy.next(
+        () => chatDeliveries(olderCopy, type, `${name}-after-stale`) === 1,
+        `${name} event after the stale one`,
+      );
+      expect(chatDeliveries(olderLink, type, `${name}-stale`) === 0, "The copy with the older link got the event.");
+      return "the event did not reach the copy with the older link";
+    });
+  }
+  await check("The copy that takes over the chat routes gets a new ingress-resume token", async () => {
+    await olderCopy.next(() => resumeTokens(olderCopy) > tokensBefore, "new ingress-resume token");
+    expect(resumeTokens(olderLink) === 1, "The copy that took no route got a new token.");
+    return `${tokensBefore} token before, ${resumeTokens(olderCopy)} after`;
+  });
+  olderCopy.socket.close();
+  olderLink.socket.close();
 
   await check(
     "A GitHub event that every connected host refuses gets 204, so GitHub does not count a failure",
@@ -3483,6 +3776,7 @@ try {
   controlPlane.close();
   google.close();
   botApi.close();
+  discord.server.close();
   turnServer.close();
 }
 
@@ -3497,7 +3791,7 @@ const report = {
     "Upload token works once: the first upload calls the real Bot API, whose origin Signal does not take from its configuration.",
     "File token download: it downloads from the real Bot API.",
     "Webhook acknowledgement only from the receiving socket: it needs a full delivery and commit exchange.",
-    "Discord routes: they need the real Discord Gateway.",
+    "Discord API calls of a host: they need the real Discord API.",
   ],
 };
 writeFileSync(resolve(OUT, "report.json"), `${JSON.stringify(report, null, 2)}\n`);

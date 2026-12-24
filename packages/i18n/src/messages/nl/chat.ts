@@ -2,6 +2,13 @@ import type { PartialTranslation } from "../../message";
 import type { messages as source } from "../en/chat";
 
 export const messages = {
+  "chat.link.copy": "Link kopiëren",
+  "chat.link.copyApp": "App-link kopiëren",
+  "chat.link.copied": "Link gekopieerd",
+  "chat.link.copyFailed": "De link kan niet worden gekopieerd.",
+  "chat.link.noServer": "Je bent geen lid van de OpenBot-server van deze chat.",
+  "chat.link.noAgent": "OpenBot kan deze agent niet vinden. De agent is verwijderd of je kunt die niet zien.",
+  "chat.link.openFailed": "De chat kan niet worden geopend.",
   "chat.activity.workingOnIt": "Ermee bezig…",
   "chat.activity.thinking": "Even goed nadenken…",
   "chat.activity.connectingDots": "De puntjes verbinden…",
@@ -14,6 +21,7 @@ export const messages = {
   "chat.activity.cookingUp": "Iets nuttigs aan het bedenken…",
   "chat.activity.status": "{name} is bezig: {label}",
   "chat.activity.waitingFor": "Wachten op {provider}…",
+  "chat.activity.startingProvider": "{provider} wordt gestart…",
   "chat.activity.backgroundWork": "Wachten op achtergrondwerk…",
   "chat.activity.stopBackgroundWork": "Achtergrondwerk stoppen",
   "chat.activity.waitingStatus": "{name} wacht op {provider}",
@@ -129,6 +137,7 @@ export const messages = {
   "chat.awaiting.limited": "{name} wacht op een gebruikslimiet",
   "chat.awaiting.dismiss": "Deze lijst verbergen",
   "chat.awaiting.stop": "Stoppen",
+  "chat.awaiting.openChannel": "Kanaal openen",
   "chat.waits.label": "Open wachttaken",
   "chat.waits.title": { one: "{count} open wachttaak", other: "{count} open wachttaken" },
   "chat.waits.active": "{state}: {note}",
@@ -209,6 +218,7 @@ export const messages = {
     "De reservemodellen van deze agent werken op Windows en Linux niet met Alleen werkruimte. Zet Machtigingen op Volledige toegang in de agentinstellingen om ze te gebruiken, of voeg een reservemodel van Claude of ChatGPT toe.",
   "chat.marker.marketplaceSuggestion": "Stelde een app uit de marktplaats voor",
   "chat.marker.settingLink": "Toonde een instelling",
+  "chat.marker.usageReading": "Controleerde het gebruik",
   "chat.marker.dashboardPage": "Toonde een Dashboard-pagina",
   "chat.marker.customWidgetCreated":
     "Beginschermwidget {name} gemaakt. Open OpenBot op je telefoon om hem toe te voegen.",
@@ -500,6 +510,7 @@ export const messages = {
   "chat.selection.send": "Bewerkingsinstructie versturen",
   "chat.row.label": "Bericht van {name}",
   "chat.row.pinned": "Vastgemaakt",
+  "chat.row.stillWorking": "Werkt hier nog aan",
   "chat.row.openChat": "Chat van {name} openen",
   "chat.row.reactions": "Reacties: {emoji}",
   "chat.row.agentReaction": "{name} reageerde met {emoji}",
@@ -524,7 +535,7 @@ export const messages = {
   "chat.send.failed": "Niet verstuurd",
   "chat.send.unconfirmed": "Niet bevestigd. Controleer de chat voordat je het opnieuw verstuurt.",
   "chat.send.edit": "Bewerken",
-  "chat.send.dismiss": "Sluiten",
+  "chat.send.dismiss": "Naar het berichtvak verplaatsen",
   "chat.send.waitingForFailed": "Wacht op het niet-verstuurde bericht",
   "chat.history.olderFailed": "Oudere berichten kunnen niet worden geladen.",
   "chat.messageUnavailable": "Dit bericht is niet meer beschikbaar.",
@@ -576,8 +587,7 @@ export const messages = {
   "chat.reference.open.tab": "Browsertabblad {name} tonen",
   "chat.reference.open.thread": "Thread {name} openen",
   "chat.feedbackSent.title": "Bedankt voor je feedback 🙏",
-  "chat.feedbackSent.badge": "Verzonden",
-  "chat.feedbackSent.body": "Het OpenBot-team leest het en pakt het op 💜",
+  "chat.feedbackSent.body": "Het OpenBot-team leest het. Is het al gemeld, dan koppelen we het aan dat issue 💜",
   "chat.feedbackSent.openNamed": "Issue #{number} openen op GitHub",
   "chat.feedbackSent.remove": "Verwijderen",
   "chat.feedbackSent.removeConfirm":
@@ -603,8 +613,13 @@ export const messages = {
   "chat.feedbackSent.removeNotFound": "OpenBot kan deze melding niet vinden in de chat.",
   "chat.feedbackSent.removeMoved":
     "OpenBot kan deze melding niet verwijderen. Hij is naar een andere plek op GitHub verplaatst. Vraag het OpenBot-team om hem te verwijderen.",
+  "chat.feedbackKnown.title": "We volgen dit al",
+  "chat.feedbackKnown.body": "Iemand heeft dit al gemeld. Je melding laat het team zien hoe vaak het voorkomt.",
+  "chat.feedbackKnown.issueBody": "Je melding is gekoppeld aan issue #{number}. Volg daar de voortgang.",
+  "chat.feedbackDone.title": "Dit is klaar 🎉",
+  "chat.feedbackDone.body": "Je krijgt het met de nieuwste versie van OpenBot of met de volgende.",
+  "chat.feedbackDone.versionBody": "Het zit in OpenBot {version}. Werk OpenBot bij om het te krijgen.",
   "chat.feedbackWithdrawn.title": "Melding verwijderd",
-  "chat.feedbackWithdrawn.badge": "Verwijderd",
   "chat.feedbackWithdrawn.body":
     "Je melding staat niet meer op GitHub. Vraag de agent om een verbeterde melding te sturen.",
   "chat.remoteContent.pictureNotLoaded":

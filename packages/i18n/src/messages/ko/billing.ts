@@ -89,7 +89,6 @@ export const messages = {
   "billing.lifecycle.resumeDescription": "이 서버의 자동 갱신이 다시 시작돼요. 에이전트, 대화, 파일은 그대로 남아요.",
   "billing.lifecycle.dataStays": "갱신이 꺼져 있어요. 요금제가 끝나도 데이터는 그대로 남아요.",
   "billing.lifecycle.deleteServer": "서버 삭제…",
-  "billing.lifecycle.plansDescription": "서버별로 따로 관리하세요. 갱신을 취소해도 데이터는 남아요.",
   "billing.lifecycle.actions": "{name} 작업",
   "billing.lifecycle.serverLabel": "서버",
   "billing.lifecycle.renewalLabel": "다음 갱신",
@@ -111,8 +110,6 @@ export const messages = {
   "billing.lifecycle.deleteTitle": "{name}을(를) 삭제할까요?",
   "billing.lifecycle.saving": "저장 중…",
   "billing.lifecycle.failed": "변경 사항을 확인할 수 없었어요. 결제 정보를 새로 고치고 다시 시도해 주세요.",
-  "billing.lifecycle.label": "디자인 미리 보기 · 가상 동작만 제공",
-  "billing.lifecycle.reset": "미리 보기 초기화",
   "billing.license.title": "라이선스",
   "billing.license.description": "회사 업무용이에요. 서버는 포함되지 않아요.",
   "billing.license.loadFailed": "라이선스를 불러올 수 없어요.",
@@ -268,6 +265,13 @@ export const messages = {
   "billing.license.invite.title": "라이선스에 사용자를 추가할까요?",
   "billing.license.invite.description": "이 초대로 라이선스에 사용자 1명이 추가돼요. 월 {price}가 더 들어요.",
   "billing.license.invite.confirm": "사용자 추가 후 초대",
+  "billing.license.invite.linkDescription":
+    "새로운 사람이 이 링크로 참여하려면 라이선스에 사용자 1명을 추가하세요. 월 {price}가 더 들어요.",
+  "billing.license.invite.linkOneUser":
+    "라이선스는 사용자 1명용이에요. 새로운 사람이 이 링크로 참여하려면 라이선스를 사용자 {users}명의 Team으로 변경하세요. 월 {price}가 더 들어요.",
+  "billing.license.invite.linkNote":
+    "이미 내 서버를 쓰는 사람은 추가 비용 없이 링크로 참여할 수 있어요. 라이선스가 가득 찬 동안에는 새로운 사람이 이 링크로 참여할 수 없어요.",
+  "billing.license.invite.linkOnly": "링크만 만들기",
   "billing.license.invite.oneUser":
     "라이선스는 사용자 1명용이에요. 이 초대로 라이선스가 사용자 {users}명의 Team으로 변경되고 월 {price}가 더 들어요.",
   "billing.license.invite.confirmTeam": "Team으로 변경 후 초대",
@@ -289,6 +293,9 @@ export const messages = {
   "billing.details.businessMissing": "회사명과 주소를 입력하세요.",
   "billing.details.countryMissing": "청구 국가를 선택해 주세요.",
   "billing.details.saveFailed": "청구 정보를 저장할 수 없어요",
+  "billing.countryPrompt.title": "결제하기 전에",
+  "billing.countryPrompt.description":
+    "청구 국가를 선택하세요. OpenBot은 이 결제의 부가가치세를 계산하는 데 이 정보가 필요해요.",
   "billing.credits.noTarget": "‘{query}’ 이름의 항목이 없습니다",
   "billing.credits.yours": "개인 계정",
   "billing.credits.role.owner": "소유자",

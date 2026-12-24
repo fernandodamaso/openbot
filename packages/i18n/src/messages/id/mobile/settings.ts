@@ -281,6 +281,33 @@ export const messages = {
   "mobile.settings.gestures.drawerSwipe": "Geser kembali untuk membuka bilah sisi",
   "mobile.settings.gestures.drawerSwipeFooter":
     "Jika opsi ini nonaktif, geser kembali dari tab utama untuk kembali ke daftar agen.",
+  "mobile.settings.lowPower.title": "Mode daya rendah",
+  "mobile.settings.lowPower.on": "Aktif",
+  "mobile.settings.lowPower.automatic": "Otomatis",
+  "mobile.settings.lowPower.off": "Mati",
+  "mobile.settings.lowPower.auto": "Mode daya rendah otomatis",
+  "mobile.settings.lowPower.startLevel": "Aktifkan pada",
+  "mobile.settings.lowPower.autoFooter":
+    "Mode ini juga aktif selama penghemat baterai ponsel Anda aktif. Setelah baterai lemah, mode ini mati saat Anda mengisi daya ponsel.",
+  "mobile.settings.lowPower.reduceTitle": "Kurangi dalam mode daya rendah",
+  "mobile.settings.lowPower.motionText":
+    "Wajah agen, titik kerja, pengetikan balasan, dan latar berhenti. Geseran dan perpindahan layar tetap ada.",
+  "mobile.settings.lowPower.chats": "Memuat obrolan lebih awal",
+  "mobile.settings.lowPower.chatsText": "Obrolan dimuat saat Anda membukanya.",
+  "mobile.settings.lowPower.files": "File besar",
+  "mobile.settings.lowPower.filesText": "File di atas {size} menunggu ketukan.",
+  "mobile.settings.lowPower.refresh": "Penyegaran latar belakang",
+  "mobile.settings.lowPower.refreshText": "Obrolan diperbarui saat Anda membuka aplikasi.",
+  "mobile.settings.lowPower.hapticsText": "Tidak ada getaran saat balasan muncul.",
+  "mobile.settings.lowPower.unchangedFooter":
+    "Notifikasi, pesan, dan panggilan berfungsi seperti biasa. Agen Anda tetap bekerja dengan kecepatan penuh.",
+  "mobile.settings.lowPower.notice.on": "Mode daya rendah aktif",
+  "mobile.settings.lowPower.notice.off": "Kembali ke daya penuh",
+  "mobile.settings.lowPower.notice.battery": "Baterai {level}.",
+  "mobile.settings.lowPower.notice.systemSaver": "Penghemat baterai ponsel Anda aktif.",
+  "mobile.settings.lowPower.notice.charging": "Ponsel Anda sedang diisi daya.",
+  "mobile.settings.lowPower.notice.close": "OK",
+  "mobile.settings.lowPower.notice.keepFullPower": "Daya penuh",
   "mobile.settings.animations.title": "Animasi",
   "mobile.settings.animations.fullMotion": "Gerakan penuh",
   "mobile.settings.animations.reduced": "Dikurangi",
@@ -622,9 +649,9 @@ export const messages = {
     "Dalam percakapan suara, bicara saat agen membalas untuk menghentikan balasan dan membuat agen mendengarkan Anda. Jika Anda hanya mengeluarkan suara singkat, balasan berlanjut. Fitur ini berfungsi dengan headphone atau melalui pengeras suara jika ponsel dapat meredam gema.",
   "mobile.settings.voice.languages.title": "Bahasa pilihan",
   "mobile.settings.voice.languages.rowFooter":
-    "Model yang menguasai bahasa ini ditampilkan di urutan pertama sebagai saran di halaman model.",
+    "Model yang menguasai bahasa ini ditampilkan di urutan pertama sebagai saran di halaman model. Suara langsung GPT juga memperkirakan Anda berbicara dalam bahasa ini.",
   "mobile.settings.voice.languages.rowFooterDictation":
-    "Model yang menguasai bahasa ini ditampilkan di urutan pertama sebagai saran di halaman model. Untuk mengatur bahasa yang Anda ucapkan, gunakan Bahasa dikte.",
+    "Model yang menguasai bahasa ini ditampilkan di urutan pertama sebagai saran di halaman model. Untuk mengatur bahasa yang Anda ucapkan, gunakan Bahasa dikte. Suara langsung GPT juga memperkirakan Anda berbicara dalam bahasa ini.",
   "mobile.settings.voice.languages.search": "Cari bahasa",
   "mobile.settings.voice.languages.chosen": "Bahasa Anda",
   "mobile.settings.voice.languages.all": "Semua bahasa",
@@ -714,6 +741,10 @@ export const messages = {
   "mobile.settings.voice.gptLive.automatic": "Otomatis",
   "mobile.settings.voice.gptLive.choiceFooter":
     "OpenAI menggunakan suara ini dalam percakapan suara Anda berikutnya. Jika Anda memilih Otomatis, OpenAI memilih suaranya. Agen yang memiliki suara sendiri di Percakapan suara menggunakan suara tersebut.",
+  "mobile.settings.voice.gptLive.model": "Model",
+  "mobile.settings.voice.gptLive.modelAutomatic": "Otomatis",
+  "mobile.settings.voice.gptLive.modelFooter":
+    "Berlaku untuk percakapan suara Anda berikutnya. Otomatis mempertahankan model standar. Server dengan versi OpenBot yang lebih lama juga menggunakan model standar.",
   "mobile.settings.voice.gptLive.serversTitle": "Server",
   "mobile.settings.voice.gptLive.serversFooter":
     "Ketuk server yang memerlukan proses masuk untuk menghubungkan Codex dengan akun ChatGPT. Hanya pemilik atau admin yang dapat melihat data masuk server.",
@@ -739,6 +770,7 @@ export const messages = {
   "mobile.settings.voice.server.dictation": "Dikte",
   "mobile.settings.voice.server.speech": "Balasan lisan",
   "mobile.settings.voice.server.missing": "Tidak di server ini",
+  "mobile.settings.voice.server.other": "Model lain di server ini",
   "mobile.settings.voice.server.saveFailed": "Gagal menyimpan server suara.",
   "mobile.settings.voice.server.remove": "Hapus server suara",
   "mobile.settings.voice.server.removeTitle": "Hapus server suara?",
@@ -763,7 +795,7 @@ export const messages = {
   "mobile.settings.agents.agentLabel": "{setting} untuk {agent}",
   "mobile.settings.agents.steer": "Arahkan agen saat bekerja",
   "mobile.settings.agents.steerFooter":
-    "Pesan baru langsung disertakan dalam tugas yang sedang dikerjakan agen. Agen yang tidak mendukung fitur ini tetap memasukkan pesan baru ke antrean.",
+    "Pesan baru langsung disertakan dalam tugas yang sedang dikerjakan agen. Agen yang tidak mendukung fitur ini tetap memasukkan pesan baru ke antrean. Saat agen mengerjakan permintaan agen lain, pesan Anda menunggu dalam antrean.",
   "mobile.settings.agents.planCardFooter": "Sebelum memulai tugas panjang, agen menampilkan rencananya.",
   "mobile.settings.agents.commitSection": "Commit Git",
   "mobile.settings.agents.commitCoAuthor": "Cantumkan OpenBot di commit",
@@ -854,9 +886,20 @@ export const messages = {
   "mobile.settings.shortcuts.open.detailAny": "Membuka obrolan",
   "mobile.settings.shortcuts.list.title": "Daftar Agen",
   "mobile.settings.shortcuts.list.detail": "Semua agen, dengan tombol suara dan pesan",
+  "mobile.settings.shortcuts.talk.description":
+    "Memulai percakapan suara dengan agen yang Anda pilih di Pengaturan OpenBot > Pintasan.",
+  "mobile.settings.shortcuts.message.description":
+    "Mengirim pesan ke agen yang Anda pilih di Pengaturan OpenBot > Pintasan. Aplikasi tidak terbuka.",
+  "mobile.settings.shortcuts.open.description":
+    "Membuka obrolan agen yang Anda pilih di Pengaturan OpenBot > Pintasan.",
+  "mobile.settings.shortcuts.list.description":
+    "Menampilkan agen OpenBot Anda. Ketuk agen untuk membuka obrolannya. Tombol pesan mengirim pesan tanpa membuka aplikasi.",
+  "mobile.settings.shortcuts.message.parameter": "Pesan",
+  "mobile.settings.shortcuts.message.question": "Apa isi pesannya?",
+  "mobile.settings.shortcuts.message.summary": "Kirim {message} ke agen saya",
   "mobile.settings.shortcuts.useWith": "Gunakan dengan",
   "mobile.settings.shortcuts.actionButton.title": "Tombol Tindakan",
-  "mobile.settings.shortcuts.actionButton.detail": "Pengaturan > Tombol Tindakan > Pintasan > OpenBot > Talk to Agent",
+  "mobile.settings.shortcuts.actionButton.detail": "Pengaturan > Tombol Tindakan > Pintasan > OpenBot > {shortcut}",
   "mobile.settings.shortcuts.siri.title": "Siri",
   "mobile.settings.shortcuts.siri.detail": "“Siri, talk to my agent in OpenBot”",
   "mobile.settings.shortcuts.app.title": "Aplikasi Pintasan",

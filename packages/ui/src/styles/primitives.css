@@ -814,7 +814,7 @@ html.ui-textarea-resizing {
 
 .ui-select-content {
   z-index: var(--openbot-layer-popover);
-  max-height: 320px;
+  max-height: min(320px, calc(100dvh - 16px), var(--kb-popper-content-available-height, 320px));
   min-width: 144px;
   overflow: hidden auto;
   border: 0;
@@ -2795,7 +2795,9 @@ html.ui-textarea-resizing {
   overflow: hidden;
   border: 1px solid transparent;
   border-radius: var(--openbot-radius-bubble);
-  padding: 8px 12px;
+  --ui-bubble-padding-block: 8px;
+  --ui-bubble-padding-inline: 12px;
+  padding: var(--ui-bubble-padding-block) var(--ui-bubble-padding-inline);
   font-size: var(--openbot-text-lg);
   line-height: 1.625;
   overflow-wrap: anywhere;

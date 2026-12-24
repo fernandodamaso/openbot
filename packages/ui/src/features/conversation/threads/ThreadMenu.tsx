@@ -12,8 +12,13 @@ import {
 import { createScrollFades } from "@openbot/ui/components/createScrollFades";
 import { sidebarMessageTime } from "@openbot/ui/features/sidebar/sidebar-filtering";
 import { useText } from "@openbot/ui/text";
+<<<<<<< HEAD
 import { createSignal, For, onCleanup, onSettled, Show } from "solid-js";
 import { ThreadListFilter, threadMatchesQuery } from "./ThreadListFilter";
+=======
+import { createEffect, createSignal, For, onSettled, Show, untrack } from "solid-js";
+import { ThreadArchiveMenu } from "./ThreadArchiveMenu";
+>>>>>>> v0.96.2
 import {
   ThreadStatusMark,
   ThreadStatusText,
@@ -26,6 +31,8 @@ import { ThreadTitle } from "./ThreadTitle";
 import { tabNeedsAttention, useOffscreenTabs } from "./thread-tab-visibility";
 import type { ThreadHeaderProps, ThreadRowMode, ThreadStem } from "./thread-types";
 
+type OpenThreadActions = (id: string, clientX: number, clientY: number) => void;
+
 export function ThreadStemMark(props: { stem: ThreadStem }) {
   return (
     <span class="agent-threads-menu-stem" aria-hidden="true">
@@ -37,22 +44,67 @@ export function ThreadStemMark(props: { stem: ThreadStem }) {
   );
 }
 
+<<<<<<< HEAD
 function ThreadMenuList(props: ThreadHeaderProps & { query: string }) {
   const { t, format } = useText();
+=======
+function ThreadMenuList(
+  props: ThreadHeaderProps & { preview: ReadonlySet<string> | null; onActions: OpenThreadActions },
+) {
+  const { format } = useText();
+>>>>>>> v0.96.2
   const fades = createScrollFades();
+  let list: HTMLDivElement | undefined;
   onSettled(() => fades.stop);
+  const stays = (id: string) => (props.preview !== null && !props.preview.has(id) ? "" : undefined);
+  createEffect(
+    () => props.preview,
+    (preview) => {
+      if (!preview || !list) return;
+      const row =
+        list.querySelectorAll<HTMLElement>(".agent-threads-menu-item")[
+          untrack(() => props.threads).findIndex((thread) => preview.has(thread.id))
+        ];
+      if (!row) return;
+      const offset = row.getBoundingClientRect().top - list.getBoundingClientRect().top;
+      list.scrollTop += offset - row.offsetHeight * 2;
+    },
+  );
   const current = (id: string) => (id === props.activeId ? "true" : undefined);
   const matching = () =>
     props.threads.filter((thread) => threadMatchesQuery(props.query, thread.title, props.preview?.(thread.id)));
   const openTab = (id: string) => props.tabs.some((tab) => tab.id === id);
   return (
+<<<<<<< HEAD
     <div class={["agent-threads-menu-list", fades.classes()]} ref={fades.bind} onScroll={fades.measure}>
       <For each={matching()}>
+=======
+    <div
+      class={["agent-threads-menu-list", fades.classes()]}
+      ref={(element) => {
+        list = element;
+        fades.bind(element);
+      }}
+      onScroll={fades.measure}
+    >
+      <For each={props.threads}>
+>>>>>>> v0.96.2
         {(thread) => (
           <DropdownMenu.Item
             class="agent-threads-menu-item"
             aria-current={current(thread.id)}
+            data-stays={stays(thread.id)}
             onSelectAfterClose={() => props.onOpen(thread.id)}
+            onContextMenu={(event: MouseEvent) => {
+              event.preventDefault();
+              props.onActions(thread.id, event.clientX, event.clientY);
+            }}
+            onKeyDown={(event: KeyboardEvent & { currentTarget: HTMLElement }) => {
+              if (!isContextMenuKey(event)) return;
+              event.preventDefault();
+              const bounds = event.currentTarget.getBoundingClientRect();
+              props.onActions(thread.id, bounds.left, bounds.bottom);
+            }}
           >
             <Show when={thread.stem}>{(stem) => <ThreadStemMark stem={stem()} />}</Show>
             <span class="fork-thread-text">
@@ -113,6 +165,10 @@ function ThreadMenuTrigger(
   const { t } = useText();
   const active = () => props.tabs.find((thread) => thread.id === props.activeId);
   const switcher = () => (props.mode === "compact" ? active() : undefined);
+  const shownInRow = (id: string) =>
+    id === props.activeId ||
+    props.besideIds?.includes(id) === true ||
+    (props.mode === "tabs" && props.tabs.some((tab) => tab.id === id));
   const unreadInMenu = () =>
     props.threads.some(
       (thread) =>
@@ -120,6 +176,9 @@ function ThreadMenuTrigger(
         thread.id !== props.activeId &&
         (props.mode !== "tabs" || !props.tabs.some((tab) => tab.id === thread.id)),
     );
+  const notShown = () => props.threads.filter((thread) => !shownInRow(thread.id)).length;
+  const notShownText = () => t("conversation.threads.notShownCount", { count: notShown() });
+  const counted = () => props.mode === "tabs" && notShown() > 0;
   const allLabel = () => t(unreadInMenu() ? "conversation.threads.allUnread" : "conversation.threads.all");
   const offscreen = useOffscreenTabs(() => props.tabs);
   const offscreenAttention = () => {
@@ -135,14 +194,22 @@ function ThreadMenuTrigger(
           ref={offscreen.bind}
           class={buttonVariants({
             variant: "ghost",
-            size: "icon-sm",
-            class: "agent-threads-icon-button agent-threads-menu-button no-drag",
+            size: counted() ? "sm" : "icon-sm",
+            class: `${counted() ? "agent-threads-menu-count" : "agent-threads-icon-button"} agent-threads-menu-button no-drag`,
           })}
-          aria-label={allLabel()}
+          aria-label={counted() ? undefined : allLabel()}
+          aria-description={counted() ? allLabel() : notShown() > 0 ? notShownText() : undefined}
           title={allLabel()}
         >
           <ChevronDown aria-hidden="true" />
+<<<<<<< HEAD
           <Show when={dotLit()}>
+=======
+          <Show when={counted()}>
+            <span>{notShownText()}</span>
+          </Show>
+          <Show when={unreadInMenu()}>
+>>>>>>> v0.96.2
             <span class="agent-threads-menu-unread" aria-hidden="true" />
           </Show>
         </DropdownMenu.Trigger>
@@ -154,7 +221,9 @@ function ThreadMenuTrigger(
           data-attention={threadAttention(thread().status)}
           title={thread().title}
           aria-label={t("conversation.threads.current", { title: thread().title })}
-          aria-description={unreadInMenu() ? t("conversation.threads.allUnread") : undefined}
+          aria-description={
+            unreadInMenu() ? t("conversation.threads.allUnread") : notShown() > 0 ? notShownText() : undefined
+          }
           aria-keyshortcuts="Shift+F10"
           onContextMenu={(event: MouseEvent) => {
             event.preventDefault();
@@ -192,6 +261,7 @@ function MenuCloseReset(props: { onClose: () => void }) {
 
 export function ThreadMenu(props: ThreadHeaderProps & { mode: ThreadRowMode }) {
   const { t, format } = useText();
+  const hasArchived = () => props.archived.length > 0 || props.olderArchived !== undefined;
   let archivedMenu: HTMLDivElement | undefined;
   let filterField: HTMLInputElement | undefined;
   const [query, setQuery] = createSignal("");
@@ -205,15 +275,24 @@ export function ThreadMenu(props: ThreadHeaderProps & { mode: ThreadRowMode }) {
   let actionsAnchor: HTMLElement | undefined;
   const [listOpen, setListOpen] = createSignal(false);
   const [actionsId, setActionsId] = createSignal("");
-  const openActions = (clientX: number, clientY: number) => {
-    setListOpen(false);
-    setActionsId(props.activeId);
+  const [preview, setPreview] = createSignal<ReadonlySet<string> | null>(null);
+  const changeListOpen = (open: boolean) => {
+    setListOpen(open);
+    if (!open) setPreview(null);
+  };
+  const openRowActions: OpenThreadActions = (id, clientX, clientY) => {
+    if (props.onArchive || props.onDelete || props.chatLinks || props.tabs.some((thread) => thread.id === id))
+      openActions(id, clientX, clientY);
+  };
+  const openActions: OpenThreadActions = (id, clientX, clientY) => {
+    changeListOpen(false);
+    setActionsId(id);
     actionsAnchor?.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true, clientX, clientY }));
   };
   return (
     <>
-      <DropdownMenu.Root open={listOpen()} onOpenChange={setListOpen} placement="bottom-start" gutter={4}>
-        <ThreadMenuTrigger {...props} onActions={openActions} />
+      <DropdownMenu.Root open={listOpen()} onOpenChange={changeListOpen} placement="bottom-start" gutter={4}>
+        <ThreadMenuTrigger {...props} onActions={(x, y) => openActions(props.activeId, x, y)} />
         <DropdownMenu.Portal>
           <DropdownMenu.Content class="agent-threads-menu">
             <MenuCloseReset onClose={() => setQuery("")} />
@@ -234,10 +313,19 @@ export function ThreadMenu(props: ThreadHeaderProps & { mode: ThreadRowMode }) {
             </DropdownMenu.Item>
             <Show when={props.threads.length > 0}>
               <DropdownMenu.Separator />
+<<<<<<< HEAD
               <ThreadMenuList {...props} query={query()} />
+=======
+              <ThreadMenuList {...props} preview={preview()} onActions={openRowActions} />
+>>>>>>> v0.96.2
             </Show>
-            <Show when={props.archived.length > 0 || props.olderArchived}>
+            <Show when={(props.threads.length > 0 && props.archiveFinished) || hasArchived()}>
               <DropdownMenu.Separator />
+            </Show>
+            <Show when={props.threads.length > 0 && props.archiveFinished}>
+              {(archive) => <ThreadArchiveMenu archive={archive()} onPreview={setPreview} />}
+            </Show>
+            <Show when={hasArchived()}>
               <DropdownMenu.Sub>
                 <DropdownMenu.SubTrigger>
                   <Archive class="agent-context-icon size-4" aria-hidden="true" />

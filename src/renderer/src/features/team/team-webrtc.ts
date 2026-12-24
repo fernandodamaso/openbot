@@ -49,6 +49,7 @@ export interface BridgeCommand {
     | "close-egress"
     | "send-egress"
     | "close"
+    | "read-link"
     | "ping";
   peerId: string;
   signalUrl?: string;
@@ -96,6 +97,8 @@ interface MainBridgeMessage {
   wasConnected?: boolean;
   localCandidates?: IceCandidateTally;
   remoteCandidates?: IceCandidateTally;
+  pairId?: string;
+  received?: number;
 }
 
 interface PeerState {
@@ -308,6 +311,10 @@ async function handleCommand(command: BridgeCommand): Promise<void> {
         state.egressChain = sent.catch(() => undefined);
         await sent;
       }
+    } else if (command.type === "read-link") {
+      const state = requirePeer(command.peerId);
+      const reading = await readLink(state);
+      if (reading) post({ type: "link-reading", peerId: state.id, ...reading });
     } else if (command.type === "restart-ice") {
       await restartIce(requirePeer(command.peerId));
     } else if (command.type === "renew-host-signal") {
@@ -802,7 +809,6 @@ async function handleSignal(state: PeerState, message: SignalServerMessage): Pro
         bundlePolicy: "max-bundle",
         iceTransportPolicy: client.iceTransportPolicy,
       });
-      post({ type: "ice-servers", peerId: client.id, iceServers: usableIceServers(client) });
     }
     if (state.peerConnection)
       state.peerConnection.setConfiguration({
@@ -1580,6 +1586,17 @@ async function sampleTransportProgress(state: PeerState): Promise<void> {
     post({ type: "transport-progress", peerId: state.id });
   state.receivedOnPath = bytes === null ? null : { connection, bytes };
   scheduleTransportProgress(state);
+}
+
+async function readLink(state: PeerState): Promise<{ pairId: string; received: number } | null> {
+  if (state.relay?.open) return { pairId: "relay", received: state.relay.ping() };
+  const connection = state.peerConnection;
+  if (!connection) return null;
+  const pair = selectedCandidatePair(await connection.getStats());
+  const received = Number(pair?.bytesReceived);
+  return pair && state.peerConnection === connection && Number.isFinite(received)
+    ? { pairId: String(pair.id), received }
+    : null;
 }
 
 function selectedCandidatePair(stats: RTCStatsReport) {

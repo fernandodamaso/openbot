@@ -123,6 +123,12 @@ export const messages = {
   "agent.error.providerNamed": "Ошибка провайдера {provider}",
   "agent.modelSwitch.toastTitle": "{agent} переключился на {model}",
   "agent.modelSwitch.toastBody": "У предыдущей модели произошла ошибка провайдера.",
+  "agent.modelSwitch.toastBodyReturns": {
+    one: "У предыдущей модели произошла ошибка провайдера. Возврат к ней примерно через {count} минуту.",
+    few: "У предыдущей модели произошла ошибка провайдера. Возврат к ней примерно через {count} минуты.",
+    many: "У предыдущей модели произошла ошибка провайдера. Возврат к ней примерно через {count} минут.",
+    other: "У предыдущей модели произошла ошибка провайдера. Возврат к ней примерно через {count} минуты.",
+  },
   "agent.modelSwitch.toastBodyNoLicense": "Google сообщает, что ваш аккаунт не может использовать предыдущую модель.",
   "agent.modelSwitch.showError": "Показать ошибку",
   "agent.color.red": "Красный",

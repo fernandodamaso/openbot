@@ -5,6 +5,8 @@ export const messages = {
   "mobile.channel.parallel.label": "الوكلاء في وقت واحد",
   "mobile.channel.parallel.hint": "عدد الأعضاء الذين يمكنهم العمل في الوقت نفسه.",
   "mobile.channel.parallel.default": "{count} (افتراضي)",
+  "mobile.channel.handoffs.label": "عمليات التسليم لكل طلب",
+  "mobile.channel.handoffs.hint": "عدد المرات التي يمكن للأعضاء فيها تسليم العمل لبعضهم قبل أن تتوقف المهمة.",
   "mobile.channel.retry.when": "عندما لا يرد الوكيل",
   "mobile.channel.retry.wait": "انتظرني",
   "mobile.channel.retry.backup": "أعد المحاولة حتى 3 مرات ثم استخدم نموذجًا احتياطيًا",

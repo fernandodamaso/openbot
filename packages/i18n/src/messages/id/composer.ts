@@ -39,6 +39,10 @@ export const messages = {
   "composer.usageLimit.creditsResets":
     "Batas paket {provider} Anda sudah tercapai. Agen Anda menggunakan kredit Anda hingga batas direset {reset}.",
   "composer.usageLimit.creditsTitle": "Menggunakan kredit",
+  "composer.usageLimit.groupResets":
+    "Batas penggunaan {provider} Anda untuk {group} sudah tercapai. Batas direset {reset}.",
+  "composer.usageLimit.groupSelectModel":
+    "Batas penggunaan {provider} Anda untuk {group} sudah tercapai. Pilih model lain untuk melanjutkan.",
   "composer.usageLimit.resets": "Batas penggunaan {provider} Anda sudah tercapai. Batas direset {reset}.",
   "composer.usageLimit.selectModel":
     "Batas penggunaan {provider} Anda sudah tercapai. Pilih model lain untuk melanjutkan.",
@@ -111,6 +115,7 @@ export const messages = {
   "composer.upload.cancel": "Batalkan unggahan",
   "composer.upload.uploading": "Mengunggah {name}",
   "composer.upload.progress": "{sent} dari {total}",
+  "composer.upload.stalled": "Tidak ada kemajuan. Periksa koneksi.",
   "composer.upload.failed": "Unggahan gagal",
   "composer.upload.retry": "Coba lagi {name}",
   "composer.voice.progress": "Mengunduh model suara {progress}%",
@@ -139,6 +144,8 @@ export const messages = {
   "composer.error.editEnded": "Pengeditan antrean berakhir.",
   "composer.error.keepAttachments": "Gagal mempertahankan lampiran ini saat mengedit.",
   "composer.error.attachmentLimit": "Anda dapat melampirkan maksimal {limit} file.",
+  "composer.error.folderNotAttached":
+    "Folder tidak dapat dilampirkan: {name}. Lampirkan file yang ada di dalam folder.",
   "composer.error.queuedUnavailable": "Pesan dalam antrean ini tidak lagi tersedia.",
   "composer.error.holdQueued": "Gagal menahan pesan dalam antrean untuk diedit.",
   "composer.error.cancelEdit": "Gagal membatalkan pengeditan antrean. Coba lagi.",
@@ -152,6 +159,8 @@ export const messages = {
   "composer.voice.prepareFailed": "Gagal menyiapkan model suara. Coba lagi.",
   "composer.voice.noSpeechRecorded": "Tidak ada ucapan yang direkam.",
   "composer.voice.noSpeechDetected": "Tidak ada ucapan yang terdeteksi.",
+  "composer.voice.otherLanguageOffer":
+    "Dikte mengenali 25 bahasa Eropa, termasuk bahasa Inggris. Jika Anda berbicara dalam bahasa lain, pilih bahasa tersebut. Dikte kemudian menggunakan model yang lebih besar ({size}).",
   "composer.voice.transcriptTooShort": "Hanya sebagian kecil rekaman ini yang ditranskripsikan.",
   "composer.voice.silentMicrophone": "Mikrofon “{microphone}” tidak mengirim suara.",
   "composer.voice.silentMicrophoneUnnamed": "Mikrofon tidak mengirim suara.",

@@ -8,8 +8,7 @@ export const messages = defineMessages("mcp", {
   "mcp.connect.getKey": "Get a key",
   "mcp.connect.useKey": "Use an API key instead",
   "mcp.connect.useSignIn": "Sign in instead",
-  "mcp.connect.keyDescription":
-    "Paste a credential from your {name} account. OpenBot connects with it and keeps it on {host}.",
+  "mcp.connect.keyDescription": "Paste the credential for {name}. OpenBot connects with it and keeps it on {host}.",
   "mcp.connect.thisComputer": "this computer",
   "mcp.connect.noCredentialDescription":
     "{name} asks for no credential. OpenBot connects once to see which tools it offers.",
@@ -29,6 +28,7 @@ export const messages = defineMessages("mcp", {
   "mcp.signIn.pageDescription": "This page is open in the browser on {host}. Sign in here.",
   "mcp.signIn.copyHint": "If the page does not load, copy the link and open it in another browser.",
   "mcp.signIn.copyLink": "Copy link",
+  "mcp.signIn.otherDevice": "Signed in on another device?",
   "mcp.signIn.pasteHint":
     "If you sign in on another device, copy the address that its browser shows at the end and paste it here.",
   "mcp.test.connected": { one: "Connected · {count} tool", other: "Connected · {count} tools" },
@@ -48,7 +48,7 @@ export const messages = defineMessages("mcp", {
   "mcp.status.didNotStart": "Did not start",
   "mcp.status.unreachable": "Unreachable",
   "mcp.server.providerLimitNote":
-    "Claude and Codex only: a server with a working directory is not given to the other providers.",
+    "Some providers do not get this server, because they cannot start it in a working directory.",
   "mcp.server.runtimeDownloading":
     "Downloading the runtime a STDIO server is started with. One may not start until it finishes.",
   "mcp.server.runtimeDownloadingProgress":
@@ -86,7 +86,7 @@ export const messages = defineMessages("mcp", {
   "mcp.panel.removePassthroughVariable": "Remove passthrough variable {position}",
   "mcp.panel.workingDirectory": "Working directory",
   "mcp.panel.workingDirectoryDescription":
-    "Claude and Codex agents and the connection test start the server here. Leave it empty to give this server to every provider: the other providers cannot set a directory, so they skip a server that names one.",
+    "Agents and the connection test start the server here. Leave it empty to give this server to every provider: some providers cannot set a directory, so they skip a server that names one.",
   "mcp.panel.endpointTitle": "Endpoint",
   "mcp.panel.endpointDescription": "Every provider can use an HTTP MCP server.",
   "mcp.panel.serverUrl": "Server URL",
@@ -104,10 +104,19 @@ export const messages = defineMessages("mcp", {
   "mcp.panel.notTested": "Not tested yet.",
   "mcp.panel.signIn": "Sign in",
   "mcp.panel.signOut": "Sign out",
+  "mcp.panel.alreadySignedIn":
+    "OpenBot is already signed in to {name}. To sign in again, choose Sign out, then Sign in.",
   "mcp.panel.cancelSignIn": "Cancel sign-in",
   "mcp.panel.useAddress": "Use this address",
   "mcp.panel.signInTo": "Sign in to {name}",
   "mcp.panel.noSignInNeeded": "{name} does not need a sign-in. It works as it is.",
+  "mcp.panel.signInAppNeeded":
+    "The sign-in server cannot register OpenBot as an app. To sign in, add a sign-in app in the Sign-in app section.",
+  "mcp.panel.signInAppNeededTools": {
+    one: "The server answers and has {count} tool. Its sign-in server cannot register OpenBot as an app. To sign in, add a sign-in app in the Sign-in app section.",
+    other:
+      "The server answers and has {count} tools. Its sign-in server cannot register OpenBot as an app. To sign in, add a sign-in app in the Sign-in app section.",
+  },
   "mcp.panel.signInWaiting": {
     one: "Finish the sign-in in your browser. OpenBot stops waiting after {count} minute.",
     other: "Finish the sign-in in your browser. OpenBot stops waiting after {count} minutes.",
@@ -116,6 +125,7 @@ export const messages = defineMessages("mcp", {
     one: "Opening the sign-in page on {host}. OpenBot stops waiting after {count} minute.",
     other: "Opening the sign-in page on {host}. OpenBot stops waiting after {count} minutes.",
   },
+  "mcp.panel.addSignInApp": "Add a sign-in app",
   "mcp.panel.appTitle": "Sign-in app",
   "mcp.panel.appDescription":
     "Use an OAuth app that you registered with the server’s provider. OpenBot uses it when the server cannot register OpenBot by itself. Leave it empty to let OpenBot register.",

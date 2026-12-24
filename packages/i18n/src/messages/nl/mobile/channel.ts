@@ -5,6 +5,8 @@ export const messages = {
   "mobile.channel.parallel.label": "Agents tegelijk",
   "mobile.channel.parallel.hint": "Hoeveel leden tegelijk kunnen werken.",
   "mobile.channel.parallel.default": "{count} (standaard)",
+  "mobile.channel.handoffs.label": "Overdrachten per verzoek",
+  "mobile.channel.handoffs.hint": "Hoe vaak de leden elkaar werk kunnen geven voordat een taak stopt.",
   "mobile.channel.retry.when": "Geen antwoord van de agent",
   "mobile.channel.retry.wait": "Op mij wachten",
   "mobile.channel.retry.backup": "Maximaal 3 keer opnieuw proberen, dan een reservemodel gebruiken",

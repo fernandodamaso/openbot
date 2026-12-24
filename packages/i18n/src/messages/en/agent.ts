@@ -121,6 +121,10 @@ export const messages = defineMessages("agent", {
   "agent.error.providerNamed": "{provider} error",
   "agent.modelSwitch.toastTitle": "{agent} switched to {model}",
   "agent.modelSwitch.toastBody": "The previous model had a provider error.",
+  "agent.modelSwitch.toastBodyReturns": {
+    one: "The previous model had a provider error. Switches back in about {count} minute.",
+    other: "The previous model had a provider error. Switches back in about {count} minutes.",
+  },
   "agent.modelSwitch.toastBodyNoLicense": "Google says that your account cannot use the previous model.",
   "agent.modelSwitch.showError": "Show error",
   "agent.color.red": "Red",

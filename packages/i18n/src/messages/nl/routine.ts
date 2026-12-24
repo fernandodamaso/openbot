@@ -114,6 +114,7 @@ export const messages = {
     other: "Meer dan {count} overgeslagen: niet op de geplande tijd uitgevoerd",
   },
   "routine.history.ranLate": "Te laat uitgevoerd om {time}",
+  "routine.history.nothingNew": "Niets nieuws",
   "routine.history.range": "{from} – {until}",
   "routine.history.activityFailed": "Kan de webhookverzoeken niet laden.",
   "routine.card.running": { one: "{count} routine actief", other: "{count} routines actief" },
@@ -360,6 +361,9 @@ export const messages = {
   "routine.settings.instructionPlaceholderChannel": "Beschrijf wat dit kanaal moet doen.",
   "routine.settings.instructionNoUpdateHint":
     "Wil je geen bericht als er niets te melden is? Vraag de agent dan te antwoorden met [[no-update]].",
+  "routine.settings.model.agent": "Zelfde als agent ({model}, {effort})",
+  "routine.settings.model.own": "Ander model",
+  "routine.settings.model.saveFailed": "De routine is opgeslagen, maar het model niet. Probeer het opnieuw.",
   "routine.settings.limitPolicy": "Als het account de limiet heeft bereikt",
   "routine.settings.limitPolicy.wait": "Wachten en na de reset uitvoeren",
   "routine.settings.limitPolicy.skip": "Deze run overslaan",

@@ -1,4 +1,5 @@
 import type { AppLogoVariant } from "@openbot/brand";
+import { isInstallerProvider } from "@openbot/contracts/agent-providers";
 import {
   type AgentModelId,
   type AgentProviderId,
@@ -508,6 +509,10 @@ export function FirstRunFlow(props: FirstRunFlowProps) {
     if (!picked) return undefined;
     if (setupProviderPhase(picked, providers.error()) !== "failed") return next.selectedAction();
     const update = props.onUpdateProvider;
+    if (picked.state === "outdated" && isInstallerProvider(picked.id)) {
+      const recheck = props.onRecheckProviders;
+      return recheck ? () => void providers.refreshProviders(recheck) : undefined;
+    }
     if (picked.state === "outdated" && !providers.error() && update) return () => updatePicked(picked, update);
     return () => retryPicked(picked.id);
   };
@@ -592,7 +597,7 @@ export function FirstRunFlow(props: FirstRunFlowProps) {
   return (
     <>
       <Show when={changingLanguage()}>
-        <LanguageStep variant={logoVariant()} reopened onDone={() => setChangingLanguage(false)} />
+        <LanguageStep reopened signedIn onDone={() => setChangingLanguage(false)} />
       </Show>
       <Show when={chatShown()}>
         <FirstRunChat

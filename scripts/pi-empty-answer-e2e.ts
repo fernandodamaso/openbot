@@ -24,6 +24,7 @@ const executable = join(root, "bin", "pi");
 const logPath = join(root, "pi.jsonl");
 const PROVIDER = "openrouter";
 const MODEL = "fake/empty";
+const BACKUP_MODEL = "fake/backup";
 const DISPLAY_NAME = agentProviderDescriptor(PROVIDER).displayName;
 const NO_ANSWER = sourceText("error.provider.acpNoAnswer", { provider: DISPLAY_NAME });
 const NO_ANSWER_AFTER_STEPS = sourceText("error.provider.stepsWithoutAnswer", { provider: DISPLAY_NAME });
@@ -88,7 +89,14 @@ class OpenRouterStandIn extends EventEmitter<ClientEvents> implements AgentClien
       case "account/rateLimits/read":
         return providerSync(() => decoder({ rateLimits: null, rateLimitsByLimitId: null }));
       case "model/list":
-        return providerSync(() => decoder({ data: [{ model: MODEL, displayName: "Fake empty" }] }));
+        return providerSync(() =>
+          decoder({
+            data: [
+              { model: MODEL, displayName: "Fake empty" },
+              { model: BACKUP_MODEL, displayName: "Fake backup" },
+            ],
+          }),
+        );
       default:
         return this.#real.request(method, params, decoder, timeoutMs);
     }
@@ -151,6 +159,8 @@ const report: {
   cases: Record<string, CaseResult>;
   failureNotices: { stored: string[]; history: string[]; afterRestart: string[] };
   storedNoUpdateCalls: Record<string, boolean>;
+  guardrail: Record<string, { status: string; error: string | null }>;
+  failover: Record<string, { status: string; model: string | null; ran: string[] }>;
   passed: boolean;
   failures: string[];
   error?: string;
@@ -158,18 +168,20 @@ const report: {
   cases: {},
   failureNotices: { stored: [], history: [], afterRestart: [] },
   storedNoUpdateCalls: {},
+  guardrail: {},
+  failover: {},
   passed: false,
   failures: [],
 };
 
-const promptEntries = (): { text: string; sessionFile: string }[] =>
+const promptEntries = (): { text: string; sessionFile: string; model: string }[] =>
   existsSync(logPath)
     ? completeLines(readFileSync(logPath, "utf8"))
         .filter(Boolean)
         .flatMap((line) => {
           const entry = JSON.parse(line);
           return entry.event === "prompt" && typeof entry.text === "string"
-            ? [{ text: entry.text, sessionFile: String(entry.sessionFile) }]
+            ? [{ text: entry.text, sessionFile: String(entry.sessionFile), model: String(entry.model) }]
             : [];
         })
     : [];
@@ -349,6 +361,152 @@ try {
         ? [entry.text]
         : [],
     );
+
+  const tooLarge = sourceText("error.provider.requestTooLarge", { provider: DISPLAY_NAME });
+  for (const [text, status, expectedErrors, lastAnswer] of [
+    ["TOO-LONG-AFTER-STEP", "completed", [], "Done."],
+    ["TOO-LONG-AGAIN", "failed", [tooLarge], null],
+  ] as const) {
+    const label = `a refusal after a step (${text})`;
+    const result = await runCase(text);
+    const runs = promptEntries().filter((entry) => entry.text.includes(text));
+    const continued = runs[1]?.text ?? "";
+    if (result.status !== status)
+      report.failures.push(`${label}: the message ended as ${result.status}, not ${status}.`);
+    if (JSON.stringify(result.errors) !== JSON.stringify(expectedErrors))
+      report.failures.push(`${label}: errors ${JSON.stringify(result.errors)}.`);
+    if (result.lastAnswer !== lastAnswer)
+      report.failures.push(`${label}: the last answer is ${JSON.stringify(result.lastAnswer)}.`);
+    if (runs.length !== 2 || new Set(runs.map((entry) => entry.sessionFile)).size !== 2)
+      report.failures.push(`${label}: it ran in ${JSON.stringify(runs.map((entry) => entry.sessionFile))}.`);
+    if (!continued.includes("Continue the unfinished task below.") || !/\(completed\)/u.test(continued))
+      report.failures.push(`${label}: the new session did not get the completed step.`);
+  }
+
+  for (const [name, status, expectedErrors, lastAnswer, runs] of [
+    ["ONCE", "completed", [], "Done.", 2],
+    ["STEP", "completed", [], "Done.", 2],
+    ["STOPPED", "completed", [], "Done.", 2],
+    ["RETRIED", "completed", [], "Done.", 2],
+    ["AGAIN", "failed", [NO_ANSWER], null, 2],
+    ["BUSY", "failed", [NO_ANSWER], null, 1],
+    ["ANSWERED", "completed", [], "Done.", 1],
+    ["STEPSTOPPED", "completed", [NO_ANSWER_AFTER_STEPS], null, 1],
+  ] as const) {
+    const text = `FULL-SESSION-${name}`;
+    const label = `a full session with no model error (${name})`;
+    const result = await runCase(text);
+    const sent = promptEntries().filter((entry) => entry.text.includes(text));
+    if (result.status !== status)
+      report.failures.push(`${label}: the message ended as ${result.status}, not ${status}.`);
+    if (JSON.stringify(result.errors) !== JSON.stringify(expectedErrors))
+      report.failures.push(`${label}: errors ${JSON.stringify(result.errors)}.`);
+    if (result.lastAnswer !== lastAnswer)
+      report.failures.push(`${label}: the last answer is ${JSON.stringify(result.lastAnswer)}.`);
+    if (sent.length !== runs || new Set(sent.map((entry) => entry.sessionFile)).size !== runs)
+      report.failures.push(`${label}: it ran in ${JSON.stringify(sent.map((entry) => entry.sessionFile))}.`);
+    if (name === "STEP" && !/\(completed\)/u.test(sent[1]?.text ?? ""))
+      report.failures.push(`${label}: the new session did not get the completed step.`);
+  }
+
+  const guarded = await runCauseEffect(
+    agents.createAgent({
+      name: "Guarded",
+      description: "Checks a request that the OpenRouter guardrail blocks.",
+      avatarSeed: "guarded",
+      avatarHue: null,
+      initialMessage: "First guarded message.",
+      provider: PROVIDER,
+      model: MODEL,
+    }),
+  );
+  await waitFor("the first guarded turn to end", () => idle(guarded.id));
+  const guardedCase = async (label: string, text: string, status: string, error: string | null, taskId?: string) => {
+    const receipt = await runCauseEffect(
+      agents.sendMessage({ agentId: guarded.id, text, ...(taskId ? { taskId } : {}) }),
+    );
+    const deliveryId = receipt.deliveries[0]?.id;
+    if (!deliveryId) throw new Error(`"${text}" has no delivery.`);
+    const delivery = await waitFor(`the message "${text}" to settle`, () => {
+      const found = mailbox.getDelivery(deliveryId)?.delivery;
+      return found && ["completed", "failed"].includes(found.status) && idle(guarded.id) ? found : null;
+    });
+    report.guardrail[label] = { status: delivery.status, error: delivery.error };
+    if (delivery.status !== status || delivery.error !== error)
+      report.failures.push(`${label}: ${JSON.stringify(report.guardrail[label])}, not ${status} with ${error}.`);
+  };
+  const blocked = sourceText("error.provider.openrouterGuardrailBlockedPatterns", { patterns: "role_tag_injection" });
+  await guardedCase(
+    "another refusal",
+    "OTHER-REFUSAL",
+    "failed",
+    sourceText("error.provider.modelServiceRefusedReason", { reason: "This model is not available in your region" }),
+  );
+  const side = await runCauseEffect(agents.startTask({ agentId: guarded.id, text: "First side message." }));
+  await waitFor("the side thread to answer", () =>
+    agents.readTask(guarded.id, side.id).messages.some((message) => message.text === "Done."),
+  );
+  await guardedCase("a block in a side thread", "GUARDRAIL-TRIGGER side", "failed", blocked, side.id);
+  await guardedCase("a later message in the blocked side thread", "side again", "failed", blocked, side.id);
+  await guardedCase("the main chat beside a blocked side thread", "main message", "completed", null);
+  const nextSide = await runCauseEffect(agents.startTask({ agentId: guarded.id, text: "Next side message." }));
+  await waitFor("the new side thread to answer", () =>
+    agents.readTask(guarded.id, nextSide.id).messages.some((message) => message.text === "Done."),
+  );
+  await guardedCase(
+    "a block with no pattern names",
+    "GUARDRAIL-TRIGGER NO-PATTERNS",
+    "failed",
+    sourceText("error.provider.openrouterGuardrailBlocked"),
+  );
+  await guardedCase("a later message in the blocked main chat", "main again", "failed", blocked);
+  await runCauseEffect(agents.clearAgentContext(guarded.id));
+  await guardedCase("the main chat after New chat", "main after new chat", "completed", null);
+  await guardedCase("the blocked side thread after New chat", "side after new chat", "failed", blocked, side.id);
+
+  const refusedCases = [
+    { name: "Refused", text: "OTHER-REFUSAL with a backup", status: "completed", ran: [MODEL, BACKUP_MODEL] },
+    { name: "Blocked", text: "GUARDRAIL-TRIGGER with a backup", status: "failed", ran: [MODEL] },
+    { name: "Content", text: "CONTENT-BLOCK with a backup", status: "completed", ran: [MODEL, BACKUP_MODEL] },
+  ];
+  for (const { name, text, status, ran } of refusedCases) {
+    const refused = await runCauseEffect(
+      agents.createAgent({
+        name,
+        description: "Checks a refused request with an automatic backup model.",
+        avatarSeed: name.toLowerCase(),
+        avatarHue: null,
+        initialMessage: `First message of ${name}.`,
+        provider: PROVIDER,
+        model: MODEL,
+      }),
+    );
+    await waitFor(`the first turn of ${name} to end`, () => idle(refused.id));
+    await runCauseEffect(
+      agents.updateAgent({
+        agentId: refused.id,
+        backupModels: { automatic: true, order: [{ provider: PROVIDER, model: BACKUP_MODEL }] },
+      }),
+    );
+    const receipt = await runCauseEffect(agents.sendMessage({ agentId: refused.id, text }));
+    const deliveryId = receipt.deliveries[0]?.id;
+    if (!deliveryId) throw new Error(`"${text}" has no delivery.`);
+    const delivery = await waitFor(`the message "${text}" to settle`, () => {
+      const found = mailbox.getDelivery(deliveryId)?.delivery;
+      return found && ["completed", "failed"].includes(found.status) && idle(refused.id) ? found : null;
+    });
+    const result = {
+      status: delivery.status,
+      model: store.list().find((item) => item.id === refused.id)?.model ?? null,
+      ran: promptEntries()
+        .filter((entry) => entry.text.includes(text))
+        .map((entry) => entry.model),
+    };
+    report.failover[name] = result;
+    if (JSON.stringify(result) !== JSON.stringify({ status, model: ran.at(-1), ran }))
+      report.failures.push(`a refused request with a backup (${name}): ${JSON.stringify(result)}.`);
+  }
+
   await runCauseEffect(agents.stop());
   database.close();
   const reopened = new OpenBotDatabase(userData);
@@ -357,11 +515,11 @@ try {
     reopened.readConversationPage(agent.id, threadId, { type: "latest" }, 200).messages,
   );
   reopened.close();
-  for (const [label, notices] of Object.entries(report.failureNotices))
-    if (JSON.stringify(notices) !== JSON.stringify(expectedNotices))
-      report.failures.push(
-        `failure notices (${label}): ${JSON.stringify(notices)}, not ${JSON.stringify(expectedNotices)}.`,
-      );
+  for (const [label, notices] of Object.entries(report.failureNotices)) {
+    const expected = label === "afterRestart" ? [...expectedNotices, tooLarge, NO_ANSWER, NO_ANSWER] : expectedNotices;
+    if (JSON.stringify(notices) !== JSON.stringify(expected))
+      report.failures.push(`failure notices (${label}): ${JSON.stringify(notices)}, not ${JSON.stringify(expected)}.`);
+  }
   report.passed = report.failures.length === 0;
 } catch (error) {
   report.error = error instanceof Error ? (error.stack ?? error.message) : String(error);

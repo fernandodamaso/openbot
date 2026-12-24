@@ -52,6 +52,7 @@ import { clearStoredComposerDrafts } from "../conversation/composer-draft-storag
 import { clearStorageUsageCache } from "../files/storage-usage";
 import { AnalyticsConsentRow, ConsentNotice } from "../onboarding/AnalyticsConsent";
 import { createOnboardingTeam, onboardingSessionSeed } from "../onboarding/onboarding-avatars";
+import { SignInScene } from "../onboarding/SignInScene";
 import { keepLoadedSchedules } from "../schedule/schedule-cache";
 import { deleteRemoteWorkspaceFrames } from "../servers/remote-workspace-frame";
 import { keepUsageReports } from "../usage/usage-report-cache";
@@ -70,6 +71,7 @@ import { deleteSavedAgentPictures } from "./web-agent-pictures";
 import { createWebAppearancePreference } from "./web-appearance-preference";
 import { takeWebAppStart, WEB_APP_BILLING_PARAM, type WebAppStart } from "./web-billing";
 import { syncWebChatBackground } from "./web-chat-background";
+import { saveChatLinkForSignIn, takeChatLink } from "./web-chat-link";
 import type { WebRuntimeFactory } from "./web-client-context";
 import { extensionReturnUrl, forgetExtensionConnect, takeExtensionConnect } from "./web-extension-connect";
 import { deleteCachedWebHosts } from "./web-host-cache";
@@ -276,6 +278,7 @@ function WebAppContent(props: { createRuntime?: WebRuntimeFactory }) {
   const [marketplaceListing, setMarketplaceListing] = createSignal(takeMarketplaceLink());
   const [mcpInstallRequest, setMcpInstallRequest] = createSignal(takeMcpInstallLink());
   const [emailLink, setEmailLink] = createSignal(takeEmailLink());
+  const [chatLink, setChatLink] = createSignal(takeChatLink());
   const [startLink, setStartLink] = createSignal(takeStartLink());
   const extensionConnect = takeExtensionConnect();
   createEffect(
@@ -301,6 +304,7 @@ function WebAppContent(props: { createRuntime?: WebRuntimeFactory }) {
     marketplaceListing() !== null ||
     mcpInstallRequest() !== null ||
     emailLink() !== null ||
+    chatLink() !== null ||
     startLink() !== null ||
     extensionConnect !== null ||
     initialBillingReturn !== null ||
@@ -599,6 +603,8 @@ function WebAppContent(props: { createRuntime?: WebRuntimeFactory }) {
     });
     const value = await response.json().catch(() => null);
     if (response.ok && isDynamicRecord(value) && isString(value.authorizationUrl)) {
+      const link = chatLink();
+      if (link) saveChatLinkForSignIn(link);
       window.location.assign(value.authorizationUrl);
       return;
     }
@@ -694,7 +700,6 @@ function WebAppContent(props: { createRuntime?: WebRuntimeFactory }) {
                     when={!languageWheelOpen()}
                     fallback={
                       <WebLanguageStep
-                        variant={variant}
                         language={languagePreference.language()}
                         onChangeLanguage={languagePreference.setLanguage}
                         onDone={() => setLanguageWheelOpen(false)}
@@ -703,6 +708,7 @@ function WebAppContent(props: { createRuntime?: WebRuntimeFactory }) {
                   >
                     <AccountLogin
                       variant={variant}
+                      scene={() => <SignInScene />}
                       language={resolveLocale(languagePreference.language(), navigator.language)}
                       onChangeLanguage={() => setLanguageWheelOpen(true)}
                       state={state.login}
@@ -778,6 +784,8 @@ function WebAppContent(props: { createRuntime?: WebRuntimeFactory }) {
                         onMcpInstallRequestConsumed={() => setMcpInstallRequest(null)}
                         emailLink={emailLink()}
                         onEmailLinkConsumed={() => setEmailLink(null)}
+                        chatLink={chatLink()}
+                        onChatLinkConsumed={() => setChatLink(null)}
                         start={startLink()}
                         onStartConsumed={() => setStartLink(null)}
                         billingReturn={billingReturn()}

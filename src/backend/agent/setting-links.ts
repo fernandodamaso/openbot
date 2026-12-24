@@ -113,9 +113,9 @@ const SETTING_LINKS: Record<SettingLinkId, SettingLinkEntry> = {
   },
   "proactivity.enabled": {
     title: "Proactivity",
-    place: `${APP} > Proactivity. On the phone, open Settings > Proactivity.`,
+    place: `${APP} > Proactivity. On the phone, open Settings > Proactivity. It is in the personal settings, not in Server Settings. When the entry is absent, the server needs an update.`,
     about:
-      "Choose which agents can follow up on deadlines, replies and next steps. Set alert hours and allow email or GitHub in Sources. Drafts stay private.",
+      "Choose which agents can follow up on deadlines, replies and next steps. Set alert hours and how much to alert, and allow email, a calendar or GitHub in Sources. Drafts stay private.",
     words: "proactive initiative follow-up followups reminders check-ins reach out suggestions automatic nudges",
   },
   "notifications.desktop": {
@@ -220,13 +220,15 @@ const SETTING_LINKS: Record<SettingLinkId, SettingLinkEntry> = {
   "app.keep-awake": {
     title: "Keep this computer awake",
     place: `${APP} > App behavior`,
-    about: "Prevent sleep while agents work, so routines and long tasks continue.",
+    about:
+      "Prevent sleep while agents work, so routines and long tasks continue. Only in the OpenBot desktop app on macOS and Windows: the desktop app on Linux does not have it, and there the card has no Open button.",
     words: "sleep caffeinate prevent sleep idle lid power",
   },
   "app.keep-awake-on-battery": {
     title: "Also on battery",
     place: `${APP} > App behavior`,
-    about: "Keep the computer awake also when it is not plugged in.",
+    about:
+      "Keep the computer awake also when it is not plugged in. Only in the OpenBot desktop app on macOS and Windows: the desktop app on Linux does not have it.",
     words: "battery power sleep",
   },
   "island.show": {
@@ -508,6 +510,10 @@ const MEMBERS_SECTION: NameKeys = {
   computer: "server.settings.membersTitle",
   phone: "mobile.server.settings.members",
 };
+const PERMISSIONS_SECTION: NameKeys = {
+  computer: "server.settings.rolesTitle",
+  phone: "mobile.server.route.roles",
+};
 const REMOTE_DESKTOP_SECTION: NameKeys = {
   computer: "server.settings.desktopTitle",
   phone: "mobile.app.route.remoteDesktop",
@@ -531,6 +537,10 @@ const AGENT_DEFAULTS_SECTION: NameKeys = {
   phone: "mobile.server.route.agents",
 };
 const MEMORY_SECTION: NameKeys = { computer: "server.settings.memoryTitle", phone: "mobile.server.route.agents" };
+const UPDATES_SECTION: NameKeys = {
+  computer: "server.settings.updatesTitle",
+  phone: "mobile.server.settings.updates",
+};
 
 interface ServerPlaceEntry extends SettingLinkEntry {
   section?: NameKeys;
@@ -554,8 +564,28 @@ const SERVER_TERMS = ["server", "computer", "machine", "device", "laptop", "macb
 const OWN_COMPUTER_TERMS = ["computer", "machine", "laptop", "macbook", "imac", "mac", "pc"];
 const COMPUTER_SHARING_TERMS = ["share", "sharing", "let", "allow", "connect", "user"];
 const PEOPLE_TERMS = ["team", "people", "person", "member", "friend", "colleague", "coworker", "family"];
+const withPlurals = (words: readonly string[]) => words.flatMap((word) => [word, `${word}s`]);
+const AGENT_PERMISSION_WORDS = [...withPlurals(["role", "permission", "member"]), "visibility"];
+const PERMITTED_PEOPLE_WORDS = [
+  ...withPlurals([...PEOPLE_TERMS, "user", "client", "customer", "guest", "employee", "partner", "student"]),
+  ...withPlurals(["husband", "spouse", "parent", "kid", "child"]),
+  "wife",
+  "children",
+  "staff",
+  "someone",
+  "somebody",
+  "who",
+  "invite",
+  "invited",
+  "invitation",
+  "everyone",
+  "restrict",
+  "restricted",
+];
 const REMOTE_DESKTOP_TOOLS = ["sunshine", "moonlight", "vnc", "rdp"];
 const REMOTE_DESKTOP_ACTIONS = ["control", "screen"];
+const UPDATE_WORDS = ["update", "updating", "upgrade", "version", "latest", "newest", "outdated"];
+const UPDATED_ON_SERVER_WORDS = ["openbot", "model", "models"];
 
 const SERVER_PLACES: readonly ServerPlaceEntry[] = [
   {
@@ -648,6 +678,19 @@ const SERVER_PLACES: readonly ServerPlaceEntry[] = [
         query.some((term) => hits(term, ["connection", "endpoint", "app", "apps"]))),
   },
   {
+    title: "Permissions",
+    section: PERMISSIONS_SECTION,
+    place: `On a computer: ${SERVER_SETTINGS} > Permissions. To give a role to a member: Server settings > Members > the role menu beside the person's name > Roles. On the phone app: the server's Server settings > Permissions, and Members > the member > Roles.`,
+    about:
+      "Only the owner or an admin; a member asks the owner. Chooses which agents the members see and use: No access, Can view, Can chat or Can manage for each agent. An agent with no level under Everyone is Can manage for all members. A member gets the highest access of Everyone and of their roles; owners and admins can use all agents. To let a person use only one agent: under Everyone, set each agent that shows there to No access, then select Add agents and add all the others, also that one, with No access. This changes all members, so give the others a role for the agents that they need. Then select Create role, name it, select Add agents, choose the one agent with Can chat, and give the role to the person in Members. The person must have the server role Member, not Admin, and no role that gives other agents.",
+    words: [...AGENT_PERMISSION_WORDS, ...PERMITTED_PEOPLE_WORDS].join(" "),
+    matchesQuery: (query) =>
+      query.some((term) => AGENT_PERMISSION_WORDS.includes(term)) ||
+      (query.some((term) => PERMITTED_PEOPLE_WORDS.includes(term)) &&
+        query.some((term) => ["agent", "agents", "server", "servers"].includes(term))),
+    shownBesideOthers: true,
+  },
+  {
     title: "Use my Claude Code setup",
     section: PROVIDERS_SECTION,
     place: `On a computer: ${SERVER_SETTINGS} > Providers > Claude > Use my Claude Code setup.`,
@@ -676,9 +719,9 @@ const SERVER_PLACES: readonly ServerPlaceEntry[] = [
   {
     title: "Provider accounts",
     section: PROVIDERS_SECTION,
-    place: `On a computer: ${SERVER_SETTINGS} > Providers > the provider, such as Claude or ChatGPT > Accounts > Add account. On the phone app: Server settings > Providers > the provider > Add account; for some providers, the phone says to add the account on a computer.`,
+    place: `On a computer: ${SERVER_SETTINGS} > Providers > the provider, such as Claude or ChatGPT > Accounts > Add account, or Add account with API key. On the phone app: Server settings > Providers > the provider > Add account or Add account with API key; for some providers, the phone says to add the account on a computer.`,
     about:
-      "Only the owner or an admin of the server. Signs in one more account of a provider, for example a second Claude or ChatGPT subscription, or adds an API key. Each agent uses one account: choose it in the agent's settings. Pool accounts lets the agents of a provider share its accounts.",
+      "Only the owner or an admin of the server. Add account signs in one more account of a provider, for example a second Claude or ChatGPT subscription. Add account with API key adds an account that uses an API key (Claude, Codex, Gemini). Each agent uses one account: choose it in the agent's settings. Pool accounts lets the agents of a provider share its accounts.",
     words: ["account accounts subscription pool", ...PROVIDER_WORDS].join(" "),
     answersProviderAccountQuestion: true,
   },
@@ -708,6 +751,18 @@ const SERVER_PLACES: readonly ServerPlaceEntry[] = [
       "Only the owner or an admin; a member asks the owner. How often agents of the server look back over their chats in the background to save lasting facts and to find skills. Off stops this background review and its skill suggestions; agents still save a memory when the user asks.",
     words: "memory memories review background remember facts turns interval",
     foundWithoutServerWord: ["review", "background"],
+  },
+  {
+    title: "Updates",
+    section: UPDATES_SECTION,
+    place: `For a joined server, on a computer (also in a browser at openbot.run/app): ${SERVER_SETTINGS} > Updates > Check for updates, then Update when idle. On the phone app: the server's Server settings > Updates, with the same buttons. In the desktop app on the computer that runs the server, use OpenBot Settings > Updates instead.`,
+    about:
+      "Updates OpenBot on the server that runs the agents. The app on the user's computer has its own version and its own updates, so after an app update the server can still be on an old version, without new features and models. An owner or an admin updates the server; a member can request an update when idle if the server allows it, or asks the owner. The restart disconnects the members for a short time. When a server cannot update itself, such as one in Docker, the page says what to do on its host.",
+    words: UPDATE_WORDS.join(" "),
+    matchesQuery: (query) =>
+      query.some((term) => hits(term, UPDATE_WORDS)) &&
+      query.some((term) => hits(term, SERVER_TERMS) || UPDATED_ON_SERVER_WORDS.includes(term)),
+    shownBesideOthers: true,
   },
   {
     title: "Switch server",
@@ -742,10 +797,11 @@ const CHAT_PLACES: readonly SettingLinkEntry[] = [
   {
     title: "Voice conversation",
     place:
-      "On a computer: in an agent or channel chat, the voice button beside the microphone (Start voice conversation). The voice bar has Mute the microphone, Interrupt, End voice conversation, and How you talk: Open microphone or Push to talk. On the phone app: in a chat with an agent or a channel, with an empty message box, the voice button in place of Send (Start a voice conversation). When the phone has no voice yet, it opens Settings > Voice. The button shows only where voice is available.",
+      "On a computer: in an agent or channel chat or a started thread, the voice button beside the microphone (Start voice conversation). The voice bar has Mute the microphone, Interrupt, End voice conversation, and How you talk: the sound wave icon (Open microphone) or the hand icon (Push to talk). On the phone app: in a chat with an agent or a channel, with an empty message box, the voice button in place of Send (Start a voice conversation). When the phone has no voice yet, it opens Settings > Voice. The button shows only where voice is available.",
     about:
-      "A continuous spoken conversation with the agent: OpenBot listens, the agent replies aloud, then OpenBot listens again, with no dictation for each message. It uses the voices of Settings > Voice. Codex live voice, an OpenAI voice with a ChatGPT sign-in, is optional, not required.",
-    words: "talk talking speak spoken live realtime continuous handsfree hands call microphone listen",
+      'A continuous spoken conversation with the agent: OpenBot listens, the agent replies aloud, then OpenBot listens again, with no dictation for each message. To end it hands-free, the user says only a goodbye, such as "bye", "hang up" or "that\'s all, thanks"; thanks alone does not end it, and work that the agent does continues. It uses the voices of Settings > Voice. Codex live voice, an OpenAI voice with a ChatGPT sign-in, is optional, not required.',
+    words:
+      "talk talking speak spoken live realtime continuous handsfree hands call microphone listen hang hangup goodbye bye end",
   },
 ];
 
@@ -775,7 +831,7 @@ const PHONE_PLACES: readonly PhonePlaceEntry[] = [
     place:
       "Only on the iPhone app with iOS 26 or later: Settings > Shortcuts, then tap the agent picture at the top (or None) to choose the agent that the shortcuts use. On an older iOS and on Android, the phone app has no Shortcuts row.",
     about:
-      "The OpenBot actions of the Apple Shortcuts app, Siri and the Action Button: Send Message sends a message without opening the app, Talk to Agent starts a voice conversation, and Open Agent opens the chat. They use the agent chosen in Settings > Shortcuts, and so does the Ask your agent widget.",
+      "The OpenBot actions of the Apple Shortcuts app, Siri and the Action Button: Send Message sends a message without opening the app, Talk to Agent starts a voice conversation, and Open Agent opens the chat. They use the agent chosen in Settings > Shortcuts, and so does the Ask your agent widget. iPhone can show these names in the language of the phone.",
     words: "shortcut shortcuts siri",
   },
   {

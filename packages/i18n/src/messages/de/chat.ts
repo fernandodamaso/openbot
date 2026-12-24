@@ -2,6 +2,13 @@ import type { PartialTranslation } from "../../message";
 import type { messages as source } from "../en/chat";
 
 export const messages = {
+  "chat.link.copy": "Link kopieren",
+  "chat.link.copyApp": "App-Link kopieren",
+  "chat.link.copied": "Link kopiert",
+  "chat.link.copyFailed": "Der Link konnte nicht kopiert werden.",
+  "chat.link.noServer": "Du bist kein Mitglied des OpenBot-Servers dieses Chats.",
+  "chat.link.noAgent": "OpenBot kann diesen Agenten nicht finden. Er wurde gelöscht oder du kannst ihn nicht sehen.",
+  "chat.link.openFailed": "Der Chat konnte nicht geöffnet werden.",
   "chat.activity.workingOnIt": "Wird bearbeitet…",
   "chat.activity.thinking": "Wird durchdacht…",
   "chat.activity.connectingDots": "Zusammenhänge werden erkannt…",
@@ -14,6 +21,7 @@ export const messages = {
   "chat.activity.cookingUp": "Etwas Nützliches entsteht…",
   "chat.activity.status": "{name} arbeitet: {label}",
   "chat.activity.waitingFor": "Warte auf {provider}…",
+  "chat.activity.startingProvider": "{provider} wird gestartet…",
   "chat.activity.backgroundWork": "Warte auf Hintergrundarbeit…",
   "chat.activity.stopBackgroundWork": "Hintergrundarbeit stoppen",
   "chat.activity.waitingStatus": "{name} wartet auf {provider}",
@@ -129,6 +137,7 @@ export const messages = {
   "chat.awaiting.limited": "{name} wartet auf ein Nutzungslimit",
   "chat.awaiting.dismiss": "Diese Liste ausblenden",
   "chat.awaiting.stop": "Stoppen",
+  "chat.awaiting.openChannel": "Kanal öffnen",
   "chat.waits.label": "Offene Wartevorgänge",
   "chat.waits.title": { one: "{count} offener Wartevorgang", other: "{count} offene Wartevorgänge" },
   "chat.waits.active": "{state}: {note}",
@@ -212,6 +221,7 @@ export const messages = {
     "Die Ersatzmodelle dieses Agenten funktionieren unter Windows und Linux nicht mit „Nur Arbeitsbereich“. Um sie zu nutzen, stelle in den Agenteneinstellungen „Zugriff“ auf „Voller Zugriff“, oder füge ein Ersatzmodell von Claude oder ChatGPT hinzu.",
   "chat.marker.marketplaceSuggestion": "Marketplace-App vorgeschlagen",
   "chat.marker.settingLink": "Einstellung gezeigt",
+  "chat.marker.usageReading": "Nutzung geprüft",
   "chat.marker.dashboardPage": "Dashboard-Seite gezeigt",
   "chat.marker.customWidgetCreated":
     "Home-Bildschirm-Widget {name} erstellt. Öffne OpenBot auf deinem Telefon, um es hinzuzufügen.",
@@ -522,6 +532,7 @@ export const messages = {
   "chat.selection.send": "Bearbeitungsanweisung senden",
   "chat.row.label": "Nachricht von {name}",
   "chat.row.pinned": "Angeheftet",
+  "chat.row.stillWorking": "Arbeitet noch daran",
   "chat.row.openChat": "Chat von {name} öffnen",
   "chat.row.reactions": "Reaktionen: {emoji}",
   "chat.row.agentReaction": "{name} hat mit {emoji} reagiert",
@@ -546,7 +557,7 @@ export const messages = {
   "chat.send.failed": "Nicht gesendet",
   "chat.send.unconfirmed": "Nicht bestätigt. Prüfe den Chat, bevor du erneut sendest.",
   "chat.send.edit": "Bearbeiten",
-  "chat.send.dismiss": "Ausblenden",
+  "chat.send.dismiss": "In das Nachrichtenfeld verschieben",
   "chat.send.waitingForFailed": "Wartet auf die nicht gesendete Nachricht",
   "chat.history.olderFailed": "Ältere Nachrichten konnten nicht geladen werden.",
   "chat.messageUnavailable": "Diese Nachricht ist nicht mehr verfügbar.",
@@ -592,8 +603,7 @@ export const messages = {
   "chat.reference.open.tab": "Browser-Tab {name} anzeigen",
   "chat.reference.open.thread": "Thread {name} öffnen",
   "chat.feedbackSent.title": "Danke für dein Feedback 🙏",
-  "chat.feedbackSent.badge": "Gesendet",
-  "chat.feedbackSent.body": "Das OpenBot-Team liest es und kümmert sich darum 💜",
+  "chat.feedbackSent.body": "Das OpenBot-Team liest es. Ist es schon gemeldet, verknüpfen wir es mit dem Issue 💜",
   "chat.feedbackSent.openNamed": "Issue #{number} auf GitHub öffnen",
   "chat.feedbackSent.remove": "Entfernen",
   "chat.feedbackSent.removeConfirm":
@@ -620,8 +630,13 @@ export const messages = {
   "chat.feedbackSent.removeNotFound": "OpenBot findet diesen Bericht nicht im Chat.",
   "chat.feedbackSent.removeMoved":
     "OpenBot kann diesen Bericht nicht entfernen. Er wurde an eine andere Stelle auf GitHub verschoben. Bitte das OpenBot-Team, ihn zu entfernen.",
+  "chat.feedbackKnown.title": "Das ist uns schon bekannt",
+  "chat.feedbackKnown.body": "Das hat schon jemand gemeldet. Dein Bericht zeigt dem Team, wie häufig es vorkommt.",
+  "chat.feedbackKnown.issueBody": "Dein Bericht ist mit Issue #{number} verknüpft. Dort siehst du den Fortschritt.",
+  "chat.feedbackDone.title": "Das ist erledigt 🎉",
+  "chat.feedbackDone.body": "Du bekommst es mit der neuesten Version von OpenBot oder mit der nächsten.",
+  "chat.feedbackDone.versionBody": "Es ist in OpenBot {version}. Aktualisiere OpenBot, um es zu bekommen.",
   "chat.feedbackWithdrawn.title": "Bericht entfernt",
-  "chat.feedbackWithdrawn.badge": "Entfernt",
   "chat.feedbackWithdrawn.body":
     "Dein Bericht ist nicht mehr auf GitHub. Um einen korrigierten Bericht zu senden, bitte den Agenten darum.",
   "chat.remoteContent.pictureNotLoaded":

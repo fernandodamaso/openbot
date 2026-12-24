@@ -42,6 +42,8 @@ export const messages = {
   "sitePage.connect.restartHint": "在 OpenBot 中，依次打开{marketplace}、{apps}、{name}，然后选择{connect}。",
   "sitePage.connect.notOpened":
     "请启动 OpenBot，然后重试。如果这台电脑上没有 OpenBot，请下载它，并在应用中连接 {name}。",
+  "sitePage.connect.notOpenedCopy":
+    "如果 OpenBot 已打开，请选择“复制链接”，然后把链接粘贴到 OpenBot 的 {name} 窗口中。如果这台电脑上没有 OpenBot，请下载后在应用中连接 {name}。",
   "sitePage.mcpReturn.sending": "正在将登录发送到 OpenBot…",
   "sitePage.mcpReturn.sent": "你的 OpenBot 标签页会完成登录。你可以关闭此标签页。",
   "sitePage.mcpReturn.pasteTitle": "在 OpenBot 中完成登录",

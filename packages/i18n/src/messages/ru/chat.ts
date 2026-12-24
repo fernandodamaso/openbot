@@ -2,6 +2,13 @@ import type { PartialTranslation } from "../../message";
 import type { messages as source } from "../en/chat";
 
 export const messages = {
+  "chat.link.copy": "Копировать ссылку",
+  "chat.link.copyApp": "Копировать ссылку для приложения",
+  "chat.link.copied": "Ссылка скопирована",
+  "chat.link.copyFailed": "Не удалось скопировать ссылку.",
+  "chat.link.noServer": "Вы не участник сервера OpenBot этого чата.",
+  "chat.link.noAgent": "OpenBot не может найти этого агента. Он удалён или вам не виден.",
+  "chat.link.openFailed": "Не удалось открыть чат.",
   "chat.activity.workingOnIt": "Занимаюсь этим…",
   "chat.activity.thinking": "Размышляю…",
   "chat.activity.connectingDots": "Связываю детали…",
@@ -14,6 +21,7 @@ export const messages = {
   "chat.activity.cookingUp": "Готовлю кое-что полезное…",
   "chat.activity.status": "{name} в работе — {label}",
   "chat.activity.waitingFor": "Ожидание {provider}…",
+  "chat.activity.startingProvider": "Запуск {provider}…",
   "chat.activity.backgroundWork": "Ожидание фоновой работы…",
   "chat.activity.stopBackgroundWork": "Остановить фоновую работу",
   "chat.activity.waitingStatus": "{name} ожидает {provider}",
@@ -176,6 +184,7 @@ export const messages = {
   "chat.awaiting.limited": "{name} ждёт сброса лимита",
   "chat.awaiting.dismiss": "Убрать этот список",
   "chat.awaiting.stop": "Остановить",
+  "chat.awaiting.openChannel": "Открыть канал",
   "chat.waits.label": "Открытые ожидания",
   "chat.waits.title": {
     one: "{count} открытое ожидание",
@@ -271,6 +280,7 @@ export const messages = {
     "В Windows и Linux резервные модели этого агента не работают в режиме «Рабочее пространство». Чтобы использовать их, смените Доступ на «Полный доступ» в настройках агента или добавьте резервную модель Claude или ChatGPT.",
   "chat.marker.marketplaceSuggestion": "Предложено приложение из маркетплейса",
   "chat.marker.settingLink": "Показан параметр",
+  "chat.marker.usageReading": "Проверено использование",
   "chat.marker.dashboardPage": "Показана страница Панели",
   "chat.marker.customWidgetCreated":
     "Создан виджет экрана «Домой» {name}. Откройте OpenBot на телефоне, чтобы добавить его.",
@@ -606,6 +616,7 @@ export const messages = {
   "chat.selection.send": "Отправить инструкцию по правке",
   "chat.row.label": "Сообщение от {name}",
   "chat.row.pinned": "Закреплено",
+  "chat.row.stillWorking": "Ещё работает над этим",
   "chat.row.openChat": "Открыть чат агента {name}",
   "chat.row.reactions": "Реакции — {emoji}",
   "chat.row.agentReaction": "{name} отреагировал(а): {emoji}",
@@ -630,7 +641,7 @@ export const messages = {
   "chat.send.failed": "Отправка не удалась",
   "chat.send.unconfirmed": "Не подтверждено. Прежде чем отправлять снова, проверьте чат.",
   "chat.send.edit": "Изменить",
-  "chat.send.dismiss": "Убрать",
+  "chat.send.dismiss": "Вернуть в поле сообщения",
   "chat.send.waitingForFailed": "Ожидает неотправленное сообщение",
   "chat.history.olderFailed": "Не удалось загрузить более старые сообщения.",
   "chat.messageUnavailable": "Этого сообщения больше нет.",
@@ -675,8 +686,7 @@ export const messages = {
   "chat.reference.open.tab": "Показать вкладку браузера {name}",
   "chat.reference.open.thread": "Открыть ветку {name}",
   "chat.feedbackSent.title": "Спасибо за отзыв 🙏",
-  "chat.feedbackSent.badge": "Отправлено",
-  "chat.feedbackSent.body": "Команда OpenBot прочитает и займётся этим 💜",
+  "chat.feedbackSent.body": "Команда OpenBot это прочитает. Если об этом уже сообщали, мы свяжем отзыв с тем issue 💜",
   "chat.feedbackSent.openNamed": "Открыть issue #{number} на GitHub",
   "chat.feedbackSent.remove": "Удалить",
   "chat.feedbackSent.removeConfirm": "Удалить этот отчёт с GitHub? Он исчезнет для всех, и это нельзя отменить.",
@@ -699,8 +709,13 @@ export const messages = {
   "chat.feedbackSent.removeNotFound": "OpenBot не может найти этот отчёт в чате.",
   "chat.feedbackSent.removeMoved":
     "OpenBot не может удалить этот отчёт. Он перемещён в другое место на GitHub. Попросите команду OpenBot удалить его.",
+  "chat.feedbackKnown.title": "Мы уже отслеживаем это",
+  "chat.feedbackKnown.body": "Об этом уже сообщали. Ваш отзыв помогает команде понять, как часто это бывает.",
+  "chat.feedbackKnown.issueBody": "Ваш отзыв связан с issue #{number}. Следите за ходом работы там.",
+  "chat.feedbackDone.title": "Готово 🎉",
+  "chat.feedbackDone.body": "Это будет в новейшей версии OpenBot или в следующей.",
+  "chat.feedbackDone.versionBody": "Это есть в OpenBot {version}. Обновите OpenBot, чтобы получить это.",
   "chat.feedbackWithdrawn.title": "Отчёт удалён",
-  "chat.feedbackWithdrawn.badge": "Удалён",
   "chat.feedbackWithdrawn.body":
     "Вашего отчёта больше нет на GitHub. Чтобы отправить исправленный отчёт, попросите агента.",
   "chat.remoteContent.pictureNotLoaded":

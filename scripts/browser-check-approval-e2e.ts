@@ -6,6 +6,7 @@ import { join, resolve } from "node:path";
 import { AGENT_PROVIDERS, type BrowserTab } from "@openbot/contracts/ipc";
 import { Effect } from "effect";
 import type { AgentBrowserHost } from "../src/backend/agent/turn-lifecycle";
+import { GAME_STUDIO_PROMPT } from "../src/renderer/src/features/game-studio/game-studio-prompt";
 import { installFakeAgent, readJsonl, waitForProvider } from "./provider-fakes/host";
 
 const OUT = resolve(import.meta.dirname, "../.openbot-build/browser-check-approval-e2e");
@@ -133,6 +134,25 @@ try {
   await runCauseEffect(agents.respondToApproval({ requestId: await approval(), decision: "decline" }));
   assert.match(await answered(3), /Do not try it yourself/u);
   assert.equal(agents.listMemories(agent.id).length, 0, "A decline saved a memory.");
+
+  await waitForProvider("the agent to be idle", async () => idle());
+  const project = await runCauseEffect(
+    agents.createAgent({
+      name: "My app",
+      description: GAME_STUDIO_PROMPT,
+      avatarSeed: "app",
+      avatarHue: null,
+      initialMessage: "ask-takeover",
+    }),
+  );
+  assert.match(await answered(4), /App Studio cannot show a browser step/u);
+  const { pendingApprovals, pendingBrowserTakeovers } = agents.getRuntimeSnapshot();
+  assert.equal(pendingApprovals.length + pendingBrowserTakeovers.length, 0, "App Studio waits for a hidden card.");
+  await waitForProvider("the App Studio turn to end", async () =>
+    agents
+      .listQueue(project.id)
+      .deliveries.every((delivery) => !["queued", "starting", "running"].includes(delivery.status)),
+  );
   report.passed = true;
 } catch (error) {
   report.error = error instanceof Error ? (error.stack ?? error.message) : String(error);

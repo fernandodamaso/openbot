@@ -11,6 +11,8 @@ export const messages = {
   "memory.new": "Memori baru",
   "memory.newPlaceholder": "Tambahkan fakta atau preferensi jangka panjang",
   "memory.save": "Simpan memori",
+  "memory.tooLong":
+    "Persingkat memori menjadi {limit} karakter, atau bagi menjadi beberapa memori. Memori yang lebih panjang tidak disimpan.",
   "memory.group.always": "Selalu digunakan",
   "memory.group.relevant": "Digunakan jika relevan",
   "memory.everyChat": "Gunakan di setiap obrolan",

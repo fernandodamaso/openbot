@@ -59,6 +59,9 @@ export function useSetupProviderProps(local: () => boolean = () => true): SetupP
     get onRefreshProviders() {
       return guides() ? providers.refreshAgentProviders : undefined;
     },
+    get onRecheckProviders() {
+      return local() ? providers.refreshAgentProviders : undefined;
+    },
     get customProviders() {
       return local() ? endpoints.customProviders() : undefined;
     },

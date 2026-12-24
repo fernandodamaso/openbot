@@ -1,7 +1,7 @@
 import { attachmentReferenceIds } from "@openbot/contracts/attachment-references";
 import { appendVoiceTranscript } from "@openbot/ui/voice-recording";
 import { createMemo } from "solid-js";
-import { EMPTY_DRAFT, rowAttachments, type StoredQueueEdit } from "../composer-draft";
+import { EMPTY_DRAFT, type QueueEditBackup, rowAttachments, type StoredQueueEdit } from "../composer-draft";
 import { composerDraftKey } from "../conversation-keys";
 import type { ComposerDraft, ConversationProps, ConversationTarget } from "../conversation-types";
 import type { PastePreview } from "./composer-actions";
@@ -19,6 +19,7 @@ export interface ComposerStoreDeps {
   editingServerId: () => string | null;
   editingDeliveryId: () => string | null;
   editingPendingSave: () => StoredQueueEdit["pendingSave"] | null;
+  setEditingDraftBackup: (update: (current: QueueEditBackup | null) => QueueEditBackup) => void;
   pastePreviews: () => readonly PastePreview[];
   seenMessageIds: Set<string>;
 }
@@ -30,6 +31,10 @@ type ConversationOwner = {
 
 export function conversationOwnerId(props: ConversationOwner): string | undefined {
   return props.channel?.id ?? props.agent?.id;
+}
+
+export function panelOwnerId(props: ConversationProps): string | undefined {
+  return props.channel?.parentId ?? conversationOwnerId(props);
 }
 
 export function currentConversationTarget(props: ConversationProps): ConversationTarget | undefined {
@@ -178,6 +183,25 @@ export function createComposerStore(deps: ComposerStoreDeps) {
     });
   }
 
+  function keepSpokenWords(target: ConversationTarget, words: string): void {
+    const editsQueuedMessage =
+      deps.editingDeliveryId() &&
+      deps.editingAgentId() === target.agentId &&
+      deps.editingServerId() === target.serverId;
+    if (!editsQueuedMessage) {
+      restoreVoiceTranscript(target, words);
+      return;
+    }
+    deps.setEditingDraftBackup((current) => {
+      const backup: QueueEditBackup = current ?? EMPTY_DRAFT;
+      return {
+        ...backup,
+        text: appendVoiceTranscript(backup.text, words),
+        spokenWords: appendVoiceTranscript(backup.spokenWords ?? "", words),
+      };
+    });
+  }
+
   return {
     currentTarget,
     currentEditingDeliveryId,
@@ -200,5 +224,6 @@ export function createComposerStore(deps: ComposerStoreDeps) {
     setComposerErrorForTarget,
     clearChatErrors,
     restoreVoiceTranscript,
+    keepSpokenWords,
   };
 }

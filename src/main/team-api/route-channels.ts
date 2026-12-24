@@ -3,6 +3,7 @@ import { isAvatarMimeType, isValidAvatarImage } from "@openbot/contracts/avatar-
 import { AVATAR_IMAGE_LIMITS, INPUT_LIMITS } from "@openbot/contracts/input-limits";
 import {
   agentAccessRank,
+  CHANNEL_ASSIGNMENT_LIMIT_CAPABILITY,
   CHANNEL_CHATS_CAPABILITY,
   CHANNEL_DELETE_CAPABILITY,
   CHANNEL_PARALLEL_LIMIT_CAPABILITY,
@@ -31,6 +32,7 @@ import {
   CHANNEL_PICTURE_ROUTES,
 } from "@openbot/contracts/team-protocol/channel-picture-v1";
 import { CHANNEL_TASK_STARTS_CAPABILITY } from "@openbot/contracts/team-protocol/channel-task-starts-v1";
+import { CHANNEL_THREADS_CAPABILITY } from "@openbot/contracts/team-protocol/channel-threads-v1";
 import { CHANNEL_ROUTES, channelRequest, isChannelSettingsRoute } from "@openbot/contracts/team-protocol/channels-v1";
 import {
   CHANNEL_PAGE_TASKS_CAPABILITY,
@@ -95,6 +97,7 @@ function channelPageSize(
 }
 
 const NO_HIDDEN_AGENTS: ReadonlySet<string> = new Set();
+const PEER_CONTEXT_LIMIT = 500;
 
 export async function routeChannels(
   context: TeamApiRequestContext,
@@ -119,7 +122,11 @@ export async function routeChannels(
     ? NO_HIDDEN_AGENTS
     : hiddenAgentIds;
   if (image) return routeChannelImage(context, channels, channelHiddenAgentIds);
-  if (list) return json(200, visiblePeerChannels(channels, member, hiddenAgentIds));
+  if (list)
+    return json(
+      200,
+      visiblePeerChannels(channels, member, hiddenAgentIds, capabilities.has(CHANNEL_THREADS_CAPABILITY)),
+    );
   if (read) {
     const input = parseChannelRead(channelRequest(url.pathname, await readJson(request)));
     requireVisibleChannel(channels, input.channelId, channelHiddenAgentIds);
@@ -156,6 +163,8 @@ export async function routeChannels(
     throw new HttpError(400, sourceText("error.team.channelsUnsupported"));
   if (input.type === "set-parallel-limit" && !capabilities.has(CHANNEL_PARALLEL_LIMIT_CAPABILITY))
     throw new HttpError(400, sourceText("error.team.channelsUnsupported"));
+  if (input.type === "set-assignment-limit" && !capabilities.has(CHANNEL_ASSIGNMENT_LIMIT_CAPABILITY))
+    throw new HttpError(400, sourceText("error.team.channelsUnsupported"));
   if (input.type === "cancel" && !capabilities.has(CHANNEL_TASK_CANCEL_CAPABILITY))
     throw new HttpError(400, sourceText("error.team.channelTaskCancelUnsupported"));
   if (input.type === "save") requireChatForAddedAgents(context, input, channels, hiddenAgentIds);
@@ -174,6 +183,7 @@ export async function routeChannels(
         const draft = restoreOmittedMembers(queued, channels.store, { hiddenAgentIds, channelHiddenAgentIds });
         return keepLongInstructions(draft, channels);
       },
+      context.fromChrome,
     ),
   );
   if (input.type === "send") context.sentMessage(input.operationId);
@@ -307,9 +317,10 @@ export function visiblePeerChannels(
   channels: Pick<ChannelService, "store">,
   member: { id: string; role: TeamRole | null },
   hiddenAgentIds: ReadonlySet<string>,
+  knowsThreads = true,
 ) {
   const hidden = channelHiddenAgentIdsOf(member, hiddenAgentIds);
-  return visibleOf(channels.store, channels.store.list(member.id, false, hidden), hidden);
+  return visibleOf(channels.store, channels.store.list(member.id, false, hidden), hidden, knowsThreads);
 }
 
 export function visiblePeerChannelsByIds(
@@ -317,9 +328,10 @@ export function visiblePeerChannelsByIds(
   member: { id: string; role: TeamRole | null },
   hiddenAgentIds: ReadonlySet<string>,
   channelIds: readonly string[],
+  knowsThreads = true,
 ) {
   const hidden = channelHiddenAgentIdsOf(member, hiddenAgentIds);
-  return visibleOf(channels.store, channels.store.summaries(member.id, channelIds, hidden), hidden);
+  return visibleOf(channels.store, channels.store.summaries(member.id, channelIds, hidden), hidden, knowsThreads);
 }
 
 function channelHiddenAgentIdsOf(
@@ -333,9 +345,11 @@ function visibleOf(
   store: ChannelService["store"],
   summaries: readonly ChannelSummary[],
   channelHiddenAgentIds: ReadonlySet<string>,
+  knowsThreads: boolean,
 ) {
   return summaries
     .filter((channel) => seesChannel(channel.members, channelHiddenAgentIds))
+    .map((channel) => (knowsThreads ? channel : withThreadContexts(channel, store)))
     .map((channel) =>
       peerChannel(
         withVisiblePreview(channel, channelHiddenAgentIds, (channelId, agentIds) =>
@@ -343,6 +357,13 @@ function visibleOf(
         ),
       ),
     );
+}
+
+function withThreadContexts(channel: ChannelSummary, store: ChannelService["store"]): ChannelSummary {
+  const members = new Set(channel.members.map((member) => member.agentId));
+  const contexts = store.threadContexts(channel.id).filter((context) => members.has(context.agentId));
+  if (contexts.length === 0) return channel;
+  return { ...channel, threads: [...(channel.threads ?? []), ...contexts].slice(0, PEER_CONTEXT_LIMIT) };
 }
 
 export function withVisiblePreview(
@@ -505,7 +526,7 @@ function requireChatForTaskAgents(
     agentIds.push(input.recipientAgentId);
   if (input.type === "send" || input.type === "request")
     agentIds.push(...channels.namedAgents(input.channelId, input.text));
-  if (input.type === "set-retry" || input.type === "set-parallel-limit")
+  if (input.type === "set-retry" || input.type === "set-parallel-limit" || input.type === "set-assignment-limit")
     agentIds.push(...channels.store.get(input.channelId).members.map((member) => member.agentId));
   if (input.type === "retry-now" || input.type === "pause-retry")
     agentIds.push(channels.store.task(input.channelId, input.taskId)?.ownerAgentId ?? null);

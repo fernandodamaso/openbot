@@ -7,7 +7,6 @@ import { useText } from "./text";
 import { cx } from "./utils";
 
 interface QuestionnaireContextValue {
-  cancel: () => void;
   readonly current: number;
   readonly disabled: boolean;
   readonly first: boolean;
@@ -30,16 +29,14 @@ export interface QuestionnaireRootProps extends ComponentProps<"form"> {
   current: number;
   disabled?: boolean;
   total: number;
-  onCancel?: () => void;
   onNext?: () => void;
   onPrevious?: () => void;
   onSkip?: () => void;
 }
 
 function QuestionnaireRoot(props: QuestionnaireRootProps): JSX.Element {
-  const others = omit(props, "class", "current", "disabled", "total", "onCancel", "onNext", "onPrevious", "onSkip");
+  const others = omit(props, "class", "current", "disabled", "total", "onNext", "onPrevious", "onSkip");
   const context: QuestionnaireContextValue = {
-    cancel: () => props.onCancel?.(),
     get current() {
       return props.current;
     },
@@ -271,24 +268,6 @@ function QuestionnaireSkip(props: QuestionnaireNavigationProps): JSX.Element {
   );
 }
 
-function QuestionnaireCancel(props: QuestionnaireNavigationProps): JSX.Element {
-  const context = useQuestionnaireContext("Questionnaire.Cancel");
-  const others = omit(props, "children", "disabled", "variant");
-  return (
-    <Button
-      data-slot="questionnaire-cancel"
-      data-cuelume-tap="close"
-      type="button"
-      variant={props.variant ?? "ghost"}
-      disabled={context.disabled || Boolean(props.disabled)}
-      onClick={context.cancel}
-      {...others}
-    >
-      {props.children ?? "Cancel"}
-    </Button>
-  );
-}
-
 function QuestionnaireNext(props: QuestionnaireNavigationProps): JSX.Element {
   const context = useQuestionnaireContext("Questionnaire.Next");
   const others = omit(props, "children", "disabled");
@@ -336,7 +315,6 @@ export const Questionnaire = {
   Actions: QuestionnaireActions,
   Previous: QuestionnairePrevious,
   Skip: QuestionnaireSkip,
-  Cancel: QuestionnaireCancel,
   Next: QuestionnaireNext,
   Submit: QuestionnaireSubmit,
 };

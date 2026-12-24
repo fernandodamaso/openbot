@@ -3,6 +3,9 @@ import { defineMessages } from "../../../message";
 export const messages = defineMessages("status.agent", {
   "status.agent.followUpsFailedTitle": "Fix the checks on {pull}",
   "status.agent.followUpsFailedReason": "A GitHub check failed on the latest commit.",
+  "status.agent.followUpsMeetingReason": "With {people}",
+  "status.agent.mcpAppSignInPage":
+    "{name} on ChatGPT asks you to sign in again. [Reconnect on ChatGPT]({url}), then choose Continue.",
   "status.agent.mcpSignInPage": "{name} asks you to sign in on `{address}`. [Sign in]({url}), then choose Continue.",
   "status.agent.mcpSignInPageDoneDetail": "The agent tries the request again.",
   "status.agent.mcpSignInPageDecline": "Don't sign in",
@@ -28,6 +31,8 @@ export const messages = defineMessages("status.agent", {
   "status.agent.modelSwitchedForLimit": "Usage limit reached. Switched to {model}.",
   "status.agent.modelSwitchedForLimitStartedWork":
     "Usage limit reached after the work started, so it continued on {model}, the first available model in the backup order.",
+  "status.agent.modelSwitchedForLowUsage": "{previous} has {percent}% or less usage left. Switched to {model}.",
+  "status.agent.modelReturnedWithoutBackup": "No backup model is ready. Switched back to {model}.",
   "status.agent.modelReturnedAfterLimit": "Usage limit ended. Switched back to {model}.",
   "status.agent.modelTriedAfterLimit":
     "Switched back to {model} to try it again. The provider did not show if the usage limit ended.",
@@ -40,7 +45,9 @@ export const messages = defineMessages("status.agent", {
     "Skipped: the last run waits for free capacity on the computer that runs OpenBot",
   "status.agent.routineSkippedRunWaitsProvider": "Skipped: the last run waits for the provider to start",
   "status.agent.routineSkippedUsageLimit": "Skipped: usage limit reached",
+  "status.agent.routineSkippedNotRunning": "Skipped: OpenBot was not running",
   "status.agent.modelSwitchedForError": "Provider error. Switched to {model}.",
+  "status.agent.modelSwitchedForNoAnswer": "{previous} ended the turn with no answer. Switched to {model}.",
   "status.agent.modelSwitchedForSpentBalance":
     "{previous} has no credits left. Switched to {model}. To use it again, add credits and then select it.",
   "status.agent.modelSwitchedForNoLicense":
@@ -75,8 +82,11 @@ export const messages = defineMessages("status.agent", {
   "status.agent.screenCaptureWindow": "Capture the window {name} and send the image to the agent's model.",
   "status.agent.screenCaptureRegion":
     "Capture the screen area at {x}, {y}, {width} × {height} points and send the image to the agent's model.",
-  "status.agent.vaultCardFill":
-    "Fill the saved card {card} on {site}. After you approve, agents can fill this card on this site with no approval. Remove the site in Server settings > Vault.",
+  "status.agent.vaultCardPayment":
+    "Pay {amount} to {site} with the saved card {card}: {item}. After you approve, agents can use this card on this site within the limits of the card. Remove the site in Server settings > Vault.",
+  "status.agent.vaultCardFillNoAmount":
+    "Fill the saved card {card} on {site}. The page shows no amount. After you approve, agents can use this card on this site within the limits of the card. Remove the site in Server settings > Vault.",
+  "status.agent.vaultCardUsed": "Filled the card {card} on {site} for {amount}: {item}",
   "status.agent.solveSecurityCheck":
     "Let this agent solve the security checks (CAPTCHAs) of {site}. After you allow it, it also does this in later tasks and routines. To stop it, delete the memory for {site} in the agent's settings. Deny to solve this check yourself.",
   "status.agent.reportProblem":
@@ -98,6 +108,10 @@ export const messages = defineMessages("status.agent", {
     "OpenBot support asks about issue #{issue}. What did you do just before the problem? Reply here to add details.",
   "status.agent.feedbackSurface":
     "OpenBot support asks about issue #{issue}. Did this happen in the desktop app, on the web or on your phone? Reply here to add details.",
+  "status.agent.feedbackKnown": "Sent to the OpenBot team: {title}\nAlready reported",
+  "status.agent.feedbackKnownIssue": "Sent to the OpenBot team: {title}\nAlready tracked in issue #{issue}",
+  "status.agent.feedbackDone": "Sent to the OpenBot team: {title}\nDone",
+  "status.agent.feedbackDoneVersion": "Sent to the OpenBot team: {title}\nDone in OpenBot {version}",
   "status.agent.feedbackSent": "Sent to the OpenBot team: {title}",
   "status.agent.feedbackWithdrawn": "Removed from GitHub: {title}",
   "status.agent.feedbackWithdrawCommand": "Remove report #{issue} from GitHub",
@@ -122,6 +136,10 @@ export const messages = defineMessages("status.agent", {
   "status.agent.feedbackSending": "Sending your feedback to the OpenBot team…",
   "status.agent.workflowDelete": "Delete the workflow {title} with its runs and versions. Its open steps stop.",
   "status.agent.deleteAgents": "Delete {agents} with their chats and files. You cannot undo this.",
+  "status.agent.deleteAgentsWithProviderHistory":
+    "Delete {agents} with their chats, files and provider history. Codex only archives its chats, and some provider history can stay. You cannot undo this.",
+  "status.agent.skillReplaceEdits": "Replace the {skill} skill with v{version}? Your edits in {files} will be lost.",
+  "status.agent.skillRemoveEdits": "Remove the {skill} skill? Your edits in {files} will be lost.",
   "status.agent.vaultCardFillFrames": "The card fields are in frames from {origins}.",
   "status.agent.linkCardFill":
     "Fill the one-time Link card {card} on {site}. You approved this payment in Link for {merchant}.",
@@ -173,7 +191,13 @@ export const messages = defineMessages("status.agent", {
   "status.agent.meetMakingSheet": "I’m making the spreadsheet…",
   "status.agent.meetWritingDocument": "I’m writing the document…",
   "status.agent.meetSearchClarify": "Please say the public search terms in your request.",
-  "status.agent.meetSearchFailed": "I could not search the web. Check the search provider in OpenBot.",
+  "status.agent.meetSearchNotConnected":
+    "I could not search the web. Web search in calls needs ChatGPT. Connect it or turn it on in Server settings → Providers.",
+  "status.agent.meetSearchUsageLimit":
+    "I could not search the web. The ChatGPT account reached its usage limit. Ask me again after the limit resets.",
+  "status.agent.meetSearchBusy": "I could not search the web. Too many searches are running. Ask me again in a minute.",
+  "status.agent.meetSearchFailed":
+    "The web search did not finish. Ask me again. If it fails again, check ChatGPT in Server settings → Providers.",
   "status.agent.meetSources": "Public research for “{query}”\n{text}",
   "status.agent.meetFile": "Google Meet file {id} ({mode}) — {name}",
   "status.agent.meetFileSaved": "I saved {name} in the OpenBot meeting thread.",
@@ -204,6 +228,9 @@ export const messages = defineMessages("status.agent", {
   "status.agent.meetEnded": "The Google Meet transcript has ended.",
   "status.agent.meetDeclined": "Google Meet refused guest access. Ask the host to allow guests before you try again.",
   "status.agent.meetFailed": "Google Meet stopped. Check the link, guest access, and the local speech model.",
+  "status.agent.meetNotStarted": "The Google Meet call did not start. Try again in a few minutes.",
+  "status.agent.meetStoppedAt": "Google Meet stopped at this step: {detail}",
+  "status.agent.meetStoppedWaiting": "Google Meet stopped while {guest} waited to join.",
   "status.agent.meetInterrupted": "OpenBot restarted during this call. Reconnect to join again.",
   "status.agent.meetMissing": "This call is unavailable. Send the Google Meet link again.",
   "status.agent.meetUsage":
@@ -236,6 +263,7 @@ export const messages = defineMessages("status.agent", {
   "status.agent.skillUsing": "Using the skill {name}…",
   "status.agent.backdropSetting": "Changing the backdrop…",
   "status.agent.dashboardUpdating": "Updating the Dashboard…",
+  "status.agent.followUpsUpdating": "Checking Proactivity…",
   "status.agent.widgetUpdating": "Updating a Home Screen widget…",
   "status.agent.skillReading": "Reading a skill…",
   "status.agent.toolStepFailed": "A tool step failed; reviewing the result and deciding what to try next…",
@@ -278,7 +306,9 @@ export const messages = defineMessages("status.agent", {
   "status.agent.mcpServerRemove": "Remove the MCP server {name} and its sign-in from every agent on this server.",
   "status.agent.mcpToolCall": "Run the tool {tool} of the MCP server {name}.",
   "status.agent.mcpSignInRequested": "The MCP server {name} needs a sign-in. Sign in from Marketplace, Apps, {name}.",
+  "status.agent.teammateAnswered": "{name} answered this question.",
   "status.agent.uiBlockClosedByMessage": "Closed by a new message",
+  "status.agent.emailClosedByMessage": "The email was not sent. Closed by a new message.",
   "status.agent.vaultAdded": "Saved to Vault: {name}",
   "status.agent.vaultUpdated": "Changed in Vault: {name}",
   "status.agent.vaultDeleted": "Deleted from Vault: {name}",
@@ -326,6 +356,12 @@ export const messages = defineMessages("status.agent", {
     "The connection stopped while the agent compacted its context. The agent continues.",
   "status.agent.providerExitContinues": "The agent stopped before it finished its answer. The agent continues.",
   "status.agent.branchTitle": "Branched chat",
+  "status.agent.archiveThreads.title": {
+    one: "Archive {count} finished thread?",
+    other: "Archive {count} finished threads?",
+  },
+  "status.agent.archiveThreads.archive": "Archive",
+  "status.agent.archiveThreads.stillOpen": "Still open, because they are in use again: {threads}",
   "status.agent.gmailSend.title": "Send this email?",
   "status.agent.gmailSend.from": "From",
   "status.agent.gmailSend.to": "To",

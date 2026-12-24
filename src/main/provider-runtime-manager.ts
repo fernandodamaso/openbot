@@ -124,6 +124,7 @@ const TRANSIENT_NETWORK_CODES = new Set([
 const HELD_SOURCE_WAITS_MS: readonly number[] = [100, 200, 400, 800];
 const HELD_STAGE_WAIT_MS = 60_000;
 const STAGING_PREFIXES = [".staging-", ".installing-", ".replaced-"];
+const BUNX_PACKAGES = ".bunx-packages";
 const UPDATE_CHECK_INTERVAL_MS = 60 * 60 * 1000;
 const AWAKE_RETENTION_CHECKS = 3;
 const RELEASE_CHECK_WAIT_MS = 10_000;
@@ -271,6 +272,7 @@ export class ProviderRuntimeManager extends EventEmitter<ProviderRuntimeManagerE
         const stale = Date.now() - VERSION_RETENTION_MS;
         const paths = yield* this.#oldVersionPathsEffect(this.#target, stale, true);
         yield* Effect.forkIn(this.#removeOldVersionPathsEffect(paths, stale), this.#scope);
+        yield* Effect.forkIn(this.#prepareBunxPackagesEffect(this.#target), this.#scope);
       }
       return this.getStatus();
     });
@@ -672,7 +674,7 @@ export class ProviderRuntimeManager extends EventEmitter<ProviderRuntimeManagerE
         return;
       const installRoot = dirname(dirname(executable));
       if (this.#repairedCopies.has(installRoot)) return;
-      const damage = (yield* this.#missesFilesEffect(provider, target, installRoot))
+      const damage = (yield* this.#missesFilesEffect(provider, target, executable))
         ? "missing"
         : (yield* this.#failsStartDamagedEffect(provider, target, version, executable))
           ? "damaged"
@@ -742,13 +744,16 @@ export class ProviderRuntimeManager extends EventEmitter<ProviderRuntimeManagerE
   #missesFilesEffect(
     provider: ManagedProviderId,
     target: RuntimeTarget,
-    installRoot: string,
+    executable: string,
   ): Effect.Effect<boolean, ProviderRuntimeFailure> {
+    const installRoot = dirname(dirname(executable));
     const requiredFiles = providerRuntimeDescriptor(provider).requiredFiles?.(target) ?? [];
     if (!this.#cliInUse(provider)) return Effect.succeed(false);
-    return Effect.forEach(requiredFiles, (file) => pathExists(join(installRoot, file)), {
-      concurrency: "unbounded",
-    }).pipe(Effect.map((present) => !present.every(Boolean)));
+    return Effect.forEach(
+      [executable, ...requiredFiles.map((file) => join(installRoot, file))],
+      (path) => pathExists(path),
+      { concurrency: "unbounded" },
+    ).pipe(Effect.map((present) => !present.every(Boolean)));
   }
 
   #failsStartDamagedEffect(
@@ -804,6 +809,26 @@ export class ProviderRuntimeManager extends EventEmitter<ProviderRuntimeManagerE
     );
   }
 
+  installedExecutableFor(command: string): Effect.Effect<string | null> {
+    return Effect.gen({ self: this }, function* () {
+      const target = this.#target;
+      if (!target || !isAbsolute(command)) return null;
+      for (const provider of PROVIDERS) {
+        const inside = relative(join(this.#runtimeRoot(provider), target), resolve(command));
+        const [version, folder, name, ...rest] = inside.split(sep);
+        if (isAbsolute(inside) || !version || version.startsWith(".") || folder !== "bin" || !name || rest.length > 0)
+          continue;
+        const spec = runtimeSpec(provider, target, this.#lock);
+        const status = this.#statuses[provider];
+        if (name !== spec.executableName || status.phase === "not-downloaded" || !status.version) return null;
+        if (this.#isBlocked(provider, status.version)) return null;
+        const executable = this.executablePath(provider);
+        return executable && (yield* pathExists(executable)) ? executable : null;
+      }
+      return null;
+    });
+  }
+
   ensureToolRuntimes(): Effect.Effect<void> {
     return Effect.forEach(MANAGED_TOOL_RUNTIMES, (tool) => this.download(tool).pipe(Effect.ignore), { discard: true });
   }
@@ -819,9 +844,13 @@ export class ProviderRuntimeManager extends EventEmitter<ProviderRuntimeManagerE
     const executable = this.#statuses.bun.phase === "ready" ? this.executablePath("bun") : null;
     const bunx = executable ? join(dirname(executable), bunxExecutableName(target)) : null;
     const isCatalogNpxApp = this.#isCatalogNpxApp;
+    const bunVersion = this.#statuses.bun.version ?? runtimeSpec("bun", target, this.#lock).version;
+    const packages = executable && target === "win32-x64" ? this.#bunxPackagesPath(bunVersion) : null;
+    const environment = packages ? { TEMP: packages, TMP: packages, TMPDIR: packages } : null;
     const catalogCommand: McpToolRuntimes["catalogCommand"] = (config) => {
       if (!isCatalogNpxApp(config)) return null;
-      return bunx ? { command: bunx, args: ["--bun"] } : "pending";
+      if (!bunx) return "pending";
+      return environment ? { command: bunx, args: ["--bun"], environment } : { command: bunx, args: ["--bun"] };
     };
     const managedCommand = managedBunCommand(join(this.#runtimeRoot("bun"), target), {
       [runtimeSpec("bun", target, this.#lock).executableName]: executable,
@@ -1299,6 +1328,7 @@ export class ProviderRuntimeManager extends EventEmitter<ProviderRuntimeManagerE
       }
       if (download) yield* this.#removeRuntimePartialsEffect(spec.runtime, spec.target);
       yield* this.#stampInUseEffect(spec.runtime, this.#installRoot(spec));
+      yield* this.#makeBunxPackagesEffect(spec);
       this.#setStatus(spec.runtime, readyStatus(spec.version));
       this.emit("ready", spec.runtime);
     });
@@ -1662,6 +1692,39 @@ export class ProviderRuntimeManager extends EventEmitter<ProviderRuntimeManagerE
 
   #runtimeRoot(runtime: ManagedRuntimeId): string {
     return join(this.#root, runtime);
+  }
+
+  #bunxPackagesPath(bunVersion: string): string {
+    return join(this.#runtimeRoot("bun"), BUNX_PACKAGES, bunVersion);
+  }
+
+  #makeBunxPackagesEffect(spec: RuntimeSpec): Effect.Effect<void> {
+    if (spec.runtime !== "bun" || spec.target !== "win32-x64") return Effect.void;
+    return runtimeIO(() => mkdir(this.#bunxPackagesPath(spec.version), { recursive: true })).pipe(Effect.ignore);
+  }
+
+  #prepareBunxPackagesEffect(target: RuntimeTarget): Effect.Effect<void> {
+    return Effect.gen({ self: this }, function* () {
+      const current = this.#statuses.bun.version;
+      if (current) yield* this.#makeBunxPackagesEffect({ ...runtimeSpec("bun", target, this.#lock), version: current });
+      const versions = yield* runtimeIO(
+        async () => await readdir(join(this.#runtimeRoot("bun"), BUNX_PACKAGES)).catch(() => []),
+      );
+      yield* Effect.forEach(
+        versions,
+        (version) =>
+          pathExists(join(this.#runtimeRoot("bun"), target, version)).pipe(
+            Effect.flatMap((installed) =>
+              installed
+                ? Effect.void
+                : runtimeIO(() => rm(this.#bunxPackagesPath(version), { recursive: true, force: true })).pipe(
+                    Effect.ignore,
+                  ),
+            ),
+          ),
+        { discard: true },
+      );
+    }).pipe(Effect.catch(() => Effect.void));
   }
 
   #installRoot(spec: RuntimeSpec): string {

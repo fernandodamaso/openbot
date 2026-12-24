@@ -19,6 +19,7 @@ import { sourceText } from "@openbot/i18n/source";
 import { Deferred, Effect, Result, Semaphore } from "effect";
 import { sha256File } from "../backend/file-hash";
 import { recordRestartActivity } from "../backend/restart-activity";
+import { RemoteRequestError } from "./remote-server-errors";
 import { RemoteWorkflowError, remoteCall, remoteDecode, toRemoteWorkflowError } from "./remote-service-effects";
 import type { TeamWebRtcBridge, TeamWebRtcChannel } from "./team-webrtc-bridge";
 import type { PartialUpload, TeamWebRtcHeldUploads } from "./team-webrtc-held-uploads";
@@ -26,7 +27,7 @@ import type { PartialUpload, TeamWebRtcHeldUploads } from "./team-webrtc-held-up
 const FILE_CHUNK_BYTES = 60 * 1024;
 const FILE_PART_BYTES = FILE_CHUNK_BYTES * 16;
 const ACK_INTERVAL_BYTES = 1024 * 1024;
-const TRANSFER_RESUME_MILLISECONDS = 10 * 60_000;
+export const TRANSFER_RESUME_MILLISECONDS = 10 * 60_000;
 const STOPPED_WATCH_MILLISECONDS = 60_000;
 const SPOOL_BYTES = TEAM_PROTOCOL_V2_MAX_FILE_SET_BYTES + TEAM_PROTOCOL_V2_MAX_FILE_BYTES;
 
@@ -121,6 +122,12 @@ export interface ReceivedWebRtcFile {
 export class TeamFileTooLargeError extends Error {}
 
 export class TeamFileStalledError extends Error {}
+
+export function isUploadStall(cause: unknown): boolean {
+  return (
+    cause instanceof TeamFileStalledError || (cause instanceof RemoteRequestError && cause.code === "remote_timeout")
+  );
+}
 
 export class TeamWebRtcFileTransfer {
   readonly #bridge: TransferPort;
@@ -1041,7 +1048,10 @@ export class TeamWebRtcFileTransfer {
     this.#clearExpiration(key);
     const timer = setTimeout(() => {
       this.#expirationTimers.delete(key);
-      void Effect.runPromise(this.#owned(this.#frames.withPermit(this.#expire(key)))).catch(() => undefined);
+      const expired = new Error(sourceText("error.remote.fileResumeExpired"));
+      void Effect.runPromise(this.#owned(this.#frames.withPermit(this.#cancelEffect(key, expired)))).catch(
+        () => undefined,
+      );
     }, this.#resumeMilliseconds);
     timer.unref?.();
     this.#expirationTimers.set(key, timer);
@@ -1052,32 +1062,6 @@ export class TeamWebRtcFileTransfer {
     if (timer) clearTimeout(timer);
     this.#expirationTimers.delete(key);
   }
-
-  readonly #expire = Effect.fn("TeamFileTransfer.expire")(function* (
-    this: TeamWebRtcFileTransfer,
-    key: string,
-  ): Effect.fn.Return<void, RemoteWorkflowError> {
-    const error = new Error(sourceText("error.remote.fileResumeExpired"));
-    this.#waitingOpens.delete(key);
-    const transfer = this.#incoming.get(key);
-    if (transfer) {
-      this.#incoming.delete(key);
-      yield* remoteCall(() => transfer.file.close()).pipe(Effect.catch(() => Effect.void));
-      yield* remoteCall(() => rm(transfer.path, { force: true }));
-    }
-    const completed = this.#completed.get(key);
-    if (completed) {
-      this.#completed.delete(key);
-      yield* remoteCall(() => rm(completed.path, { force: true }));
-    }
-    const waiter = this.#waiters.get(key);
-    if (waiter) {
-      clearTimeout(waiter.timer);
-      this.#waiters.delete(key);
-      waiter.reject(error);
-    }
-    this.#admitWaitingOpensLater();
-  });
 }
 
 function transferKey(peerId: string, transferId: string): string {

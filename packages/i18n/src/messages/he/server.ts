@@ -29,6 +29,7 @@ export const messages = {
   "server.connection.panelsFailed": "חלק מהחלוניות של סביבת העבודה לא נטענו. אפשר לנסות שוב.",
   "server.connection.retry": "ניסיון חוזר",
   "server.connection.manage": "פתיחת ההגדרות",
+  "server.connection.switchAccount": "החלף חשבון",
   "server.connection.restored": "החיבור אל {name} שוחזר",
   "server.connection.details": "פרטים",
   "server.status.steps": "שלבי החיבור",
@@ -382,6 +383,10 @@ export const messages = {
   "server.settings.experimentalCrm": "CRM",
   "server.settings.experimentalCrmDescription":
     "הצג את דף ה-CRM לבעלים ולמנהלים, אפשר לסוכנים לקרוא את ה-CRM וסנכרן את Stripe. כשמכבים אותו, הנתונים נשארים.",
+  "server.settings.appStudio": "App Studio",
+  "server.settings.appStudioDescription":
+    "הצג את App Studio לכל החברים בשרת הזה. הם יכולים ליצור אפליקציות בצ'אט. כשמכבים אותו, האפליקציות נשארות. חברים במחשבים אחרים רואים את השינוי כשהם מתחברים שוב.",
+  "server.settings.appStudioLoadFailed": "לא ניתן לטעון את הגדרת App Studio של השרת הזה.",
   "server.settings.backgroundCompaction": "כיווץ ברקע",
   "server.settings.backgroundCompactionDescription":
     "סוכני Claude ו-Pi מכינים כיווץ בזמן שהם עובדים, כך שצ׳אט ארוך לא מחכה לו. כל כיווץ מוכן הוא קריאה נוספת למודל.",
@@ -531,6 +536,9 @@ export const messages = {
   "server.settings.memoryReviewOff": "כבוי",
   "server.settings.memoryReviewTurns": { one: "כל תור", two: "כל 2 תורות", other: "כל {count} תורות" },
   "server.settings.memoryReviewLoadFailed": "לא ניתן לטעון את הגדרת סקירת הזיכרון.",
+  "server.settings.skillLimit": "מיומנויות לכל סוכן",
+  "server.settings.skillLimitDescription": "כמה מיומנויות יכולות להיות לכל סוכן בשרת הזה.",
+  "server.settings.skillLimitLoadFailed": "לא ניתן לטעון את מגבלת המיומנויות של השרת הזה.",
   "server.settings.skillLearning": "למידת מיומנויות",
   "server.settings.skillLearningDescription": "האם הסוכנים בשרת הזה שומרים את מה שהם לומדים כמיומנויות.",
   "server.settings.skillLearningAutomatic": "אוטומטי",
@@ -565,6 +573,14 @@ export const messages = {
   "server.settings.hostKeyChanged": "השינוי האחרון",
   "server.settings.hostKeyChangedDescription": "{date}. המפתח הקודם והמפתח החדש חתמו שניהם על השינוי הזה.",
   "server.settings.hostKeyOwnerOnly": "רק הבעלים יכול להחליף את מפתח השרת.",
+  "server.settings.newServerTitle": "הפיכה לשרת חדש",
+  "server.settings.newServerDescription":
+    "יש להשתמש בזה כשהמחשב הזה הועתק ממחשב אחר, למשל עם מסייע ההעברה, ושני המחשבים לא רואים את השרת זה של זה.",
+  "server.settings.newServerAction": "שרת חדש",
+  "server.settings.newServerConfirmTitle": "להפוך את המחשב הזה לשרת חדש?",
+  "server.settings.newServerConfirmDescription":
+    "המחשב הזה יקבל זהות שרת חדשה. הסוכנים, הצ'אטים והקבצים שלו נשארים כאן. השרת הישן נשאר במחשב האחר עם החברים, ההזמנות, הקרדיטים, האתרים שפורסמו, קישורי ה-webhook, הקישורים לשרתים אחרים והחיבורים ל-Slack, ל-Discord ול-Telegram שלו. בשרת החדש יש להזמין אנשים, לפרסם אתרים ולחבר שרתים ואפליקציות צ'אט מחדש.",
+  "server.settings.newServerDone": "המחשב הזה הוא עכשיו שרת חדש",
   "server.settings.removeTitle": "הסרת השרת",
   "server.settings.removeDescription": "הסרת השרת הזה משירות החשבונות עבור כל החברים. מתאים כשהמחשב שלו כבר אינו זמין.",
   "server.settings.removeConfirmTitle": "להסיר את {name}?",
@@ -709,6 +725,19 @@ export const messages = {
     two: "בשרת הזה יש את המספר המרבי של שני חברים. יש להסיר חבר כדי להזמין אדם חדש.",
     other: "בשרת הזה יש את המספר המרבי של {count} חברים. יש להסיר חבר כדי להזמין אדם חדש.",
   },
+  "server.invite.planFull": {
+    one: "התוכנית של השרת הזה מאפשרת חבר אחד, כולל הבעלים. כדי להזמין עוד אנשים, יש לשנות את התוכנית במסך החיוב.",
+    two: "התוכנית של השרת הזה מאפשרת שני חברים, כולל הבעלים. כדי להזמין עוד אנשים, יש לשנות את התוכנית במסך החיוב.",
+    other:
+      "התוכנית של השרת הזה מאפשרת {count} חברים, כולל הבעלים. כדי להזמין עוד אנשים, יש לשנות את התוכנית במסך החיוב.",
+  },
+  "server.invite.planFullAskOwner": {
+    one: "התוכנית של השרת הזה מאפשרת חבר אחד, כולל הבעלים. כדי להזמין עוד אנשים, יש לבקש מהבעלים לשנות את התוכנית.",
+    two: "התוכנית של השרת הזה מאפשרת שני חברים, כולל הבעלים. כדי להזמין עוד אנשים, יש לבקש מהבעלים לשנות את התוכנית.",
+    other:
+      "התוכנית של השרת הזה מאפשרת {count} חברים, כולל הבעלים. כדי להזמין עוד אנשים, יש לבקש מהבעלים לשנות את התוכנית.",
+  },
+  "server.invite.planFullLicense": "אין ברישיון שלך משתמש פנוי, ולכן אדם חדש גם מוסיף משתמש אחד לרישיון שלך.",
   "server.invite.qrLabel": "קוד QR של ההזמנה",
   "server.invite.qrDescription": "יש לסרוק את הקוד הזה ב-OpenBot Mobile כדי להצטרף לשרת הזה.",
   "server.invite.accepted": "ההזמנה התקבלה",
@@ -850,6 +879,7 @@ export const messages = {
   "server.update.dialog.downloadPreparing": "מכין את ההורדה…",
   "server.update.dialog.downloadRunning": "{progress} · הסוכנים ממשיכים לעבוד.",
   "server.update.dialog.downloadDone": "הורד.",
+  "server.update.dialog.downloadFailed": "ההורדה האחרונה נכשלה. אם היא תיכשל שוב, יש ליצור קשר עם מנהל המארח.",
   "server.update.dialog.restartStep": "הפעלה מחדש של {name}",
   "server.update.dialog.restartPending": "חברים מאבדים את החיבור לכדקה.",
   "server.update.dialog.restartWaiting": "ממתין לסיום: {reasons}.",

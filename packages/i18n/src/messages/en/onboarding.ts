@@ -53,6 +53,7 @@ export const messages = defineMessages("onboarding", {
   "onboarding.provider.copilotAccount": "Many models with a Copilot plan",
   "onboarding.provider.mistralAccount": "Mistral models with a Mistral account",
   "onboarding.provider.hermesNous": "Nous Portal plan or your Hermes setup",
+  "onboarding.provider.museCodePlan": "Muse Code plan or Meta API key",
   "onboarding.provider.inceptionKey": "Mercury models with an Inception API key",
   "onboarding.provider.deepseekKey": "DeepSeek models with a DeepSeek API key",
   "onboarding.provider.openrouterKey": "Many models with an OpenRouter API key",
@@ -128,8 +129,9 @@ export const messages = defineMessages("onboarding", {
   "onboarding.chat.placeholder": "Name (optional)",
   "onboarding.chat.greet": "Nice to meet you, {name}!",
   "onboarding.history.privacy":
-    "I can use your plan. I also look at your recent chats on this computer to suggest AI helpers. They stay here.",
+    "I can use your plan. Its AI also reads your recent chats from this computer to make AI helpers for you. Nobody else gets them.",
   "onboarding.history.question": "Who should I add to your team?",
+  "onboarding.history.preparing": "Getting your team ready…",
   "onboarding.history.found":
     "I picked these from your recent {provider} chats. Each agent is an AI helper for one kind of work.",
   "onboarding.history.mixed": "I picked these from your recent {provider} chats and your goal.",

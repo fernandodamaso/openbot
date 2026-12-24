@@ -56,6 +56,7 @@ export function encodeTeamProtocolV8WebRtcHttpResponse(
     usageGroups?: boolean;
     usageReadFailed?: boolean;
     usageReadFailedReason?: boolean;
+    usageMoney?: boolean;
     agentPendingRuntime?: boolean;
     agentSetupGuide?: boolean;
     memoryChanges?: boolean;
@@ -91,10 +92,12 @@ export function createTeamProtocolV8Event(
     contextUsage?: boolean;
     backgroundWork?: boolean;
     planSteps?: boolean;
+    workingAgents?: boolean;
     usageTertiary?: boolean;
     usageGroups?: boolean;
     usageReadFailed?: boolean;
     usageReadFailedReason?: boolean;
+    usageMoney?: boolean;
     agentPendingRuntime?: boolean;
     agentSetupGuide?: boolean;
     memoryChanges?: boolean;

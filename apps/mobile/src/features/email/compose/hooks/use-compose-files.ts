@@ -1,6 +1,4 @@
-import { attachmentMimeTypeForName } from "@openbot/contracts/attachment-files";
 import { type AttachmentSummary, EMAIL_LIMITS } from "@openbot/contracts/ipc";
-import { MOBILE_ATTACHMENT_BYTES, type RemoteFileUpload } from "@openbot/team-client/remote-peer";
 import * as DocumentPicker from "expo-document-picker";
 import { File } from "expo-file-system";
 import * as ImagePicker from "expo-image-picker";
@@ -9,19 +7,13 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { smallerPhoto } from "@/features/chat/model/smaller-photo";
 import type { MobileEmailHost } from "@/features/email/api/email-host";
 import { haptics } from "@/shared/lib/haptics";
-import { readFileBase64 } from "@/shared/lib/read-file-base64";
+import { type PickedFile, pickedFileName, pickedFileUpload, pickedPhotoName } from "@/shared/lib/picked-files";
 import { useText } from "@/shared/lib/text";
 
 export interface ComposeUpload {
   key: string;
   name: string;
   size: number;
-}
-
-interface PickedFile {
-  uri: string;
-  name: string;
-  mimeType: string | null;
 }
 
 export interface ComposeFiles {
@@ -32,23 +24,6 @@ export interface ComposeFiles {
   chooseFiles: () => void;
   remove: (file: AttachmentSummary) => void;
   take: () => AttachmentSummary[];
-}
-
-function safeName(name: string): string {
-  return name.replace(/[/\\]/gu, "_");
-}
-
-function photoName(asset: ImagePicker.ImagePickerAsset): string {
-  if (asset.fileName) return asset.fileName;
-  const extension = asset.uri.split(".").at(-1)?.toLowerCase();
-  return asset.type === "video" ? `video.${extension ?? "mov"}` : `photo.${extension ?? "jpg"}`;
-}
-
-async function uploadOf(picked: PickedFile, size: number): Promise<RemoteFileUpload> {
-  const name = safeName(picked.name);
-  const mimeType = picked.mimeType ?? attachmentMimeTypeForName(name);
-  if (size > MOBILE_ATTACHMENT_BYTES) return { name, mimeType, base64: "", file: { ref: picked.uri, size } };
-  return { name, mimeType, base64: await readFileBase64(new File(picked.uri)) };
 }
 
 export function useComposeFiles(host: MobileEmailHost | null, initial: readonly AttachmentSummary[]): ComposeFiles {
@@ -101,13 +76,13 @@ export function useComposeFiles(host: MobileEmailHost | null, initial: readonly 
       }
       const started = sized.map(({ file, size }) => {
         sequence.current += 1;
-        return { file, size, upload: { key: `upload-${sequence.current}`, name: safeName(file.name), size } };
+        return { file, size, upload: { key: `upload-${sequence.current}`, name: pickedFileName(file.name), size } };
       });
       setUploads([...uploadsRef.current, ...started.map((entry) => entry.upload)]);
       for (const entry of started) {
         try {
           if (!mounted.current) return;
-          const file = await uploadOf(entry.file, entry.size);
+          const file = await pickedFileUpload(entry.file, entry.size);
           if (!mounted.current) return;
           const added = await current.addFile(file);
           const live = mounted.current && uploadsRef.current.some((upload) => upload.key === entry.upload.key);
@@ -138,7 +113,7 @@ export function useComposeFiles(host: MobileEmailHost | null, initial: readonly 
       const picked: PickedFile[] = [];
       for (const asset of result.assets) {
         if (!mounted.current) return;
-        const name = photoName(asset);
+        const name = pickedPhotoName(asset);
         const photo = asset.type === "video" ? { uri: asset.uri, name } : await smallerPhoto(asset.uri, name);
         picked.push({ uri: photo.uri, name: photo.name, mimeType: null });
       }

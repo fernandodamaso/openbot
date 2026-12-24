@@ -90,7 +90,6 @@ export const messages = {
     "このサーバーの自動更新が再開されます。エージェント、会話、ファイルは残ります。",
   "billing.lifecycle.dataStays": "更新はオフです。プランが終了してもデータは残ります。",
   "billing.lifecycle.deleteServer": "サーバーを削除…",
-  "billing.lifecycle.plansDescription": "サーバーごとに個別に管理します。更新をキャンセルしてもデータは残ります。",
   "billing.lifecycle.actions": "{name} の操作",
   "billing.lifecycle.serverLabel": "サーバー",
   "billing.lifecycle.renewalLabel": "次回の更新",
@@ -112,8 +111,6 @@ export const messages = {
   "billing.lifecycle.deleteTitle": "{name} を削除しますか？",
   "billing.lifecycle.saving": "保存中…",
   "billing.lifecycle.failed": "変更を確認できませんでした。「お支払い」を再読み込みして、もう一度お試しください。",
-  "billing.lifecycle.label": "デザインプレビュー · 操作は模擬のみ",
-  "billing.lifecycle.reset": "プレビューをリセット",
   "billing.license.title": "ライセンス",
   "billing.license.description": "企業での業務向けです。サーバーは含まれません。",
   "billing.license.loadFailed": "ライセンスを読み込めませんでした。",
@@ -271,6 +268,13 @@ export const messages = {
   "billing.license.invite.title": "ライセンスにユーザーを追加しますか？",
   "billing.license.invite.description": "この招待でライセンスにユーザーが 1 人追加され、月額が {price} 増えます。",
   "billing.license.invite.confirm": "追加して招待",
+  "billing.license.invite.linkDescription":
+    "新しい人がこのリンクで参加するには、ライセンスにユーザーを 1 人追加してください。月額が {price} 増えます。",
+  "billing.license.invite.linkOneUser":
+    "ライセンスは 1 ユーザー分です。新しい人がこのリンクで参加するには、ライセンスを {users} ユーザーの Team に変更してください。月額が {price} 増えます。",
+  "billing.license.invite.linkNote":
+    "すでにあなたのサーバーを使っている人は、追加料金なしでリンクから参加できます。ライセンスが満員の間、新しい人はこのリンクで参加できません。",
+  "billing.license.invite.linkOnly": "リンクのみ作成",
   "billing.license.invite.oneUser":
     "ライセンスは 1 ユーザー分です。この招待でライセンスが {users} ユーザーの Team に変更され、月額が {price} 増えます。",
   "billing.license.invite.confirmTeam": "Team に変更して招待",
@@ -292,6 +296,9 @@ export const messages = {
   "billing.details.businessMissing": "会社名と住所を入力してください。",
   "billing.details.countryMissing": "請求先の国を選択してください。",
   "billing.details.saveFailed": "請求先情報を保存できませんでした",
+  "billing.countryPrompt.title": "お支払いの前に",
+  "billing.countryPrompt.description":
+    "請求先の国を選択してください。OpenBot はこの支払いの付加価値税を計算するためにこれを使います。",
   "billing.credits.noTarget": "「{query}」という名前はありません",
   "billing.credits.yours": "個人アカウント",
   "billing.credits.role.owner": "オーナー",

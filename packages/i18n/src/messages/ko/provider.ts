@@ -146,7 +146,7 @@ export const messages = {
     "{name}에서 사용자 지정 엔드포인트를 실행해요. 해당 모델은 사용자 지정 탭에 있어요.",
   "provider.picker.showCustomModels": "모델 보기",
   "provider.picker.museNoModels":
-    "Muse가 이 계정에 모델을 보내지 않았어요. 이 에이전트가 실행되는 국가에서는 Muse를 사용할 수 없을 수 있어요. 다른 제공자의 모델을 선택하세요.",
+    "Muse Code가 이 계정에 모델을 보내지 않았어요. 이 에이전트가 실행되는 국가에서는 Muse Code를 사용할 수 없을 수 있어요. 다른 제공자의 모델을 선택하세요.",
   "provider.picker.customEmpty":
     "OpenAI 호환 엔드포인트를 추가하세요. 이 컴퓨터의 모델 서버나 기본 URL과 키가 있는 서비스면 돼요.",
   "provider.picker.customPending":
@@ -159,6 +159,7 @@ export const messages = {
   "provider.picker.usageLimitResets": "{limit} · {time} 초기화",
   "provider.picker.usageLimitLabel": "{name}, 사용 한도에 도달했어요",
   "provider.picker.usageLimitResetsLabel": "{name}, 사용 한도에 도달했어요, {time} 초기화",
+  "provider.picker.thinking": "사고",
   "provider.picker.effort": "강도",
   "provider.picker.effortLabel": "에이전트 추론 강도",
   "provider.picker.effortFixed": "{effort} ({provider}에서 고정)",
@@ -189,8 +190,8 @@ export const messages = {
   "provider.effort.ultra": "울트라",
   "provider.effort.persistent": "지속",
 
-  "provider.museKey.title": "Muse용 Meta API 키",
-  "provider.museKey.description": "호스트에 Meta API 키를 저장하거나 Muse CLI로 로그인하세요.",
+  "provider.museKey.title": "Muse Code용 Meta API 키",
+  "provider.museKey.description": "호스트에 Meta API 키를 저장하거나 Muse Code CLI로 로그인하세요.",
   "provider.museKey.label": "Meta API 키",
   "provider.geminiKey.title": "Gemini API 키",
   "provider.geminiKey.description":
@@ -312,6 +313,9 @@ export const messages = {
   "provider.settings.noMatch": '"{query}"와(과) 일치하는 제공자가 없어요.',
   "provider.settings.noConnectedMatch": '"{query}"와(과) 일치하는 연결된 제공자가 없어요.',
   "provider.settings.defaultHint": "새 에이전트는 이 제공자로 시작해요.",
+  "provider.settings.defaultModel": "기본 모델",
+  "provider.settings.defaultModelHint": "새 에이전트는 이 모델로 시작해요.",
+  "provider.settings.useRecommended": "추천 모델 사용",
   "provider.settings.accountsWaiting": {
     other: "{accounts} · {count}개 로그인 필요",
   },
@@ -354,7 +358,7 @@ export const messages = {
   "provider.settings.claudeKeyAlternative":
     "또는 Anthropic API 키를 사용하세요. Claude 요금제 없이도 작동하며, Anthropic이 각 요청을 키에 청구합니다.",
   "provider.settings.claudePlanHint": "Claude 로그인에는 Claude Code가 포함된 Claude 요금제가 필요합니다.",
-  "provider.settings.museKeyInUse": "Muse는 로그인이 아닌 이 키를 사용해요. 로그인을 사용하려면 키를 제거하세요.",
+  "provider.settings.museKeyInUse": "Muse Code는 로그인이 아닌 이 키를 사용해요. 로그인을 사용하려면 키를 제거하세요.",
   "provider.settings.addKey": "키 추가",
   "provider.settings.changeKey": "키 변경",
   "provider.settings.runtime": "런타임",
@@ -439,8 +443,7 @@ export const messages = {
   "provider.settings.useTitle": "{name} 사용",
   "provider.settings.deleteTitle": "{name} 삭제",
   "provider.settings.deleteOn": "{name}을 끄고 OpenBot이 다운로드한 CLI를 삭제해요. 계정, 로그인, 에이전트는 유지돼요.",
-  "provider.settings.deleteOff":
-    "OpenBot이 {name}용으로 다운로드한 CLI({size})를 삭제해요. 계정, 로그인, 에이전트는 유지돼요.",
+  "provider.settings.deleteOff": "OpenBot이 다운로드한 CLI({size})를 삭제해요. 계정, 로그인, 에이전트는 유지돼요.",
   "provider.settings.removeDownloadFailed": "다운로드를 삭제하지 못했어요.",
   "provider.settings.endpoints": "엔드포인트",
   "provider.settings.noEndpoints": "엔드포인트가 없어요.",

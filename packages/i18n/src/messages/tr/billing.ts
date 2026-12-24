@@ -90,7 +90,6 @@ export const messages = {
     "Bu sunucu için otomatik yenileme devam edecek. Ajanları, konuşmaları ve dosyaları kalır.",
   "billing.lifecycle.dataStays": "Yenileme kapalı. Plan sona erdiğinde verileriniz kalır.",
   "billing.lifecycle.deleteServer": "Sunucuyu sil…",
-  "billing.lifecycle.plansDescription": "Her sunucuyu ayrı yönetin. Yenilemeyi iptal etmek verilerini korur.",
   "billing.lifecycle.actions": "{name} için işlemler",
   "billing.lifecycle.serverLabel": "Sunucu",
   "billing.lifecycle.renewalLabel": "Sonraki yenileme",
@@ -112,8 +111,6 @@ export const messages = {
   "billing.lifecycle.deleteTitle": "{name} silinsin mi?",
   "billing.lifecycle.saving": "Kaydediliyor…",
   "billing.lifecycle.failed": "Değişiklik doğrulanamadı. Faturalandırma'yı yenileyin ve tekrar deneyin.",
-  "billing.lifecycle.label": "Tasarım önizlemesi · Yalnızca örnek işlemler",
-  "billing.lifecycle.reset": "Önizlemeyi sıfırla",
   "billing.license.title": "Lisans",
   "billing.license.description": "Bir şirketteki iş için. Sunucu içermez.",
   "billing.license.loadFailed": "Lisans yüklenemedi.",
@@ -278,6 +275,13 @@ export const messages = {
   "billing.license.invite.title": "Lisansa kullanıcı eklensin mi?",
   "billing.license.invite.description": "Bu davet lisansınıza 1 kullanıcı ekler: ayda {price} daha fazla.",
   "billing.license.invite.confirm": "Ekle ve davet et",
+  "billing.license.invite.linkDescription":
+    "Yeni bir kişinin bu bağlantıyla katılması için lisansınıza 1 kullanıcı ekleyin: ayda {price} daha fazla.",
+  "billing.license.invite.linkOneUser":
+    "Lisansınız 1 kullanıcı içindir. Yeni bir kişinin bu bağlantıyla katılması için lisansı {users} kullanıcılı Team'e çevirin: ayda {price} daha fazla.",
+  "billing.license.invite.linkNote":
+    "Sunucularınızı zaten kullanan kişiler bağlantıyla ek ücret olmadan katılabilir. Lisansınız dolu olduğu sürece yeni bir kişi bu bağlantıyla katılamaz.",
+  "billing.license.invite.linkOnly": "Yalnızca bağlantı oluştur",
   "billing.license.invite.oneUser":
     "Lisansınız 1 kullanıcı içindir. Bu davet lisansı {users} kullanıcılı Team'e çevirir: ayda {price} daha fazla.",
   "billing.license.invite.confirmTeam": "Team'e geç ve davet et",
@@ -300,6 +304,9 @@ export const messages = {
   "billing.details.businessMissing": "Şirket adını ve adresi girin.",
   "billing.details.countryMissing": "Fatura ülkenizi seçin.",
   "billing.details.saveFailed": "Fatura bilgileri kaydedilemedi",
+  "billing.countryPrompt.title": "Ödemeden önce",
+  "billing.countryPrompt.description":
+    "Fatura ülkenizi seçin. OpenBot bu ödemenin KDV’sini hesaplamak için buna ihtiyaç duyar.",
   "billing.credits.noTarget": "“{query}” adında bir sonuç yok",
   "billing.credits.yours": "Kişisel hesap",
   "billing.credits.role.owner": "Sahip",

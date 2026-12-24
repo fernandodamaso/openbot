@@ -2,6 +2,13 @@ import type { PartialTranslation } from "../../message";
 import type { messages as source } from "../en/chat";
 
 export const messages = {
+  "chat.link.copy": "リンクをコピー",
+  "chat.link.copyApp": "アプリのリンクをコピー",
+  "chat.link.copied": "リンクをコピーしました",
+  "chat.link.copyFailed": "リンクをコピーできませんでした。",
+  "chat.link.noServer": "このチャットの OpenBot サーバーのメンバーではありません。",
+  "chat.link.noAgent": "OpenBot はこのエージェントを見つけられません。削除されたか、表示する権限がありません。",
+  "chat.link.openFailed": "チャットを開けませんでした。",
   "chat.activity.workingOnIt": "作業しています…",
   "chat.activity.thinking": "よく考えています…",
   "chat.activity.connectingDots": "点と点をつないでいます…",
@@ -14,6 +21,7 @@ export const messages = {
   "chat.activity.cookingUp": "役に立つものを準備しています…",
   "chat.activity.status": "{name} が作業しています: {label}",
   "chat.activity.waitingFor": "{provider} を待っています…",
+  "chat.activity.startingProvider": "{provider} を起動しています…",
   "chat.activity.backgroundWork": "バックグラウンド作業を待っています…",
   "chat.activity.stopBackgroundWork": "バックグラウンド作業を停止",
   "chat.activity.waitingStatus": "{name} は {provider} を待っています",
@@ -126,6 +134,7 @@ export const messages = {
   "chat.awaiting.limited": "{name} は使用上限の解除を待っています",
   "chat.awaiting.dismiss": "この一覧を非表示",
   "chat.awaiting.stop": "停止",
+  "chat.awaiting.openChannel": "チャンネルを開く",
   "chat.waits.label": "未完了の待機",
   "chat.waits.title": { other: "未完了の待機 {count} 件" },
   "chat.waits.active": "{state}: {note}",
@@ -205,6 +214,7 @@ export const messages = {
     "Windows と Linux では、このエージェントの予備モデルは「ワークスペースのみ」では動作しません。使うには、エージェント設定で権限を「フルアクセス」に変更するか、Claude または ChatGPT の予備モデルを追加してください。",
   "chat.marker.marketplaceSuggestion": "マーケットプレイスのアプリを提案しました",
   "chat.marker.settingLink": "設定を表示しました",
+  "chat.marker.usageReading": "使用量を確認しました",
   "chat.marker.dashboardPage": "ダッシュボードのページを表示しました",
   "chat.marker.customWidgetCreated":
     "ホーム画面ウィジェット「{name}」を作成しました。スマートフォンで OpenBot を開いて追加してください。",
@@ -478,6 +488,7 @@ export const messages = {
   "chat.selection.send": "編集の指示を送信",
   "chat.row.label": "{name} からのメッセージ",
   "chat.row.pinned": "ピン留め済み",
+  "chat.row.stillWorking": "まだ作業中です",
   "chat.row.openChat": "{name} のチャットを開く",
   "chat.row.reactions": "リアクション: {emoji}",
   "chat.row.agentReaction": "{name} が {emoji} でリアクションしました",
@@ -502,7 +513,7 @@ export const messages = {
   "chat.send.failed": "未送信",
   "chat.send.unconfirmed": "未確認です。もう一度送信する前にチャットを確認してください。",
   "chat.send.edit": "編集",
-  "chat.send.dismiss": "閉じる",
+  "chat.send.dismiss": "メッセージ欄に戻す",
   "chat.send.waitingForFailed": "送信されなかったメッセージを待っています",
   "chat.history.olderFailed": "以前のメッセージを読み込めませんでした。",
   "chat.messageUnavailable": "このメッセージはもう利用できません。",
@@ -549,8 +560,7 @@ export const messages = {
   "chat.reference.open.tab": "ブラウザーのタブ {name} を表示",
   "chat.reference.open.thread": "スレッド {name} を開く",
   "chat.feedbackSent.title": "フィードバックありがとうございます 🙏",
-  "chat.feedbackSent.badge": "送信済み",
-  "chat.feedbackSent.body": "OpenBot チームが確認して対応します 💜",
+  "chat.feedbackSent.body": "OpenBot チームが確認します。すでに報告済みの場合は、その issue に関連付けます 💜",
   "chat.feedbackSent.openNamed": "GitHub で issue #{number} を開く",
   "chat.feedbackSent.remove": "削除",
   "chat.feedbackSent.removeConfirm":
@@ -574,8 +584,13 @@ export const messages = {
   "chat.feedbackSent.removeNotFound": "OpenBot はチャット内にこのレポートを見つけられません。",
   "chat.feedbackSent.removeMoved":
     "OpenBot はこのレポートを削除できません。GitHub の別の場所に移動されました。OpenBot チームに削除を依頼してください。",
+  "chat.feedbackKnown.title": "すでに対応を追跡しています",
+  "chat.feedbackKnown.body": "以前にも報告されています。あなたの報告は、発生頻度の把握に役立ちます。",
+  "chat.feedbackKnown.issueBody": "あなたの報告は issue #{number} に関連付けられています。進捗はそちらで確認できます。",
+  "chat.feedbackDone.title": "対応が完了しました 🎉",
+  "chat.feedbackDone.body": "OpenBot の最新バージョン、または次のバージョンで利用できます。",
+  "chat.feedbackDone.versionBody": "OpenBot {version} に含まれています。OpenBot を更新してください。",
   "chat.feedbackWithdrawn.title": "レポートを削除しました",
-  "chat.feedbackWithdrawn.badge": "削除済み",
   "chat.feedbackWithdrawn.body":
     "レポートはもう GitHub にありません。修正したレポートを送信するには、エージェントに依頼してください。",
   "chat.remoteContent.pictureNotLoaded":

@@ -657,7 +657,6 @@ if (!GATE_ON) {
     ["hosted site list", /remote_hosts|hosted_servers|custom_server_offers/u],
     ["Google apps credits", /remote_hosts/u],
     ["SCIM user", /company_sign_in_users/u],
-    ["hosted server list", /hosted_servers/u],
     ["billing state", /remote_hosts|hosted_servers/u],
     ["logout", /remote_sessions/u],
     ["five-minute cron", /remote_memberships/u],
@@ -683,6 +682,18 @@ if (!GATE_ON) {
       { onHost, onMain, offPrimary },
     );
   }
+  const listLog = flowLogs["hosted server list"] ?? [];
+  const listOnHost = hostTableStatements(listLog, "host");
+  const listOnMain = hostTableStatements(listLog, "main");
+  check(
+    "hosted server list: the rows come from a HOST_DB replica, and the main D1 gets no host table statement",
+    listOnHost.length > 0 &&
+      listOnMain.length === 0 &&
+      listOnHost.every(
+        (entry) => entry.startsWith("host session first-unconstrained") && /hosted_servers/u.test(entry),
+      ),
+    { listOnHost, listOnMain },
+  );
   const signalCron = flowLogs["signal cron"] ?? [];
   const probe = signalCron.findIndex((entry) => DUE_PROBE.test(entry));
   const claim = signalCron.findIndex((entry) => entry.startsWith("host primary: UPDATE host_auth_events"));

@@ -31,6 +31,7 @@ export const messages = {
   "server.connection.panelsFailed": "Non è stato possibile caricare alcuni pannelli del workspace. Riprova.",
   "server.connection.retry": "Prova di nuovo",
   "server.connection.manage": "Apri impostazioni",
+  "server.connection.switchAccount": "Cambia account",
   "server.connection.restored": "Il collegamento a {name} è stato ripristinato",
   "server.connection.details": "Dettagli",
 
@@ -372,6 +373,10 @@ export const messages = {
   "server.settings.experimentalCrm": "CRM",
   "server.settings.experimentalCrmDescription":
     "Mostra la pagina CRM a proprietari e amministratori, consente agli agenti di leggere il CRM e sincronizza Stripe. Se lo disattivi, i dati restano.",
+  "server.settings.appStudio": "App Studio",
+  "server.settings.appStudioDescription":
+    "Mostra App Studio a tutti i membri di questo server. Possono creare app via chat. Se lo disattivi, le app restano. I membri su altri computer vedono la modifica quando si connettono di nuovo.",
+  "server.settings.appStudioLoadFailed": "Impossibile caricare l'impostazione App Studio di questo server.",
   "server.settings.backgroundCompaction": "Compattazione in background",
   "server.settings.backgroundCompactionDescription":
     "Gli agenti Claude e Pi preparano una compattazione mentre lavorano, così una chat lunga non deve aspettarla. Ogni compattazione preparata è una chiamata al modello in più.",
@@ -488,6 +493,9 @@ export const messages = {
   "server.settings.memoryReviewOff": "Disattivata",
   "server.settings.memoryReviewTurns": { one: "Ogni {count} turno", other: "Ogni {count} turni" },
   "server.settings.memoryReviewLoadFailed": "Impossibile caricare l'impostazione della revisione delle memorie.",
+  "server.settings.skillLimit": "Skill per agente",
+  "server.settings.skillLimitDescription": "Quante skill può avere ogni agente su questo server.",
+  "server.settings.skillLimitLoadFailed": "Impossibile caricare il limite di skill di questo server.",
   "server.settings.skillLearning": "Apprendimento delle skill",
   "server.settings.skillLearningDescription": "Se gli agenti di questo server salvano ciò che imparano come skill.",
   "server.settings.skillLearningAutomatic": "Automatico",
@@ -520,6 +528,14 @@ export const messages = {
   "server.settings.hostKeyChangedDescription":
     "{date}. La chiave precedente e la nuova chiave hanno firmato questa modifica.",
   "server.settings.hostKeyOwnerOnly": "Solo il proprietario può cambiare la chiave del server.",
+  "server.settings.newServerTitle": "Rendilo un nuovo server",
+  "server.settings.newServerDescription":
+    "Usalo quando questo computer è stato copiato da un altro computer, ad esempio con Assistente Migrazione, e i due computer non vedono il server l'uno dell'altro.",
+  "server.settings.newServerAction": "Nuovo server",
+  "server.settings.newServerConfirmTitle": "Rendere questo computer un nuovo server?",
+  "server.settings.newServerConfirmDescription":
+    "Questo computer riceve una nuova identità di server. I suoi agenti, chat e file restano qui. Il vecchio server resta sull'altro computer con i suoi membri, inviti, crediti, siti online, link webhook, collegamenti ad altri server e connessioni a Slack, Discord e Telegram. Sul nuovo server, invita di nuovo le persone, pubblica di nuovo i siti e ricollega i server e le app di chat.",
+  "server.settings.newServerDone": "Questo computer ora è un nuovo server",
   "server.settings.removeTitle": "Rimuovi server",
   "server.settings.removeDescription":
     "Elimina questo server dal servizio account per tutti i membri. Fallo quando il suo computer non è più disponibile.",
@@ -641,6 +657,18 @@ export const messages = {
     one: "Questo server ha il massimo di {count} membro. Rimuovi un membro per invitare una nuova persona.",
     other: "Questo server ha il massimo di {count} membri. Rimuovi un membro per invitare una nuova persona.",
   },
+  "server.invite.planFull": {
+    one: "Il piano di questo server consente {count} membro, proprietario incluso. Per invitare altre persone, cambia il piano in Fatturazione.",
+    other:
+      "Il piano di questo server consente {count} membri, proprietario incluso. Per invitare altre persone, cambia il piano in Fatturazione.",
+  },
+  "server.invite.planFullAskOwner": {
+    one: "Il piano di questo server consente {count} membro, proprietario incluso. Per invitare altre persone, chiedi al proprietario di cambiare il piano.",
+    other:
+      "Il piano di questo server consente {count} membri, proprietario incluso. Per invitare altre persone, chiedi al proprietario di cambiare il piano.",
+  },
+  "server.invite.planFullLicense":
+    "La tua licenza non ha utenti liberi, quindi una nuova persona aggiunge anche 1 utente alla tua licenza.",
   "server.invite.qrLabel": "Codice QR dell’invito",
   "server.invite.qrDescription": "Scansiona questo codice in OpenBot Mobile per unirti a questo server.",
   "server.invite.accepted": "Invito accolto",
@@ -784,6 +812,8 @@ export const messages = {
   "server.update.dialog.downloadPreparing": "Preparazione del download…",
   "server.update.dialog.downloadRunning": "{progress} · Gli agenti continuano a lavorare.",
   "server.update.dialog.downloadDone": "Scaricato.",
+  "server.update.dialog.downloadFailed":
+    "L’ultimo download non è riuscito. Se non riesce di nuovo, contatta l’amministratore dell’host.",
   "server.update.dialog.restartStep": "Riavvia {name}",
   "server.update.dialog.restartPending": "I membri perdono la connessione per circa un minuto.",
   "server.update.dialog.restartWaiting": "In attesa della fine di {reasons}.",

@@ -5,6 +5,8 @@ export const messages = {
   "mobile.channel.parallel.label": "同時に動くエージェント",
   "mobile.channel.parallel.hint": "同時に作業できるメンバーの数です。",
   "mobile.channel.parallel.default": "{count}（既定）",
+  "mobile.channel.handoffs.label": "依頼ごとの受け渡し",
+  "mobile.channel.handoffs.hint": "タスクが停止するまでに、メンバー同士で作業を受け渡しできる回数です。",
   "mobile.channel.retry.when": "エージェントから応答がない場合",
   "mobile.channel.retry.wait": "手動で再開する",
   "mobile.channel.retry.backup": "最大3回再試行し、予備のモデルを使う",

@@ -38,6 +38,10 @@ export const messages = {
   "composer.usageLimit.creditsResets":
     "Você usou todo o limite do plano {provider}. Seus agentes usam seus créditos até a renovação em {reset}.",
   "composer.usageLimit.creditsTitle": "Usando créditos",
+  "composer.usageLimit.groupResets":
+    "Você usou todo o seu limite de {provider} para {group}. Ele será renovado em {reset}.",
+  "composer.usageLimit.groupSelectModel":
+    "Você usou todo o seu limite de {provider} para {group}. Selecione outro modelo para continuar.",
   "composer.usageLimit.resets": "Você usou todo o seu limite de {provider}. Ele será renovado em {reset}.",
   "composer.usageLimit.selectModel":
     "Você usou todo o seu limite do {provider}. Selecione outro modelo para continuar.",
@@ -111,6 +115,7 @@ export const messages = {
   "composer.upload.cancel": "Cancelar o envio",
   "composer.upload.uploading": "Enviando {name}",
   "composer.upload.progress": "{sent} de {total}",
+  "composer.upload.stalled": "Sem progresso. Verifique a conexão.",
   "composer.upload.failed": "Falha no envio",
   "composer.upload.retry": "Tentar {name} de novo",
   "composer.voice.progress": "Baixando modelo de voz, {progress}%",
@@ -139,6 +144,7 @@ export const messages = {
   "composer.error.editEnded": "A edição da fila foi encerrada.",
   "composer.error.keepAttachments": "Não foi possível manter estes anexos com a edição.",
   "composer.error.attachmentLimit": "Você pode anexar no máximo {limit} arquivos.",
+  "composer.error.folderNotAttached": "Não é possível anexar pastas: {name}. Anexe os arquivos da pasta.",
   "composer.error.queuedUnavailable": "Esta mensagem da fila não está mais disponível.",
   "composer.error.holdQueued": "Não foi possível reter a mensagem na fila para edição.",
   "composer.error.cancelEdit": "Falha ao cancelar a edição da fila. Tente de novo.",
@@ -153,6 +159,8 @@ export const messages = {
   "composer.voice.prepareFailed": "Falha ao preparar o modelo de voz. Tente de novo.",
   "composer.voice.noSpeechRecorded": "Não foi gravada nenhuma fala.",
   "composer.voice.noSpeechDetected": "Não foi detectada nenhuma fala.",
+  "composer.voice.otherLanguageOffer":
+    "O ditado conhece 25 idiomas europeus, como o inglês. Se você falou outro idioma, selecione-o. O ditado então usa um modelo maior ({size}).",
   "composer.voice.transcriptTooShort": "Só uma pequena parte desta gravação foi transcrita.",
   "composer.voice.silentMicrophone": "O microfone “{microphone}” não enviou som.",
   "composer.voice.silentMicrophoneUnnamed": "O microfone não enviou som.",

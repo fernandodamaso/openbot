@@ -73,6 +73,12 @@ export const messages = {
     'מודל הסוכן שנבחר "{model}" אינו זמין: {provider} אינו מפרסם אותו. יש להשתמש באחד מהערכים ש-{provider} מפרסם עבור המודל הזה: {models}.',
   "error.agent.modelProviderMismatch": "המודל שנבחר אינו שייך לספק הזה.",
   "error.agent.modelNotListed": 'המודל "{model}" אינו זמין. המודלים הזמינים: {models}.',
+  "error.agent.modelEndpointLoading": "המודל ״{model}״ עדיין אינו זמין. {reason} לאחר מכן יש לנסות שוב.",
+  "error.agent.endpointLoading": "{runner} קורא את השינוי האחרון של נקודת הקצה הזו כשהמשימה הנוכחית שלו מסתיימת.",
+  "error.agent.endpointWaitsForAgents":
+    "ל־{runner} עדיין יש עבודה ברקע (פקודת רקע או תת-סוכן) בצ'אטים של {agents}. {runner} קורא את השינוי האחרון של נקודת הקצה הזו כשהעבודה הזו מסתיימת, עד 30 דקות אחרי שהיא נרגעת. הפעלה מחדש של {runner} ב־{settings} קוראת אותו עכשיו ועוצרת את העבודה הזו.",
+  "error.agent.endpointWaitsForWork":
+    "ל־{runner} עדיין יש עבודה ברקע (פקודת רקע או תת-סוכן) בצ'אטים שלו. {runner} קורא את השינוי האחרון של נקודת הקצה הזו כשהעבודה הזו מסתיימת, עד 30 דקות אחרי שהיא נרגעת. הפעלה מחדש של {runner} ב־{settings} קוראת אותו עכשיו ועוצרת את העבודה הזו.",
   "error.agent.providerNotListed":
     "אין עכשיו מודל זמין של {provider}. אפשר לקרוא ל-list_models כדי לראות את המודלים הזמינים.",
   "error.agent.providerNotReady": "{provider} לא יכול לפעול עכשיו: {reason} המשתמש מתקן זאת ב-{settings}.",
@@ -91,6 +97,8 @@ export const messages = {
   "error.agent.waitForTasksBeforeProviderChange":
     "משימות של הסוכן הזה פועלות. יש להמתין לסיומן, או לעצור אותן, לפני החלפת ספק.",
   "error.agent.waitBeforeClearContext": "יש להמתין לסיום התור הפעיל ולריקון התור לפני תחילת צ'אט חדש.",
+  "error.agent.stopBeforeClearContext":
+    "הסוכן עובד עכשיו, או שהודעות ממתינות בתור שלו. צריך לעצור את הסוכן ולמחוק את ההודעות הממתינות, או לחכות שיסיים. אחר כך אפשר להתחיל צ'אט חדש.",
   "error.agent.waitBeforeCompactContext": "יש להמתין לסיום התור הפעיל ולריקון התור לפני דחיסת ההקשר.",
   "error.agent.waitBeforeDeleteHistory": "יש להמתין לסיום התור הפעיל ולריקון התור לפני מחיקת ההיסטוריה.",
   "error.agent.compactContextUnavailable": "הסוכן הזה לא יכול לדחוס את ההקשר שלו כעת.",
@@ -109,13 +117,21 @@ export const messages = {
   "error.agent.endpointRemoved": "נקודת הקצה שהסוכן הזה השתמש בה הוסרה. יש לבחור עבורו מודל אחר.",
   "error.agent.turnStalled":
     "{provider} הפסיק להגיב, ולכן OpenBot סיים את התור הזה. יש לשלוח את ההודעה שוב, או לבחור מודל אחר.",
+  "error.agent.endpointUnreachable":
+    "המחשב שמריץ את הסוכן הזה לא מצליח להתחבר אל {provider}, ולכן OpenBot סיים את התור הזה. יש לוודא ש-{provider} פועל ושהמחשב הזה יכול להגיע אליו, או לבחור מודל אחר.",
   "error.agent.stepStalled": 'השלב "{detail}" לא התקדם זמן רב, ולכן OpenBot סיים את התור הזה. יש לשלוח את ההודעה שוב.',
   "error.agent.promptCancelled": "{provider} ביטל את ההודעה הזו לפני שהתחילה. יש לשלוח את ההודעה שוב.",
   "error.agent.toolLoopStopped":
     "{provider} חזר על שלב שנכשל פעמים רבות, ולכן OpenBot עצר את התור הזה. שלחו את ההודעה שוב, או בחרו מודל אחר.",
   "error.agent.repeatedStepStopped":
     "{provider} חזר על אותו שלב פעמים רבות, ולכן OpenBot עצר את התור הזה. שלחו את ההודעה שוב, או בחרו מודל אחר.",
+  "error.agent.repetitionStopped":
+    "{provider} כתב את אותו הטקסט שוב ושוב, ולכן OpenBot עצר את התור הזה. שלחו את ההודעה שוב, או בחרו מודל אחר.",
   "error.agent.answerCutOff": "הסוכן נעצר לפני שסיים את התשובה שלו, ולכן התשובה אינה מלאה. שלחו את ההודעה שוב.",
+  "error.agent.routineProviderStopped":
+    "השגרה הזו נעצרה כי {provider} נעצר באופן בלתי צפוי. ייתכן שהעבודה שלה לא הושלמה. בקשו מהסוכן לסיים אותה, או הריצו את השגרה שוב.",
+  "error.agent.routineRestarted":
+    "השגרה הזו נעצרה כי OpenBot הופעל מחדש. ייתכן שהעבודה שלה לא הושלמה. בקשו מהסוכן לסיים אותה, או הריצו את השגרה שוב.",
   "error.agent.compactionConnectionLost":
     "החיבור נפסק בזמן שהסוכן כיווץ את ההקשר שלו, ולכן המשימה נעצרה. יש לבדוק את חיבור האינטרנט ולשלוח הודעה כדי להמשיך.",
   "error.agent.compactionConnectionLostAddress":
@@ -140,6 +156,10 @@ export const messages = {
   "error.agent.stopBeforeDelete": "יש לעצור את הסוכן ולבטל את ההודעות שלו בתור לפני המחיקה.",
   "error.agent.setupGuideProtected": "אפשר להסתיר או להעביר את הסוכן של OpenBot. אי אפשר למחוק אותו.",
   "error.agent.deleteIncomplete": "לא ניתן היה להסיר את נתוני הסוכן לגמרי. יש לנסות למחוק את הסוכן שוב.",
+  "error.agent.deleteDataDamaged":
+    "הנתונים של OpenBot במחשב שהסוכן הזה פועל בו פגומים, ולכן לא ניתן היה למחוק את הסוכן. ניסיון נוסף לא יעזור. ייתכן שחלק מהקבצים של הסוכן הזה כבר הוסרו. יש לשמור עותק של תיקיית הנתונים של OpenBot במחשב ההוא.",
+  "error.agent.deleteRepairLater":
+    "הנתונים של OpenBot במחשב שהסוכן הזה פועל בו פגומים, ו-OpenBot לא הצליח לתקן אותם כרגע. הסוכן לא נמחק, אבל ייתכן שחלק מהקבצים שלו כבר הוסרו. יש לוודא שיש במחשב מקום פנוי בדיסק ושהוא לא עמוס, ואז למחוק את הסוכן שוב מאוחר יותר.",
   "error.agent.deleteFolderInUse":
     "עבודה של סוכן אחר עדיין משתמשת בתיקייה של הסוכן הזה. יש למחוק את הסוכן שוב כשהעבודה הזו מסתיימת, או אחרי הפעלה מחדש של OpenBot.",
   "error.agent.deleteFolderLocked":
@@ -147,7 +167,7 @@ export const messages = {
   "error.agent.deleteFolderNoPermission":
     "ל-OpenBot אין הרשאה להסיר חלק מהקבצים בתיקייה של הסוכן הזה. יש לבקש ממנהל המחשב שהסוכן הזה פועל בו להסיר אותם, ואז למחוק את הסוכן שוב.",
   "error.agent.deleteWhenFolderFree":
-    "עבודה של סוכן אחר עדיין משתמשת בתיקייה של הסוכן הזה. OpenBot ימחק את הסוכן הזה כשהעבודה הזו תסתיים.",
+    "עבודה אחרת ב-OpenBot עדיין משתמשת בתיקייה של הסוכן הזה. OpenBot ימחק את הסוכן הזה כשהעבודה הזו תסתיים. אם OpenBot נסגר או מופעל מחדש לפני כן, יש למחוק את הסוכן שוב.",
   "error.agent.duplicationBusy": "הסוכן הזה כבר משוכפל.",
   "error.agent.waitBeforeDuplicate": "יש להמתין שהסוכן יסיים ולרוקן את התור שלו לפני השכפול.",
   "error.agent.saveOtherAgent": "השמירה הזו שייכת לסוכן אחר.",
@@ -166,12 +186,22 @@ export const messages = {
   "error.agent.webSearchSignIn": "חיפוש באינטרנט דורש התחברות ל-Codex עם חשבון ChatGPT.",
   "error.agent.webSearchBusy": "פועלים יותר מדי חיפושים ושאלות צד. נסו שוב בעוד רגע.",
   "error.agent.webSearchFailed": "החיפוש באינטרנט לא הסתיים. נסו שוב.",
+  "error.agent.webSearchAccount":
+    "החשבון הזה של {provider} לא יכול להשתמש בחיפוש באינטרנט. בדקו את התוכנית שלו, או התחברו ל-{provider} עם חשבון אחר.",
+  "error.agent.webSearchRefused":
+    "{provider} דחה את החיפוש באינטרנט. ייתכן שהוא חוסם את הרשת הזו: חלק מהשירותים חוסמים VPN, שרתי Proxy או מדינות מסוימות. ייתכן גם שהחשבון לא מורשה לחפש. כבו את ה-VPN או השתמשו ברשת אחרת, ואז חפשו שוב. אם זה נכשל שוב, בדקו את חשבון {provider}.",
+  "error.agent.webSearchProviderBusy": "{provider} עסוק. המתינו כמה דקות, ואז חפשו שוב.",
+  "error.agent.webSearchOffline":
+    "OpenBot לא הצליח להתחבר ל-{provider} לחיפוש באינטרנט. בדקו את החיבור לאינטרנט, ואז חפשו שוב.",
+  "error.agent.webSearchUnavailable": "{provider} לא הצליח לבצע את החיפוש באינטרנט.",
   "error.agent.busyMessageModeLocalOnly": "אפשר להגדיר מה קורה להודעות בזמן שהסוכן עובד רק במחשב שמריץ את הסוכן.",
   "error.agent.backupModelsLocalOnly": "אפשר להגדיר מודלי גיבוי רק במחשב שמריץ את הסוכן.",
   "error.agent.backupModelsAtLimit":
     "אף מודל גיבוי לא יכול להמשיך עכשיו: כל אחד מהם הגיע למגבלת השימוש או נכשל לפני זמן קצר. מודלים של חשבון אחד יכולים לחלוק מגבלה אחת. כדי להמשיך עכשיו, הוסיפו מודל גיבוי מספק אחר או מחשבון אחר, או חכו לאיפוס המגבלה.",
   "error.agent.backupModelsWorkspaceOnly":
     "אף מודל גיבוי לא יכול להמשיך עכשיו: ב-Windows וב-Linux, מודלי הגיבוי של הסוכן הזה לא עובדים עם „סביבת עבודה בלבד”. כדי להמשיך עכשיו, שנו את ההרשאות ל„גישה מלאה” בהגדרות הסוכן, הוסיפו מודל גיבוי של Claude או ChatGPT, או חכו לאיפוס המגבלה.",
+  "error.agent.backupModelsProviderPaused":
+    "אף מודל גיבוי לא יכול להמשיך עכשיו: הספק של מודל גיבוי לא הופעל כמה פעמים ברציפות. OpenBot מנסה להפעיל אותו שוב. כשהוא מופעל, שלח את ההודעה שוב. אם הוא לא מופעל, רענן את הספקים או המתן לאיפוס.",
   "error.agent.taskLimitLocalOnly": "אפשר להגדיר את מגבלת המשימות רק במחשב שמריץ את הסוכן.",
   "error.agent.localScriptsOff": "הסוכן הזה אינו מאפשר סקריפטים מקומיים.",
   "error.agent.localScriptsRateLimited":
@@ -185,10 +215,16 @@ export const messages = {
   "error.agent.lowMemory":
     "בשרת הזה חסר זיכרון. ההודעה שלך ממתינה בתור ותתחיל כשיתפנה זיכרון. תוכנית גדולה יותר נותנת לשרת יותר זיכרון.",
   "error.agent.lowMemoryServer": "בשרת הזה חסר זיכרון. ההודעה שלך ממתינה בתור ותתחיל כשיתפנה זיכרון.",
+  "error.agent.lowMemoryComputer":
+    "במחשב הזה חסר זיכרון. ההודעה שלך ממתינה בתור ותתחיל כשיתפנה זיכרון. יש לסגור אפליקציות שאינן בשימוש כדי לפנות זיכרון.",
   "error.agent.workspaceOnlyToolMissing":
     "מצב סביבת עבודה בלבד דורש את {tool}, ש-OpenBot לא מצא. יש להתקין אותו, או לבחור גישה מלאה בהגדרות הסוכן.",
   "error.agent.codexSandboxUnavailable":
     "מצב סביבת עבודה בלבד דורש את ארגז החול של Codex, ש-Codex לא מצליח להפעיל במחשב הזה, ולכן הפקודות של הסוכן נכשלות. יש לבחור לשאול קודם או גישה מלאה בהגדרות הסוכן.",
+  "error.agent.codexSandboxFolderRefused":
+    "„סביבת עבודה בלבד” לא יכולה להשתמש בתיקייה „{folder}”: Windows לא אפשר ל-Codex להגן עליה. OpenBot השאיר אותה בחוץ, אז שלח את ההודעה שוב. כדי שהסוכן יוכל לשנות שם קבצים, בחר „לשאול קודם” או „גישה מלאה” בהגדרות הסוכן.",
+  "error.agent.codexSandboxFoldersFailed":
+    "„סביבת עבודה בלבד” לא הצליחה להכין את התיקיות של הסוכן הזה, ולכן הפקודות שלו נכשלות. הסר בהגדרות הסוכן תיקיות שאינן בדיסק של המחשב הזה, או בחר „לשאול קודם” או „גישה מלאה”.",
   "error.agent.codexSandboxLinkRefused":
     "„סביבת עבודה בלבד” לא יכולה להשתמש באחת התיקיות של הסוכן הזה, כי הנתיב שלה עובר דרך קישור שסוכן עם „סביבת עבודה בלבד” יכול לשנות. הסר את הקישור, או בחר „לשאול קודם” או „גישה מלאה” בהגדרות הסוכן.",
   "error.agent.claudeSandboxUnavailable":
@@ -197,7 +233,11 @@ export const messages = {
     "Claude לא יכול להשתמש בארגז חול במחשב הזה, ולכן מצב סביבת עבודה בלבד לא עובד איתו. יש לבחור גישה מלאה או ספק אחר בהגדרות הסוכן.",
   "error.agent.claudeSandboxBlocked":
     "מצב סביבת עבודה בלבד דורש את ארגז החול של Claude, ש-Claude לא מצליח להפעיל במחשב הזה, ולכן הפקודות של הסוכן נכשלות. יש לבחור גישה מלאה או ספק אחר בהגדרות הסוכן.",
+  "error.agent.claudeSandboxConnectionBlocked":
+    "פקודה לא הצליחה להתחבר למחשב אחר. במצב סביבת עבודה בלבד, ארגז החול של Claude לא מאפשר לפקודות להתחבר ישירות למחשבים אחרים, למשל עם ssh או למסד נתונים. כדי לאפשר את החיבורים האלה, יש לבחור גישה מלאה או ספק אחר בהגדרות הסוכן.",
   "error.agent.claudeModelRestricted": "הארגון שלך לא מאפשר את {requested}, ולכן Claude משתמש ב-{effective}.",
+  "error.agent.claudeSkillsBlocked":
+    "הגדרות Claude של הארגון שלך לא מאפשרות לסוכן הזה להשתמש במיומנויות שלו במחשב הזה. הסוכן עדיין יכול לשוחח ולהשתמש בכלים האחרים שלו.",
   "error.agent.screenCaptureOff": "צילום מסך כבוי עבור הסוכן הזה. המשתמש יכול להפעיל שליטה במחשב בהגדרות הסוכן.",
   "error.agent.screenCaptureUnavailable": "צילום מסך אינו זמין במחשב הזה.",
   "error.agent.screenCaptureShared":

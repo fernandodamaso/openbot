@@ -98,13 +98,22 @@ const Updates = createSimpleContext({
     }
 
     const { openAppSettings } = useSettings();
+    const openUpdateSettings = (trigger?: HTMLElement) => openAppSettings(trigger ?? null, "updates");
     const idleRestartToast = createIdleRestartToast({
       status,
       cancel: cancelIdleRestart,
-      openSettings: () => openAppSettings(null, "updates"),
+      openSettings: () => openUpdateSettings(),
     });
 
-    return { status, runAction, cancelScheduledRestart, restartWhenIdle, cancelIdleRestart, restartNow };
+    return {
+      status,
+      runAction,
+      openUpdateSettings,
+      cancelScheduledRestart,
+      restartWhenIdle,
+      cancelIdleRestart,
+      restartNow,
+    };
   },
 });
 

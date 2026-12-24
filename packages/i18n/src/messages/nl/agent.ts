@@ -126,6 +126,10 @@ export const messages = {
   "agent.error.providerNamed": "Fout bij {provider}",
   "agent.modelSwitch.toastTitle": "{agent} gebruikt nu {model}",
   "agent.modelSwitch.toastBody": "Er was een fout bij de aanbieder van het vorige model.",
+  "agent.modelSwitch.toastBodyReturns": {
+    one: "Er was een fout bij de aanbieder van het vorige model. Schakelt over ongeveer {count} minuut terug.",
+    other: "Er was een fout bij de aanbieder van het vorige model. Schakelt over ongeveer {count} minuten terug.",
+  },
   "agent.modelSwitch.toastBodyNoLicense": "Google zegt dat je account het vorige model niet kan gebruiken.",
   "agent.modelSwitch.showError": "Fout tonen",
   "agent.color.red": "Rood",

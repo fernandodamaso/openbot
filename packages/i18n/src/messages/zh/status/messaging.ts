@@ -43,23 +43,24 @@ export const messages = {
     "这里还没有助手能回答。请在 OpenBot 中打开 市场 > 应用 > Telegram，然后点击 添加助手。",
   "status.messaging.telegramLinked": "OpenBot 已连接到此聊天。提及 {bot} 或回复 OpenBot 的消息，即可向助手提问。",
   "status.messaging.telegramNotLinked":
-    "OpenBot 未连接到该聊天。要连接，请打开 OpenBot 应用，前往 市场 → 应用 → Telegram，然后选择“加入群组”或“开启私聊”。",
+    "OpenBot 未连接到该聊天。要连接，请打开 OpenBot 应用，前往 市场 → 应用 → Telegram。在电脑上，先选择“接入 Telegram”；如果已有关联的聊天，则选择“关联聊天”。然后选择“添加到群组”或“打开私聊”。",
   "status.messaging.telegramLinkTaken":
     "另一个 OpenBot 账户已连接到该聊天。要将其连接到你的 OpenBot，请先在另一个账户中断开连接：市场 → 应用 → Telegram →“断开连接”。",
   "status.messaging.telegramLinkLimit":
     "该 OpenBot 服务器的 Telegram 聊天数已达上限。要连接该聊天，请在 OpenBot 中断开另一个聊天：市场 → 应用 → Telegram。",
   "status.messaging.telegramLinkExpired":
-    "该链接已过期或已被使用。请在 OpenBot 中前往 市场 → 应用 → Telegram，然后再次选择“开启私聊”或“加入群组”。",
+    "该链接已过期或已被使用。请在 OpenBot 中前往 市场 → 应用 → Telegram。在电脑上，先选择“接入 Telegram”；如果已有关联的聊天，则选择“关联聊天”。然后再次选择“打开私聊”或“添加到群组”。",
   "status.messaging.telegramLinkFailed":
-    "OpenBot 无法连接该聊天。请等待几分钟，然后在 OpenBot 中前往 市场 → 应用 → Telegram，再次选择“加入群组”或“开启私聊”。",
+    "OpenBot 无法连接该聊天。请等待几分钟，然后在 OpenBot 中前往 市场 → 应用 → Telegram。在电脑上，先选择“接入 Telegram”；如果已有关联的聊天，则选择“关联聊天”。之后再次选择“添加到群组”或“打开私聊”。",
   "status.messaging.telegramLinkRefusedGroup":
-    "OpenBot 无法连接该群组。可能的原因：链接已过期、OpenBot 服务器的聊天数已达上限，或另一个 OpenBot 账户已连接到该群组。请在 OpenBot 中前往 市场 → 应用 → Telegram，然后再次选择“加入群组”。",
+    "OpenBot 无法连接该群组。可能的原因：链接已过期、OpenBot 服务器的聊天数已达上限，或另一个 OpenBot 账户已连接到该群组。请在 OpenBot 中前往 市场 → 应用 → Telegram。在电脑上，先选择“接入 Telegram”；如果已有关联的聊天，则选择“关联聊天”。然后再次选择“添加到群组”。",
   "status.messaging.telegramOrchestratorName": "Telegram Orchestrator",
   "status.messaging.telegramOrchestratorTitle": "在 Telegram 中回答并询问团队",
   "status.messaging.whatsappGroupFailed": "我未能完成你的请求。",
   "status.messaging.whatsappNoAgent": "这里还没有助手能回答。请在 OpenBot 中添加 WhatsApp 调度助手。",
   "status.messaging.whatsappApprovalMenu": "回复 1 批准，回复 2 拒绝。",
   "status.messaging.whatsappStopMenu": "回复“stop”即可停止。",
+  "status.messaging.whatsappQuotedMedia": "附件",
   "status.messaging.whatsappPairingCode": "该号码只回答其所有者允许的人。请把这个代码交给所有者：{code}",
   "status.messaging.whatsappPairingApproved": "你现在可以向该号码发送请求了。",
   "status.messaging.whatsappOwnChat": "给自己发消息",

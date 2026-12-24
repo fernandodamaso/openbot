@@ -141,14 +141,48 @@ export function ImageGallery(props: {
         {(image, index) => {
           const box = () => layout().boxes[index];
           const [loaded, setLoaded] = createSignal(false);
-          const copy = () => copies()?.copyUrl(image());
+          const [failedCopy, setFailedCopy] = createSignal<string>();
+          const copy = () => {
+            const address = copies()?.copyUrl(image());
+            return address === failedCopy() ? undefined : address;
+          };
+          const full = () => (failedCopy() ? copies()?.fullUrl(image()) : undefined) ?? image().previewUrl;
           const url = createSteadyImageUrl(
-            () => copy() ?? image().previewUrl,
-            (address) => retry.giveUp(address),
+            () => copy() ?? full(),
+            (address) => {
+              if (address === copy()) leaveCopy(address);
+              else retry.giveUp(address);
+            },
           );
           const retry = createImageLoadRetry(url);
           const key = () => url() ?? image().id;
           const isMissing = () => missing[key()] === true;
+          const markMissing = (address: string) => {
+            setMissing((state) => {
+              state[address] = true;
+            });
+          };
+          const leaveCopy = (address: string) => {
+            const entry = image();
+            const source = copies();
+            setFailedCopy(address);
+            if ((source?.fullUrl(entry) ?? entry.previewUrl) !== address) return;
+            const loading = source?.loadFull?.(entry) ?? Promise.resolve(false);
+            void loading.then(
+              (ready) => {
+                if (!ready || !source?.fullUrl(entry)) markMissing(address);
+              },
+              () => markMissing(address),
+            );
+          };
+          const failImage = () => {
+            const address = url();
+            if (address && (address === copy() || address === failedCopy())) {
+              leaveCopy(address);
+              setLoaded(false);
+            } else if (retry.failed()) setLoaded(false);
+            else markMissing(key());
+          };
           let element: HTMLImageElement | undefined;
           const measure = ({ naturalHeight, naturalWidth }: HTMLImageElement) => {
             setLoaded(true);
@@ -209,15 +243,7 @@ export function ImageGallery(props: {
                         element = node;
                       }}
                       onLoad={(event) => measure(event.currentTarget)}
-                      onError={() => {
-                        if (retry.failed()) {
-                          setLoaded(false);
-                          return;
-                        }
-                        setMissing((state) => {
-                          state[key()] = true;
-                        });
-                      }}
+                      onError={failImage}
                     />
                   </Show>
                 </Show>

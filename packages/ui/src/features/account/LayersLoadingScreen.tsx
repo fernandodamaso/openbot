@@ -44,17 +44,19 @@ function keepPictures(drawing: WindowDrawing, found: FoundWindow): void {
   }
 }
 
+function startsStill(): boolean {
+  return prefersReducedMotion() || stillFacesEnabled();
+}
+
 export function LayersLoadingScreen(props: AppLoadingScreenProps) {
   const { t } = useText();
-  const still = prefersReducedMotion() || stillFacesEnabled();
   const appWindow: AppWindowView | undefined = untrack(() => props.appWindow);
-  const seat = takeLayersSeat(appWindow?.drawing ?? null);
-  const mountedAt = seat.age() / 1000;
+  const seat = takeLayersSeat(appWindow);
   const [phase, setPhase] = createSignal<Phase>("loading");
   const [slow, setSlow] = createSignal(false);
   let root: HTMLElement | undefined;
   let room: HTMLElement | undefined;
-  let world: HTMLElement | undefined;
+  let canvas: HTMLCanvasElement | undefined;
   let motion: LayersMotion | undefined;
   let guard: ReturnType<typeof setTimeout> | undefined;
   let ready = false;
@@ -86,6 +88,10 @@ export function LayersLoadingScreen(props: AppLoadingScreenProps) {
     seat.stay();
     leaving = false;
     clearTimeout(guard);
+  }
+
+  function holdsStill(): boolean {
+    return motion?.still() ?? startsStill();
   }
 
   async function waitForRise(): Promise<void> {
@@ -125,8 +131,8 @@ export function LayersLoadingScreen(props: AppLoadingScreenProps) {
     return appWindow?.shows("window") === true && !appWindow.showsPage();
   }
 
-  async function leave(exit: "now" | "quick" | "land"): Promise<void> {
-    if (still || exit === "now" || (exit === "quick" && !(await pageStillLoads()))) {
+  async function leave(exit: "quick" | "land"): Promise<void> {
+    if (holdsStill() || (exit === "quick" && !(await pageStillLoads()))) {
       if (!exited) fade();
       return;
     }
@@ -140,7 +146,7 @@ export function LayersLoadingScreen(props: AppLoadingScreenProps) {
       keepLoading();
       return;
     }
-    if (!seat.alone()) {
+    if (holdsStill() || !seat.alone()) {
       fade();
       return;
     }
@@ -152,7 +158,7 @@ export function LayersLoadingScreen(props: AppLoadingScreenProps) {
       keepLoading();
       return;
     }
-    if (!found || !motion) {
+    if (!found || !motion || holdsStill()) {
       fade();
       return;
     }
@@ -178,7 +184,7 @@ export function LayersLoadingScreen(props: AppLoadingScreenProps) {
       }
       guard = setTimeout(finishExit, EXIT_LIMIT_MS);
       const quick = exit === undefined && seat.age() < QUICK_EXIT_MS;
-      void leave(exit === "fade" ? "now" : quick ? "quick" : "land");
+      void leave(quick ? "quick" : "land");
     },
   );
 
@@ -187,7 +193,7 @@ export function LayersLoadingScreen(props: AppLoadingScreenProps) {
     let width = 0;
     let height = 0;
     const sizes = new ResizeObserver(() => {
-      if (!root || !room || !world || exited) return;
+      if (!root || !room || !canvas || exited) return;
       if (root.clientWidth === width && root.clientHeight === height) return;
       width = root.clientWidth;
       height = root.clientHeight;
@@ -196,12 +202,12 @@ export function LayersLoadingScreen(props: AppLoadingScreenProps) {
         return;
       }
       motion?.stop();
-      motion = startLayers({ root, room, world }, seat, still);
+      motion = startLayers({ root, room, canvas }, seat, startsStill());
     });
-    if (root && room && world) {
+    if (root && room && canvas) {
       width = root.clientWidth;
       height = root.clientHeight;
-      motion = startLayers({ root, room, world }, seat, still);
+      motion = startLayers({ root, room, canvas }, seat, startsStill());
       sizes.observe(root);
     }
     return () => {
@@ -224,8 +230,8 @@ export function LayersLoadingScreen(props: AppLoadingScreenProps) {
         root = element;
       }}
       class="app-loading"
-      style={{ "--app-loading-at": `${mountedAt}s` }}
       data-scene="layers"
+      data-look={seat.look}
       data-phase={phase()}
       data-slow={slow() ? "" : undefined}
       role="status"
@@ -241,11 +247,11 @@ export function LayersLoadingScreen(props: AppLoadingScreenProps) {
         class="app-loading-room"
         aria-hidden="true"
       >
-        <div
+        <canvas
           ref={(element) => {
-            world = element;
+            canvas = element;
           }}
-          class="app-loading-world"
+          class="app-loading-canvas"
         />
       </div>
       <p class="app-loading-slow-status" aria-hidden="true">

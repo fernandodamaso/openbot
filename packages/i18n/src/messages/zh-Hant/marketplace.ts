@@ -88,6 +88,8 @@ export const messages = {
   "marketplace.app.reconnect": "重新接入",
   "marketplace.app.connectNamed": "接入 {name}",
   "marketplace.app.reconnectNamed": "重新接入 {name}",
+  "marketplace.app.addAgent": "新增助手",
+  "marketplace.app.addAgentNamed": "為 {name} 新增助手",
   "marketplace.app.connected": "已接入",
   "marketplace.app.attention": "需要處理",
 
@@ -430,7 +432,8 @@ export const messages = {
   "marketplace.plugin.obsidian.prompt.recall": "我的筆記裡關於這個專案的決定是怎麼寫的？",
   "marketplace.plugin.obsidian.prompt.save": "把這個決定作為新筆記儲存到我的儲存庫。",
   "marketplace.plugin.obsidian.prompt.log": "把今天工作的總結新增到我的「工作日誌」筆記中。",
-  "marketplace.plugin.obsidian.hint.apiKey": "在 Obsidian 中開啟 Settings > Local REST API，然後複製 API 金鑰。",
+  "marketplace.plugin.obsidian.hint.apiKey":
+    "在 Obsidian 中開啟 設定 > 社群外掛 > 瀏覽，安裝並啟用 Adam Coddington 的「Local REST API with MCP」。然後從該外掛的設定中複製 API 金鑰。",
   "marketplace.plugin.resend.tagline": "事務郵件",
   "marketplace.plugin.resend.description":
     "Resend 讓智慧體通過一個 API 傳送事務郵件並檢查送達情況。Resend 控制台中的 API 金鑰會作為一個環境變數傳給本機伺服器。",
@@ -650,6 +653,7 @@ export const messages = {
   "marketplace.skills.github.openName": "在 GitHub 上開啟 {repository}",
   "marketplace.skills.status.notAdded": "未新增",
   "marketplace.skills.status.on": "已開啟：{agents}",
+  "marketplace.skills.status.newAgents": "已對新助手開啟",
   "marketplace.skills.agentCount": { other: "{count} 個助手" },
   "marketplace.skills.allAgents": "所有助手",
   "marketplace.skills.agentsTitle": "助手 · {total}",
@@ -666,6 +670,11 @@ export const messages = {
   "marketplace.skills.addToAgents": "新增到助手",
   "marketplace.skills.onOf": "已在 {have}/{total} 個助手上開啟",
   "marketplace.skills.chooseAgents": "{name} 已在 {agents} 上。選擇助手",
+  "marketplace.skills.newAgents.choice": "也新增到新助手",
+  "marketplace.skills.newAgents.title": "新助手",
+  "marketplace.skills.newAgents.description": "以後建立的助手會獲得此技能",
+  "marketplace.skills.newAgents.inline": "新助手",
+  "marketplace.skills.newAgents.removeName": "從新助手移除 {name}",
   "marketplace.skills.dialog.list": "擁有 {name} 的助手",
   "marketplace.skills.dialog.search": { other: "搜尋 {count} 個助手" },
   "marketplace.skills.dialog.all": { other: "全部 {count} 個助手" },
@@ -705,6 +714,8 @@ export const messages = {
   "marketplace.notice.skillRemoved": {
     other: "已將 {name} 從 {count} 個智慧體中移除。",
   },
+  "marketplace.notice.newAgentsOn": "{name} 會新增到每個新助手。",
+  "marketplace.notice.newAgentsOff": "{name} 不再新增到新助手。",
   "marketplace.error.skillPartial": "{name} 在這些智慧體上沒有更改：{agents}。{reason}",
   "marketplace.error.openLink": "連結打不開。",
   "marketplace.error.copyLink": "連結複製失敗。",

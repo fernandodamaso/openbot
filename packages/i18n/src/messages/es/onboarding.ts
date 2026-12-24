@@ -55,6 +55,7 @@ export const messages = {
   "onboarding.provider.copilotAccount": "Muchos modelos con un plan de Copilot",
   "onboarding.provider.mistralAccount": "Modelos de Mistral con una cuenta de Mistral",
   "onboarding.provider.hermesNous": "Plan de Nous Portal o tu configuración de Hermes",
+  "onboarding.provider.museCodePlan": "Plan de Muse Code o clave de API de Meta",
   "onboarding.provider.inceptionKey": "Modelos Mercury con una clave de API de Inception",
   "onboarding.provider.deepseekKey": "Modelos de DeepSeek con una clave de API de DeepSeek",
   "onboarding.provider.openrouterKey": "Muchos modelos con una clave de API de OpenRouter",
@@ -130,8 +131,9 @@ export const messages = {
   "onboarding.chat.placeholder": "Nombre (opcional)",
   "onboarding.chat.greet": "¡Mucho gusto, {name}!",
   "onboarding.history.privacy":
-    "Puedo usar tu plan. También miro tus chats recientes en este equipo para sugerir ayudantes de IA. No salen de aquí.",
+    "Puedo usar tu plan. Su IA también lee tus chats recientes de este equipo para crear ayudantes de IA para ti. Nadie más los recibe.",
   "onboarding.history.question": "¿A quién añado a tu equipo?",
+  "onboarding.history.preparing": "Preparando tu equipo…",
   "onboarding.history.found":
     "Los elegí a partir de tus chats recientes en {provider}. Cada agente es un ayudante de IA para un tipo de trabajo.",
   "onboarding.history.mixed": "Los elegí a partir de tus chats recientes en {provider} y de tu objetivo.",

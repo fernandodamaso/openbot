@@ -159,6 +159,37 @@ export async function checkOpenBotMcp(
     await manageGrant({ action: "revoke", name: "timed" });
     pass("An expired key stays blocked after startup", (await post(expired)).status === 401);
     await manageGrant({ action: "revoke", name: "expired" });
+    await manageGrant({
+      action: "create",
+      name: "damaged",
+      agentIds: [agentId],
+      actions: ["tasks"],
+      resourceIds: [],
+      runsPerHour: 1,
+    });
+    const damaged = await credential("damaged");
+    const damagedPath = join(root, "grants", `${digest(damaged.slice(7))}.json`);
+    const intact = await readFile(damagedPath, "utf8");
+    for (const [kind, contents] of [
+      ["An empty", ""],
+      ["A partial", intact.slice(0, intact.length / 2)],
+    ] as const) {
+      await writeFile(damagedPath, contents);
+      const listed = await manageGrant({ action: "list" }).then(
+        (state) => state.grants.map((item) => item.name),
+        (): string[] => [],
+      );
+      pass(
+        `${kind} grant file blocks only its own key and stays on disk`,
+        listed.includes("editor") &&
+          listed.includes("peer") &&
+          !listed.includes("damaged") &&
+          (await post(damaged)).status === 401 &&
+          (await post(editor)).status !== 401 &&
+          (await readFile(damagedPath, "utf8")) === contents,
+      );
+    }
+    await manage("revoke", "damaged");
     const sample = {
       name: "expiry-check",
       agentIds: [agentId],

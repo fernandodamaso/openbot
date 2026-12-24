@@ -12,6 +12,7 @@ export const messages = {
   "error.auth.accountChangedDuringRegister": "Akun yang digunakan untuk masuk berubah saat server ini didaftarkan.",
   "error.auth.hostCredentialUnavailable": "Kredensial host jarak jauh tidak tersedia. Daftarkan ulang host.",
   "error.auth.codeNotVerified": "Gagal memverifikasi kode masuk.",
+  "error.auth.earlierCodeExpired": "Kode ini sudah kedaluwarsa. Gunakan kode dari email terbaru Anda.",
   "error.auth.serviceError": "Layanan akun mengembalikan kesalahan.",
   "error.auth.serviceUnreachable": "OpenBot gagal menghubungi layanan akun. Periksa koneksi Anda, lalu coba lagi.",
   "error.auth.serviceTimeout": "Layanan akun tidak merespons tepat waktu. Coba lagi.",

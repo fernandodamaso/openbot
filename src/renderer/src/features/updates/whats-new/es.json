@@ -1,5 +1,121 @@
 [
   {
+    "version": "0.96.2",
+    "date": "2026-12-24",
+    "notices": [
+      "Actualiza a 0.96.2 el servidor al que te has unido para usar las nuevas funciones del servidor y las correcciones.",
+      "Inicia sesión de nuevo en Mistral en cada Mac que ejecute agentes de Mistral. Después, los agentes con «Solo espacio de trabajo» seguirán con la sesión iniciada.",
+      "Las carpetas de un canal ahora se aplican solo en ese canal. Si un agente también necesita esa carpeta en sus propios chats, añádela en Ajustes del agente › Carpetas."
+    ],
+    "groups": [
+      {
+        "type": "added",
+        "items": [
+          "Archiva de una vez los hilos antiguos de un agente. Abre la lista de hilos y selecciona «Archivar hilos terminados». «Deshacer» los vuelve a abrir.",
+          "Añade una habilidad a cada agente nuevo automáticamente. En Marketplace, abre una habilidad, selecciona «Añadir a agentes» y activa «Añadir también a agentes nuevos».",
+          "Elige el idioma del reconocimiento de voz en un servidor al que te has unido. Abre Ajustes del servidor › Predeterminados de agentes › Reconocimiento de voz."
+        ]
+      },
+      {
+        "type": "changed",
+        "items": [
+          "Los chats largos reaccionan más rápido cuando escribes y cuando llega un mensaje. El primer inicio después de esta actualización puede tardar unos segundos más.",
+          "Un agente puede abrir páginas en tu propio Chrome cuando se lo pides en la app. La extensión de OpenBot debe estar conectada y «Compartir pestañas del navegador» debe estar activado."
+        ]
+      },
+      {
+        "type": "fixed",
+        "items": [
+          "Un archivo que supera el límite de adjuntos ahora aparece como una tarjeta roja en el cuadro de mensaje. Antes, OpenBot podía enviar tu mensaje sin el archivo.",
+          "El botón «Detener» aparece al instante cuando un agente vuelve a trabajar. Antes, esto podía tardar hasta 30 segundos.",
+          "Cuando cambias una clave de API o una contraseña de un agente, el nuevo valor se mantiene. Antes, el valor anterior podía volver.",
+          "Un agente de ChatGPT sigue funcionando después de que el modelo rechace una imagen.",
+          "OpenBot conserva tus últimas palabras cuando terminas una conversación por voz.",
+          "«Actualizar datos de uso» recibe cifras nuevas del proveedor. Antes, podía mostrar las mismas cifras durante hasta 4 minutos.",
+          "En un Mac, un comando de un agente puede pedir acceso a la cámara. El sistema te lo pregunta una sola vez."
+        ]
+      }
+    ]
+  },
+  {
+    "version": "0.96.1",
+    "date": "2026-12-24",
+    "notices": [],
+    "groups": [
+      {
+        "type": "added",
+        "items": [
+          "Usa hilos en un canal. Selecciona «Nuevo hilo» en el menú del canal. Los agentes pueden trabajar en varios hilos a la vez, y cada hilo guarda sus propios mensajes.",
+          "Consulta lo que tus agentes guardan en sus tablas. Abre Tablas desde Más en la barra izquierda para buscar, ordenar y filtrar los registros, o para exportarlos como archivo CSV.",
+          "Elige un modelo para cada rutina de un agente. Abre la rutina y usa «Modelo».",
+          "Inicia una conversación por voz en un hilo. El botón de voz está en el cuadro de mensaje de un hilo, después de su primer mensaje.",
+          "Ejecuta un paso de agente de un flujo de trabajo en su propio hilo. Selecciona el paso y haz clic en «Ejecutar en un hilo aparte». Después, puedes escribir al agente en su chat principal mientras el paso se ejecuta.",
+          "Elimina los archivos descargados de un proveedor en un servidor al que te has unido para liberar espacio en disco. Desactiva el proveedor en Ajustes del servidor › Proveedores y, después, selecciona «Eliminar»."
+        ]
+      },
+      {
+        "type": "changed",
+        "items": [
+          "Los chats largos y los canales con mucha actividad son más rápidos. OpenBot también usa menos memoria.",
+          "Muse ahora se llama Muse Code, el nombre que usa Meta. Al conectarlo, OpenBot muestra qué plan o clave de Meta necesitas.",
+          "Una conversación por voz del chat principal termina cuando abres un hilo en su lugar. Antes, OpenBot seguía enviando tus palabras al chat principal."
+        ]
+      },
+      {
+        "type": "fixed",
+        "items": [
+          "La ventana de OpenBot ya no se detiene ni se recarga una y otra vez. Esto podía ocurrir desde la versión 0.93.0.",
+          "En un Mac, OpenBot ya no deja de responder cuando un agente selecciona una opción de una lista en un sitio web.",
+          "Cuando un mensaje no se envía, el botón X devuelve su texto y sus archivos al cuadro de mensaje. Antes, se eliminaban.",
+          "Un agente también encuentra partes antiguas de un chat largo. Antes, podía decir que nunca habías hablado de un tema.",
+          "Un servidor vuelve a conectarse aproximadamente un minuto después de recuperar su conexión a internet. Antes, podía tardar 10 minutos.",
+          "En una llamada de voz en vivo con Gemini, oyes la respuesta completa cuando el agente termina el trabajo. Antes, solo podías oír una respuesta incompleta.",
+          "El propietario puede elegir quién puede controlar el ordenador de cada servidor. Abre Ajustes del servidor › Escritorio remoto."
+        ]
+      }
+    ]
+  },
+  {
+    "version": "0.96.0",
+    "date": "2026-12-24",
+    "notices": [],
+    "groups": [
+      {
+        "type": "added",
+        "items": [
+          "Crea tu propia app o juego en App Studio. Di lo que quieres, pruébalo al instante y compártelo con un enlace. App Studio es experimental.",
+          "Define un límite por pago y por día en una tarjeta guardada en Ajustes del servidor › Vault. Después, los agentes pagan en los sitios aprobados sin preguntar, dentro de estos límites.",
+          "Deja que Proactividad revise tu calendario. Conecta Google Calendar u Outlook Calendar en Apps y, después, activa «Revisar reuniones del calendario» en Ajustes › Proactividad › Fuentes.",
+          "Elige qué agentes pueden usar GitHub. Abre Marketplace › Apps › GitHub › Agentes.",
+          "Limpia los datos antiguos automáticamente. Activa «Limpieza automática» en Ajustes del servidor › Almacenamiento. Está desactivada hasta que la actives.",
+          "Termina una conversación por voz con tu voz. Di «adiós» o «cuelga»."
+        ]
+      },
+      {
+        "type": "changed",
+        "items": [
+          "Una tarjeta guardada sin límite ahora te pregunta antes de cada pago. Antes, los agentes podían volver a usarla en un sitio aprobado sin preguntar.",
+          "Cuando borras un agente, OpenBot también borra el historial de chat que Claude, Pi y OpenCode guardan para él.",
+          "OpenBot arranca más rápido y tiene una nueva animación de inicio. Puedes desactivar la animación en Ajustes › Apariencia.",
+          "Las tarjetas de un chat tienen ahora un solo diseño. Una tarjeta respondida se convierte en una línea corta con tu respuesta.",
+          "Los agentes pueden subir archivos de más de 100 MB a sitios web del navegador, como un video largo."
+        ]
+      },
+      {
+        "type": "fixed",
+        "items": [
+          "En un Mac con poca memoria, los mensajes nuevos para los agentes esperan ahora en la cola. Antes, los agentes podían usar toda la memoria hasta que el Mac se congelaba.",
+          "Una ejecución de rutina ya no se pierde cuando la base de datos de OpenBot está ocupada.",
+          "Un chat de OpenCode ya no falla en cada mensaje después de que el proveedor del modelo rechace uno.",
+          "Un proveedor personalizado dañado ya no oculta todos tus otros proveedores personalizados.",
+          "Cuando seleccionas «Rechazar» en una tarjeta de aprobación, el agente ya no vuelve a empezar por sí solo.",
+          "Puedes subir tus propios archivos a un sitio web del navegador de un servidor.",
+          "El código de inicio de sesión por correo ahora sirve durante 60 minutos. Antes dejaba de funcionar a los 10 minutos."
+        ]
+      }
+    ]
+  },
+  {
     "version": "0.95.0",
     "date": "2026-12-22",
     "notices": [

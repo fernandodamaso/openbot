@@ -122,6 +122,11 @@ export const messages = {
   "agent.error.providerNamed": "שגיאה של {provider}",
   "agent.modelSwitch.toastTitle": "{agent} עבר אל {model}",
   "agent.modelSwitch.toastBody": "במודל הקודם הייתה שגיאת ספק.",
+  "agent.modelSwitch.toastBodyReturns": {
+    one: "במודל הקודם הייתה שגיאת ספק. החזרה אליו בעוד כדקה.",
+    two: "במודל הקודם הייתה שגיאת ספק. החזרה אליו בעוד כשתי דקות.",
+    other: "במודל הקודם הייתה שגיאת ספק. החזרה אליו בעוד כ-{count} דקות.",
+  },
   "agent.modelSwitch.toastBodyNoLicense": "Google מציינת שהחשבון שלך לא יכול להשתמש במודל הקודם.",
   "agent.modelSwitch.showError": "הצג שגיאה",
   "agent.color.red": "אדום",

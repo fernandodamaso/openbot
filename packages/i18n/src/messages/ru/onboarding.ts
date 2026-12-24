@@ -57,6 +57,7 @@ export const messages = {
   "onboarding.provider.copilotAccount": "Много моделей с планом Copilot",
   "onboarding.provider.mistralAccount": "Модели Mistral с аккаунтом Mistral",
   "onboarding.provider.hermesNous": "Подписка Nous Portal или ваша настройка Hermes",
+  "onboarding.provider.museCodePlan": "Тариф Muse Code или ключ API Meta",
   "onboarding.provider.inceptionKey": "Модели Mercury с ключом API Inception",
   "onboarding.provider.deepseekKey": "Модели DeepSeek с ключом API DeepSeek",
   "onboarding.provider.openrouterKey": "Множество моделей с ключом API OpenRouter",
@@ -132,8 +133,9 @@ export const messages = {
   "onboarding.chat.placeholder": "Имя (необязательно)",
   "onboarding.chat.greet": "Приятно познакомиться, {name}!",
   "onboarding.history.privacy":
-    "Я могу использовать вашу подписку. Ещё я посмотрю недавние чаты на этом компьютере, чтобы предложить ИИ-помощников. Они останутся здесь.",
+    "Я могу использовать вашу подписку. Её ИИ также прочитает недавние чаты с этого компьютера, чтобы создать для вас ИИ-помощников. Больше их никто не получит.",
   "onboarding.history.question": "Кого добавить в вашу команду?",
+  "onboarding.history.preparing": "Собираю вашу команду…",
   "onboarding.history.found":
     "Я подобрал их по вашим недавним чатам в {provider}. Каждый агент — это ИИ-помощник для одного вида задач.",
   "onboarding.history.mixed": "Я подобрал их по вашим недавним чатам в {provider} и вашей цели.",

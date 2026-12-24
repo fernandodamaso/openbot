@@ -3,9 +3,9 @@ import type { messages as source } from "../../en/error/skill";
 
 export const messages = {
   "error.skill.symlinks": "Paket keahlian tidak boleh berisi tautan simbolis.",
-  "error.skill.expandedTooLarge": "Ukuran keahlian setelah diekstrak harus kurang dari 10 MB.",
+  "error.skill.expandedTooLarge": "Ukuran keahlian setelah diekstrak harus kurang dari {limit} MB.",
   "error.skill.irregularEntry": "Paket keahlian hanya boleh berisi file dan folder biasa.",
-  "error.skill.packageTooLarge": "Ukuran paket keahlian harus kurang dari 10 MB.",
+  "error.skill.packageTooLarge": "Ukuran paket keahlian harus kurang dari {limit} MB.",
   "error.skill.missingSkillFile": "Direktori utama paket keahlian harus berisi SKILL.md.",
   "error.skill.frontmatterMissing": "SKILL.md harus diawali dengan frontmatter YAML.",
   "error.skill.metadataInvalid": "Metadata SKILL.md tidak valid.",
@@ -40,6 +40,7 @@ export const messages = {
   "error.skill.chooseLocalAgent": "Pilih agen lokal terlebih dahulu.",
   "error.skill.localLibraryUnavailable": "Pustaka keahlian lokal tidak tersedia.",
   "error.skill.lockInvalid": "Catatan keahlian yang terinstal tidak valid dan dibiarkan tanpa perubahan.",
+  "error.skill.recordDamaged": "Catatan instalasi keahlian ini rusak. Perbaiki atau hapus instalasi keahlian ini.",
   "error.skill.installPathSymlink": "Jalur instalasi keahlian tidak boleh berisi tautan simbolis.",
   "error.skill.duplicateSlug": "Dua keahlian bernama “{slug}”. Ganti nama salah satunya sebelum memublikasikan.",
   "error.skill.publishNeedsRepair": "{name} memiliki perubahan lokal atau perlu diperbaiki sebelum dipublikasikan.",

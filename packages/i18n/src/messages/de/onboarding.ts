@@ -56,6 +56,7 @@ export const messages = {
   "onboarding.provider.copilotAccount": "Viele Modelle mit einem Copilot-Abo",
   "onboarding.provider.mistralAccount": "Mistral-Modelle mit einem Mistral-Konto",
   "onboarding.provider.hermesNous": "Nous-Portal-Abo oder deine Hermes-Einrichtung",
+  "onboarding.provider.museCodePlan": "Muse-Code-Tarif oder Meta-API-Schlüssel",
   "onboarding.provider.inceptionKey": "Mercury-Modelle mit einem Inception-API-Schlüssel",
   "onboarding.provider.deepseekKey": "DeepSeek-Modelle mit einem DeepSeek-API-Schlüssel",
   "onboarding.provider.openrouterKey": "Viele Modelle mit einem OpenRouter-API-Schlüssel",
@@ -134,8 +135,9 @@ export const messages = {
   "onboarding.chat.placeholder": "Name (optional)",
   "onboarding.chat.greet": "Schön, dich kennenzulernen, {name}!",
   "onboarding.history.privacy":
-    "Ich kann dein Abo nutzen. Ich sehe mir auch deine letzten Chats auf diesem Computer an, um KI-Helfer vorzuschlagen. Sie bleiben hier.",
+    "Ich kann dein Abo nutzen. Seine KI liest auch deine letzten Chats von diesem Computer, um KI-Helfer für dich zu erstellen. Sonst bekommt sie niemand.",
   "onboarding.history.question": "Wen soll ich in dein Team aufnehmen?",
+  "onboarding.history.preparing": "Ich stelle dein Team zusammen …",
   "onboarding.history.found":
     "Ich habe sie anhand deiner letzten Chats in {provider} ausgewählt. Jeder Agent ist ein KI-Helfer für eine Art von Aufgabe.",
   "onboarding.history.mixed": "Ich habe sie anhand deiner letzten Chats in {provider} und deines Ziels ausgewählt.",

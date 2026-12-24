@@ -6,6 +6,7 @@
   "exports": {
     ".": "./src/index.ts",
     "./app-catalogs": "./src/app-catalogs.ts",
+    "./feedback-card": "./src/feedback-card.ts",
     "./format": "./src/format.ts",
     "./languages": "./src/languages.ts",
     "./locale": "./src/locale.ts",

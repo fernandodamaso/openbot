@@ -17,7 +17,7 @@
 }
 
 .agent-chat-empty > .agent-first-tasks {
-  width: min(100%, 34rem);
+  width: min(100%, 27.5rem);
   text-align: start;
 }
 

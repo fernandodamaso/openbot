@@ -14,9 +14,10 @@ const ROUTINE_HANDOFF_CHARACTERS = 8_000;
 const ROUTINE_MESSAGE_CHARACTERS = 2_000;
 type HistoryRow = ReturnType<OpenBotDatabase["readAgentHistory"]>["messages"][number];
 
-function historyExcerpt(text: string, limit: number): string {
+const EXCERPT_MARKER = "\n[... omitted; use history_read with this messageId ...]\n";
+
+export function historyExcerpt(text: string, limit: number, marker = EXCERPT_MARKER): string {
   if (text.length <= limit) return text;
-  const marker = "\n[... omitted; use history_read with this messageId ...]\n";
   const headEnd = limit <= marker.length ? Math.max(0, limit) : Math.ceil((limit - marker.length) / 2);
   const head = text.slice(0, splitsSurrogatePair(text, headEnd) ? headEnd - 1 : headEnd);
   if (limit <= marker.length) return head;

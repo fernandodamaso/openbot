@@ -5,6 +5,8 @@ export const messages = {
   "mobile.channel.parallel.label": "เอเจนต์ที่ทำงานพร้อมกัน",
   "mobile.channel.parallel.hint": "จำนวนสมาชิกที่ทำงานได้พร้อมกัน",
   "mobile.channel.parallel.default": "{count} (ค่าเริ่มต้น)",
+  "mobile.channel.handoffs.label": "การส่งต่องานต่อคำขอ",
+  "mobile.channel.handoffs.hint": "จำนวนครั้งที่สมาชิกส่งต่องานให้กันได้ก่อนที่งานจะหยุด",
   "mobile.channel.retry.when": "เมื่อเอเจนต์ไม่ตอบ",
   "mobile.channel.retry.wait": "รอฉัน",
   "mobile.channel.retry.backup": "ลองใหม่สูงสุด 3 ครั้ง แล้วใช้โมเดลสำรอง",

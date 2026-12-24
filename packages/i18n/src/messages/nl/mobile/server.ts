@@ -305,6 +305,7 @@ export const messages = {
   "mobile.server.routines.status.paused": "Gepauzeerd",
   "mobile.server.routines.status.failed": "Mislukt",
   "mobile.server.routines.status.completed": "Voltooid",
+  "mobile.server.routines.zoneTime": "Tijd in {city}",
   "mobile.server.threads.unsupported": "Deze host ondersteunt geen threads. Werk OpenBot op de host bij.",
   "mobile.server.threads.agentLabel": "Start de thread met {name}",
   "mobile.server.threads.section.needsYou": "Wacht op jou",
@@ -348,13 +349,23 @@ export const messages = {
   "mobile.server.threads.actions": "Threadacties",
   "mobile.server.threads.stop": "Thread stoppen",
   "mobile.server.threads.close": "Archiveren",
+  "mobile.server.threads.archiveFinished.title": "Voltooide threads archiveren",
+  "mobile.server.threads.archiveFinished.day": "Ouder dan 1 dag",
+  "mobile.server.threads.archiveFinished.threeDays": "Ouder dan 3 dagen",
+  "mobile.server.threads.archiveFinished.week": "Ouder dan 1 week",
+  "mobile.server.threads.archiveFinished.all": "Alle voltooide",
+  "mobile.server.threads.archiveFinished.done": {
+    one: "{count} thread gearchiveerd",
+    other: "{count} threads gearchiveerd",
+  },
+  "mobile.server.threads.archiveFinished.undo": "Ongedaan maken",
   "mobile.server.threads.reopen": "Herstellen",
-  "mobile.server.threads.closedNote": "Deze thread is gearchiveerd. Herstel hem om een bericht te sturen.",
   "mobile.server.threads.queued": "Berichten die in deze thread wachten",
   "mobile.server.threads.failedTitle": "De thread is mislukt",
   "mobile.server.threads.failedBody": "De aanbieder gaf geen reden. Stuur een bericht om het opnieuw te proberen.",
   "mobile.server.threads.messagePlaceholder": "Bericht aan de thread",
   "mobile.server.threads.continuePlaceholder": "Thread voortzetten",
+  "mobile.server.threads.restorePlaceholder": "Stuur een bericht om deze thread te herstellen",
   "mobile.server.threads.notFound": "Deze thread staat niet meer op de server.",
   "mobile.server.threads.error.start": "Kan de thread niet starten.",
   "mobile.server.threads.error.send": "Kan het bericht niet naar de thread sturen.",
@@ -424,6 +435,16 @@ export const messages = {
   "mobile.server.members.permanentLimit": "Trek een permanente uitnodigingslink in voordat je een nieuwe maakt.",
   "mobile.server.members.full":
     "Deze server heeft het maximum van {limit} leden. Verwijder een lid om een nieuw persoon uit te nodigen.",
+  "mobile.server.members.planFull": {
+    one: "Het abonnement van deze server staat {count} lid toe, inclusief de eigenaar. Wijzig het abonnement in OpenBot op je computer om meer mensen uit te nodigen.",
+    other:
+      "Het abonnement van deze server staat {count} leden toe, inclusief de eigenaar. Wijzig het abonnement in OpenBot op je computer om meer mensen uit te nodigen.",
+  },
+  "mobile.server.members.planFullAskOwner": {
+    one: "Het abonnement van deze server staat {count} lid toe, inclusief de eigenaar. Vraag de eigenaar het abonnement te wijzigen om meer mensen uit te nodigen.",
+    other:
+      "Het abonnement van deze server staat {count} leden toe, inclusief de eigenaar. Vraag de eigenaar het abonnement te wijzigen om meer mensen uit te nodigen.",
+  },
   "mobile.server.members.inviteUsed": "Uitnodiging geaccepteerd. Het lid is lid geworden van deze server.",
   "mobile.server.members.inviteSent": "Uitnodiging verstuurd naar {email}.",
   "mobile.server.members.permanentCreated":
@@ -607,6 +628,9 @@ export const messages = {
   "mobile.server.settings.signalHomePlaceSaoPaulo": "São Paulo",
   "mobile.server.settings.voiceModelDescription":
     "Agents op deze server gebruiken dit model om het geluid van video’s zonder ondertiteling uit te schrijven.",
+  "mobile.server.settings.voiceLanguageModelOnly":
+    "De taal die je spreekt. Dit model kent alleen deze talen en herkent de taal niet zelf.",
+  "mobile.server.settings.voiceLanguageAutomatic": "De taal die je spreekt. Automatisch herkent hem uit de opname.",
   "mobile.server.settings.voiceModelLoading": "Spraakherkenning laden…",
   "mobile.server.settings.voiceModelLoadFailed": "Kan het spraakherkenningsmodel van de server niet laden.",
   "mobile.server.settings.voiceModelSaveFailed": "Kan het spraakherkenningsmodel niet wijzigen. Probeer het opnieuw.",
@@ -683,6 +707,12 @@ export const messages = {
   "mobile.server.settings.memoryReviewOff": "Uit",
   "mobile.server.settings.memoryReviewTurns": { one: "Elke {count} beurt", other: "Elke {count} beurten" },
   "mobile.server.settings.memoryReviewLoadFailed": "Kan de instelling voor geheugencontrole niet laden.",
+  "mobile.server.settings.skillLimit": "Vaardigheden per agent",
+  "mobile.server.settings.skillLimitDescription": "Hoeveel vaardigheden elke agent op deze server kan hebben.",
+  "mobile.server.settings.skillLimitLoadFailed": "Kan de vaardighedenlimiet van deze server niet laden.",
+  "mobile.server.settings.skillLimitSaveFailed": "Kan de vaardighedenlimiet niet opslaan. Probeer het opnieuw.",
+  "mobile.server.settings.skillLimitUnsupported":
+    "Werk OpenBot bij op deze server om de vaardighedenlimiet hier te wijzigen.",
   "mobile.server.settings.skillLearning": "Vaardigheden leren",
   "mobile.server.settings.skillLearningDescription": "Of agents op deze server wat ze leren als vaardigheden opslaan.",
   "mobile.server.settings.skillLearningAutomatic": "Automatisch",
@@ -815,6 +845,15 @@ export const messages = {
     "“Automatisch” gebruikt de proxy-instellingen van de computer waarop de server draait. Een wijziging sluit de open tabbladen van het profiel.",
   "mobile.server.browserProxies.shareHint": "Deel je computer in de OpenBot-desktop-app om hem te gebruiken.",
   "mobile.server.vault.importFailedTitle": "Kan wachtwoorden niet importeren",
+  "mobile.server.vault.payWithoutAsking": "Betalen zonder vragen",
+  "mobile.server.vault.cardLimitPayment": "Limiet per betaling (USD)",
+  "mobile.server.vault.cardLimitDay": "Limiet per dag (USD)",
+  "mobile.server.vault.cardLimitInvalid": "Voer een bedrag hoger dan 0 in, zoals 50 of 12.50.",
+  "mobile.server.vault.cardLimitOverDay": "Dit is meer dan de daglimiet.",
+  "mobile.server.vault.cardSpent": "{spent} van {limit} vandaag",
+  "mobile.server.vault.cardAsks": "Agents vragen het vóór elke betaling",
+  "mobile.server.vault.fillSitesFooter":
+    "Agents vragen het de eigenaar voordat ze deze kaart op een andere site gebruiken.",
   "mobile.server.route.connectors": "Connectors",
   "mobile.server.connectors.unavailable":
     "Maak verbinding met deze server als eigenaar of beheerder om de connectors te beheren.",
@@ -842,7 +881,7 @@ export const messages = {
   "mobile.server.connectors.bitwarden.title": "Bitwarden",
   "mobile.server.connectors.github.title": "GitHub",
   "mobile.server.connectors.github.description":
-    "Elke agent op {host} kan je GitHub-repository’s, issues en pull requests gebruiken, en gh en git.",
+    "Agents op {host} kunnen je GitHub-repository’s, issues en pull requests gebruiken, en gh en git.",
   "mobile.server.connectors.github.unavailable": "OpenBot op deze server kan GitHub niet verbinden.",
   "mobile.server.connectors.github.connect": "GitHub verbinden",
   "mobile.server.connectors.github.codeTitle": "Typ deze code op GitHub",
@@ -851,6 +890,8 @@ export const messages = {
   "mobile.server.connectors.github.copyAndOpen": "Kopieer code en open GitHub",
   "mobile.server.connectors.github.accountTitle": "Account",
   "mobile.server.connectors.github.connectedAs": "Verbonden als @{login}",
+  "mobile.server.connectors.github.agentsFooter":
+    "Geldt voor de GitHub-tools, gh en git. Een agent kan nog steeds een GitHub-aanmelding vinden die is opgeslagen op de computer waarop hij draait.",
   "mobile.server.connectors.github.chooseRepositories": "Kies repository’s",
   "mobile.server.connectors.github.repositoriesFooter":
     "Agents kunnen alleen de repository’s gebruiken waarop de OpenBot GitHub App is geïnstalleerd.",
@@ -1159,6 +1200,8 @@ export const messages = {
     "Er loopt al een andere koppeling. Wacht tot die klaar is en probeer het dan opnieuw.",
   "mobile.server.connectors.whatsapp.failedUnavailable":
     "OpenBot kan WhatsApp niet bereiken. Controleer de internetverbinding.",
+  "mobile.server.connectors.whatsapp.failedDeclined":
+    "WhatsApp heeft de verbinding van OpenBot niet geaccepteerd. Wacht een paar minuten en probeer het dan opnieuw.",
   "mobile.server.connectors.whatsapp.tryAgain": "Probeer opnieuw",
   "mobile.server.connectors.whatsapp.agentStepDescription":
     "Deze nieuwe agent beantwoordt de berichten voor OpenBot op {number} en op elk nummer dat je later koppelt.",
@@ -1318,6 +1361,7 @@ export const messages = {
   "mobile.server.providers.addAccountWithCode": "Account toevoegen met code",
   "mobile.server.providers.addAccountWithKey": "Account toevoegen met API-sleutel",
   "mobile.server.providers.accountFailedTitle": "Kan het account niet wijzigen",
+  "mobile.server.providers.accountSignInAgain": "Opnieuw inloggen",
   "mobile.server.providers.accountSignInWithCode": "Inloggen met code",
   "mobile.server.providers.accountsKeyHint":
     "Elke agent gebruikt één account. Kies het in de instellingen van de agent. Een nieuw account heeft een API-sleutel van dat account nodig.",
@@ -1412,6 +1456,9 @@ export const messages = {
   "mobile.server.environment.loadFailed": "Kan de variabelen van {name} niet laden.",
   "mobile.server.environment.invalid": "Verbeter eerst de namen.",
   "mobile.server.providers.disconnect": "Ontkoppelen",
+  "mobile.server.providers.deleteTitle": "{name} verwijderen",
+  "mobile.server.providers.deleteBody":
+    "Verwijdert de CLI die OpenBot voor {name} heeft gedownload ({size}). Accounts, aanmeldingen en agents blijven.",
   "mobile.server.providers.disconnectTitle": "{name} ontkoppelen?",
   "mobile.server.providers.disconnectBody":
     "OpenBot meldt {provider} af op de server. De agents wachten tot je {provider} opnieuw koppelt.",
@@ -1451,7 +1498,7 @@ export const messages = {
     "Of gebruik een Anthropic-API-sleutel. Die werkt zonder Claude-abonnement. Anthropic rekent elke aanvraag af op de sleutel.",
   "mobile.server.providers.claudePlanHint": "Voor aanmelden bij Claude is een Claude-abonnement met Claude Code nodig.",
   "mobile.server.providers.museKeyInUse":
-    "Muse gebruikt deze sleutel, niet je login. Verwijder de sleutel om je login te gebruiken.",
+    "Muse Code gebruikt deze sleutel, niet je login. Verwijder de sleutel om je login te gebruiken.",
   "mobile.server.providers.sectionUse": "Gebruik",
   "mobile.server.providers.useProvider": "{name} gebruiken",
   "mobile.server.providers.turnOnToUse": "Zet {name} aan om het te gebruiken.",
@@ -1465,7 +1512,21 @@ export const messages = {
   "mobile.server.acpRegistry.updateFailedTitle": "Kan de agent niet bijwerken",
   "mobile.server.acpRegistry.removeFailedTitle": "Kan de runtime niet verwijderen",
   "mobile.server.acpRegistry.cancelFailedTitle": "Kan de installatie niet annuleren",
+  "mobile.server.customProviders.tooManyModels":
+    "Een endpoint kan niet meer dan {max} modellen hebben. Bewerk dit endpoint en verwijder de modellen die je niet nodig hebt.",
   "mobile.server.customProviders.removeFailedTitle": "Kan het endpoint niet verwijderen",
+  "mobile.server.customProviders.unreadableUnnamed": "Endpoint zonder naam",
+  "mobile.server.customProviders.unreadable":
+    "OpenBot kan dit opgeslagen endpoint niet lezen, dus agents kunnen de modellen ervan niet gebruiken. Verwijder het en voeg het daarna opnieuw toe.",
+  "mobile.server.customProviders.unreadableRemoveBody":
+    "Het opgeslagen adres, de modellen en de API-sleutel worden verwijderd. Je kunt dit niet ongedaan maken.",
+  "mobile.server.customProviders.unreadableList":
+    "OpenBot kan het bestand met je opgeslagen endpoints niet lezen, dus agents kunnen de modellen ervan niet gebruiken. Begin een nieuwe lijst en voeg je endpoints daarna opnieuw toe. OpenBot bewaart het oude bestand.",
+  "mobile.server.customProviders.newList": "Nieuwe lijst beginnen",
+  "mobile.server.customProviders.newListTitle": "Nieuwe lijst beginnen?",
+  "mobile.server.customProviders.newListBody":
+    "De nieuwe lijst is leeg, dus je moet je endpoints en hun API-sleutels opnieuw toevoegen. OpenBot bewaart het oude bestand.",
+  "mobile.server.customProviders.newListFailed": "Kan geen nieuwe lijst beginnen.",
   "mobile.server.mcp.unsupported": "Werk OpenBot bij op deze server om de MCP-servers hier te beheren.",
   "mobile.server.mcp.accessUnsupported": "Werk OpenBot bij op deze server om te kiezen wie de MCP-servers krijgt.",
   "mobile.server.mcp.loading": "MCP-servers laden…",
@@ -1484,7 +1545,7 @@ export const messages = {
   "mobile.server.mcp.stdioDescription": "De server start deze opdracht op de computer van de server.",
   "mobile.server.mcp.httpDescription": "Elke aanbieder kan een HTTP-MCP-server gebruiken.",
   "mobile.server.mcp.providerLimit":
-    "Alleen Claude en Codex: de andere aanbieders krijgen geen server die een werkmap heeft.",
+    "Sommige aanbieders krijgen deze server niet, omdat ze hem niet in een werkmap kunnen starten.",
   "mobile.server.mcp.command": "Opdracht",
   "mobile.server.mcp.commandHint": "Alleen het programma. Zet elk woord daarna in Argumenten.",
   "mobile.server.mcp.arguments": "Argumenten",
@@ -1619,6 +1680,8 @@ export const messages = {
   "mobile.server.planLimits.window.total": "Totaal",
   "mobile.server.planLimits.window.cursorModels": "Cursor-modellen",
   "mobile.server.planLimits.window.otherModels": "Andere modellen",
+  "mobile.server.planLimits.money.balance": "Saldo",
+  "mobile.server.planLimits.money.spentThisMonth": "Deze maand uitgegeven",
   "mobile.server.settings.updates": "Updates",
   "mobile.server.settings.updateAvailable": "Update beschikbaar",
   "mobile.server.route.updates": "Updates",
@@ -1869,6 +1932,8 @@ export const messages = {
   "mobile.server.import.importAgents": "{agents} importeren",
   "mobile.server.import.importBoth": "{agents} en {channels} importeren",
   "mobile.server.import.importing": "Importeren…",
+  "mobile.server.import.waitForResult":
+    "Agenten kunnen al verschijnen voordat OpenBot klaar is met het importeren van bestanden, vaardigheden, herinneringen en kanalen. Wacht op het resultaat. Start de import niet opnieuw.",
   "mobile.server.import.applyFailed": "Het importeren is niet voltooid.",
   "mobile.server.import.duplicatesTitle": "Dubbele agents importeren?",
   "mobile.server.import.duplicatesBody":
@@ -2049,6 +2114,10 @@ export const messages = {
   "mobile.server.dashboard.askUpdatePrompt": "Werk de dashboardkaart ‘{title}’ (ID {id}) bij met actuele gegevens.",
   "mobile.server.dashboard.changeFailed": "De wijziging aan het dashboard is niet opgeslagen.",
   "mobile.server.dashboard.tryAgain": "Probeer het opnieuw.",
+  "mobile.server.dashboard.dataTable": "Datatabel",
+  "mobile.server.dashboard.pageStatic":
+    "Getoond zonder scripts en externe inhoud, omdat externe inhoud uit staat op deze server.",
+  "mobile.server.dashboard.quote": "Citeren",
   "mobile.server.providers.updateAllFailedTitle": "Sommige updates zijn niet gestart",
   "mobile.server.route.googleApps": "Google-apps",
   "mobile.server.googleApps.unsupported":
@@ -2077,6 +2146,7 @@ export const messages = {
   "mobile.server.googleApps.balance": "Saldo",
   "mobile.server.googleApps.addCredits": "Credits toevoegen",
   "mobile.server.googleApps.addCreditsHint": "Verplaats credits van je account naar deze server.",
+  "mobile.server.googleApps.noBuyInApp": "Je kunt geen credits kopen in de app.",
   "mobile.server.googleApps.limitSection": "Maandelijkse creditlimiet",
   "mobile.server.googleApps.limit": "Maandelijkse creditlimiet",
   "mobile.server.googleApps.limitAmount": "Limiet",

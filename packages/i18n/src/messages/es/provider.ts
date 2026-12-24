@@ -150,7 +150,7 @@ export const messages = {
     "{name} ejecuta tus endpoints personalizados. Sus modelos están en la pestaña Personalizado.",
   "provider.picker.showCustomModels": "Ver modelos",
   "provider.picker.museNoModels":
-    "Muse no envió modelos para esta cuenta. Es posible que Muse no esté disponible en el país donde se ejecuta este agente. Elige un modelo de otro proveedor.",
+    "Muse Code no envió modelos para esta cuenta. Es posible que Muse Code no esté disponible en el país donde se ejecuta este agente. Elige un modelo de otro proveedor.",
   "provider.picker.customEmpty":
     "Añade un endpoint compatible con OpenAI: un servidor de modelos en este equipo o cualquier servicio con una URL base y una clave.",
   "provider.picker.customPending":
@@ -163,6 +163,7 @@ export const messages = {
   "provider.picker.usageLimitResets": "{limit} · Se restablece el {time}",
   "provider.picker.usageLimitLabel": "{name}, límite de uso alcanzado",
   "provider.picker.usageLimitResetsLabel": "{name}, límite de uso alcanzado, se restablece el {time}",
+  "provider.picker.thinking": "Razonamiento",
   "provider.picker.effort": "Esfuerzo",
   "provider.picker.effortLabel": "Esfuerzo de razonamiento del agente",
   "provider.picker.effortFixed": "{effort}, fijado por {provider}",
@@ -192,9 +193,9 @@ export const messages = {
   "provider.effort.max": "Máximo",
   "provider.effort.ultra": "Ultra",
   "provider.effort.persistent": "Persistente",
-  "provider.museKey.title": "Clave de API de Meta para Muse",
+  "provider.museKey.title": "Clave de API de Meta para Muse Code",
   "provider.museKey.description":
-    "Guarda una clave de API de Meta en el host o usa la CLI de Muse para iniciar sesión.",
+    "Guarda una clave de API de Meta en el host o usa la CLI de Muse Code para iniciar sesión.",
   "provider.museKey.label": "Clave de API de Meta",
   "provider.geminiKey.title": "Clave de API de Gemini",
   "provider.geminiKey.description":
@@ -308,6 +309,9 @@ export const messages = {
   "provider.account.poolChip": "Grupo",
   "provider.account.poolCount": "Grupo de {accounts}",
   "provider.account.poolInUse": "{pool} · {name} en uso",
+  "provider.settings.defaultModel": "Modelo predeterminado",
+  "provider.settings.defaultModelHint": "Los agentes nuevos empiezan con este modelo.",
+  "provider.settings.useRecommended": "Usar recomendado",
   "provider.settings.accountsPooledDescription": "{count} de {max}. Los agentes comparten estas cuentas.",
   "provider.settings.disconnectTitle": "¿Desconectar {name}?",
   "provider.settings.disconnectOthers":
@@ -324,7 +328,7 @@ export const messages = {
   "provider.settings.claudePlanHint":
     "Para iniciar sesión en Claude se necesita un plan de Claude que incluya Claude Code.",
   "provider.settings.museKeyInUse":
-    "Muse usa esta clave, no tu inicio de sesión. Para usar tu inicio de sesión, elimina la clave.",
+    "Muse Code usa esta clave, no tu inicio de sesión. Para usar tu inicio de sesión, elimina la clave.",
   "provider.settings.versionInstalledByUser": "{version} · instalada por ti",
   "provider.settings.versionDownloaded": "{version} · descargada por OpenBot",
   "provider.settings.otherVersionInstalledByUser": "Sin usar: {version} · instalada por ti",
@@ -410,7 +414,7 @@ export const messages = {
   "provider.settings.deleteOn":
     "Desactiva {name} y elimina la CLI que descargó OpenBot. Las cuentas, los inicios de sesión y los agentes se mantienen.",
   "provider.settings.deleteOff":
-    "Elimina la CLI que OpenBot descargó para {name} ({size}). Las cuentas, los inicios de sesión y los agentes se mantienen.",
+    "Elimina la CLI que OpenBot descargó ({size}). Las cuentas, los inicios de sesión y los agentes se mantienen.",
   "provider.settings.removeDownloadFailed": "No se pudo quitar la descarga.",
   "provider.settings.disconnectLocalOnly":
     "OpenBot cierra la sesión de {provider} en este ordenador. La CLI de {provider} en tu terminal mantiene su propia sesión.",

@@ -61,6 +61,8 @@ export const messages = {
   "mobile.agent.menu.actionFailed": "サーバーがこの操作を完了できませんでした。もう一度お試しください。",
   "mobile.agent.menu.deleteTitle": "{name} を削除しますか？",
   "mobile.agent.menu.deleteBody": "このサーバーからエージェントを削除します。",
+  "mobile.agent.menu.deleteBodyWithProviderHistory":
+    "エージェントとその OpenBot の会話をアプリから削除します。キュー、メモリー、ルーティン、ワークスペースも削除されます。接続した CLI プロバイダーが保存しているチャット履歴も削除されます。Codex はチャットをアーカイブするだけで、プロバイダーの履歴が一部残ることがあります。",
   "mobile.agent.menu.markRead": "既読にする",
   "mobile.agent.menu.markUnread": "未読にする",
   "mobile.agent.menu.mute": "ミュート",
@@ -190,6 +192,8 @@ export const messages = {
   "mobile.agent.record.saveFailed": "変更を保存できませんでした。もう一度お試しください。",
   "mobile.agent.record.testFailed": "テスト実行を開始できませんでした。",
   "mobile.agent.record.memory": "メモリー",
+  "mobile.agent.record.memoryTooLong":
+    "メモリーを{limit}文字以内に短くするか、複数のメモリーに分けてください。これより長いメモリーは保存されません。",
   "mobile.agent.record.deleteMemoryTitle": "メモリーを削除しますか？",
   "mobile.agent.record.deleteMemoryBody": "このメモリーは削除されます。",
   "mobile.agent.record.deleteMemory": "メモリーを削除",
@@ -358,6 +362,8 @@ export const messages = {
   "mobile.agent.runtime.accountApiKey": "APIキー",
   "mobile.agent.runtime.accountUnsupported":
     "このホストでは、リモートデバイスからエージェントのアカウントを変更できません。",
+  "mobile.agent.record.model.agent": "エージェントと同じ ({model}、{effort})",
+  "mobile.agent.record.model.own": "別のモデル",
   "mobile.agent.runtime.model": "モデル",
   "mobile.agent.runtime.reasoning": "推論",
   "mobile.agent.runtime.effort.none": "なし",
@@ -369,6 +375,7 @@ export const messages = {
   "mobile.agent.runtime.effort.max": "最大",
   "mobile.agent.runtime.effort.ultra": "ウルトラ",
   "mobile.agent.runtime.effort.persistent": "持続",
+  "mobile.agent.runtime.effortFixed": "{effort}（{provider} が固定）",
   "mobile.agent.runtime.loadingModels": "モデルを読み込んでいます…",
   "mobile.agent.runtime.noModels": "このプロバイダーで利用できるモデルはありません。",
   "mobile.agent.runtime.searchModels": "モデルを検索",
@@ -418,8 +425,13 @@ export const messages = {
   "mobile.agent.backupModels.intro":
     "{name} が書き始める前に {model} が使用量の上限に達した場合、{name} はどのモデルを使うかを確認します。",
   "mobile.agent.backupModels.introAutomatic":
-    "{model} が使用量または支出の上限に達した場合、{name} は順番の中で最初に使えるモデルに切り替えます。{name} が書き始める前に {model} がプロバイダーのエラーで失敗した場合も切り替えます。",
+    "{model} が使用量または支出の上限に達した場合、{name} は順番の中で最初に使えるモデルに切り替えます。{model} がプロバイダーのエラーで失敗した場合も切り替えることがあります。",
+  "mobile.agent.backupModels.introLowUsage":
+    "{model} の使用量の上限までの残りが {percent} 以下になると、{name} は次のメッセージを順番の中で最初に使えるモデルで始めます。リセット後は {model} に戻ります。{model} がプロバイダーのエラーで失敗した場合も切り替えることがあります。",
   "mobile.agent.backupModels.ask": "切り替える前に確認",
+  "mobile.agent.backupModels.switchAt": "切り替える時点",
+  "mobile.agent.backupModels.switchAtLimit": "上限に達した時",
+  "mobile.agent.backupModels.switchAtPercent": "残り {percent}",
   "mobile.agent.backupModels.order": "順番",
   "mobile.agent.backupModels.empty": "順番は設定されていません。{name} は使えるモデルをすべて表示します。",
   "mobile.agent.backupModels.add": "バックアップモデルを追加",
@@ -437,7 +449,7 @@ export const messages = {
     "作業の開始後に利用上限で {name} が止まると、{name} は順序の中で最初に使えるモデルで同じ作業を続けます。上限が解除されると、またはプロバイダーのエラーから 10 分後に {model} に戻ります。",
   "mobile.agent.busyMessage.label": "作業中",
   "mobile.agent.busyMessage.footer":
-    "エージェントの作業中に届いた、あなたや他のエージェントからのメッセージの扱いです。「キュー」ではターンが終わるまで保持します。「方向を修正」ではターン中にエージェントに渡します。",
+    "エージェントの作業中に届いた、あなたや他のエージェントからのメッセージの扱いです。「キュー」ではターンが終わるまで保持します。「方向を修正」ではターン中にエージェントに渡します。エージェントが別のエージェントの依頼を処理している間は、あなたのメッセージはキューで待機します。",
   "mobile.agent.busyMessage.queue": "キュー",
   "mobile.agent.busyMessage.steer": "方向を修正",
   "mobile.agent.busyMessage.hostDefaultQueue": "ホストの既定 (キュー)",

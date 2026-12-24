@@ -1,5 +1,5 @@
 import { type ChildProcess, spawn } from "node:child_process";
-import { existsSync, mkdirSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, writeFileSync } from "node:fs";
 import { mkdtemp, rm } from "node:fs/promises";
 import { connect } from "node:net";
 import { tmpdir } from "node:os";
@@ -25,6 +25,9 @@ const WAIT_LIMIT_MS = 15_000;
 const WATCH_AFTER_STOP_MS = 2_000;
 const MANY_SESSIONS = 100;
 const CALLS_AFTER_OTHER_TURN_ENDS = 5;
+const SHORT_IDLE_SECONDS = 5;
+const WATCH_IDLE_MS = 40_000;
+const IDLE_LIMIT_ENV = "CUA_DRIVER_RS_SESSION_IDLE_TTL_SECS";
 const MAIN_THREAD = "thread-main";
 const TASK_THREAD = "thread-task";
 
@@ -139,6 +142,71 @@ async function windowTarget(client: Client): Promise<{ pid: number; window_id: n
       : undefined;
     return isDynamicRecord(found) ? { pid: Number(found.pid), window_id: Number(found.window_id) } : null;
   }, "the test window opens");
+}
+
+function unnamedDriverSessions(payload: unknown): number {
+  if (!isDynamicRecord(payload) || !Array.isArray(payload.sessions)) throw new Error("The driver listed no sessions.");
+  return payload.sessions.filter(
+    (entry) => isDynamicRecord(entry) && entry.implicit === true && entry.state === "active",
+  ).length;
+}
+
+function separateRuntime(directory: string, name: string): CuaDriverRuntime {
+  return new CuaDriverRuntime({
+    executable: DRIVER,
+    endpoint: { kind: "unix-socket", directory: join(directory, name) },
+    stateDirectory: join(directory, `${name}-home`),
+    supported: true,
+    hostBundleId: "run.openbot.computer-use-stop-e2e",
+    platform: process.platform,
+    drawsCursor: false,
+  });
+}
+
+async function idleConnectionCase(directory: string) {
+  const runtime = separateRuntime(directory, "i");
+  const idleLimit = process.env[IDLE_LIMIT_ENV];
+  process.env[IDLE_LIMIT_ENV] = String(SHORT_IDLE_SECONDS);
+  try {
+    await Effect.runPromise(runtime.start());
+  } finally {
+    if (idleLimit === undefined) delete process.env[IDLE_LIMIT_ENV];
+    else process.env[IDLE_LIMIT_ENV] = idleLimit;
+  }
+  const reads = new CuaDriverDaemonClient(() => runtime.socketPath());
+  const unnamedSessions = async () => unnamedDriverSessions(await Effect.runPromise(reads.sessions()));
+  const clients: Client[] = [];
+  try {
+    const mixed = await connectAgent(runtime, "agent-mixed");
+    clients.push(mixed);
+    const unnamedOnly = await connectAgent(runtime, "agent-unnamed");
+    clients.push(unnamedOnly);
+    await call(mixed, PROBE_TOOL);
+    await call(unnamedOnly, PROBE_TOOL);
+    const atStart = await unnamedSessions();
+    const deadline = performance.now() + WATCH_IDLE_MS;
+    while (performance.now() < deadline) {
+      await call(mixed, PROBE_TOOL, { session: "work" });
+      await pause(1_000);
+    }
+    return { atStart, afterIdleLimit: await unnamedSessions() };
+  } finally {
+    await Promise.all(clients.map((client) => client.close().catch(() => undefined)));
+    await Effect.runPromise(reads.close()).catch(() => undefined);
+    await Effect.runPromise(runtime.stop());
+  }
+}
+
+async function unnamedRecordingCase(
+  client: Client,
+  target: { pid: number; window_id: number } | null,
+  directory: string,
+): Promise<number | null> {
+  if (!target) return null;
+  await call(client, "start_recording", { output_dir: directory });
+  await call(client, "click", { ...target, x: 200, y: 200, session: "recorded" });
+  await call(client, "stop_recording");
+  return readdirSync(directory).filter((name) => name.startsWith("turn-")).length;
 }
 
 async function pipelinedCallsCase(
@@ -257,6 +325,7 @@ async function namedSessionCases(runtime: CuaDriverRuntime, directory: string) {
     const sharedNameWorks = await call(stopped, PROBE_TOOL, read);
 
     const pipelinedCalls = await pipelinedCallsCase(runtime, stoppedId, target);
+    const recordedNamedActions = await unnamedRecordingCase(stopped, target, join(directory, "unnamed"));
 
     const borrowed = await call(stopped, PROBE_TOOL, work);
     await call(other, "start_recording", { ...work, output_dir: join(directory, "borrowed") });
@@ -297,6 +366,7 @@ async function namedSessionCases(runtime: CuaDriverRuntime, directory: string) {
       ownRecording: { started: ownRecords.ok, endedByStop: ownRecordingAfterStop.text.includes("disabled") },
       worksAfterStopDuringCall: afterRunningCall,
       pipelinedCalls: pipelinedCalls ?? "not run: needs Linux",
+      recordedNamedActions: recordedNamedActions ?? "not run: needs Linux",
       refusedNameStaysEnded: !refusedNameStaysEnded.ok,
       twoProcesses: {
         recording: sharedNameRecords.ok && recordingBeforeStop.text.includes("enabled"),
@@ -332,6 +402,7 @@ function namedSessionFailures(cases: Awaited<ReturnType<typeof namedSessionCases
     !cases.refusedDuringTheStop && "a named call was not refused during the stop",
     !cases.namedSessionWorks.ok && `the named session stays ended: ${cases.namedSessionWorks.text}`,
     !cases.unnamedSessionWorks.ok && "the unnamed session stays ended",
+    cases.recordedNamedActions === 0 && "a recording with no session name lost the action of a named session",
     !cases.newNameWorks.ok && "a new session name is refused",
     !cases.endedByAgentStaysEnded && "a stop started a session that the agent ended",
     !cases.endedByAgentStartsAgain && "the agent cannot start its ended session again",
@@ -358,6 +429,81 @@ function namedSessionFailures(cases: Awaited<ReturnType<typeof namedSessionCases
       "a stop during two pipelined calls left the session ended",
     !cases.worksAfterStopDuringCall.ok &&
       `the session stays ended after a stop during a call: ${cases.worksAfterStopDuringCall.text}`,
+  ].filter((failure): failure is string => typeof failure === "string");
+}
+
+async function sessionToolsCase(directory: string) {
+  const runtime = separateRuntime(directory, "s");
+  await Effect.runPromise(runtime.start());
+  const id = "agent-session-tools";
+  const client = await connectAgent(runtime, id);
+  const lastCallAt = () => runtime.computerUseSessions().find((session) => session.agentId === id)?.lastCallAt ?? null;
+  try {
+    await call(client, PROBE_TOOL);
+    const afterProbe = lastCallAt();
+    await pause(20);
+    const listed = await call(client, "list_sessions");
+    const afterList = lastCallAt();
+    const ended = await call(client, "end_session");
+    const afterEnd = lastCallAt();
+    await call(client, "list_sessions");
+    const started = await call(client, "start_session");
+    const afterStart = lastCallAt();
+    const probedAgain = await call(client, PROBE_TOOL);
+    const activeAfterNextProbe = lastCallAt() !== null;
+    await call(client, "end_session");
+    const lastPid = () => runtime.computerUseSessions().find((session) => session.agentId === id)?.action?.pid ?? null;
+    await call(client, PROBE_TOOL, { session: "one", pid: 43_001 });
+    await call(client, PROBE_TOOL, { session: "two", pid: 43_002 });
+    await call(client, "end_session", { session: "two" });
+    const pidAfterFirstEnd = lastPid();
+    const sharedPidAfterFirstEnd = runtime.lastAction(targetWindow.COMPUTER_USE_ACTION_MAX_AGE_MS)?.pid ?? null;
+    await call(client, "end_session", { session: "one" });
+    const activeAfterBothEnd = lastCallAt() !== null;
+    await call(client, "start_session");
+    await call(client, PROBE_TOOL);
+    await call(client, PROBE_TOOL, { session: "three", pid: 43_003 });
+    await call(client, "end_session", { session: "three" });
+    const activeAfterUnnamedRead = lastCallAt() !== null;
+    await call(client, "get_session", { session: "three" });
+    const activeAfterGetSession = lastCallAt() !== null;
+    const refused = await call(client, PROBE_TOOL, { session: "three", pid: 43_003 });
+    return {
+      callsWorked: [listed, ended, started, probedAgain].every((answer) => answer.ok),
+      activeAfterProbe: afterProbe !== null,
+      listKeepsLastCallTime: afterList === afterProbe,
+      activeAfterEnd: afterEnd !== null,
+      activeAfterStart: afterStart !== null,
+      activeAfterNextProbe,
+      otherSessionKeepsItsApp: pidAfterFirstEnd === 43_001,
+      sharedOutlineKeepsEndedApp: sharedPidAfterFirstEnd === 43_002,
+      activeAfterBothEnd,
+      activeAfterUnnamedRead,
+      activeAfterGetSession,
+      endedSessionRefusesCalls: !refused.ok,
+      activeAfterRefusedCall: lastCallAt() !== null,
+    };
+  } finally {
+    await client.close().catch(() => undefined);
+    await Effect.runPromise(runtime.stop());
+  }
+}
+
+function sessionToolsFailures(result: Awaited<ReturnType<typeof sessionToolsCase>>): string[] {
+  return [
+    !result.callsWorked && "a session tool failed",
+    !result.activeAfterProbe && "a call did not show the agent as active",
+    !result.listKeepsLastCallTime && "list_sessions counted as Computer Use activity",
+    result.activeAfterEnd && "the agent stayed active after its end_session",
+    result.activeAfterStart && "start_session counted as Computer Use activity",
+    !result.activeAfterNextProbe && "a call after end_session did not show the agent as active",
+    !result.otherSessionKeepsItsApp && "the end of one session cleared another live session of the agent",
+    result.sharedOutlineKeepsEndedApp && "the shared outline kept the app of the ended session",
+    result.activeAfterBothEnd && "the agent stayed active after the end of both sessions",
+    result.activeAfterUnnamedRead && "a read with no session name kept the agent active after its end_session",
+    result.activeAfterGetSession && "get_session counted as Computer Use activity",
+    !result.endedSessionRefusesCalls && "the driver accepted a call in an ended session",
+    result.activeAfterRefusedCall && "a call that the driver refused kept the agent active",
   ].filter((failure): failure is string => typeof failure === "string");
 }
 
@@ -529,7 +675,11 @@ async function main(): Promise<void> {
       "Agent A works again after its stopped turn ends",
     );
 
-    const namedSessions = await namedSessionCases(runtime, directory);
+    const [namedSessions, sessionTools, idleConnection] = await Promise.all([
+      namedSessionCases(runtime, directory),
+      sessionToolsCase(directory),
+      idleConnectionCase(directory),
+    ]);
 
     const report = {
       createdAt: new Date().toISOString(),
@@ -571,6 +721,8 @@ async function main(): Promise<void> {
         doesNothing: idleStopCalls.every((call) => call.ok),
       },
       namedSessions,
+      sessionTools,
+      idleConnection,
       calls: Object.fromEntries(
         agents.map((agent) => [
           agent.name,
@@ -598,6 +750,10 @@ async function main(): Promise<void> {
       !report.stopWithNoRunningTurn.doesNothing && "a stop with no running turn refused calls",
       report.stop.otherAgentFailedCallsAfterStop > 0 && "the other agent failed after the stop",
       ...namedSessionFailures(namedSessions),
+      ...sessionToolsFailures(sessionTools),
+      idleConnection.atStart !== 2 && "the two connections did not start a session with no name",
+      idleConnection.afterIdleLimit === 0 && "the session of a connection ended while a named session of it worked",
+      idleConnection.afterIdleLimit > 1 && "the session of an idle connection did not end",
     ].filter((failure): failure is string => typeof failure === "string");
     if (failures.length > 0) throw new Error(`Computer Use stop E2E failed: ${failures.join("; ")}`);
   } finally {

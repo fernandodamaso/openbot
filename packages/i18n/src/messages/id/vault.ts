@@ -153,6 +153,14 @@ export const messages = {
   "vault.twoStep.checkIntro":
     "Masukkan kode ini di {site} untuk menyelesaikan penyiapan. Saat situs menerimanya, pilih Selesai.",
   "vault.twoStep.checkHint": { other: "Kode berubah setiap {count} detik. Situs juga menerima kode sebelumnya." },
+  "vault.cardLimit.payment": "Batas per pembayaran (USD)",
+  "vault.cardLimit.day": "Batas per hari (USD)",
+  "vault.cardLimit.overDay": "Ini lebih dari batas harian.",
+  "vault.cardLimit.underPayment": "Ini kurang dari pembayaran ini.",
+  "vault.cardPayment.title": "Bayar {amount} ke {site}?",
+  "vault.cardPayment.noAmount": "Bayar {site}?",
+  "vault.cardPayment.alwaysBody":
+    "Agen memakai {card} di {site} dan situs lain yang disetujui tanpa bertanya, hingga batas ini. Untuk pembayaran lain, agen tetap meminta izin Anda di obrolan.",
   "vault.twoStep.theSite": "situs tersebut",
   "vault.near.tab": "Kripto",
   "vault.near.name": "Dompet kripto",

@@ -129,6 +129,9 @@ export const messages = {
   "agent.error.providerNamed": "Kesalahan {provider}",
   "agent.modelSwitch.toastTitle": "{agent} beralih ke {model}",
   "agent.modelSwitch.toastBody": "Terjadi kesalahan penyedia pada model sebelumnya.",
+  "agent.modelSwitch.toastBodyReturns": {
+    other: "Terjadi kesalahan penyedia pada model sebelumnya. Beralih kembali dalam sekitar {count} menit.",
+  },
   "agent.modelSwitch.toastBodyNoLicense": "Menurut Google, akun Anda tidak dapat menggunakan model sebelumnya.",
   "agent.modelSwitch.showError": "Tampilkan kesalahan",
   "agent.color.red": "Merah",

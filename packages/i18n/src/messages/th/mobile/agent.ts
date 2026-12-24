@@ -60,6 +60,8 @@ export const messages = {
   "mobile.agent.menu.actionFailed": "เซิร์ฟเวอร์ดำเนินการนี้ไม่สำเร็จ ลองอีกครั้ง",
   "mobile.agent.menu.deleteTitle": "ลบ {name} ไหม",
   "mobile.agent.menu.deleteBody": "การดำเนินการนี้จะนำเอเจนต์ออกจากเซิร์ฟเวอร์นี้",
+  "mobile.agent.menu.deleteBodyWithProviderHistory":
+    "การดำเนินการนี้จะนำเอเจนต์และบทสนทนา OpenBot ของเอเจนต์ออกจากแอป คิว ความจำ งานประจำ และเวิร์กสเปซของเอเจนต์จะถูกลบ ประวัติแชทที่ผู้ให้บริการ CLI ที่เชื่อมต่อเก็บไว้จะถูกลบด้วย Codex จะเก็บแชทไว้ในคลังเท่านั้น และประวัติบางส่วนของผู้ให้บริการอาจยังอยู่",
   "mobile.agent.menu.markRead": "ทำเครื่องหมายว่าอ่านแล้ว",
   "mobile.agent.menu.markUnread": "ทำเครื่องหมายว่ายังไม่อ่าน",
   "mobile.agent.menu.mute": "ปิดเสียง",
@@ -186,6 +188,8 @@ export const messages = {
   "mobile.agent.record.saveFailed": "บันทึกการเปลี่ยนแปลงไม่สำเร็จ ลองอีกครั้ง",
   "mobile.agent.record.testFailed": "เริ่มการทดสอบไม่สำเร็จ",
   "mobile.agent.record.memory": "ความจำ",
+  "mobile.agent.record.memoryTooLong":
+    "ย่อความจำให้เหลือไม่เกิน {limit} ตัวอักษร หรือแบ่งเป็นหลายความจำ ความจำที่ยาวกว่านี้จะไม่ถูกบันทึก",
   "mobile.agent.record.deleteMemoryTitle": "ลบความจำไหม",
   "mobile.agent.record.deleteMemoryBody": "ความจำนี้จะถูกนำออก",
   "mobile.agent.record.deleteMemory": "ลบความจำ",
@@ -345,6 +349,8 @@ export const messages = {
   "mobile.agent.runtime.accountApiKeyNumbered": "คีย์ API {number}",
   "mobile.agent.runtime.accountApiKey": "คีย์ API",
   "mobile.agent.runtime.accountUnsupported": "โฮสต์นี้เปลี่ยนบัญชีของเอเจนต์จากอุปกรณ์ระยะไกลไม่ได้",
+  "mobile.agent.record.model.agent": "เหมือนเอเจนต์ ({model}, {effort})",
+  "mobile.agent.record.model.own": "โมเดลอื่น",
   "mobile.agent.runtime.model": "โมเดล",
   "mobile.agent.runtime.reasoning": "การใช้เหตุผล",
   "mobile.agent.runtime.effort.none": "ไม่มี",
@@ -356,6 +362,7 @@ export const messages = {
   "mobile.agent.runtime.effort.max": "สูงสุด",
   "mobile.agent.runtime.effort.ultra": "อัลตรา",
   "mobile.agent.runtime.effort.persistent": "ต่อเนื่อง",
+  "mobile.agent.runtime.effortFixed": "{effort} กำหนดโดย {provider}",
   "mobile.agent.runtime.loadingModels": "กำลังโหลดโมเดล…",
   "mobile.agent.runtime.noModels": "ไม่มีโมเดลสำหรับผู้ให้บริการนี้",
   "mobile.agent.runtime.searchModels": "ค้นหาโมเดล",
@@ -399,8 +406,13 @@ export const messages = {
   "mobile.agent.backupModels.valueCount": { other: "{mode} · {count}" },
   "mobile.agent.backupModels.intro": "เมื่อ {model} ถึงขีดจำกัดการใช้งานก่อนที่ {name} จะเริ่มเขียน {name} จะถามคุณว่าจะใช้โมเดลใด",
   "mobile.agent.backupModels.introAutomatic":
-    "เมื่อ {model} ถึงขีดจำกัดการใช้งานหรือขีดจำกัดค่าใช้จ่าย {name} จะเปลี่ยนไปใช้โมเดลแรกที่พร้อมใช้งานตามลำดับ {name} จะเปลี่ยนด้วยเมื่อ {model} ล้มเหลวเพราะข้อผิดพลาดของผู้ให้บริการก่อนที่ {name} จะเริ่มเขียน",
+    "เมื่อ {model} ถึงขีดจำกัดการใช้งานหรือขีดจำกัดค่าใช้จ่าย {name} จะเปลี่ยนไปใช้โมเดลแรกที่พร้อมใช้งานตามลำดับ {name} อาจเปลี่ยนด้วยเมื่อ {model} ล้มเหลวเพราะข้อผิดพลาดของผู้ให้บริการ",
+  "mobile.agent.backupModels.introLowUsage":
+    "เมื่อ {model} เหลือขีดจำกัดการใช้งาน {percent} หรือน้อยกว่า {name} จะเริ่มข้อความถัดไปด้วยโมเดลแรกที่ใช้ได้ตามลำดับ และจะกลับไปใช้ {model} หลังจากรีเซ็ต {name} อาจเปลี่ยนด้วยเมื่อ {model} ล้มเหลวเพราะข้อผิดพลาดจากผู้ให้บริการ",
   "mobile.agent.backupModels.ask": "ถามก่อนเปลี่ยน",
+  "mobile.agent.backupModels.switchAt": "เปลี่ยนเมื่อ",
+  "mobile.agent.backupModels.switchAtLimit": "ถึงขีดจำกัด",
+  "mobile.agent.backupModels.switchAtPercent": "เหลือ {percent}",
   "mobile.agent.backupModels.order": "ลำดับ",
   "mobile.agent.backupModels.empty": "ยังไม่ได้ตั้งลำดับ {name} จะเสนอทุกโมเดลที่พร้อมใช้งาน",
   "mobile.agent.backupModels.add": "เพิ่มโมเดลสำรอง",
@@ -418,7 +430,7 @@ export const messages = {
     "เมื่อขีดจำกัดการใช้งานหยุด {name} หลังจากเริ่มทำงานแล้ว {name} จะทำงานเดิมต่อบนโมเดลแรกที่พร้อมใช้งานตามลำดับ และกลับไปใช้ {model} เมื่อขีดจำกัดสิ้นสุด หรือ 10 นาทีหลังจากข้อผิดพลาดของผู้ให้บริการ",
   "mobile.agent.busyMessage.label": "ระหว่างทำงาน",
   "mobile.agent.busyMessage.footer":
-    "สิ่งที่ข้อความจากคุณหรือเอเจนต์อื่นจะทำเมื่อมาถึงระหว่างที่เอเจนต์ทำงาน “เข้าคิว” จะเก็บข้อความไว้จนรอบจบ “ปรับทิศทาง” จะส่งข้อความให้เอเจนต์ระหว่างรอบ",
+    "สิ่งที่ข้อความจากคุณหรือเอเจนต์อื่นจะทำเมื่อมาถึงระหว่างที่เอเจนต์ทำงาน “เข้าคิว” จะเก็บข้อความไว้จนรอบจบ “ปรับทิศทาง” จะส่งข้อความให้เอเจนต์ระหว่างรอบ ระหว่างที่เอเจนต์ทำคำขอของเอเจนต์อื่น ข้อความของคุณจะรออยู่ในคิว",
   "mobile.agent.busyMessage.queue": "เข้าคิว",
   "mobile.agent.busyMessage.steer": "ปรับทิศทาง",
   "mobile.agent.busyMessage.hostDefaultQueue": "ค่าเริ่มต้นของโฮสต์ (เข้าคิว)",

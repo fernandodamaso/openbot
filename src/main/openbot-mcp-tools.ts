@@ -3,6 +3,7 @@ import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
 import { INPUT_LIMITS } from "@openbot/contracts/input-limits";
 import type { AgentSummary, AttachmentSummary, McpServerConfig, QueueDelivery } from "@openbot/contracts/ipc";
+import type { McpLinkIssue } from "@openbot/contracts/openbot-mcp";
 import { containsSecret, redactText, toLogValue } from "@openbot/logging";
 import { Effect, Result } from "effect";
 import { z } from "zod";
@@ -56,6 +57,7 @@ export interface OpenBotMcpOptions {
     AgentService,
     | "listAgents"
     | "listQueue"
+    | "isDeletingAgent"
     | "startTask"
     | "sendMessage"
     | "stopTask"
@@ -88,7 +90,9 @@ export interface OpenBotMcpOptions {
   removeServer?: AgentService["removeMcpServer"];
   listServers?: () => McpServerConfig[];
   hostId?: () => string | null;
-  linkRequest?: (hostId: string, body: string) => Effect.Effect<McpLinkResponse, unknown>;
+  checkLink?: (own: string, peer: string) => Effect.Effect<McpLinkIssue | null>;
+  linkConnect?: (hostId: string, joinExpiringSession: boolean) => Effect.Effect<void, unknown>;
+  linkRequest?: (hostId: string, body: string, joinExpiringSession: boolean) => Effect.Effect<McpLinkResponse, unknown>;
 }
 
 export type McpLinkResponse = { status: number; body: string };
@@ -287,7 +291,8 @@ export class OpenBotMcpTools {
     server.registerTool(
       "list_agents",
       {
-        description: "Search permitted agents by name, title, description or published skill.",
+        description:
+          "Search permitted agents by name, title, description or published skill. An agent with deleting true accepts no tasks.",
         inputSchema: z.strictObject({ query: z.string().max(256).optional() }),
         annotations: readOnly,
       },
@@ -303,6 +308,7 @@ export class OpenBotMcpTools {
               description: redactText(agent.description),
               skills: agent.marketplaceSource?.skillIds ?? [],
               busy: agents.listQueue(agent.id).deliveries.some((item) => running(item.status)),
+              ...(agents.isDeletingAgent(agent.id) ? { deleting: true } : {}),
               activeTasks: pending.filter((item) => item.recipientAgentId === agent.id).length,
             }));
             return result({

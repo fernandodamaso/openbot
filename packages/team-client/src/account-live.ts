@@ -32,6 +32,9 @@ export const ACCOUNT_LIVE_RETRY_LIMIT = 12;
 export const ACCOUNT_LIVE_RECONNECT_SPREAD_MS = 30_000;
 export const ACCOUNT_LIVE_REPLACED_RETRY_MS = 10 * 60_000;
 export const ACCOUNT_LIVE_WAKE_AFTER_MS = 30_000;
+const RESUME_GAP_MIN_MS = 2_000;
+const RESUME_GAP_MAX_MS = 60_000;
+const AWAY_MIN_MS = 10_000;
 export const ACCOUNT_LIVE_CHECK_INTERVAL_MS = 60 * 60_000;
 export const ACCOUNT_LIVE_TICKET_LIMIT_MS = 3_000;
 export const ACCOUNT_LIVE_TICKETS_IN_FLIGHT = 8;
@@ -132,11 +135,14 @@ export function startAccountLiveClient(options: AccountLiveClientOptions): Accou
   let exhausted = false;
   let retryTimer: Timer | null = null;
   let retryAt = 0;
+  let backoffUntil = 0;
   let retryNotBefore = 0;
   let initialStateTimer: Timer | null = null;
   let pingTimer: Timer | null = null;
   let pongTimer: Timer | null = null;
   let lastAttemptAt = 0;
+  let suspendedAt = 0;
+  let resumeGapMs = 0;
   let features: ReadonlySet<AccountLiveFeature> = new Set();
   let requestSequence = 0;
   const pendingTickets = new Map<string, Pending<RemoteSessionTicket>>();
@@ -202,6 +208,7 @@ export function startAccountLiveClient(options: AccountLiveClientOptions): Accou
   };
 
   const retryOrStop = (delayMs: number) => {
+    backoffUntil = Date.now() + delayMs;
     if (failures < ACCOUNT_LIVE_RETRY_LIMIT) {
       scheduleRetry(delayMs);
       return;
@@ -216,6 +223,18 @@ export function startAccountLiveClient(options: AccountLiveClientOptions): Accou
     exhausted = false;
     failures = ACCOUNT_LIVE_RETRY_LIMIT - 1;
     connect();
+  };
+
+  const nextResumeGap = (): number => {
+    const openedForMs = suspendedAt - lastAttemptAt;
+    if (openedForMs >= RESUME_GAP_MAX_MS) return 0;
+    return Math.min(RESUME_GAP_MAX_MS, Math.max(RESUME_GAP_MIN_MS, resumeGapMs * 2));
+  };
+
+  const resumeWait = (): number => {
+    const now = Date.now();
+    const sinceAttempt = Math.max(0, now - lastAttemptAt);
+    return Math.max(failures > 0 ? backoffUntil - now : 0, resumeGapMs - sinceAttempt);
   };
 
   function drop(current: AccountLiveSocket, code: number, retryAfterMs = 0) {
@@ -386,20 +405,24 @@ export function startAccountLiveClient(options: AccountLiveClientOptions): Accou
     suspend() {
       if (stopped || suspended) return;
       suspended = true;
+      suspendedAt = Date.now();
       clearTimer(retryTimer);
       retryTimer = null;
       const current = socket;
-      if (current) drop(current, 1000);
+      if (!current) return;
+      resumeGapMs = nextResumeGap();
+      drop(current, 1000);
     },
     resume() {
       if (stopped || !suspended) return;
       suspended = false;
+      if (Date.now() - suspendedAt >= AWAY_MIN_MS) resumeGapMs = 0;
       if (exhausted) {
         retryAfterLimit();
         return;
       }
-      const wait = retryAt - Date.now();
-      if (failures > 0 && wait > 0) scheduleRetry(wait);
+      const wait = resumeWait();
+      if (wait > 0) scheduleRetry(wait);
       else connect();
     },
     stop() {

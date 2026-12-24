@@ -22,7 +22,7 @@ import { channelMemoriesPort } from "../conversation/memories-port";
 import { desktopEventRoutinesApi } from "../conversation/routine-webhooks-api";
 import { channelRoutinesPort, eventRoutinesPort } from "../conversation/routines-port";
 import { ChannelEditor } from "./ChannelEditor";
-import { channelWaitMessageId, stoppedChannelTasks } from "./channel-conversation-rows";
+import { channelWaitMessageId, stoppedChannelTasks, withRootHandoffs } from "./channel-conversation-rows";
 import { localChannelFolderCalls, remoteChannelFolderCalls } from "./channel-folders-port";
 import { useChannels } from "./channels-context";
 
@@ -40,6 +40,14 @@ function useOpenChannel(channelId: string) {
   const channels = useChannels();
   return () => {
     const page = channels.state.page;
+    return page?.channel.id === channelId ? page : null;
+  };
+}
+
+function useChannelSettings(channelId: string) {
+  const channels = useChannels();
+  return () => {
+    const page = channels.settingsPage();
     return page?.channel.id === channelId ? page : null;
   };
 }
@@ -187,10 +195,18 @@ export function ChannelErrorNotice() {
   );
 }
 
-export function ChannelHeaderTitle(props: { channelId: string; onOpenSettings: () => void }) {
+export function ChannelHeaderTitle(props: {
+  channelId: string;
+  onOpenSettings: () => void;
+  onOpenChat?: (() => void) | undefined;
+  selected?: boolean | undefined;
+}) {
   const channels = useChannels();
   const { t } = useText();
-  const page = useOpenChannel(props.channelId);
+  const open = useOpenChannel(props.channelId);
+  const page = () => (open() ? channels.settingsPage() : null);
+  const tab = () => (props.selected === undefined ? undefined : "");
+  const selected = () => (props.selected ? "" : undefined);
   return (
     <Show when={page()}>
       {(current) => (
@@ -198,9 +214,11 @@ export function ChannelHeaderTitle(props: { channelId: string; onOpenSettings: (
           variant="ghost"
           size="sm"
           class="conversation-title channel-title no-drag"
-          aria-label={t("channel.settings.title")}
-          onClick={props.onOpenSettings}
-          disabled={current().channel.archived}
+          data-tab={tab()}
+          data-selected={selected()}
+          aria-label={props.onOpenChat ? t("conversation.header.mainChat") : t("channel.settings.title")}
+          onClick={() => (props.onOpenChat ?? props.onOpenSettings)()}
+          disabled={current().channel.archived && !props.onOpenChat}
         >
           <ChannelAvatar
             members={current().channel.members}
@@ -222,7 +240,8 @@ export function ChannelHeaderTitle(props: { channelId: string; onOpenSettings: (
 
 export function ChannelEmptyState(props: { channelId: string }) {
   const channels = useChannels();
-  const page = useOpenChannel(props.channelId);
+  const open = useOpenChannel(props.channelId);
+  const page = () => (open() ? channels.settingsPage() : null);
   return (
     <Show when={page()}>
       {(current) => (
@@ -307,9 +326,10 @@ export function ChannelAboveComposer(props: { channelId: string; limitWaits: Lim
             pending={channels.state.pending}
             agents={channels.agents()}
             scheduled={scheduled(current())}
-            activity={current()
-              .tasks.filter((task) => task.retry || task.error)
-              .reverse()}
+            activity={withRootHandoffs(
+              current(),
+              current().tasks.filter((task) => task.retry || task.error),
+            ).reverse()}
             onRetry={(taskId, revision, type) =>
               channels.command({ type, taskId, revision, channelId: props.channelId, operationId: crypto.randomUUID() })
             }
@@ -317,6 +337,7 @@ export function ChannelAboveComposer(props: { channelId: string; limitWaits: Lim
             name={name}
             onResume={resumeTask}
             onCancel={onCancel()}
+            assignmentLimit={channels.assignmentLimitSettings(current().channel)}
           />
         </>
       )}
@@ -390,7 +411,7 @@ export function ChannelSettingsPane(
   createEffect(panelWidth, (width) => {
     props.onWidthChange(width);
   });
-  const page = useOpenChannel(props.channelId);
+  const page = useChannelSettings(props.channelId);
   createEffect(
     () => page()?.channel.archived === true,
     (archived) => {

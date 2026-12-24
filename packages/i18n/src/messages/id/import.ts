@@ -72,6 +72,8 @@ export const messages = {
   "import.review.selected": "{selected} dari {total} dipilih",
   "import.review.importItem": "Impor {name}",
   "import.review.importing": "Mengimpor…",
+  "import.review.waitForResult":
+    "Agen dapat muncul sebelum OpenBot selesai mengimpor file, keahlian, memori, dan saluran. Tunggu hasilnya. Jangan mulai impor lagi.",
   "import.review.channelNeedsMember": "Pilih minimal satu agennya untuk mengimpor.",
   "import.review.channelWithout": "Diimpor tanpa {names}.",
   "import.review.nameExists": "Agen bernama {name} sudah ada. Impor menambahkan agen lain dengan nama yang sama.",
@@ -102,6 +104,8 @@ export const messages = {
   "import.source.grokNote": "Di cloud. Agen ekspor di sana membuat file .zip.",
   "import.source.transfer": "Komputer OpenBot lain",
   "import.source.transferNote": "Gunakan Transfer untuk memindahkan agen dan pengaturan bersamaan.",
+  "import.hermes.waitForResult":
+    "Agen dapat muncul sebelum OpenBot selesai mengimpor keahlian dan memori. Tunggu hasilnya. Jangan mulai impor lagi.",
   "import.hermes.reading": "Membaca profil Hermes…",
   "import.hermes.readFailed": "Folder Hermes tidak dapat dibaca",
   "import.hermes.notFound": "Tidak ada profil Hermes di komputer ini",

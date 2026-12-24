@@ -63,6 +63,7 @@ import {
   outboxRetriesSpent,
   outboxRetryAt,
 } from "./host-truth-outbox";
+import { hostTruthSourceOn } from "./host-truth-source";
 import { countObjectCall } from "./object-call-counts";
 import { OBJECT_RESTORE_RESTART, type ObjectRestorePoint, objectRestorePoint } from "./object-restore-point";
 import { observedD1, primaryD1, replicaD1 } from "./observed-d1";
@@ -359,6 +360,12 @@ export class HostState extends DurableObject<WorkerBindings> {
 
   #credentialCheck(hostId: string, credential: string): Effect.Effect<HostLiveCredentialCheck> {
     return Effect.suspend(() => {
+      const truth = hostTruthSourceOn(this.env) ? this.#hostTables().truth.read() : null;
+      if (truth?.state === "deleted") return Effect.succeed<HostLiveCredentialCheck>("invalid");
+      if (truth?.state === "valid") {
+        const stored = truth.host.machine_token_hash;
+        return Effect.succeed<HostLiveCredentialCheck>(stored && sameHash(stored, credential) ? "valid" : "invalid");
+      }
       const now = Date.now();
       const checked = this.#checkedCredential;
       if (

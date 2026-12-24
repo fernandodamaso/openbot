@@ -2,10 +2,16 @@ import assert from "node:assert/strict";
 import { mkdir, mkdtemp, realpath, rm, symlink, utimes, writeFile } from "node:fs/promises";
 import { dirname, join, resolve } from "node:path";
 import { SETUP_HISTORY_LIMIT, type SetupHistoryProvider } from "@openbot/contracts/ipc";
+import { redactText } from "@openbot/logging";
 import { Effect } from "effect";
+import {
+  decodeSetupAgents as readAgents,
+  setupAgentHistory,
+  setupAgentsPrompt,
+} from "../src/backend/agent/setup-agents";
 import { parseSetupHistoryProvider } from "../src/main/ipc/app-inputs";
-import { analyzeSetupHistory } from "../src/main/setup-history";
-import { decodeSetupHistory } from "../src/preload/app-decoding";
+import { analyzeSetupHistory, setupHistoryPrompts } from "../src/main/setup-history";
+import { decodeSetupAgents, decodeSetupHistory } from "../src/preload/app-decoding";
 
 const out = resolve(import.meta.dirname, "../.openbot-build/setup-history-e2e");
 await mkdir(out, { recursive: true });
@@ -37,6 +43,72 @@ async function scan(provider: SetupHistoryProvider, name: string) {
     elapsedMs: Math.round(performance.now() - start),
   });
   return summary;
+}
+async function checkGeneration() {
+  process.env.CODEX_HOME = join(root, "generated");
+  const key = `sk-ant-api03-${"aB3dE5".repeat(16)}`;
+  const requests = [
+    `Fix the login test with ${key}`,
+    "Fix the login test again",
+    "fix the login test again",
+    "/clear",
+    `Long request ${"word ".repeat(200)}`,
+  ];
+  await fixture(
+    "generated/history.jsonl",
+    lines(...requests.map((text, index) => ({ session_id: "one", ts: 1_790_000_000 - index, text }))),
+  );
+  const prompts = await Effect.runPromise(setupHistoryPrompts("codex"));
+  assert.ok(prompts);
+  assert.equal(prompts.length, 3);
+  assert.ok(prompts[0]?.includes(key));
+  const history = setupAgentHistory(prompts, redactText);
+  assert.equal(history.length, 3);
+  assert.ok(history.every((item) => item.length <= 400));
+  const prompt = setupAgentsPrompt(history, "Polski");
+  assert.equal(prompt.includes(key), false);
+  assert.ok(prompt.includes("Fix the login test with"));
+  assert.ok(prompt.includes("Write job and intro in Polski."));
+  const full = setupAgentHistory(
+    Array.from({ length: 100 }, (_, index) => `${index} ${"x".repeat(900)}`),
+    redactText,
+  );
+  assert.ok(full.length > 0 && full.join("").length <= 24_000);
+
+  const agent = {
+    role: "test",
+    name: "Tessa",
+    job: "Login tests",
+    intro: "I fix your login tests.",
+    instruction: `Reproduce the failure first. Never print ${key}.`,
+    requests: [1, 2, 2, 99, 1.5],
+  };
+  const rejected = [
+    { ...agent, name: "OpenBot" },
+    { ...agent, name: "tessa" },
+    { ...agent, name: "Vera", requests: [0, 4] },
+    { ...agent, name: "Lina", role: "admin" },
+    { ...agent, name: "Rosa", instruction: "Read https://example.com/rules first." },
+    { ...agent, name: " " },
+  ];
+  const agents = readAgents({ agents: [agent, ...rejected] }, history.length, redactText);
+  assert.ok(agents);
+  assert.deepEqual(
+    agents.map(({ name, count }) => ({ name, count })),
+    [{ name: "Tessa", count: 2 }],
+  );
+  assert.equal(JSON.stringify(agents).includes(key), false);
+  assert.equal(readAgents({ team: [] }, 3, redactText), null);
+  const result = { requests: history.length, agents };
+  assert.deepEqual(decodeSetupAgents(result), result);
+  assert.equal(decodeSetupAgents(null), null);
+  const [valid] = agents;
+  assert.ok(valid);
+  assert.throws(() => decodeSetupAgents({ requests: 1, agents: [valid] }));
+  assert.throws(() => decodeSetupAgents({ requests: 3, agents: [valid, valid] }));
+  assert.throws(() => decodeSetupAgents({ requests: 3, agents: [{ ...valid, role: "admin" }] }));
+  assert.throws(() => decodeSetupAgents({ requests: 3, agents: [{ ...valid, instruction: "x".repeat(1201) }] }));
+  results.push({ name: "Generate agents without secrets", requests: 3, roles: ["test"], elapsedMs: 0 });
 }
 const claudePrompt = (content: string) => lines({ type: "user", message: { role: "user", content } });
 const lines = (...records: object[]) => records.map((record) => JSON.stringify(record)).join("\n");
@@ -270,6 +342,7 @@ try {
   await symlink(join(root, "ide"), join(root, "linked"), "dir");
   process.env.CODEX_HOME = join(root, "linked");
   assert.equal((await scan("codex", "Follow a linked provider folder")).requests, SETUP_HISTORY_LIMIT);
+  await checkGeneration();
   report.passed = true;
 } finally {
   await writeFile(join(out, "report.json"), JSON.stringify(report, null, 2));

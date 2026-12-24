@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
-import { writeFileSync } from "node:fs";
+import { rmSync, truncateSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 import type { Locator } from "playwright-core";
 import { checkWorktreeApp } from "./worktree-app-check";
@@ -251,6 +251,30 @@ await checkWorktreeApp("composer-attachments-e2e", { results }, async (page, out
   await removeImages(pickedTarget, "picked.png");
   await pickedTarget.fill("");
   results.push("A copied file from disk survives its removal from the source draft.");
+
+  const refusedPath = resolve(out, "too-large.mov");
+  writeFileSync(refusedPath, "");
+  truncateSync(refusedPath, 101 * 1024 * 1024);
+  const refusedDraft = await freshDraft("Chief");
+  await refusedDraft.fill("Look at my video");
+  const picker = await page.context().newCDPSession(page);
+  const { result: pickerInput } = await picker.send("Runtime.evaluate", {
+    expression: 'document.querySelector("input[data-openbot-attachment-picker]")',
+  });
+  assert(pickerInput.objectId);
+  await picker.send("DOM.setFileInputFiles", { files: [refusedPath], objectId: pickerInput.objectId });
+  await page.getByText("too-large.mov is larger than the 100 MB limit.", { exact: true }).waitFor();
+  const sendButton = page.getByRole("button", { name: "Send message", exact: true });
+  assert.equal(await sendButton.isDisabled(), true);
+  assert.equal(await page.getByRole("button", { name: "Retry too-large.mov", exact: true }).count(), 0);
+  await capture("refused-file");
+  await page.getByRole("button", { name: "Remove too-large.mov", exact: true }).click();
+  await page.waitForFunction(
+    () => document.querySelector<HTMLButtonElement>('button[aria-label="Send message"]')?.disabled === false,
+  );
+  await refusedDraft.fill("");
+  rmSync(refusedPath);
+  results.push("A file over 100 MB shows its reason and holds Send until it is removed.");
   await openAgent("Builder");
 
   const combined = await layout(destination);
@@ -293,7 +317,7 @@ await checkWorktreeApp("composer-attachments-e2e", { results }, async (page, out
   await waitCount(longTarget, 10);
   await caretAtEnd(longTarget);
   await pasteCopy(longTarget, { "text/plain": longText });
-  await page.getByText("Attach up to 10 files.", { exact: true }).waitFor();
+  await page.getByText("You can attach at most 10 files.", { exact: true }).waitFor();
   assert.ok((await layout(longTarget)).endsWith(longText.replace(/\r\n?/gu, "\n")));
   results.push("At the attachment limit, a long text paste shows the error and keeps the text in the message.");
   await capture("long-paste-limit");

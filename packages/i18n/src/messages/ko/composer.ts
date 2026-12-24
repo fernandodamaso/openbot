@@ -37,6 +37,9 @@ export const messages = {
   "composer.usageLimit.creditsResets":
     "{provider} 플랜 한도를 모두 사용했어요. {reset}에 초기화될 때까지 에이전트가 크레딧을 사용해요.",
   "composer.usageLimit.creditsTitle": "크레딧 사용 중",
+  "composer.usageLimit.groupResets": "{provider}의 {group} 한도를 모두 사용했어요. {reset}에 초기화돼요.",
+  "composer.usageLimit.groupSelectModel":
+    "{provider}의 {group} 한도를 모두 사용했어요. 계속하려면 다른 모델을 선택하세요.",
   "composer.usageLimit.resets": "{provider} 한도를 모두 사용했어요. {reset}에 초기화돼요.",
   "composer.usageLimit.selectModel": "{provider} 한도를 모두 사용했어요. 계속하려면 다른 모델을 선택하세요.",
   "composer.usageLimit.title": "사용 한도에 도달했어요",
@@ -107,6 +110,7 @@ export const messages = {
   "composer.upload.cancel": "업로드 취소",
   "composer.upload.uploading": "{name} 업로드 중",
   "composer.upload.progress": "{sent} / {total}",
+  "composer.upload.stalled": "진행이 없어요. 연결을 확인하세요.",
   "composer.upload.failed": "업로드 실패",
   "composer.upload.retry": "{name} 다시 시도",
   "composer.voice.progress": "음성 모델 다운로드 중 {progress}%",
@@ -134,6 +138,7 @@ export const messages = {
   "composer.error.editEnded": "대기열 수정이 끝났어요.",
   "composer.error.keepAttachments": "수정 내용과 함께 이 첨부 파일을 유지할 수 없었어요.",
   "composer.error.attachmentLimit": "파일은 최대 {limit}개까지 첨부할 수 있어요.",
+  "composer.error.folderNotAttached": "폴더는 첨부할 수 없어요: {name}. 폴더 안의 파일을 첨부하세요.",
   "composer.error.queuedUnavailable": "이 대기열 메시지는 더 이상 사용할 수 없어요.",
   "composer.error.holdQueued": "수정을 위해 대기열 메시지를 보류할 수 없었어요.",
   "composer.error.cancelEdit": "대기열 수정을 취소할 수 없었어요. 다시 시도해 주세요.",
@@ -147,6 +152,8 @@ export const messages = {
   "composer.voice.prepareFailed": "음성 모델을 준비할 수 없었어요. 다시 시도해 주세요.",
   "composer.voice.noSpeechRecorded": "녹음된 음성이 없어요.",
   "composer.voice.noSpeechDetected": "감지된 음성이 없어요.",
+  "composer.voice.otherLanguageOffer":
+    "받아쓰기는 영어 등 25개 유럽 언어를 알아들어요. 다른 언어로 말했다면 그 언어를 선택해 주세요. 그러면 받아쓰기가 더 큰 모델({size})을 사용해요.",
   "composer.voice.transcriptTooShort": "이 녹음의 일부만 받아썼어요.",
   "composer.voice.silentMicrophone": "마이크 “{microphone}”에서 소리가 들어오지 않았어요.",
   "composer.voice.silentMicrophoneUnnamed": "마이크에서 소리가 들어오지 않았어요.",

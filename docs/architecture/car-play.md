@@ -45,7 +45,8 @@ if the protected data is readable, as it does for a voice shortcut.
   (`useCarVoiceProfile`); without CarPlay it uses the iPhone profile, as before. GPT live voice does
   not use this voice check, so the car does not use GPT live. When a call with that agent runs
   already, the car shows it and does not start it again. The voice screen follows the call phase.
-  End, Back and a CarPlay disconnect end the call.
+  End, Back, a CarPlay disconnect and a spoken goodbye
+  (`packages/contracts/src/voice-call-ending.ts`) end the call.
 - **Needs you**: the request is read aloud. Allow is on only after the whole request was read and
   only when the request is whole (the watch rule). A question shows its answers in an action sheet.
   A request that the car cannot do (a secret, the browser) is read as such and stays in Needs you.

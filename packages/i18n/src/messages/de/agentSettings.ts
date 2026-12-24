@@ -87,8 +87,13 @@ export const messages = {
   "agentSettings.backupModels.intro":
     "Wenn {model} sein Nutzungslimit erreicht, bevor {name} zu schreiben beginnt, fragt {name} dich, welches Modell verwendet werden soll.",
   "agentSettings.backupModels.introAutomatic":
-    "Wenn {model} sein Nutzungs- oder Ausgabenlimit erreicht, wechselt {name} zum ersten verfügbaren Modell in der Reihenfolge. {name} wechselt auch, wenn {model} mit einem Anbieterfehler scheitert, bevor {name} zu schreiben beginnt.",
+    "Wenn {model} sein Nutzungs- oder Ausgabenlimit erreicht, wechselt {name} zum ersten verfügbaren Modell in der Reihenfolge. {name} kann auch wechseln, wenn {model} mit einem Anbieterfehler scheitert.",
+  "agentSettings.backupModels.introLowUsage":
+    "Wenn von einem Nutzungslimit von {model} noch höchstens {percent} übrig sind, beginnt {name} die nächste Nachricht mit dem ersten verfügbaren Modell in der Reihenfolge. Nach dem Zurücksetzen wechselt {name} zurück zu {model}. {name} kann auch wechseln, wenn {model} mit einem Anbieterfehler scheitert.",
   "agentSettings.backupModels.ask": "Vor dem Wechsel fragen",
+  "agentSettings.backupModels.switchAt": "Wechseln bei",
+  "agentSettings.backupModels.switchAtLimit": "Am Limit",
+  "agentSettings.backupModels.switchAtPercent": "{percent} übrig",
   "agentSettings.backupModels.order": "Reihenfolge",
   "agentSettings.backupModels.listLabel": "Ersatzmodelle in Reihenfolge",
   "agentSettings.backupModels.position": "Ersatzmodell {position}",
@@ -188,8 +193,7 @@ export const messages = {
     "{provider} kann einen laufenden Durchlauf nicht steuern. Während der Arbeit gesendete Nachrichten warten in der Warteschlange.",
   "agentSettings.notificationLevel.title": "Mich benachrichtigen",
   "agentSettings.notificationLevel.server": "Server-Standard ({level})",
-  "agentSettings.notificationLevel.note":
-    "Diese Wahl gilt nur für dich, auf allen deinen Geräten. Ist der Server stummgeschaltet oder auf „Nichts“ gesetzt, bleibt auch dieser Agent still.",
+  "agentSettings.notificationLevel.note": "Diese Wahl gilt nur für dich, auf allen deinen Geräten.",
   "agentSettings.newChat.title": "Neuer Chat",
   "agentSettings.newChat.description":
     "Der Agent beginnt im Hauptchat neu und kann die alten Nachrichten bei Bedarf noch durchsuchen. Nebenthreads und seine Einrichtung bleiben erhalten.",
@@ -224,7 +228,7 @@ export const messages = {
   "agentSettings.fullAccess.askConfirm": "Erst fragen nutzen",
   "agentSettings.links.usage": "Nutzung",
   "agentSettings.links.apps": "Apps",
-  "agentSettings.links.appsScope": "Alle Agenten",
+  "agentSettings.links.appsCount": { one: "{used} von {count} App", other: "{used} von {count} Apps" },
   "agentSettings.links.memories": "Erinnerungen",
   "agentSettings.links.memoriesCount": {
     one: "{count} gespeichert",
@@ -251,7 +255,10 @@ export const messages = {
   "agentSettings.checkIn.failed": "Check-in konnte nicht geändert werden. Versuche es erneut.",
   "agentSettings.runtime.workspaceNote":
     "„Nur Arbeitsbereich“ beschränkt Schreibzugriffe auf den Arbeitsbereich dieses Agenten, den gemeinsamen Ordner und temporäre Ordner. Lesen und Netzwerkzugriff bleiben verfügbar.",
-  "agentSettings.runtime.workspaceEnforcedCommand": "Ein Befehl, der außerhalb schreiben muss, fragt dich zuerst.",
+  "agentSettings.runtime.workspaceNoteClaude":
+    "„Nur Arbeitsbereich“ beschränkt Schreibzugriffe auf den Arbeitsbereich dieses Agenten, den gemeinsamen Ordner und temporäre Ordner. Lesen bleibt verfügbar, aber Befehle können sich nicht direkt mit anderen Computern verbinden, zum Beispiel per ssh oder mit einer Datenbank. Wähle für diese Verbindungen „Voller Zugriff“.",
+  "agentSettings.runtime.workspaceEnforcedCommand":
+    "Ein Befehl, der außerhalb schreiben muss oder auf einem Mac die GPU braucht, fragt dich zuerst. Wenn du zustimmst, läuft nur dieser Befehl außerhalb der Sandbox.",
   "agentSettings.runtime.workspaceEnforcedClaude":
     "Eine Dateibearbeitung außerhalb fragt dich zuerst. Ein Befehl kann nicht außerhalb schreiben.",
   "agentSettings.runtime.workspaceUnlimited":

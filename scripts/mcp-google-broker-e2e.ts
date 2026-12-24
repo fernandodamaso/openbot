@@ -193,9 +193,11 @@ function oauthWith(
   host: GoogleHost,
   opened: string[],
   clientId = CLIENT_ID,
+  refusedBroker?: () => Response,
 ): McpOAuth {
-  const google = googleSignIn(host, { OPENBOT_GOOGLE_CLIENT_ID: clientId });
-  if (!google) throw new Error("The test client ID was refused.");
+  const signIn = googleSignIn(host, { OPENBOT_GOOGLE_CLIENT_ID: clientId });
+  if (!signIn) throw new Error("The test client ID was refused.");
+  const google = refusedBroker ? { ...signIn, broker: async () => refusedBroker() } : signIn;
   return new McpOAuth({
     storage: {
       read: (resource) => records.get(resource) ?? null,
@@ -206,6 +208,7 @@ function oauthWith(
     redirectUrl: REDIRECT_URL,
     signInTimeoutMs: 5_000,
     refreshTimeoutMs: 20_000,
+    ...(refusedBroker ? { renewalRepeatDelaysMs: [50, 50] } : {}),
     googleSignIn: google,
   });
 }
@@ -418,6 +421,26 @@ try {
         return `limit ${usage.dailyUnits}; 21 units sent with a refresh; a new host has 21 after its first refresh`;
       } finally {
         await runCauseEffect(restarted.close());
+      }
+    });
+
+    await check("A refresh that Signal refuses is not repeated", async () => {
+      const refusedRecords = new Map(records);
+      let requests = 0;
+      const refused = oauthWith(refusedRecords, withTicket, [], CLIENT_ID, () => {
+        requests += 1;
+        return Response.json({ error: "openbot_broker", code: "monthly_limit" }, { status: 429 });
+      });
+      try {
+        const rejected = refusedRecords.get(SERVER_URL)?.tokens?.access_token;
+        expect(rejected !== undefined, "No tokens.");
+        expect((await runCauseEffect(refused.refreshAccessToken(SERVER_URL, rejected))) === null, "A token was given.");
+        await new Promise<void>((done) => setTimeout(done, 400));
+        expect(requests === 1, `requests: ${requests}`);
+        expect(refused.signedIn(SERVER_URL), "The refusal ended the sign-in.");
+        return "one request after monthly_limit";
+      } finally {
+        await runCauseEffect(refused.close());
       }
     });
 

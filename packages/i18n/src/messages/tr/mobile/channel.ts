@@ -5,6 +5,8 @@ export const messages = {
   "mobile.channel.parallel.label": "Aynı anda çalışan aracılar",
   "mobile.channel.parallel.hint": "Aynı anda kaç üyenin çalışabileceği.",
   "mobile.channel.parallel.default": "{count} (varsayılan)",
+  "mobile.channel.handoffs.label": "İstek başına aktarım",
+  "mobile.channel.handoffs.hint": "Bir görev durmadan önce üyelerin birbirine kaç kez iş verebileceği.",
   "mobile.channel.retry.when": "Aracı yanıt vermedi",
   "mobile.channel.retry.wait": "Beni bekle",
   "mobile.channel.retry.backup": "En fazla 3 kez dene, sonra yedek modeli kullan",

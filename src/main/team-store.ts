@@ -27,7 +27,7 @@ import {
 } from "@openbot/contracts/ipc";
 import { isDynamicRecord, isString } from "@openbot/contracts/runtime-values";
 import { type ServerAppearance, serverAppearanceOrNull } from "@openbot/contracts/team-protocol/host-appearance-v1";
-import { normalizeEmailAddress, slugifyTeamServerName } from "@openbot/contracts/validation";
+import { normalizeEmailAddress, type ServerNameIssue, serverNameIssue } from "@openbot/contracts/validation";
 import { sourceText } from "@openbot/i18n/source";
 import { Context, Deferred, Effect, Layer, Result, Schema } from "effect";
 import {
@@ -85,6 +85,7 @@ export class TeamStoreError extends Schema.TaggedError<TeamStoreError>()("TeamSt
 
 interface StoredMember extends TeamMemberSummary {
   accountId?: string;
+  formerIds?: string[];
   passwordSalt?: string;
   passwordHash?: string;
 }
@@ -150,6 +151,17 @@ export interface TeamIdentity {
   enabledOnLaunch: boolean;
   logoVersion: string | null;
   appearance: ServerAppearance | null;
+}
+
+export interface NewHostIds {
+  serverId: string;
+  ownerId: string;
+}
+
+export interface NewHostIdentity {
+  previousOwnerId: string;
+  ownerId: string;
+  enabledOnLaunch: boolean;
 }
 
 export interface CreatedInvite {
@@ -386,6 +398,10 @@ export class TeamStore {
     return this.#state ? identityOf(this.#state) : null;
   }
 
+  isInactiveHost(serverId: string): boolean {
+    return this.#file.hosts.some((host) => host !== this.#state && host.serverId === serverId);
+  }
+
   getOwnerEmail(): string | null {
     return this.#state?.members.find((member) => member.role === "owner")?.email ?? null;
   }
@@ -401,6 +417,10 @@ export class TeamStore {
 
   getMemberAccountId(memberId: string): string | null {
     return this.#state?.members.find((member) => member.id === memberId)?.accountId ?? null;
+  }
+
+  getMemberFormerIds(memberId: string | null): string[] {
+    return [...(this.#state?.members.find((member) => member.id === memberId)?.formerIds ?? [])];
   }
 
   readonly withDefaultServerDeletion = Effect.fn("TeamStore.withDefaultServerDeletion")(
@@ -743,6 +763,47 @@ export class TeamStore {
     Effect.uninterruptible,
   ).bind(this);
 
+  readonly startNewIdentity = Effect.fn("TeamStore.startNewIdentity")(
+    function* (
+      this: TeamStore,
+      ids: NewHostIds,
+    ): Effect.fn.Return<NewHostIdentity, RemoteWorkflowError, TeamStoreFiles> {
+      const state = yield* remoteDecode(() => this.#requireState());
+      const owner = hostOwner(state);
+      if (!owner)
+        return yield* new RemoteWorkflowError({ cause: new TeamStoreError(sourceText("error.team.ownerNotLinked")) });
+      const { publicKey, privateKey } = yield* remoteDecode(() =>
+        generateKeyPairSync("ed25519", {
+          publicKeyEncoding: { type: "spki", format: "pem" },
+          privateKeyEncoding: { type: "pkcs8", format: "pem" },
+        }),
+      );
+      const previous = structuredClone(state);
+      const previousSessions = new Map(this.#remoteSessions);
+      const previousOwnerId = owner.id;
+      state.serverId = ids.serverId;
+      state.publicKey = publicKey;
+      state.privateKey = privateKey;
+      delete state.pendingKeyRotation;
+      owner.id = ids.ownerId;
+      owner.formerIds = [previousOwnerId, ...(owner.formerIds ?? [])];
+      state.members = [owner];
+      state.invites = [];
+      state.sessions = [];
+      this.#remoteSessions.clear();
+      this.#droppedRemoteSessions.clear();
+      const attempt = yield* this.#persistStateEffect(state).pipe(Effect.result);
+      if (Result.isFailure(attempt)) {
+        Object.assign(state, previous);
+        for (const [tokenHash, session] of previousSessions) this.#remoteSessions.set(tokenHash, session);
+        return yield* attempt.failure;
+      }
+      return { previousOwnerId, ownerId: owner.id, enabledOnLaunch: state.enabledOnLaunch };
+    },
+    Effect.provide(TeamStoreFiles.layer),
+    Effect.uninterruptible,
+  ).bind(this);
+
   readonly #persistStateEffect = Effect.fn("TeamStore.persistState")(function* (
     this: TeamStore,
     state: StoredTeam,
@@ -865,6 +926,7 @@ export class TeamStore {
       if (state.serverId !== serverId) {
         return yield* new RemoteWorkflowError({ cause: new TeamStoreError(sourceText("error.team.serverNotActive")) });
       }
+      const storedBefore = JSON.stringify([state.members, state.sessions]);
       const remoteOwner = remoteMembers.find((member) => member.role === "owner");
       const localOwner = state.members.find((member) => member.role === "owner");
       if (!options.keepOwner && remoteOwner && localOwner && remoteOwner.membershipId !== localOwner.id) {
@@ -929,7 +991,7 @@ export class TeamStore {
       }
       for (const [sessionId, dropped] of this.#droppedRemoteSessions)
         if (activeRoles.get(dropped.member.id) !== dropped.member.role) this.#droppedRemoteSessions.delete(sessionId);
-      yield* this.#persistEffect();
+      if (JSON.stringify([state.members, state.sessions]) !== storedBefore) yield* this.#persistEffect();
       return closed;
     },
     Effect.provide(TeamStoreFiles.layer),
@@ -961,6 +1023,7 @@ export class TeamStore {
       );
       delete owner.passwordSalt;
       delete owner.passwordHash;
+      delete owner.formerIds;
       owner.id = ownerId;
       owner.accountId = user.id;
       owner.email = email;
@@ -1689,16 +1752,15 @@ function normalizeAvatarUrl(value: string | null): string | null {
   return url.toString();
 }
 
+export function serverNameIssueText(issue: ServerNameIssue): string {
+  return issue === "length"
+    ? sourceText("error.team.serverNameLength", { min: INPUT_LIMITS.serverNameMin, max: INPUT_LIMITS.serverName })
+    : sourceText("error.team.serverNameControlCharacters");
+}
+
 export function validateServerName(value: string): void {
-  const normalized = value.trim();
-  if (normalized.length < INPUT_LIMITS.serverNameMin || normalized.length > INPUT_LIMITS.serverName) {
-    throw new TeamStoreError(
-      sourceText("error.team.serverNameLength", { min: INPUT_LIMITS.serverNameMin, max: INPUT_LIMITS.serverName }),
-    );
-  }
-  if (slugifyTeamServerName(normalized).length < INPUT_LIMITS.serverNameMin) {
-    throw new TeamStoreError(sourceText("error.team.serverNameHostname"));
-  }
+  const issue = serverNameIssue(value);
+  if (issue) throw new TeamStoreError(serverNameIssueText(issue));
 }
 
 function validateUsername(value: string): void {

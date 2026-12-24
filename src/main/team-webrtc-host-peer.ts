@@ -4,6 +4,7 @@ import { createRequire } from "node:module";
 import { dirname, join } from "node:path";
 import {
   BROWSER_SECRET_RESPONSE_PATH,
+  CHANNEL_ASSIGNMENT_LIMIT_CAPABILITY,
   CHANNEL_PARALLEL_LIMIT_CAPABILITY,
   CHANNEL_TASK_RETRY_CAPABILITY,
 } from "@openbot/contracts/ipc";
@@ -13,7 +14,9 @@ import { TEAM_API_ROUTES } from "@openbot/contracts/team-api-routes";
 import { AGENT_BACKGROUND_WORK_CAPABILITY } from "@openbot/contracts/team-protocol/agent-background-work-v1";
 import { AGENT_PENDING_RUNTIME_CAPABILITY } from "@openbot/contracts/team-protocol/agent-pending-runtime-v1";
 import { AGENT_PLAN_STEPS_CAPABILITY } from "@openbot/contracts/team-protocol/agent-plan-steps-v1";
+import { AGENT_TASK_CONVERSATION_CHANGES_CAPABILITY } from "@openbot/contracts/team-protocol/agent-task-conversation-changes-v1";
 import { AGENT_TASK_UI_BLOCKS_CAPABILITY } from "@openbot/contracts/team-protocol/agent-task-ui-blocks-v1";
+import { AGENT_WORKING_LIST_CAPABILITY } from "@openbot/contracts/team-protocol/agent-working-list-v1";
 import {
   addAttachmentDimensions,
   TEAM_ATTACHMENT_DIMENSIONS_CAPABILITY,
@@ -86,6 +89,16 @@ import {
 import { OPENBOT_MCP_LINK_ROUTE } from "@openbot/contracts/team-protocol/openbot-mcp-v1";
 import { optionalTeamEvent } from "@openbot/contracts/team-protocol/optional-events";
 import {
+  addPromptAnsweringAgents,
+  TEAM_PROMPT_ANSWERED_BY_CAPABILITY,
+  withPromptAnsweringAgents,
+} from "@openbot/contracts/team-protocol/prompt-answered-by-v1";
+import {
+  addPromptCloseReasons,
+  TEAM_PROMPT_CLOSE_REASON_CAPABILITY,
+  withPromptCloseReasons,
+} from "@openbot/contracts/team-protocol/prompt-close-reason-v1";
+import {
   addPromptQuestionDetails,
   TEAM_PROMPT_DETAIL_CAPABILITY,
   withPromptQuestionDetails,
@@ -98,6 +111,11 @@ import { PROVIDER_MANY_ACCOUNTS_CAPABILITY } from "@openbot/contracts/team-proto
 import { PROVIDER_MANY_ACCOUNTS_V2_CAPABILITY } from "@openbot/contracts/team-protocol/provider-many-accounts-v2";
 import { QUEUE_HOLD_CAPABILITY, QUEUE_HOLD_SIGN_IN_CAPABILITY } from "@openbot/contracts/team-protocol/queue-hold-v1";
 import { QUEUE_WELCOME_CAPABILITY } from "@openbot/contracts/team-protocol/queue-welcome-v1";
+import {
+  addReplySteps,
+  TEAM_REPLY_STEPS_CAPABILITY,
+  withReplySteps,
+} from "@openbot/contracts/team-protocol/reply-steps-v1";
 import { ROUTINE_CARDS_CAPABILITY } from "@openbot/contracts/team-protocol/routine-cards-v1";
 import { ROUTINE_RESULTS_WHATSAPP_CAPABILITY } from "@openbot/contracts/team-protocol/routine-results-whatsapp-v1";
 import { teamSideRouteCodec } from "@openbot/contracts/team-protocol/side-routes";
@@ -113,10 +131,20 @@ import {
   type SyncClientMessage,
 } from "@openbot/contracts/team-protocol/sync-v1";
 import {
+  addRecipientThreads,
+  TEAMMATE_THREADS_CAPABILITY,
+  withRecipientThreads,
+} from "@openbot/contracts/team-protocol/teammate-threads-v1";
+import {
   addUiBlockAdminActions,
   TEAM_UI_BLOCK_ADMIN_ACTIONS_CAPABILITY,
   withUiBlockAdminActions,
 } from "@openbot/contracts/team-protocol/ui-block-admin-actions-v1";
+import {
+  addUiBlockArchiveThreads,
+  TEAM_UI_BLOCK_ARCHIVE_THREADS_CAPABILITY,
+  withUiBlockArchiveThreads,
+} from "@openbot/contracts/team-protocol/ui-block-archive-threads-v1";
 import {
   addUiBlockAutoAnswers,
   TEAM_UI_BLOCK_AUTO_ANSWER_CAPABILITY,
@@ -137,6 +165,7 @@ import {
   TEAM_UI_BLOCK_VAULT_CAPABILITY,
   withUiBlockVaultRequests,
 } from "@openbot/contracts/team-protocol/ui-block-vault-v1";
+import { TEAM_USAGE_MONEY_CAPABILITY } from "@openbot/contracts/team-protocol/usage-money-v1";
 import { encodeTeamProtocolV1ClientEvent } from "@openbot/contracts/team-protocol/v1";
 import {
   decodeTeamProtocolV2AuthFrame,
@@ -1100,6 +1129,7 @@ export class TeamWebRtcHostPeer {
                       channelBrowser: peerCapabilities.has(CHANNEL_BROWSER_CAPABILITY),
                       channelTaskRetry: peerCapabilities.has(CHANNEL_TASK_RETRY_CAPABILITY),
                       channelParallelLimit: peerCapabilities.has(CHANNEL_PARALLEL_LIMIT_CAPABILITY),
+                      channelAssignmentLimit: peerCapabilities.has(CHANNEL_ASSIGNMENT_LIMIT_CAPABILITY),
                       providerManyAccounts: peerCapabilities.has(PROVIDER_MANY_ACCOUNTS_CAPABILITY),
                       providerManyAccountsV2: peerCapabilities.has(PROVIDER_MANY_ACCOUNTS_V2_CAPABILITY),
                     }),
@@ -1204,6 +1234,7 @@ export class TeamWebRtcHostPeer {
             channelBrowser: peerCapabilities.has(CHANNEL_BROWSER_CAPABILITY),
             channelTaskRetry: peerCapabilities.has(CHANNEL_TASK_RETRY_CAPABILITY),
             channelParallelLimit: peerCapabilities.has(CHANNEL_PARALLEL_LIMIT_CAPABILITY),
+            channelAssignmentLimit: peerCapabilities.has(CHANNEL_ASSIGNMENT_LIMIT_CAPABILITY),
             channelSeenSubtasks: peerCapabilities.has(CHANNEL_SEEN_SUBTASKS_CAPABILITY),
             channelTaskWaits: peerCapabilities.has(CHANNEL_TASK_WAITS_CAPABILITY),
             channelTaskWaitsV2: peerCapabilities.has(CHANNEL_TASK_WAITS_V2_CAPABILITY),
@@ -1227,6 +1258,7 @@ export class TeamWebRtcHostPeer {
             usageGroups: peerCapabilities.has(TEAM_USAGE_GROUPS_CAPABILITY),
             usageReadFailed: peerCapabilities.has(TEAM_USAGE_READ_FAILED_CAPABILITY),
             usageReadFailedReason: peerCapabilities.has(TEAM_USAGE_READ_FAILED_REASON_CAPABILITY),
+            usageMoney: peerCapabilities.has(TEAM_USAGE_MONEY_CAPABILITY),
             agentPendingRuntime: peerCapabilities.has(AGENT_PENDING_RUNTIME_CAPABILITY),
             agentSetupGuide: peerCapabilities.has(AGENT_SETUP_GUIDE_CAPABILITY),
             queueHold: peerCapabilities.has(QUEUE_HOLD_CAPABILITY),
@@ -1321,10 +1353,12 @@ export class TeamWebRtcHostPeer {
                 contextUsage: this.#peerCapabilities.has(TEAM_CONTEXT_USAGE_CAPABILITY),
                 backgroundWork: this.#peerCapabilities.has(AGENT_BACKGROUND_WORK_CAPABILITY),
                 planSteps: this.#peerCapabilities.has(AGENT_PLAN_STEPS_CAPABILITY),
+                workingAgents: this.#peerCapabilities.has(AGENT_WORKING_LIST_CAPABILITY),
                 usageTertiary: this.#peerCapabilities.has(TEAM_USAGE_TERTIARY_CAPABILITY),
                 usageGroups: this.#peerCapabilities.has(TEAM_USAGE_GROUPS_CAPABILITY),
                 usageReadFailed: this.#peerCapabilities.has(TEAM_USAGE_READ_FAILED_CAPABILITY),
                 usageReadFailedReason: this.#peerCapabilities.has(TEAM_USAGE_READ_FAILED_REASON_CAPABILITY),
+                usageMoney: this.#peerCapabilities.has(TEAM_USAGE_MONEY_CAPABILITY),
                 agentPendingRuntime: this.#peerCapabilities.has(AGENT_PENDING_RUNTIME_CAPABILITY),
                 agentSetupGuide: this.#peerCapabilities.has(AGENT_SETUP_GUIDE_CAPABILITY),
                 queueHold: this.#peerCapabilities.has(QUEUE_HOLD_CAPABILITY),
@@ -1350,13 +1384,22 @@ export class TeamWebRtcHostPeer {
           frame = withUiBlockHealthRequests(frame, event);
         if (this.#peerCapabilities.has(TEAM_UI_BLOCK_ADMIN_ACTIONS_CAPABILITY))
           frame = withUiBlockAdminActions(frame, event);
+        if (this.#peerCapabilities.has(TEAM_UI_BLOCK_ARCHIVE_THREADS_CAPABILITY))
+          frame = withUiBlockArchiveThreads(frame, event);
+        if (this.#peerCapabilities.has(TEAM_REPLY_STEPS_CAPABILITY)) frame = withReplySteps(frame, event);
         if (this.#peerCapabilities.has(TEAM_NEAR_PAYMENT_CAPABILITY)) frame = withNearPayments(frame, event);
         if (this.#peerCapabilities.has(SKILL_LEARNING_CAPABILITY)) frame = withSkillSuggestionNames(frame, event);
         if (this.#peerCapabilities.has(TEAM_PROMPT_DETAIL_CAPABILITY)) frame = withPromptQuestionDetails(frame, event);
+        if (this.#peerCapabilities.has(TEAM_PROMPT_CLOSE_REASON_CAPABILITY))
+          frame = withPromptCloseReasons(frame, event);
+        if (this.#peerCapabilities.has(TEAM_PROMPT_ANSWERED_BY_CAPABILITY))
+          frame = withPromptAnsweringAgents(frame, event);
+        if (this.#peerCapabilities.has(TEAMMATE_THREADS_CAPABILITY)) frame = withRecipientThreads(frame, event);
         if (this.#peerCapabilities.has(VOICE_MESSAGE_AUDIO_CAPABILITY)) frame = withVoiceRecordings(frame, event);
         if (this.#peerCapabilities.has(TEAM_ATTACHMENT_DIMENSIONS_CAPABILITY))
           frame = withAttachmentDimensions(frame, event);
       } catch {
+        this.#restartThreadConversations();
         return;
       }
       this.#queueEvent({ frame, sequence, latestState });
@@ -1406,6 +1449,10 @@ export class TeamWebRtcHostPeer {
         capabilities: TEAM_CURRENT_CAPABILITIES.filter((capability) => this.#peerCapabilities.has(capability)),
       }),
     );
+  }
+
+  #restartThreadConversations(): void {
+    if (this.#peerCapabilities.has(AGENT_TASK_CONVERSATION_CHANGES_CAPABILITY)) this.#sendAgentEventScope();
   }
 
   #scheduleLocalEventsReconnect(): void {
@@ -1474,6 +1521,7 @@ export class TeamWebRtcHostPeer {
           this.#eventResetPending = true;
           continue;
         }
+        this.#restartThreadConversations();
       }
       const sent = yield* send(
         peerId,
@@ -1808,9 +1856,14 @@ function withBlockExtensions(
   if (capabilities.has(TEAM_UI_BLOCK_LOCATION_CAPABILITY)) addUiBlockLocationRequests(encoded, source);
   if (capabilities.has(TEAM_UI_BLOCK_HEALTH_CAPABILITY)) addUiBlockHealthRequests(encoded, source);
   if (capabilities.has(TEAM_UI_BLOCK_ADMIN_ACTIONS_CAPABILITY)) addUiBlockAdminActions(encoded, source);
+  if (capabilities.has(TEAM_UI_BLOCK_ARCHIVE_THREADS_CAPABILITY)) addUiBlockArchiveThreads(encoded, source);
+  if (capabilities.has(TEAM_REPLY_STEPS_CAPABILITY)) addReplySteps(encoded, source);
   if (capabilities.has(TEAM_NEAR_PAYMENT_CAPABILITY)) addNearPayments(encoded, source);
   if (capabilities.has(SKILL_LEARNING_CAPABILITY)) addSkillSuggestionNames(encoded, source);
   if (capabilities.has(TEAM_PROMPT_DETAIL_CAPABILITY)) addPromptQuestionDetails(encoded, source);
+  if (capabilities.has(TEAM_PROMPT_CLOSE_REASON_CAPABILITY)) addPromptCloseReasons(encoded, source);
+  if (capabilities.has(TEAM_PROMPT_ANSWERED_BY_CAPABILITY)) addPromptAnsweringAgents(encoded, source);
+  if (capabilities.has(TEAMMATE_THREADS_CAPABILITY)) addRecipientThreads(encoded, source);
   if (capabilities.has(VOICE_MESSAGE_AUDIO_CAPABILITY)) addVoiceRecordings(encoded, source);
   if (capabilities.has(TEAM_ATTACHMENT_DIMENSIONS_CAPABILITY)) addAttachmentDimensions(encoded, source);
   return encoded;

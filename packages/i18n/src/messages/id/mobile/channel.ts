@@ -5,6 +5,8 @@ export const messages = {
   "mobile.channel.parallel.label": "Agen secara bersamaan",
   "mobile.channel.parallel.hint": "Jumlah anggota yang dapat bekerja bersamaan.",
   "mobile.channel.parallel.default": "{count} (bawaan)",
+  "mobile.channel.handoffs.label": "Pengalihan per permintaan",
+  "mobile.channel.handoffs.hint": "Berapa kali anggota dapat saling memberi pekerjaan sebelum tugas berhenti.",
   "mobile.channel.retry.when": "Tidak ada balasan dari agen",
   "mobile.channel.retry.wait": "Tunggu saya",
   "mobile.channel.retry.backup": "Coba lagi hingga 3 kali, lalu gunakan model cadangan",

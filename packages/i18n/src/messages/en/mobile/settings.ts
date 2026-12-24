@@ -288,6 +288,33 @@ export const messages = defineMessages("mobile.settings", {
   "mobile.settings.gestures.title": "Gestures",
   "mobile.settings.gestures.drawerSwipe": "Swipe back to open sidebar",
   "mobile.settings.gestures.drawerSwipeFooter": "When this is off, swiping back from a main tab returns you to Agents.",
+  "mobile.settings.lowPower.title": "Low power mode",
+  "mobile.settings.lowPower.on": "On",
+  "mobile.settings.lowPower.automatic": "Auto",
+  "mobile.settings.lowPower.off": "Off",
+  "mobile.settings.lowPower.auto": "Auto low power mode",
+  "mobile.settings.lowPower.startLevel": "Turn on at",
+  "mobile.settings.lowPower.autoFooter":
+    "It also turns on while the battery saver of your phone is on. After a low battery, it turns off when you charge your phone.",
+  "mobile.settings.lowPower.reduceTitle": "Reduce in low power mode",
+  "mobile.settings.lowPower.motionText":
+    "Agent faces, working dots, reply typing and backdrops stop. Swipes and screen changes stay.",
+  "mobile.settings.lowPower.chats": "Loading chats ahead",
+  "mobile.settings.lowPower.chatsText": "A chat loads when you open it.",
+  "mobile.settings.lowPower.files": "Large files",
+  "mobile.settings.lowPower.filesText": "Files over {size} wait for a tap.",
+  "mobile.settings.lowPower.refresh": "Background refresh",
+  "mobile.settings.lowPower.refreshText": "Chats update when you open the app.",
+  "mobile.settings.lowPower.hapticsText": "No taps while a reply appears.",
+  "mobile.settings.lowPower.unchangedFooter":
+    "Notifications, messages and calls work as usual. Your agents keep their full speed.",
+  "mobile.settings.lowPower.notice.on": "Low power mode is on",
+  "mobile.settings.lowPower.notice.off": "Back to full power",
+  "mobile.settings.lowPower.notice.battery": "Battery is at {level}.",
+  "mobile.settings.lowPower.notice.systemSaver": "The battery saver of your phone is on.",
+  "mobile.settings.lowPower.notice.charging": "Your phone is charging.",
+  "mobile.settings.lowPower.notice.close": "OK",
+  "mobile.settings.lowPower.notice.keepFullPower": "Keep full power",
   "mobile.settings.animations.title": "Animations",
   "mobile.settings.animations.fullMotion": "Full motion",
   "mobile.settings.animations.reduced": "Reduced",
@@ -625,9 +652,9 @@ export const messages = defineMessages("mobile.settings", {
     "In a voice conversation, speak while the agent replies to stop the reply, and the agent listens to you. If you only make a short sound, the reply continues. This works with headphones, or on the loudspeaker when the phone can cancel the echo.",
   "mobile.settings.voice.languages.title": "Preferred languages",
   "mobile.settings.voice.languages.rowFooter":
-    "Models that know these languages well show first on the model pages, as suggested.",
+    "Models that know these languages well show first on the model pages, as suggested. GPT live voice also expects to hear these languages.",
   "mobile.settings.voice.languages.rowFooterDictation":
-    "Models that know these languages well show first on the model pages, as suggested. To set the language that you speak, use Dictation language.",
+    "Models that know these languages well show first on the model pages, as suggested. To set the language that you speak, use Dictation language. GPT live voice also expects to hear these languages.",
   "mobile.settings.voice.languages.search": "Search languages",
   "mobile.settings.voice.languages.chosen": "Your languages",
   "mobile.settings.voice.languages.all": "All languages",
@@ -714,6 +741,10 @@ export const messages = defineMessages("mobile.settings", {
   "mobile.settings.voice.gptLive.automatic": "Automatic",
   "mobile.settings.voice.gptLive.choiceFooter":
     "OpenAI speaks with this voice in your next voice conversation. With Automatic, OpenAI chooses the voice. An agent that has its own voice in Voice conversation uses that voice.",
+  "mobile.settings.voice.gptLive.model": "Model",
+  "mobile.settings.voice.gptLive.modelAutomatic": "Automatic",
+  "mobile.settings.voice.gptLive.modelFooter":
+    "Applies to your next voice conversation. Automatic keeps the standard model. A server on an older OpenBot version also uses the standard model.",
   "mobile.settings.voice.gptLive.serversTitle": "Servers",
   "mobile.settings.voice.gptLive.serversFooter":
     "Tap a server that needs a sign-in to connect Codex with a ChatGPT account. Only an owner or admin sees the sign-in of a server.",
@@ -738,6 +769,7 @@ export const messages = defineMessages("mobile.settings", {
   "mobile.settings.voice.server.dictation": "Dictation",
   "mobile.settings.voice.server.speech": "Spoken replies",
   "mobile.settings.voice.server.missing": "Not on this server",
+  "mobile.settings.voice.server.other": "Other models on this server",
   "mobile.settings.voice.server.saveFailed": "Could not save the voice server.",
   "mobile.settings.voice.server.remove": "Remove voice server",
   "mobile.settings.voice.server.removeTitle": "Remove the voice server?",
@@ -761,7 +793,7 @@ export const messages = defineMessages("mobile.settings", {
   "mobile.settings.agents.agentLabel": "{setting} for {agent}",
   "mobile.settings.agents.steer": "Steer agents while they work",
   "mobile.settings.agents.steerFooter":
-    "New messages join the agent’s current work, not the queue. Agents that cannot do this keep new messages in the queue.",
+    "New messages join the agent’s current work, not the queue. Agents that cannot do this keep new messages in the queue. While the agent works on another agent’s request, your message waits in the queue.",
   "mobile.settings.agents.planCardFooter": "Before a long task, the agent shows its plan.",
   "mobile.settings.agents.commitSection": "Git commits",
   "mobile.settings.agents.commitCoAuthor": "Credit OpenBot in commits",
@@ -851,9 +883,20 @@ export const messages = defineMessages("mobile.settings", {
   "mobile.settings.shortcuts.open.detailAny": "Opens the chat",
   "mobile.settings.shortcuts.list.title": "List Agents",
   "mobile.settings.shortcuts.list.detail": "All agents, with voice and message buttons",
+  "mobile.settings.shortcuts.talk.description":
+    "Starts a voice conversation with the agent that you chose in OpenBot Settings > Shortcuts.",
+  "mobile.settings.shortcuts.message.description":
+    "Sends a message to the agent that you chose in OpenBot Settings > Shortcuts. The app does not open.",
+  "mobile.settings.shortcuts.open.description":
+    "Opens the chat of the agent that you chose in OpenBot Settings > Shortcuts.",
+  "mobile.settings.shortcuts.list.description":
+    "Shows your OpenBot agents. A tap on an agent opens its chat. The message button sends a message, and the app does not open.",
+  "mobile.settings.shortcuts.message.parameter": "Message",
+  "mobile.settings.shortcuts.message.question": "What should it say?",
+  "mobile.settings.shortcuts.message.summary": "Send {message} to my agent",
   "mobile.settings.shortcuts.useWith": "Use with",
   "mobile.settings.shortcuts.actionButton.title": "Action Button",
-  "mobile.settings.shortcuts.actionButton.detail": "Settings > Action Button > Shortcut > OpenBot > Talk to Agent",
+  "mobile.settings.shortcuts.actionButton.detail": "Settings > Action Button > Shortcut > OpenBot > {shortcut}",
   "mobile.settings.shortcuts.siri.title": "Siri",
   "mobile.settings.shortcuts.siri.detail": "“Siri, talk to my agent in OpenBot”",
   "mobile.settings.shortcuts.app.title": "Shortcuts app",

@@ -1,7 +1,6 @@
 import { defineMessages } from "../../../message";
 
 export const messages = defineMessages("mobile.app", {
-  "mobile.app.route.scanQrCode": "Scan QR code",
   "mobile.app.route.actionsNeeded": "Actions needed",
   "mobile.app.route.newChannel": "New channel",
   "mobile.app.route.createAgent": "Create an agent",

@@ -33,6 +33,8 @@ export const messages = {
   "composer.usageLimit.creditsResets":
     "คุณใช้ขีดจำกัดของแพ็กเกจ {provider} หมดแล้ว เอเจนต์ของคุณจะใช้เครดิตของคุณจนกว่าขีดจำกัดจะรีเซ็ต {reset}",
   "composer.usageLimit.creditsTitle": "กำลังใช้เครดิต",
+  "composer.usageLimit.groupResets": "คุณใช้ขีดจำกัดของ {provider} สำหรับ {group} หมดแล้ว ขีดจำกัดจะรีเซ็ต {reset}",
+  "composer.usageLimit.groupSelectModel": "คุณใช้ขีดจำกัดของ {provider} สำหรับ {group} หมดแล้ว เลือกโมเดลอื่นเพื่อดำเนินการต่อ",
   "composer.usageLimit.resets": "คุณใช้ขีดจำกัดของ {provider} หมดแล้ว ขีดจำกัดจะรีเซ็ต {reset}",
   "composer.usageLimit.selectModel": "คุณใช้ขีดจำกัดของ {provider} หมดแล้ว เลือกโมเดลอื่นเพื่อดำเนินการต่อ",
   "composer.usageLimit.title": "ถึงขีดจำกัดการใช้งานแล้ว",
@@ -104,6 +106,7 @@ export const messages = {
   "composer.upload.cancel": "ยกเลิกการอัปโหลด",
   "composer.upload.uploading": "กำลังอัปโหลด {name}",
   "composer.upload.progress": "{sent} จาก {total}",
+  "composer.upload.stalled": "ไม่คืบหน้า ตรวจสอบการเชื่อมต่อ",
   "composer.upload.failed": "อัปโหลดไม่สำเร็จ",
   "composer.upload.retry": "ลอง {name} อีกครั้ง",
   "composer.voice.progress": "กำลังดาวน์โหลดโมเดลเสียง {progress}%",
@@ -132,6 +135,7 @@ export const messages = {
   "composer.error.editEnded": "การแก้ไขข้อความในคิวสิ้นสุดแล้ว",
   "composer.error.keepAttachments": "ไม่สามารถเก็บไฟล์แนบเหล่านี้ไว้กับการแก้ไขได้",
   "composer.error.attachmentLimit": "คุณแนบไฟล์ได้สูงสุด {limit} ไฟล์",
+  "composer.error.folderNotAttached": "แนบโฟลเดอร์ไม่ได้: {name} โปรดแนบไฟล์ที่อยู่ในโฟลเดอร์",
   "composer.error.queuedUnavailable": "ข้อความในคิวนี้ไม่มีอยู่แล้ว",
   "composer.error.holdQueued": "ไม่สามารถพักข้อความในคิวไว้เพื่อแก้ไขได้",
   "composer.error.cancelEdit": "ไม่สามารถยกเลิกการแก้ไขข้อความในคิวได้ ลองอีกครั้ง",
@@ -143,6 +147,8 @@ export const messages = {
   "composer.voice.prepareFailed": "ไม่สามารถเตรียมโมเดลเสียงได้ ลองอีกครั้ง",
   "composer.voice.noSpeechRecorded": "ไม่ได้บันทึกเสียงพูด",
   "composer.voice.noSpeechDetected": "ไม่พบเสียงพูด",
+  "composer.voice.otherLanguageOffer":
+    "การพิมพ์ด้วยเสียงรู้จัก 25 ภาษายุโรป เช่น ภาษาอังกฤษ หากคุณพูดภาษาอื่น ให้เลือกภาษานั้น จากนั้นการพิมพ์ด้วยเสียงจะใช้โมเดลที่ใหญ่ขึ้น ({size})",
   "composer.voice.transcriptTooShort": "ถอดความได้เพียงส่วนเล็ก ๆ ของการบันทึกนี้",
   "composer.voice.silentMicrophone": "ไมโครโฟน “{microphone}” ไม่ได้ส่งเสียงมา",
   "composer.voice.silentMicrophoneUnnamed": "ไมโครโฟนไม่ได้ส่งเสียงมา",

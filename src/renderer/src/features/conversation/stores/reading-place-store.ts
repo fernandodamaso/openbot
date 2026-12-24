@@ -84,6 +84,14 @@ export function createReadingPlaceStore(deps: ReadingPlaceStoreDeps) {
     answerStart = undefined;
   }
 
+  function forget(): void {
+    cancelRestore();
+    placeToRestore = undefined;
+    shownPlace = undefined;
+    leaveAnswerStart();
+    if (shownIdentity !== undefined) chatReadingPlaces.write(shownIdentity, undefined);
+  }
+
   function remember(element: HTMLElement): void {
     const identity = shownIdentity;
     if (identity === undefined || identity !== untrack(deps.identity) || placeToRestore) return;
@@ -158,5 +166,5 @@ export function createReadingPlaceStore(deps: ReadingPlaceStoreDeps) {
     },
   );
 
-  return { remember, showAnswerStart, leaveAnswerStart };
+  return { remember, showAnswerStart, leaveAnswerStart, forget };
 }

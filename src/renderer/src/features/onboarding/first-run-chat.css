@@ -25,7 +25,7 @@
   display: none;
 }
 
-.setup-meet .setup-scene {
+.setup-scene {
   position: relative;
   container-type: size;
   min-width: 0;
@@ -33,6 +33,9 @@
   overflow: clip;
   isolation: isolate;
   user-select: none;
+}
+
+.setup-meet .setup-scene {
   -webkit-app-region: no-drag;
 }
 
@@ -455,8 +458,18 @@
   background: none;
 }
 
+.setup-meet .question-prompt-bubble {
+  --ui-card-bleed: 0px;
+  --ui-card-inset: 0px;
+}
+
+.setup-meet .question-prompt-header > .ui-block-mark {
+  display: none;
+}
+
 .setup-meet .question-prompt-header {
-  padding-inline: 0;
+  grid-template-columns: minmax(0, 1fr);
+  padding-inline: 0 var(--openbot-space-8);
   padding-block-end: var(--openbot-space-3);
 }
 
@@ -470,8 +483,12 @@
 }
 
 .setup-meet .question-prompt-options > .question-prompt-option {
+  min-height: 40px;
   grid-template-columns: 24px minmax(0, 1fr);
+  align-items: center;
+  column-gap: var(--openbot-space-3);
   border: 1px solid var(--openbot-border-grouped);
+  border-radius: var(--openbot-radius-md);
   padding: var(--openbot-space-2) var(--openbot-space-3);
   transition:
     background-color var(--openbot-duration-fast) ease-out,
@@ -491,6 +508,10 @@
 .setup-meet .question-prompt-options > .question-prompt-option:is([data-checked], :active:not([data-disabled])) {
   background: color-mix(in srgb, var(--openbot-text-primary) 7%, transparent);
   border-color: color-mix(in srgb, var(--openbot-border-grouped), var(--openbot-text-primary) 45%);
+}
+
+.setup-meet .question-prompt-footer:not(:has(.ui-block-other)) {
+  padding-block-start: var(--openbot-space-3);
 }
 
 .setup-meet .question-prompt-icon {
@@ -544,6 +565,11 @@
   --agent-glow: calc(100% - var(--agent-glow-inset));
 }
 
+.setup-meet .setup-team-loading-card .setup-suggestion-glow {
+  --agent-color: currentColor;
+  opacity: 0.8;
+}
+
 .setup-meet .question-prompt-option:hover .setup-suggestion-glow {
   opacity: 0.65;
 }
@@ -552,9 +578,75 @@
   opacity: 1;
 }
 
+.setup-meet .setup-team-loading,
+.setup-meet .setup-team-loading-text {
+  display: grid;
+}
+
+.setup-meet .setup-team-loading-title {
+  margin: 0;
+  padding-block-end: var(--openbot-space-3);
+  font-size: var(--openbot-text-xl);
+  font-weight: var(--openbot-weight-semibold);
+  line-height: 1.4;
+  letter-spacing: var(--openbot-tracking-tight);
+}
+
+.setup-meet .setup-team-loading-cards {
+  display: grid;
+  gap: var(--openbot-space-2);
+}
+
+.setup-meet .setup-team-loading-card {
+  position: relative;
+  isolation: isolate;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: var(--openbot-space-3);
+  overflow: hidden;
+  border-radius: var(--openbot-radius-xl);
+  padding: var(--openbot-space-3) var(--openbot-space-4) var(--openbot-space-3) var(--openbot-space-3);
+}
+
+.setup-meet .setup-team-loading-text {
+  --setup-team-line: 42%;
+  gap: var(--openbot-space-2);
+}
+
+.setup-meet .setup-team-loading-text > .ui-skeleton {
+  width: var(--setup-team-line);
+  min-height: var(--openbot-space-3);
+  background: color-mix(in srgb, var(--openbot-text-primary) 14%, transparent);
+}
+
+.setup-meet .setup-team-loading-text > .ui-skeleton + .ui-skeleton {
+  width: calc(var(--setup-team-line) + 28%);
+  background: color-mix(in srgb, var(--openbot-text-primary) 8%, transparent);
+}
+
+.setup-meet .setup-team-loading-card:nth-child(2) .setup-team-loading-text {
+  --setup-team-line: 54%;
+}
+
+.setup-meet .setup-team-loading-card:nth-child(3) .setup-team-loading-text {
+  --setup-team-line: 36%;
+}
+
+.setup-meet .setup-team-loading-action.ui-skeleton {
+  height: calc(var(--openbot-control-xl) + var(--openbot-space-2));
+  margin-block-start: calc(var(--openbot-space-3) + var(--openbot-space-2));
+  border-radius: var(--openbot-radius-pill);
+}
+
 .setup-meet[data-step="agents"] .question-prompt-actions {
   flex: 1;
   margin-block-start: var(--openbot-space-2);
+}
+
+.setup-meet .question-prompt-pill.ui-button {
+  padding-inline: var(--openbot-space-4);
+  font-size: var(--openbot-text-md);
 }
 
 .setup-meet:is([data-step="work"], [data-step="agents"]) .question-prompt-pill.ui-button {
@@ -593,8 +685,6 @@
   padding-inline: 0;
 }
 
-.setup-meet .question-prompt-cancel,
-.setup-meet .question-prompt-actions > .question-prompt-pill:not(:last-child),
 .setup-meet:not([data-step="work"], [data-step="agents"])
   .question-prompt-form:not(:has(.question-prompt-custom[data-checked]))
   .question-prompt-fold {
@@ -778,6 +868,24 @@
 @media (prefers-reduced-motion: no-preference) {
   .setup-meet .setup-suggestion-glow {
     transition: opacity var(--openbot-duration-overlay) ease-out;
+  }
+
+  .setup-meet .setup-team-loading-card .setup-suggestion-glow {
+    transition: color var(--openbot-duration-slow) ease-out;
+  }
+
+  .setup-meet .setup-team-loading-card {
+    animation: setup-appear var(--openbot-duration-overlay) var(--openbot-ease-out) both;
+  }
+
+  .setup-meet .setup-team-loading-card:nth-child(2),
+  .setup-meet .setup-team-loading-card:nth-child(2) .ui-skeleton {
+    animation-delay: 120ms;
+  }
+
+  .setup-meet .setup-team-loading-card:nth-child(3),
+  .setup-meet .setup-team-loading-card:nth-child(3) .ui-skeleton {
+    animation-delay: 240ms;
   }
 
   .setup-meet .question-prompt-option[data-checked] .setup-suggestion-avatar {

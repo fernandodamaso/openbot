@@ -5,6 +5,7 @@ import type {
   ConnectorMessagingPlatform,
   ConnectTelegramChatInput,
   ConnectWhatsAppAgentInput,
+  FinishMessagingInstallInput,
   HostAddMessagingOrchestratorInput,
   HostMessagingConnectInput,
   HostMessagingPlatformInput,
@@ -62,6 +63,13 @@ export function parseMessagingStatusInput(value: unknown): MessagingStatusInput 
 export function parseMessagingWorkspaceInput(value: unknown): MessagingWorkspaceInput {
   if (!isObject(value)) throw new Error("A messaging request is invalid.");
   return { workspaceId: requireString(value.workspaceId, "Workspace id") };
+}
+
+const MESSAGING_INSTALL_LINK_LIMIT = 17_000;
+
+export function parseFinishMessagingInstallInput(value: unknown): FinishMessagingInstallInput {
+  if (!isObject(value)) throw new Error("A messaging request is invalid.");
+  return { link: requireString(value.link, "Link", MESSAGING_INSTALL_LINK_LIMIT).trim() };
 }
 
 export function parseSetMessagingEnabledInput(value: unknown): SetMessagingEnabledInput {

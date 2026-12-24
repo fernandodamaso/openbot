@@ -127,6 +127,7 @@ export const messages = {
     other: "Più di {count} saltate: non eseguite all’ora prevista",
   },
   "routine.history.ranLate": "Eseguita in ritardo alle {time}",
+  "routine.history.nothingNew": "Nessuna novità",
   "routine.history.range": "{from} – {until}",
   "routine.history.activityFailed": "Non è stato possibile caricare le richieste del webhook.",
   "routine.card.running": { one: "{count} routine in esecuzione", other: "{count} routine in esecuzione" },
@@ -364,6 +365,9 @@ export const messages = {
   "routine.settings.instructionPlaceholderChannel": "Spiega che cosa deve fare questo canale.",
   "routine.settings.instructionNoUpdateHint":
     "Per restare in silenzio quando non c’è nulla da segnalare, chiedi all’agente di rispondere [[no-update]].",
+  "routine.settings.model.agent": "Come l’agente ({model}, {effort})",
+  "routine.settings.model.own": "Altro modello",
+  "routine.settings.model.saveFailed": "La routine è salvata, ma il suo modello no. Riprova.",
   "routine.settings.limitPolicy": "Se l’account ha raggiunto il limite",
   "routine.settings.limitPolicy.wait": "Attendi ed esegui dopo il ripristino",
   "routine.settings.limitPolicy.skip": "Ignora questa esecuzione",

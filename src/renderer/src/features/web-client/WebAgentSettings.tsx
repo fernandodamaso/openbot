@@ -61,7 +61,11 @@ export function WebAgentSettings(props: {
     };
   });
 
-  function showCatalog(models: ClientAgentModelOption[], status: AgentStatus): void {
+  function showCatalog(
+    models: ClientAgentModelOption[],
+    status: AgentStatus,
+    preference = props.preference ?? null,
+  ): void {
     setState((draft) => {
       draft.models = models;
       draft.status = status;
@@ -69,7 +73,7 @@ export function WebAgentSettings(props: {
         (model) => model.provider === draft.draft.provider && model.id === draft.draft.model,
       );
       if (draft.modelTouched && selected) return;
-      const resolved = resolveCreationModel(props.preference ?? null, models, status);
+      const resolved = resolveCreationModel(preference, models, status);
       if (resolved) {
         draft.draft.provider = resolved.provider;
         draft.draft.model = resolved.model;
@@ -84,6 +88,13 @@ export function WebAgentSettings(props: {
       if (!supportsModelSelection() || !models?.length || status?.phase !== "ready") return;
       modelRequestGeneration += 1;
       showCatalog(models, status);
+    },
+  );
+
+  createEffect(
+    () => props.preference ?? null,
+    (preference) => {
+      if (state.status && state.models.length > 0) showCatalog(state.models, state.status, preference);
     },
   );
 

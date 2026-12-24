@@ -1,4 +1,5 @@
 import {
+  type AccountUsageMoney,
   type AgentProviderId,
   isAgentProvider,
   PROVIDER_USAGE_RESET_OUTCOMES,
@@ -56,6 +57,9 @@ export interface DynamicToolResult {
   contentItems: Array<{ type: "inputText"; text: string } | { type: "inputImage"; imageUrl: string }>;
   success: boolean;
 }
+
+export const TEXT_ONLY_MODEL_IMAGE_NOTE =
+  "No picture is included: the current model reads only text. Work from the text that this tool and other tools return.";
 
 export interface AppServerNotification {
   method: string;
@@ -157,7 +161,9 @@ export interface AccountRateLimitGroupResult {
 export interface AccountRateLimitsReadResult {
   rateLimits?: AccountRateLimitResult | null | undefined;
   groups?: AccountRateLimitGroupResult[] | undefined;
+  modelWindows?: AccountRateLimitGroupResult[] | undefined;
   tertiary?: AccountRateLimitWindowResult | undefined;
+  money?: AccountUsageMoney[] | undefined;
   sharedQuotaWith?: AgentProviderId | undefined;
   rateLimitsByLimitId?: Record<string, AccountRateLimitResult | undefined> | null | undefined;
   rateLimitResetCredits?: { availableCount: number } | null | undefined;
@@ -209,6 +215,7 @@ export interface ModelListResponse {
     displayName?: string;
     defaultReasoningEffort?: string;
     supportedReasoningEfforts?: Array<{ reasoningEffort?: string }>;
+    listsNoReasoningEffort?: true;
     reasoningEffortConfigurable?: boolean;
     hidden?: boolean;
     upgrade?: string;
@@ -258,6 +265,7 @@ export function decodeModelListResponse(value: unknown): ModelListResponse {
               .flatMap((effort) =>
                 isString(effort.reasoningEffort) ? [{ reasoningEffort: effort.reasoningEffort }] : [],
               ),
+            ...(item.supportedReasoningEfforts.length === 0 ? { listsNoReasoningEffort: true as const } : {}),
           }
         : {}),
     })),
@@ -339,6 +347,7 @@ export function decodeAccountRateLimitsReadResult(value: unknown): AccountRateLi
   const rateLimitsByLimitId = decodeRateLimitsById(record.rateLimitsByLimitId);
   const rateLimitResetCredits = decodeRateLimitResetCredits(record.rateLimitResetCredits);
   const groups = decodeRateLimitGroups(record.groups);
+  const modelWindows = decodeRateLimitGroups(record.modelWindows);
   const signedInEmail = optionalString(record, "signedInEmail");
   const { sharedQuotaWith } = record;
   if (sharedQuotaWith !== undefined && !isAgentProvider(sharedQuotaWith))
@@ -348,6 +357,7 @@ export function decodeAccountRateLimitsReadResult(value: unknown): AccountRateLi
     ...(tertiary ? { tertiary } : {}),
     ...(rateLimitsByLimitId === undefined ? {} : { rateLimitsByLimitId }),
     ...(groups === undefined ? {} : { groups }),
+    ...(modelWindows === undefined ? {} : { modelWindows }),
     ...(sharedQuotaWith === undefined ? {} : { sharedQuotaWith }),
     ...(rateLimitResetCredits === undefined ? {} : { rateLimitResetCredits }),
     ...(signedInEmail ? { signedInEmail } : {}),
@@ -472,6 +482,7 @@ function decodeRateLimit(value: unknown): AccountRateLimitResult | null | undefi
 
 function decodeRateLimitCredits(value: unknown): AccountRateLimitResult["credits"] {
   if (value === undefined) return value;
+  if (isDynamicRecord(value) && typeof value.available === "boolean") return { available: value.available };
   if (!isDynamicRecord(value) || typeof value.hasCredits !== "boolean" || typeof value.unlimited !== "boolean")
     return null;
   return { available: value.hasCredits || value.unlimited };

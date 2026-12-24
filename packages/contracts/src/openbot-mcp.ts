@@ -13,6 +13,9 @@ export type McpGrantSettings = {
   budgetUsd?: number;
 };
 
+export const MCP_LINK_CHECK_CAPABILITY = "mcp-link-check-v1";
+export type McpLinkIssue = "ineligible" | "unverified";
+
 export type McpServerLink = { hostId: string; name: string };
 
 export type McpManagementInput =
@@ -59,6 +62,7 @@ export type McpManagementState = {
   publicRelay?: boolean;
   hostId?: string;
   links?: McpServerLink[];
+  linkIssues?: { hostId: string; reason: McpLinkIssue }[];
 };
 
 function invalid(): never {
@@ -171,6 +175,14 @@ export function decodeMcpManagementState(value: unknown): McpManagementState {
       ? {}
       : { publicRelay: isBoolean(value.publicRelay) ? value.publicRelay : invalid() }),
     ...(value.hostId === undefined ? {} : { hostId: hostId(value.hostId) }),
+    ...(value.linkIssues === undefined
+      ? {}
+      : {
+          linkIssues: rows(value.linkIssues, (row) => ({
+            hostId: hostId(row.hostId),
+            reason: row.reason === "ineligible" || row.reason === "unverified" ? row.reason : invalid(),
+          })),
+        }),
     ...(value.links === undefined
       ? {}
       : { links: rows(value.links, (row) => ({ hostId: hostId(row.hostId), name: text(row.name, 256) })) }),

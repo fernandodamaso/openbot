@@ -29,7 +29,7 @@ import {
   talkKeyTypes,
 } from "./talk-key";
 
-export type VoicePhase = "starting" | "listening" | "thinking" | "speaking" | "offline";
+export type VoicePhase = "starting" | "listening" | "thinking" | "speaking" | "offline" | "ended";
 
 const TALK_OPTIONS = [
   { value: "open", label: "conversation.voice.talkMode.open", Icon: AudioLines },
@@ -61,9 +61,13 @@ function TalkModePicker(props: TalkModeControl) {
       <SlidingTabs.List aria-label={t("conversation.voice.talkMode")} class="voice-pill-modes">
         <For each={TALK_OPTIONS}>
           {(entry) => (
-            <SlidingTabs.Trigger aria-label={t(entry.label)} class="voice-pill-mode" value={entry.value}>
-              <entry.Icon aria-hidden="true" />
-            </SlidingTabs.Trigger>
+            <LabelTooltip content={t(entry.label)} class="voice-pill-tooltip">
+              <LabelTooltipTrigger as="div" class="voice-pill-mode-hint">
+                <SlidingTabs.Trigger aria-label={t(entry.label)} class="voice-pill-mode" value={entry.value}>
+                  <entry.Icon aria-hidden="true" />
+                </SlidingTabs.Trigger>
+              </LabelTooltipTrigger>
+            </LabelTooltip>
           )}
         </For>
       </SlidingTabs.List>
@@ -82,6 +86,7 @@ const PHASE_LABELS: Record<VoicePhase, AppTextKey> = {
   thinking: "conversation.voice.phase.thinking",
   speaking: "conversation.voice.phase.speaking",
   offline: "conversation.voice.phase.offline",
+  ended: "conversation.voice.phase.ended",
 };
 
 const PILL_LEVELS = 12;
@@ -98,6 +103,7 @@ export interface VoicePillProps extends TalkModeControl, TalkInput {
   downloadProgress?: number | null | undefined;
   onToggleMute: () => void;
   onTalkCancel: () => void;
+  onTalkLost?: (() => void) | undefined;
   onInterrupt: () => void;
   onEnd: () => void;
   speed?: number | undefined;
@@ -115,7 +121,8 @@ export function VoicePill(props: VoicePillProps) {
   const downloading = () => downloadProgress() !== null;
   const unavailable = () => props.phase === "offline" || props.phase === "starting";
   const mutedInOpenMode = () => openMic() && props.muted;
-  const mood = (): "waiting" | "working" => (unavailable() || mutedInOpenMode() ? "waiting" : "working");
+  const resting = () => unavailable() || mutedInOpenMode() || props.phase === "ended";
+  const mood = (): "waiting" | "working" => (resting() ? "waiting" : "working");
   function status() {
     if (props.phase === "listening") {
       if (mutedInOpenMode()) return t("conversation.voice.phase.muted");
@@ -125,7 +132,8 @@ export function VoicePill(props: VoicePillProps) {
   }
   function waveform(mode: VoiceTalkMode) {
     if (props.talkMode !== mode) return null;
-    const hearing = !props.muted && props.phase === "listening";
+    const micOpen = props.phase === "listening" || (mode === "open" && props.phase === "thinking");
+    const hearing = !props.muted && micOpen;
     if (!hearing && props.phase !== "speaking") return null;
     return props.levels.slice(-PILL_LEVELS);
   }
@@ -294,16 +302,16 @@ export function VoicePill(props: VoicePillProps) {
       },
       options,
     );
-    const release = () => {
+    const blur = () => {
       if (!holding) return props.onTalkEnd();
       holding = false;
-      props.onTalkCancel();
+      (props.onTalkLost ?? props.onTalkCancel)();
     };
-    window.addEventListener("blur", release, options);
+    window.addEventListener("blur", blur, options);
     document.addEventListener(
       "visibilitychange",
       () => {
-        if (document.visibilityState === "hidden") release();
+        if (document.visibilityState === "hidden") blur();
       },
       options,
     );
@@ -311,7 +319,15 @@ export function VoicePill(props: VoicePillProps) {
       observer.disconnect();
       motion.stop();
       listeners.abort();
-      release();
+      if (!holding) {
+        props.onTalkEnd();
+        return;
+      }
+      holding = false;
+      const cancel = props.onTalkCancel;
+      const callCanKeepWords = props.onTalkLost !== undefined;
+      if (callCanKeepWords) queueMicrotask(cancel);
+      else cancel();
     };
   });
 

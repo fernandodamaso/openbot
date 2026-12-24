@@ -74,7 +74,7 @@ export interface AttachmentImportFile {
 }
 
 export type AttachmentImportEvent =
-  | { type: "started"; requestId: string; serverId: string; files: AttachmentImportFile[] }
+  | { type: "started"; requestId: string; serverId: string; files: AttachmentImportFile[]; refused?: boolean }
   | { type: "progress"; requestId: string; serverId: string; sent: number; total: number }
   | { type: "completed"; requestId: string; serverId: string; attachments: DraftAttachment[] }
   | { type: "error"; requestId: string; serverId: string; message: string };
@@ -173,6 +173,16 @@ export function isWorkspaceDirectory(value: unknown): value is WorkspaceDirector
 }
 
 export const decodeWorkspaceDirectory = guardedDecoder(isWorkspaceDirectory, "workspace directory");
+
+export interface FoundWorkspacePath {
+  path: string | null;
+}
+
+export const decodeFoundWorkspacePath = guardedDecoder(
+  (value: unknown): value is FoundWorkspacePath =>
+    isDynamicRecord(value) && isNullableBoundedString(value.path, INPUT_LIMITS.path),
+  "found workspace path",
+);
 
 export const SPREADSHEET_CELL_LIMITS = {
   input: 32_767,

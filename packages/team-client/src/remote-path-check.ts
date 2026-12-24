@@ -1,4 +1,5 @@
 import type { DynamicRecord } from "@openbot/contracts/runtime-values";
+import { BUSY_HOST_WAIT_MS } from "./remote-path-watch";
 
 interface PathCounters {
   bytesSent: number;
@@ -40,7 +41,7 @@ export function createPathProbe(
   const queued = initial.bytesSent + options.buffered;
   let length = 0;
   const hardStop = started + Math.min(timeout, 12_000);
-  const busyStop = started + Math.min(timeout, 60_000);
+  const busyStop = started + Math.min(timeout, BUSY_HOST_WAIT_MS);
   let beforeLast: number | undefined;
   const initialReceived = initial.bytesReceived;
   let last = initial.bytesSent;

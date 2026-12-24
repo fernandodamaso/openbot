@@ -151,6 +151,7 @@ export const messages = {
     other: "Pominięto ponad {count}: nie uruchomiono o zaplanowanej porze",
   },
   "routine.history.ranLate": "Uruchomiono z opóźnieniem o {time}",
+  "routine.history.nothingNew": "Nic nowego",
   "routine.history.range": "{from} – {until}",
   "routine.history.activityFailed": "Nie udało się wczytać żądań webhooka.",
 
@@ -421,6 +422,9 @@ export const messages = {
   "routine.settings.instructionPlaceholderChannel": "Opisz, co ten kanał ma robić.",
   "routine.settings.instructionNoUpdateHint":
     "Aby agent nic nie wysyłał, gdy nie ma czego zgłosić, poproś go o odpowiedź [[no-update]].",
+  "routine.settings.model.agent": "Jak agent ({model}, {effort})",
+  "routine.settings.model.own": "Inny model",
+  "routine.settings.model.saveFailed": "Rutyna jest zapisana, ale jej model nie. Spróbuj ponownie.",
   "routine.settings.limitPolicy": "Gdy konto osiągnie limit",
   "routine.settings.limitPolicy.wait": "Zaczekaj i uruchom po resecie",
   "routine.settings.limitPolicy.skip": "Pomiń to uruchomienie",

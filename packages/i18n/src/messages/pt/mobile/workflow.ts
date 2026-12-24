@@ -148,6 +148,7 @@ export const messages = {
   "mobile.workflow.step.gone": "Esta etapa não está mais no fluxo de trabalho.",
   "mobile.workflow.step.agent": "Agente",
   "mobile.workflow.step.agentHint": "O agente faz a tarefa com a saída da etapa anterior.",
+  "mobile.workflow.step.runInThread": "Executar em um tópico separado",
   "mobile.workflow.step.noAgents": "Este servidor não tem agentes que você possa usar.",
   "mobile.workflow.step.task": "Tarefa",
   "mobile.workflow.step.model": "Modelo",
@@ -245,6 +246,10 @@ export const messages = {
   "mobile.workflow.run.hideOutput": "Ocultar saída",
   "mobile.workflow.run.answerYes": "Resposta: sim",
   "mobile.workflow.run.answerNo": "Resposta: não",
+  "mobile.workflow.run.startWaitRetry": "{provider} não iniciou. O OpenBot tentará de novo às {time}.",
+  "mobile.workflow.run.startWaitNotReady":
+    "{provider} não está pronto. Esta etapa começa quando {provider} estiver pronto. Para verificar, abra Provedores no computador que executa o OpenBot.",
+  "mobile.workflow.run.inputShortened": "A entrada era longa demais. Esta etapa não a recebeu inteira.",
   "mobile.workflow.run.approve": "Aprovar",
   "mobile.workflow.run.decline": "Recusar",
   "mobile.workflow.run.retry": "Repetir etapa",
@@ -308,7 +313,7 @@ export const messages = {
   "mobile.workflow.github.event.issue.closed": "Issue fechada",
   "mobile.workflow.github.event.issue.labeled": "Issue rotulada",
   "mobile.workflow.github.event.pr.opened": "Pull request aberto",
-  "mobile.workflow.github.event.pr.updated": "Novos commits",
+  "mobile.workflow.github.event.pr.updated": "Commits no pull request",
   "mobile.workflow.github.event.pr.reviewRequested": "Revisão solicitada",
   "mobile.workflow.github.event.pr.reviewSubmitted": "Revisão enviada",
   "mobile.workflow.github.event.pr.checksFailed": "Checks falharam",
@@ -332,6 +337,8 @@ export const messages = {
   "mobile.workflow.github.alert.missing": "O OpenBot não consegue ver {repository} no GitHub.",
   "mobile.workflow.github.alert.readOnly": "O OpenBot não pode alterar issues e pull requests em {repository}.",
   "mobile.workflow.github.alert.eventsOff": "O GitHub ainda não envia eventos de {repository}.",
+  "mobile.workflow.github.alert.notReceiving":
+    "O OpenBot não está recebendo eventos de {repository} agora. Novos eventos não iniciam execuções até ele se conectar de novo.",
   "mobile.workflow.github.alert.noEvent":
     "O gatilho não é um evento do GitHub. Escolha um repositório e use o número da entrada.",
   "mobile.workflow.github.alert.pullRequestOnly":

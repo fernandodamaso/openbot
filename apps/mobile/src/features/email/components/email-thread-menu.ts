@@ -124,8 +124,9 @@ export function moveActions(item: EmailListItem, context: ThreadMenuContext): Me
 }
 
 export function senderActions(item: EmailListItem, context: ThreadMenuContext): MenuAction[] {
-  const rule = ruleOf(context.overview, item.accountId, item.from.address);
-  return menuFor(context, item.accountId).rule(rule?.folderPath ?? null);
+  const menu = menuFor(context, item.accountId);
+  const path = ruleOf(context.overview, item.accountId, item.from.address)?.folderPath ?? null;
+  return menu.rule(menu.inbox === path ? null : path);
 }
 
 export function tagActions(item: EmailListItem, context: ThreadMenuContext): MenuAction[] {

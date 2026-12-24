@@ -22,9 +22,10 @@ import {
   useHoldMenu,
 } from "@/features/agents/components/chat-drag";
 import { ChatLinkPressable } from "@/features/agents/components/chat-link-pressable";
-import { PINNED_AVATAR_SIZE } from "@/features/agents/components/chat-row";
+import { PINNED_AVATAR_SIZE, PrimaryAgentMark } from "@/features/agents/components/chat-row";
 import { useAgentChatPrefetch } from "@/features/agents/components/use-agent-chat-prefetch";
 import { agentOpenHref, useAgentOpenThread } from "@/features/agents/components/use-waiting-thread";
+import { usePrimaryAgentId } from "@/features/servers/model/use-primary-agent";
 import {
   agentListWaitReason,
   useAgentListUnreadCount,
@@ -136,6 +137,7 @@ function PinDropZone({ dropTarget }: { dropTarget: ReturnType<typeof useChatDrop
 const PinnedAgentItem = memo(function PinnedAgentItem({ agent: listed }: { agent: MobileAgent }) {
   const agent = useAgentRecord(listed);
   const { t } = useText();
+  const primary = usePrimaryAgentId(agent.serverId) === agent.id;
   const agentChatPreview = useAgentChatPreview(agent);
   const [menuKey, setMenuKey] = useState(0);
   const drag = useChatDrag("pin", () => ({
@@ -158,10 +160,11 @@ const PinnedAgentItem = memo(function PinnedAgentItem({ agent: listed }: { agent
   const openLabel = agent.title.trim()
     ? t("mobile.agent.list.openPinnedWithTitle", { name: agent.name, title: agent.title.trim() })
     : t("mobile.agent.list.openPinned", { name: agent.name });
+  const stateLabel = agentListStateLabel(t, openLabel, waitReason, unreadTotal, unreadInThreads);
   const trigger = (
     <ChatLinkPressable
       chatId={openThreadTaskId ?? agent.id}
-      accessibilityLabel={agentListStateLabel(t, openLabel, waitReason, unreadTotal, unreadInThreads)}
+      accessibilityLabel={primary ? `${stateLabel}, ${t("followUps.primary")}` : stateLabel}
       accessibilityRole="button"
       className="w-full items-center gap-2 px-1"
       onPressIn={openThreadTaskId ? undefined : agentChatPreview.onPressIn}
@@ -193,20 +196,22 @@ const PinnedAgentItem = memo(function PinnedAgentItem({ agent: listed }: { agent
             avatarUrl={agent.avatarUrl}
             size={PINNED_AVATAR_SIZE}
             animateIdle={false}
-            rings
             thinkingDots={false}
             activityMood={mood}
           />
         </AvatarCutout>
       </View>
-      <Typography.Paragraph
-        align="center"
-        className="w-full text-text-secondary"
-        numberOfLines={1}
-        style={fitTallScript(typeScale.pinnedName, agent.name)}
-      >
-        {agent.name}
-      </Typography.Paragraph>
+      <View className="w-full flex-row items-center justify-center gap-1">
+        {primary ? <PrimaryAgentMark /> : null}
+        <Typography.Paragraph
+          align="center"
+          className="shrink text-text-secondary"
+          numberOfLines={1}
+          style={fitTallScript(typeScale.pinnedName, agent.name)}
+        >
+          {agent.name}
+        </Typography.Paragraph>
+      </View>
       {agentChatPreview.measurer}
     </ChatLinkPressable>
   );

@@ -31,7 +31,7 @@ export function WorkspaceAgentSetup() {
     cancelAgentSetup,
     modelOptions,
     agentStatus,
-    serverSetupChoice,
+    creationPreference,
     hostAccountLimits,
     developmentCreation,
   } = useAgents();
@@ -73,7 +73,7 @@ export function WorkspaceAgentSetup() {
   createEffect(
     () => ({
       touched: agentSetupModelTouched(),
-      setup: serverSetupChoice() ?? setupState(),
+      setup: creationPreference() ?? setupState(),
       options: modelOptions(),
       status: agentStatus(),
       development: developmentCreation(),

@@ -463,6 +463,9 @@ async function runProviderHistoryReimportCheck(outputPath: string): Promise<Repo
     const quietAnswers = database
       .readConversation(agentId, threadId)
       .messages.filter((message) => message.turnId === quietTurnId && message.author === "assistant");
+    const quietPrompt = database
+      .readConversation(agentId, threadId)
+      .messages.find((message) => message.id === QUIET_DELIVERY_ID);
 
     const failedTurnId = "claude-failed-turn";
     const claudeFailed = await runImport("claude-failed-session", "claude", [
@@ -586,6 +589,89 @@ async function runProviderHistoryReimportCheck(outputPath: string): Promise<Repo
       PLACEHOLDER_ANSWER,
     );
 
+    const importedAnswers = async (
+      turnId: string,
+      startedAt: number,
+      texts: string[],
+      options: { deliveryId?: string; liveTurnId?: string } = {},
+    ) => {
+      const { deliveryId, liveTurnId } = options;
+      const prompt: ProviderHistoryFragment["items"] = deliveryId
+        ? [{ type: "userMessage", id: `${turnId}-prompt`, clientId: deliveryId, content: [] }]
+        : [];
+      const replies: ProviderHistoryFragment["items"] = texts.map((text, index) => ({
+        type: "agentMessage",
+        id: `${turnId}-answer-${index}`,
+        text,
+        status: "completed",
+      }));
+      const result = await runImport(`${turnId}-session`, "claude", [
+        {
+          turnId,
+          status: "completed",
+          startedAt,
+          itemOffset: 0,
+          complete: true,
+          ...(liveTurnId ? { liveTurnId } : {}),
+          items: [...prompt, ...replies],
+        },
+      ]);
+      if (result.turns !== 1) throw new Error(`The import of ${turnId} read ${result.turns} turns.`);
+      return database
+        .readConversation(agentId, threadId)
+        .messages.filter(
+          (message) => message.turnId === (liveTurnId ?? turnId) && message.author === "assistant" && message.text,
+        )
+        .map((message) => message.text);
+    };
+    const buildReport = "The build passed.";
+    const wakeLine = await importedAnswers("claude-wake-line", 18, [PLACEHOLDER_ANSWER], { liveTurnId: "wake-line" });
+    const wakeReport = await importedAnswers("claude-wake-report", 19, [buildReport], { liveTurnId: "wake-report" });
+    const pictureOnly = await importedAnswers("claude-picture-only", 20, [PLACEHOLDER_ANSWER]);
+    const joinedWakes: string[] = [];
+    for (const [index, author] of (["user", "agent"] as const).entries()) {
+      const liveTurnId = `joined-wake-${author}`;
+      database.persistConversationChanges({
+        agentId,
+        threadId,
+        activeTurnId: null,
+        eventType: "turn.started",
+        changedMessages: [
+          {
+            id: `${liveTurnId}-message`,
+            turnId: liveTurnId,
+            author,
+            text: "Any news?",
+            status: "completed",
+            createdAt: new Date(21_000 + index).toISOString(),
+          },
+        ],
+      });
+      joinedWakes.push(
+        ...(await importedAnswers(`claude-${liveTurnId}`, 21 + index, [PLACEHOLDER_ANSWER], { liveTurnId })),
+      );
+    }
+    const routineLine = await importedAnswers("claude-routine-line", 23, [PLACEHOLDER_ANSWER], {
+      deliveryId: QUIET_DELIVERY_ID,
+    });
+    const routineReport = await importedAnswers("claude-routine-report", 24, [buildReport, PLACEHOLDER_ANSWER], {
+      deliveryId: QUIET_DELIVERY_ID,
+    });
+    const routinePlaceholder = await importedAnswers("claude-routine-placeholder", 26, ["[no output]"], {
+      deliveryId: QUIET_DELIVERY_ID,
+    });
+    const routinePlaceholderTypes = database
+      .readConversation(agentId, threadId)
+      .messages.filter((message) => message.turnId === "claude-routine-placeholder" && message.author === "assistant")
+      .map((message) => message.itemType);
+    const routineInvisible = await importedAnswers("claude-routine-invisible", 27, ["\u200b"], {
+      deliveryId: QUIET_DELIVERY_ID,
+    });
+    const userPlaceholder = await importedAnswers("claude-user-placeholder", 28, ["[no output]"]);
+    const routineFailed = await importedAnswers("claude-routine-failed", 25, [PLACEHOLDER_ANSWER], {
+      deliveryId: FAILED_DELIVERY_ID,
+    });
+
     database.connection
       .prepare("UPDATE provider_history_turns SET imported = 0 WHERE session_id = ? AND turn_id = ?")
       .run("codex-session", "codex-turn-3");
@@ -690,6 +776,7 @@ async function runProviderHistoryReimportCheck(outputPath: string): Promise<Repo
           quietAnswers.length === 1 &&
           quietAnswers[0]?.id === `${quietTurnId}:assistant` &&
           quietAnswers[0]?.itemType === ROUTINE_QUIET_ANSWER_ITEM_TYPE,
+        importedRoutineTextIsNotFromTheUser: quietPrompt?.author === "user" && quietPrompt.source === "routine",
         claudeFailedRunAnswerIsNotQuiet:
           claudeFailed.turns === 1 &&
           failedAnswers.length === 1 &&
@@ -723,6 +810,19 @@ async function runProviderHistoryReimportCheck(outputPath: string): Promise<Repo
           placeholderUser.result.turns === 1 &&
           placeholderUser.answers.length === 1 &&
           placeholderUser.answers[0]?.text === PLACEHOLDER_ANSWER,
+        claudeWakeDropsNoResponseRequested: wakeLine.length === 0,
+        claudeWakeKeepsReport: wakeReport.join() === buildReport,
+        claudeTurnWithNoPromptTextKeepsNoResponseRequested: pictureOnly.join() === PLACEHOLDER_ANSWER,
+        claudeWakeThatAMessageJoinedKeepsNoResponseRequested:
+          joinedWakes.length === 2 && joinedWakes.every((text) => text === PLACEHOLDER_ANSWER),
+        claudeQuietRoutineDropsNoResponseRequested: routineLine.length === 0,
+        claudeQuietRoutineFoldsPlaceholder:
+          routinePlaceholder.join() === "[no output]" &&
+          routinePlaceholderTypes.join() === ROUTINE_QUIET_ANSWER_ITEM_TYPE,
+        claudeQuietRoutineDropsInvisibleAnswer: routineInvisible.length === 0,
+        claudeOtherTurnKeepsPlaceholder: userPlaceholder.join() === "[no output]",
+        claudeRoutineReportKeepsOnlyTheReport: routineReport.join() === buildReport,
+        claudeFailedRoutineKeepsNoResponseRequested: routineFailed.join() === PLACEHOLDER_ANSWER,
         unfinishedTurnImportsAgain: unfinished.turns === 1,
         importedCodexTurnsKeepOnlyHashes: compactedAfterFirst === 6,
         compactedRowIsHashOfItem: hashMatchesItem,
@@ -783,7 +883,12 @@ function quietRoutineTurn(
     itemOffset: 0,
     complete: true,
     items: [
-      { type: "userMessage", id: `${turnId}-prompt`, clientId: deliveryId, content: [] },
+      {
+        type: "userMessage",
+        id: `${turnId}-prompt`,
+        clientId: deliveryId,
+        content: [{ type: "text", text: "Check for news." }],
+      },
       { type: "toolCall", id: `${turnId}-tool`, name: "mcp__openbot__routine_no_update", status: "completed" },
       { type: "agentMessage", id: `${turnId}-answer`, text: answer, status: "completed" },
     ],

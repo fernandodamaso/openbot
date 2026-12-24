@@ -38,6 +38,9 @@ export const messages = {
   "composer.usageLimit.creditsResets":
     "Вы исчерпали лимит тарифа {provider}. Ваши агенты используют ваши кредиты до сброса {reset}.",
   "composer.usageLimit.creditsTitle": "Используются кредиты",
+  "composer.usageLimit.groupResets": "Вы исчерпали лимит {provider} для {group}. Он сбросится {reset}.",
+  "composer.usageLimit.groupSelectModel":
+    "Вы исчерпали лимит {provider} для {group}. Выберите другую модель, чтобы продолжить.",
   "composer.usageLimit.resets": "Вы исчерпали лимит {provider}. Он сбросится {reset}.",
   "composer.usageLimit.selectModel": "Вы исчерпали лимит {provider}. Выберите другую модель, чтобы продолжить.",
   "composer.usageLimit.title": "Достигнут лимит использования",
@@ -111,6 +114,7 @@ export const messages = {
   "composer.upload.cancel": "Прервать загрузку",
   "composer.upload.uploading": "Загрузка {name}",
   "composer.upload.progress": "{sent} из {total}",
+  "composer.upload.stalled": "Нет прогресса. Проверьте сеть.",
   "composer.upload.failed": "Не удалось загрузить",
   "composer.upload.retry": "Повторить {name}",
   "composer.voice.progress": "Скачивание голосовой модели: {progress}%",
@@ -139,6 +143,7 @@ export const messages = {
   "composer.error.editEnded": "Изменение сообщения из очереди завершено.",
   "composer.error.keepAttachments": "Вложения не удалось сохранить вместе с правкой.",
   "composer.error.attachmentLimit": "Можно прикрепить не больше файлов: {limit}.",
+  "composer.error.folderNotAttached": "Папки нельзя прикрепить: {name}. Прикрепите файлы из папки.",
   "composer.error.queuedUnavailable": "Это сообщение из очереди больше недоступно.",
   "composer.error.holdQueued": "Не удалось придержать сообщение из очереди для изменения.",
   "composer.error.cancelEdit": "Не удалось отменить редактирование сообщения в очереди. Повторите попытку.",
@@ -152,6 +157,8 @@ export const messages = {
   "composer.voice.prepareFailed": "Не удалось подготовить голосовую модель. Повторите попытку.",
   "composer.voice.noSpeechRecorded": "Ничего не записано.",
   "composer.voice.noSpeechDetected": "Речи не слышно.",
+  "composer.voice.otherLanguageOffer":
+    "Диктовка знает 25 европейских языков, например английский. Если вы говорили на другом языке, выберите его. Тогда диктовка будет использовать модель побольше ({size}).",
   "composer.voice.transcriptTooShort": "Расшифрована только небольшая часть этой записи.",
   "composer.voice.silentMicrophone": "Микрофон «{microphone}» не передал звук.",
   "composer.voice.silentMicrophoneUnnamed": "Микрофон не передал звук.",

@@ -1,14 +1,14 @@
 import { constants } from "node:fs";
 import { type FileHandle, lstat, open, opendir, realpath } from "node:fs/promises";
 import { isAbsolute, join, resolve } from "node:path";
-import { SETUP_HISTORY_LIMIT, type SetupHistoryProvider, type SetupHistorySummary } from "@openbot/contracts/ipc";
+import { SETUP_HISTORY_LIMIT, type SetupHistoryProvider } from "@openbot/contracts/ipc";
 import { type DynamicRecord, isDynamicRecord, isString, isValueArray } from "@openbot/contracts/runtime-values";
 import { Effect } from "effect";
-import { antigravityGeminiHome } from "../backend/acp-flavor-antigravity";
+import { antigravityGeminiHome } from "../backend/antigravity-app-data";
 import { claudeUserConfigDirectory } from "../backend/claude-user-config";
 import { isMissingFileError } from "../backend/file-errors";
 import { codexHomeDirectory } from "../backend/process-confinement";
-import { setupHistorySummary } from "./setup-history-patterns";
+import { distinctSetupPrompts, setupHistorySummary } from "./setup-history-patterns";
 
 const SAMPLE_BYTES = 256 * 1024;
 const MAX_LEGACY_BYTES = 1024 * 1024;
@@ -239,8 +239,8 @@ const sessionFiles = Effect.fnUntraced(function* (provider: SetupHistoryProvider
   return paths.slice(0, MAX_SESSION_FILES);
 });
 
-export const analyzeSetupHistory = Effect.fn("Setup.analyzeHistory")(
-  function* (provider: SetupHistoryProvider): Effect.fn.Return<SetupHistorySummary | null> {
+const recentPrompts = Effect.fn("Setup.recentPrompts")(
+  function* (provider: SetupHistoryProvider): Effect.fn.Return<string[] | null> {
     const home = providerHome(provider);
     if (!isAbsolute(home)) return null;
     const root = yield* historyIo(() => realpath(home)).pipe(
@@ -264,7 +264,17 @@ export const analyzeSetupHistory = Effect.fn("Setup.analyzeHistory")(
     }
     if (!prompts.length && unreadable) return null;
     prompts.sort((a, b) => b.time - a.time);
-    return setupHistorySummary(prompts.map((prompt) => prompt.text));
+    return prompts.map((prompt) => prompt.text);
   },
   Effect.timeoutOrElse({ duration: 1500, orElse: () => Effect.succeed(null) }),
 );
+
+export const analyzeSetupHistory = Effect.fn("Setup.analyzeHistory")(function* (provider: SetupHistoryProvider) {
+  const prompts = yield* recentPrompts(provider);
+  return prompts && setupHistorySummary(prompts);
+});
+
+export const setupHistoryPrompts = Effect.fn("Setup.historyPrompts")(function* (provider: SetupHistoryProvider) {
+  const prompts = yield* recentPrompts(provider);
+  return prompts && distinctSetupPrompts(prompts).map(({ prompt }) => prompt);
+});

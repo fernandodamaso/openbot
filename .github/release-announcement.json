@@ -1,10 +1,10 @@
 {
-  "version": "0.95.0",
+  "version": "0.96.2",
   "highlights": [
-    "Update your joined server to 0.95.0 to use the new server features and fixes.",
-    "Set the model and effort of all your agents on one page in Server settings > Agent defaults.",
-    "Set up OpenBot on a new computer in a short chat, with your AI plan or a free model.",
-    "OpenBot no longer closes soon after each start when a Codex or Claude chat has a very large turn.",
-    "Hosted servers no longer restart again and again when agents leave large temporary files."
+    "Update your joined server to 0.96.2 to use the new server features and fixes.",
+    "On a Mac with Mistral agents, sign in to Mistral one more time after the update.",
+    "Make your own app or game in the new App Studio: say what you want, play it, and share it with a link.",
+    "Start a thread in a channel, talk with your voice in a thread, and choose a model for each routine.",
+    "Long chats react faster, and the OpenBot window no longer stops and reloads again and again on some computers."
   ]
 }

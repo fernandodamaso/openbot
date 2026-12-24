@@ -2,6 +2,7 @@ import type {
   BrowserViewContextMenu,
   BrowserViewCursor,
   BrowserViewDialog,
+  BrowserViewInput,
 } from "@openbot/contracts/team-protocol/browser-view-v1";
 import { type SkImage, Skia } from "@shopify/react-native-skia";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -13,6 +14,7 @@ import { currentText } from "@/shared/lib/text";
 import type { RemoteBrowserViewSession } from "../model/browser-view-bridge";
 import type { Size } from "../model/live-view-geometry";
 import { createLiveViewInputQueue } from "../model/live-view-input-queue";
+import type { BrowserFileChooserMessage } from "./use-browser-file-chooser";
 
 export type BrowserLiveViewStatus =
   | { kind: "connecting" }
@@ -22,6 +24,7 @@ export type BrowserLiveViewStatus =
 
 const SELECTION_TIMEOUT_MS = 5_000;
 const RETAINED_FRAMES = 3;
+const CLOSED_FILE_CHOOSER: BrowserFileChooserMessage = { type: "fileChooser", chooser: null, failed: false };
 
 function displayFrame(image: SharedValue<SkImage | null>, next: SkImage, expired: SkImage | undefined) {
   "worklet";
@@ -35,12 +38,15 @@ export function useBrowserLiveView(
   active: boolean,
   onContextMenu: (menu: BrowserViewContextMenu) => void,
   onPageCopy: (text: string) => void,
+  onFileChooser: (message: BrowserFileChooserMessage, send: (input: BrowserViewInput) => void) => void,
 ) {
   const { openBrowserView } = useMobileWorkspaceActions();
   const contextMenu = useRef(onContextMenu);
   contextMenu.current = onContextMenu;
   const pageCopy = useRef(onPageCopy);
   pageCopy.current = onPageCopy;
+  const fileChooser = useRef(onFileChooser);
+  fileChooser.current = onFileChooser;
   const image = useSharedValue<SkImage | null>(null);
   const [status, setStatus] = useState<BrowserLiveViewStatus>({ kind: "connecting" });
   const [frame, setFrame] = useState<Size | null>(null);
@@ -116,8 +122,10 @@ export function useBrowserLiveView(
               queue.push(input);
             });
           }
-        } else contextMenu.current(message);
+        } else if (message.type === "fileChooser") fileChooser.current(message, queue.push);
+        else contextMenu.current(message);
       } else {
+        fileChooser.current(CLOSED_FILE_CHOOSER, queue.push);
         session.current = null;
         setStatus({ kind: "ended", reason: event.reason });
       }
@@ -128,6 +136,7 @@ export function useBrowserLiveView(
     }
     session.current = view;
     return () => {
+      fileChooser.current(CLOSED_FILE_CHOOSER, queue.push);
       queue.clear();
       view.close();
       if (session.current === view) session.current = null;

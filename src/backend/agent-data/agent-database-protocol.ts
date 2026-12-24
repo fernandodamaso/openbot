@@ -36,7 +36,17 @@ interface AgentDatabaseIntegrityCheck {
   databasePath: string;
 }
 
-export type AgentDatabaseRequest = AgentDatabaseStatement | AgentDatabaseClose | AgentDatabaseIntegrityCheck;
+interface AgentDatabaseIndexCheck {
+  kind: "index-check";
+  id: number;
+  databasePath: string;
+}
+
+export type AgentDatabaseRequest =
+  | AgentDatabaseStatement
+  | AgentDatabaseClose
+  | AgentDatabaseIntegrityCheck
+  | AgentDatabaseIndexCheck;
 
 export type AgentDatabaseRequestInput = Omit<AgentDatabaseStatement, "id"> | Omit<AgentDatabaseClose, "id">;
 
@@ -75,6 +85,9 @@ export const AGENT_DATABASE_LIMITS = {
   statementDeadlineMs: 5_000,
   writeDeadlineMs: 30_000,
   hostStartDeadlineMs: 15_000,
+  indexCheckDeadlineMs: 20_000,
+  indexCheckDeadlinePerGigabyteMs: 20_000,
+  longestRepairMs: 15_000,
   hostStartRetryDelayMs: 30_000,
   maxHostStartRetryDelayMs: 300_000,
   queueWaitMs: 50_000,

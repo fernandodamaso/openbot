@@ -101,8 +101,10 @@ HTTP server off by default. The listing sets
 on by default. The plugin signs it with its own certificate, and the server
 accepts that certificate because `OBSIDIAN_VERIFY_SSL` is `false` by default.
 
-1. In Obsidian, install and enable the Local REST API plugin (version 4 or later).
-2. Open Settings > Local REST API. Copy the API key.
+1. In Obsidian, open Settings > Community plugins > Browse. Install and enable
+   "Local REST API with MCP" by Adam Coddington, version 4 or later
+   (<https://community.obsidian.md/plugins/obsidian-local-rest-api>).
+2. Open the plugin's settings. Copy the API key.
 3. Keep Obsidian open while agents use the vault.
 
 Rows that version 1.0.0 saved have no `OBSIDIAN_BASE_URL` and still use port

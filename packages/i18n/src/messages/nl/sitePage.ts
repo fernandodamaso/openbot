@@ -48,6 +48,8 @@ export const messages = {
   "sitePage.connect.restartHint": "Open in OpenBot {marketplace}, dan {apps}, dan {name}, en kies {connect}.",
   "sitePage.connect.notOpened":
     "Start OpenBot en probeer het opnieuw. Staat OpenBot niet op deze computer? Download het dan en verbind {name} vanuit de app.",
+  "sitePage.connect.notOpenedCopy":
+    "Als OpenBot open is, kies Link kopiëren en plak de link in het {name}-venster in OpenBot. Staat OpenBot niet op deze computer, download het dan en verbind {name} vanuit de app.",
   "sitePage.mcpReturn.sending": "Aanmelding wordt naar OpenBot gestuurd…",
   "sitePage.mcpReturn.sent": "Je OpenBot-tabblad rondt de aanmelding af. Je kunt dit tabblad sluiten.",
   "sitePage.mcpReturn.pasteTitle": "Rond de aanmelding af in OpenBot",

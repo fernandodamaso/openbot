@@ -45,6 +45,7 @@ export interface FirstRunDraft {
   picks: Partial<Record<PickStep, FirstRunPick | undefined>>;
   name: string;
   connectedPhone: string;
+  historyNotice?: boolean | undefined;
 }
 
 export function isSetupStarted(draft: FirstRunDraft | undefined): draft is FirstRunDraft {

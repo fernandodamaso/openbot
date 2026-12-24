@@ -151,7 +151,7 @@ export const messages = {
     "{name} führt deine eigenen Endpunkte aus. Ihre Modelle sind im Tab Benutzerdefiniert.",
   "provider.picker.showCustomModels": "Modelle zeigen",
   "provider.picker.museNoModels":
-    "Muse hat für dieses Konto keine Modelle gesendet. Muse ist im Land, in dem dieser Agent läuft, möglicherweise nicht verfügbar. Wähle ein Modell eines anderen Anbieters.",
+    "Muse Code hat für dieses Konto keine Modelle gesendet. Muse Code ist im Land, in dem dieser Agent läuft, möglicherweise nicht verfügbar. Wähle ein Modell eines anderen Anbieters.",
   "provider.picker.customEmpty":
     "Füge einen OpenAI-kompatiblen Endpunkt hinzu: einen Modellserver auf diesem Computer oder einen Dienst mit Basis-URL und Schlüssel.",
   "provider.picker.customPending":
@@ -164,6 +164,7 @@ export const messages = {
   "provider.picker.usageLimitResets": "{limit} · Wird am {time} zurückgesetzt",
   "provider.picker.usageLimitLabel": "{name}, Nutzungslimit erreicht",
   "provider.picker.usageLimitResetsLabel": "{name}, Nutzungslimit erreicht, wird am {time} zurückgesetzt",
+  "provider.picker.thinking": "Denken",
   "provider.picker.effort": "Aufwand",
   "provider.picker.effortLabel": "Denkaufwand des Agenten",
   "provider.picker.effortFixed": "{effort}, festgelegt von {provider}",
@@ -194,9 +195,9 @@ export const messages = {
   "provider.effort.max": "Maximal",
   "provider.effort.ultra": "Ultra",
   "provider.effort.persistent": "Dauerhaft",
-  "provider.museKey.title": "Meta-API-Schlüssel für Muse",
+  "provider.museKey.title": "Meta-API-Schlüssel für Muse Code",
   "provider.museKey.description":
-    "Speichere einen Meta-API-Schlüssel auf dem Host oder melde dich mit der Muse CLI an.",
+    "Speichere einen Meta-API-Schlüssel auf dem Host oder melde dich mit der Muse Code CLI an.",
   "provider.museKey.label": "Meta-API-Schlüssel",
   "provider.geminiKey.title": "Gemini-API-Schlüssel",
   "provider.geminiKey.description":
@@ -312,6 +313,9 @@ export const messages = {
   "provider.account.poolChip": "Pool",
   "provider.account.poolCount": "Pool aus {accounts}",
   "provider.account.poolInUse": "{pool} · {name} aktiv",
+  "provider.settings.defaultModel": "Standardmodell",
+  "provider.settings.defaultModelHint": "Neue Agenten starten mit diesem Modell.",
+  "provider.settings.useRecommended": "Empfohlenes nutzen",
   "provider.settings.accountsPooledDescription": "{count} von {max}. Agenten teilen sich diese Konten.",
   "provider.settings.disconnectTitle": "{name} trennen?",
   "provider.settings.disconnectOthers": "Die anderen {provider}-Konten warten, bis du {provider} wieder verbindest.",
@@ -326,7 +330,7 @@ export const messages = {
     "Oder nutzen Sie einen Anthropic-API-Schlüssel. Er funktioniert ohne Claude-Tarif. Anthropic rechnet jede Anfrage über den Schlüssel ab.",
   "provider.settings.claudePlanHint": "Die Claude-Anmeldung braucht einen Claude-Tarif mit Claude Code.",
   "provider.settings.museKeyInUse":
-    "Muse nutzt diesen Schlüssel, nicht deine Anmeldung. Entferne den Schlüssel, um deine Anmeldung zu nutzen.",
+    "Muse Code nutzt diesen Schlüssel, nicht deine Anmeldung. Entferne den Schlüssel, um deine Anmeldung zu nutzen.",
   "provider.settings.versionInstalledByUser": "{version} · von dir installiert",
   "provider.settings.versionDownloaded": "{version} · von OpenBot geladen",
   "provider.settings.otherVersionInstalledByUser": "Nicht in Gebrauch: {version} · von dir installiert",
@@ -414,7 +418,7 @@ export const messages = {
   "provider.settings.deleteOn":
     "Schaltet {name} aus und löscht die CLI, die OpenBot heruntergeladen hat. Konten, Anmeldungen und Agenten bleiben.",
   "provider.settings.deleteOff":
-    "Löscht die CLI, die OpenBot für {name} heruntergeladen hat ({size}). Konten, Anmeldungen und Agenten bleiben.",
+    "Löscht die CLI, die OpenBot heruntergeladen hat ({size}). Konten, Anmeldungen und Agenten bleiben.",
   "provider.settings.removeDownloadFailed": "Der Download konnte nicht entfernt werden.",
   "provider.settings.disconnectLocalOnly":
     "OpenBot meldet {provider} auf diesem Computer ab. Die {provider}-CLI in deinem Terminal bleibt angemeldet.",

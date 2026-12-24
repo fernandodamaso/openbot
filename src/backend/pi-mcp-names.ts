@@ -7,7 +7,7 @@ export function piMcpServerName(kind: "external" | "local", name: string): strin
   return `openbot_${createHash("sha256").update(`${kind}:${name}`).digest("hex").slice(0, 8)}`;
 }
 
-const PI_OPENBOT_TOOL_PREFIX = `mcp__${piMcpServerName("local", "openbot")}__`;
+export const PI_OPENBOT_TOOL_PREFIX = `mcp__${piMcpServerName("local", "openbot")}__`;
 
 export function piOpenBotToolName(tool: string | null): string | null {
   return tool?.startsWith(PI_OPENBOT_TOOL_PREFIX) ? tool.slice(PI_OPENBOT_TOOL_PREFIX.length) : null;

@@ -63,7 +63,7 @@ const FAILURE_MARKER = "<!-- norbiai-review-failure -->";
 const PROMPT_MAX_BYTES = 180_000;
 const SECTION_FORMAT_BYTES = 640;
 const RESPONSES_MAX_BYTES = 20_000;
-const MAX_FINDINGS = 10;
+const MAX_FINDINGS = 25;
 const HEX_SHA_40 = /^[0-9a-f]{40}$/;
 const DIGITS_ONLY = /^[0-9]+$/;
 const MAINTAINER_ASSOCIATIONS = new Set<string>(["OWNER", "MEMBER", "COLLABORATOR"]);
@@ -327,7 +327,7 @@ function readConfig(): Config {
     fullReview: process.env.FULL_REVIEW === "true",
     model: process.env.MODEL?.trim() || "claude-opus-5-6",
     statusContext: process.env.STATUS_CONTEXT?.trim() || "NorbiAI review",
-    timeoutMs: parseMs("REVIEW_TIMEOUT_MS", 900_000),
+    timeoutMs: parseMs("REVIEW_TIMEOUT_MS", 2_700_000),
   };
 }
 

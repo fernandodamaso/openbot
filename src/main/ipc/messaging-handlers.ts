@@ -1,6 +1,7 @@
 import {
   type AddMessagingOrchestratorResult,
   type ConnectorMessagingPlatform,
+  type ConnectTelegramChatInput,
   type ConnectWhatsAppAgentResult,
   type DiscordAccess,
   type DiscordRoleList,
@@ -19,6 +20,7 @@ import {
   isWhatsAppReadOnlyList,
   isWhatsAppStatusReactionsList,
   isWhatsAppWorkingMessageList,
+  type MessagingInstallFinished,
   messagingPage,
   type WhatsAppEveryMessageList,
   type WhatsAppGroupList,
@@ -68,7 +70,13 @@ import { sourceText } from "@openbot/i18n/source";
 import { Effect } from "effect";
 import { runCauseEffect } from "../../backend/effect-boundary";
 import type { MessagingService } from "../../backend/messaging/messaging-service";
-import type { RelayedMessagingInstalls } from "../relayed-messaging-installs";
+import { parseDeepLink } from "../deep-link-router";
+import type { MessagingInstallAttempts } from "../messaging-install-attempts";
+import {
+  completeMessagingInstall,
+  type RelayedMessagingInstalls,
+  type RelayedPlatform,
+} from "../relayed-messaging-installs";
 import type { ResponseDecoder } from "../remote-host-decoding";
 import type { RemoteRequestInit } from "../remote-server-client";
 import type { RemoteWorkflowError } from "../remote-service-effects";
@@ -79,6 +87,7 @@ import {
   parseAnswerWhatsAppRequestInput,
   parseConnectTelegramChatInput,
   parseConnectWhatsAppAgentInput,
+  parseFinishMessagingInstallInput,
   parseHostAddMessagingOrchestratorInput,
   parseHostMessagingConnectInput,
   parseHostMessagingPlatformInput,
@@ -105,9 +114,11 @@ interface MessagingIpcDependencies {
     MessagingService,
     | "slackOverview"
     | "connectSlackWorkspace"
+    | "completeSlackWorkspace"
     | "disconnectSlackWorkspace"
     | "discordOverview"
     | "connectDiscordGuild"
+    | "completeDiscordGuild"
     | "disconnectDiscordGuild"
     | "reconnect"
     | "setEnabled"
@@ -149,7 +160,9 @@ interface MessagingIpcDependencies {
       init?: RemoteRequestInit,
     ): Effect.Effect<T, RemoteWorkflowError>;
   };
-  relayedInstalls: Pick<RelayedMessagingInstalls, "remember">;
+  installAttempts: Pick<MessagingInstallAttempts, "opened" | "firstDelivery">;
+  relayedInstalls: RelayedMessagingInstalls;
+  reportInstallFinished: (finished: MessagingInstallFinished) => void;
   openExternal: (url: string) => Promise<void>;
 }
 
@@ -159,6 +172,9 @@ const decodePage = (value: unknown): { url: string | null; nonce: string | null 
 };
 
 const decodeEmpty = (): null => null;
+
+const INSTALL_NONCE_LIMIT = 128;
+const INSTALL_GRANT_LIMIT = 16_384;
 
 const decodeDiscordAccess = (value: unknown): DiscordAccess => {
   if (!isDiscordAccess(value)) throw new Error("Invalid Discord access response.");
@@ -203,7 +219,9 @@ const decodeWhatsAppAgentConnect = (value: unknown): ConnectWhatsAppAgentResult 
 export function messagingIpcHandlers({
   messaging,
   remoteServers,
+  installAttempts,
   relayedInstalls,
+  reportInstallFinished,
   openExternal,
 }: MessagingIpcDependencies): Pick<IpcGroupHandlers, "messaging"> {
   function post<T>(serverId: string, path: string, decoder: ResponseDecoder<T>, body: TeamProtocolV2Json): Promise<T> {
@@ -231,12 +249,38 @@ export function messagingIpcHandlers({
     platform: ConnectorMessagingPlatform,
     page: { url: string | null; nonce: string | null },
   ) {
-    if (page.url === null) return;
+    if (page.url === null) return null;
     const address = messagingPage(platform, page.url);
     if (!address) throw new Error(sourceText("error.team.connectorPageRefused"));
-    if (platform !== "telegram" && page.nonce !== null) relayedInstalls.remember(platform, page.nonce, serverId);
+    if (platform !== "telegram" && page.nonce !== null) {
+      relayedInstalls.remember(platform, page.nonce, serverId);
+      installAttempts.opened(platform, page.nonce, serverId);
+    }
     await openExternal(address);
+    return address;
   }
+  const connectWorkspace = async (platform: RelayedPlatform) => {
+    const { nonce } = await runCauseEffect(
+      platform === "slack" ? messaging.connectSlackWorkspace(true) : messaging.connectDiscordGuild(true),
+    );
+    if (nonce !== null) installAttempts.opened(platform, nonce, null);
+  };
+  const connectTelegram = (place: ConnectTelegramChatInput["place"]) =>
+    runCauseEffect(
+      Effect.map(messaging.connectTelegramChat(place, true), (page) => messagingPage("telegram", page.url)),
+    );
+  const finishInstall = async (link: string): Promise<boolean> => {
+    const install = parseDeepLink(link);
+    if (install?.kind !== "slack-workspace" && install?.kind !== "discord-guild") return false;
+    if (install.nonce.length > INSTALL_NONCE_LIMIT || install.grant.length > INSTALL_GRANT_LIMIT) return false;
+    const platform = install.kind === "slack-workspace" ? "slack" : "discord";
+    const accepted = await runCauseEffect(
+      completeMessagingInstall(messaging, relayedInstalls, platform, install.nonce, install.grant),
+    );
+    const attempt = accepted ? installAttempts.firstDelivery(platform, install.nonce) : null;
+    if (attempt) reportInstallFinished({ platform, serverId: attempt.serverId, accepted });
+    return accepted;
+  };
   const overview = (platform: ConnectorMessagingPlatform) =>
     platform === "slack"
       ? messaging.slackOverview()
@@ -247,7 +291,7 @@ export function messagingIpcHandlers({
   return {
     messaging: {
       getSlackOverview: handler(() => messaging.slackOverview()),
-      connectSlackWorkspace: handler(() => runCauseEffect(Effect.asVoid(messaging.connectSlackWorkspace(true)))),
+      connectSlackWorkspace: handler(() => connectWorkspace("slack")),
       disconnectSlackWorkspace: payloadHandler(parseMessagingWorkspaceInput, ({ workspaceId }) =>
         runCauseEffect(messaging.disconnectSlackWorkspace(workspaceId)),
       ),
@@ -260,8 +304,9 @@ export function messagingIpcHandlers({
       addSlackOrchestrator: payloadHandler(parseAddMessagingOrchestratorInput, (input) =>
         runCauseEffect(messaging.addOrchestrator("slack", input)),
       ),
+      finishMessagingInstall: payloadHandler(parseFinishMessagingInstallInput, ({ link }) => finishInstall(link)),
       getDiscordOverview: handler(() => messaging.discordOverview()),
-      connectDiscordGuild: handler(() => runCauseEffect(Effect.asVoid(messaging.connectDiscordGuild(true)))),
+      connectDiscordGuild: handler(() => connectWorkspace("discord")),
       disconnectDiscordGuild: payloadHandler(parseMessagingWorkspaceInput, ({ workspaceId }) =>
         runCauseEffect(messaging.disconnectDiscordGuild(workspaceId)),
       ),
@@ -284,9 +329,7 @@ export function messagingIpcHandlers({
         runCauseEffect(messaging.setDiscordAccess(input)),
       ),
       getTelegramOverview: handler(() => messaging.telegramOverview()),
-      connectTelegramChat: payloadHandler(parseConnectTelegramChatInput, ({ place }) =>
-        runCauseEffect(Effect.asVoid(messaging.connectTelegramChat(place, true))),
-      ),
+      connectTelegramChat: payloadHandler(parseConnectTelegramChatInput, ({ place }) => connectTelegram(place)),
       disconnectTelegramChat: payloadHandler(parseMessagingWorkspaceInput, ({ workspaceId }) =>
         runCauseEffect(messaging.disconnectTelegramChat(workspaceId)),
       ),
@@ -385,22 +428,19 @@ export function messagingIpcHandlers({
           post(serverId, CONNECTORS_ROUTES.messagingOverview, decodeHostMessagingOverview, { platform }),
       }),
       hostConnect: scopedHandler(parseHostMessagingConnectInput, {
-        local: ({ platform, place }) =>
-          runCauseEffect(
-            Effect.asVoid(
-              platform === "slack"
-                ? messaging.connectSlackWorkspace(true)
-                : platform === "discord"
-                  ? messaging.connectDiscordGuild(true)
-                  : messaging.connectTelegramChat(place ?? "group", true),
-            ),
-          ),
-        remote: async ({ platform, place }, serverId) =>
-          open(
+        local: async ({ platform, place }) => {
+          if (platform === "telegram") return connectTelegram(place ?? "group");
+          await connectWorkspace(platform);
+          return null;
+        },
+        remote: async ({ platform, place }, serverId) => {
+          const address = await open(
             serverId,
             platform,
             await post(serverId, CONNECTORS_ROUTES.messagingConnect, decodePage, { platform, place }),
-          ),
+          );
+          return platform === "telegram" ? address : null;
+        },
       }),
       hostDisconnect: scopedHandler(parseHostMessagingWorkspaceInput, {
         local: ({ platform, workspaceId }) =>
@@ -418,12 +458,13 @@ export function messagingIpcHandlers({
       hostReconnect: scopedHandler(parseHostMessagingWorkspaceInput, {
         local: ({ platform, workspaceId }) =>
           runCauseEffect(Effect.asVoid(messaging.reconnect(platform, workspaceId, true))),
-        remote: async ({ platform, workspaceId }, serverId) =>
-          open(
+        remote: async ({ platform, workspaceId }, serverId) => {
+          await open(
             serverId,
             platform,
             await post(serverId, CONNECTORS_ROUTES.messagingReconnect, decodePage, { platform, workspaceId }),
-          ),
+          );
+        },
       }),
       hostSetEnabled: scopedHandler(parseHostSetMessagingEnabledInput, {
         local: ({ platform, workspaceId, enabled }) =>

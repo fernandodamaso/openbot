@@ -35,6 +35,8 @@ export const messages = {
   "composer.usageLimit.creditsResets":
     "ניצלת את כל מכסת התוכנית של {provider}. הסוכנים שלך משתמשים בקרדיטים שלך עד שהיא תתאפס {reset}.",
   "composer.usageLimit.creditsTitle": "שימוש בקרדיטים",
+  "composer.usageLimit.groupResets": "ניצלת את כל המכסה של {provider} עבור {group}. היא תתאפס {reset}.",
+  "composer.usageLimit.groupSelectModel": "ניצלת את כל המכסה של {provider} עבור {group}. יש לבחור מודל אחר כדי להמשיך.",
   "composer.usageLimit.resets": "ניצלת את כל המכסה של {provider}. היא תתאפס {reset}.",
   "composer.usageLimit.selectModel": "ניצלת את כל המכסה של {provider}. יש לבחור מודל אחר כדי להמשיך.",
   "composer.usageLimit.title": "הגעת למכסת השימוש",
@@ -106,6 +108,7 @@ export const messages = {
   "composer.upload.cancel": "ביטול ההעלאה",
   "composer.upload.uploading": "מעלה את {name}",
   "composer.upload.progress": "{sent} מתוך {total}",
+  "composer.upload.stalled": "אין התקדמות. בדוק את החיבור.",
   "composer.upload.failed": "ההעלאה נכשלה",
   "composer.upload.retry": "ניסיון חוזר עבור {name}",
   "composer.voice.progress": "מוריד מודל קול {progress}%",
@@ -134,6 +137,7 @@ export const messages = {
   "composer.error.editEnded": "עריכת התור הסתיימה.",
   "composer.error.keepAttachments": "לא ניתן לשמור את הקבצים המצורפים האלה עם העריכה.",
   "composer.error.attachmentLimit": "אפשר לצרף עד {limit} קבצים.",
+  "composer.error.folderNotAttached": "אי אפשר לצרף תיקיות: {name}. צריך לצרף את הקבצים שבתיקייה.",
   "composer.error.queuedUnavailable": "ההודעה הזו בתור כבר אינה זמינה.",
   "composer.error.holdQueued": "לא ניתן להשהות את ההודעה בתור לעריכה.",
   "composer.error.cancelEdit": "לא ניתן לבטל את עריכת התור. יש לנסות שוב.",
@@ -146,6 +150,8 @@ export const messages = {
   "composer.voice.prepareFailed": "לא ניתן להכין את מודל הקול. יש לנסות שוב.",
   "composer.voice.noSpeechRecorded": "לא הוקלט דיבור.",
   "composer.voice.noSpeechDetected": "לא זוהה דיבור.",
+  "composer.voice.otherLanguageOffer":
+    "ההכתבה מכירה 25 שפות אירופיות, כמו אנגלית. אם דיברת בשפה אחרת, יש לבחור אותה. ההכתבה תשתמש אז במודל גדול יותר ({size}).",
   "composer.voice.transcriptTooShort": "רק חלק קטן מההקלטה הזו תומלל.",
   "composer.voice.silentMicrophone": "המיקרופון „{microphone}” לא שלח קול.",
   "composer.voice.silentMicrophoneUnnamed": "המיקרופון לא שלח קול.",

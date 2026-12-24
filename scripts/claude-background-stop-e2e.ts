@@ -5,8 +5,6 @@ import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { AGENT_PROVIDERS, defaultProviderModel } from "@openbot/contracts/ipc";
-import { Effect } from "effect";
-import type { AgentBrowserHost } from "../src/backend/agent/turn-lifecycle";
 import type { AgentClient, DiagnosticOrigin } from "../src/backend/agent-client";
 import type { ClaudeCliInfo } from "../src/backend/cli";
 import type { HostMemory } from "../src/backend/host-memory";
@@ -14,6 +12,7 @@ import type { AppServerNotification, AppServerRequest, RequestId, ResponseDecode
 import { providerSync } from "../src/backend/provider-client-effects";
 import type { ReadProviderHistory } from "../src/backend/provider-history";
 import { completeLines } from "./complete-lines";
+import { idleAgentBrowser as browser } from "./provider-fakes/host";
 
 const OUT = resolve(import.meta.dirname, "../.openbot-build/claude-background-stop-e2e");
 const root = await mkdtemp(join(tmpdir(), "openbot-claude-background-stop-"));
@@ -29,6 +28,7 @@ mkdirSync(home, { recursive: true });
 
 const { AgentService } = await import("../src/backend/agent-service");
 const { AgentStore } = await import("../src/backend/agent-store");
+const { AgentThreadStore } = await import("../src/backend/agent-threads/agent-thread-store");
 const { ClaudeAgentClient } = await import("../src/backend/claude-client");
 const { runCauseEffect } = await import("../src/backend/effect-boundary");
 const { MailboxStore } = await import("../src/backend/mailbox-store");
@@ -62,6 +62,8 @@ process.on("SIGTERM", () => exit("SIGTERM"));
 const write = (message) => process.stdout.write(JSON.stringify(message) + "\\n");
 const taskId = "bg-" + process.pid;
 let stuck = false;
+let late = false;
+let wakes = 0;
 const turn = (text) => {
   const id = "msg_" + process.pid + "_" + randomUUID();
   write({ type: "assistant", message: { id, type: "message", role: "assistant", model: ${JSON.stringify(CLAUDE_MODEL)},
@@ -69,6 +71,7 @@ const turn = (text) => {
     parent_tool_use_id: null, session_id: sessionId, uuid: randomUUID() });
   if (text.includes("background task")) {
     stuck = text.includes("stuck");
+    late = text.includes("late");
     write({ type: "system", subtype: "background_tasks_changed",
       tasks: [{ task_id: taskId, task_type: "local_bash", description: "Watch the build" }],
       session_id: sessionId, uuid: randomUUID() });
@@ -76,6 +79,15 @@ const turn = (text) => {
   write({ type: "result", subtype: "success", is_error: false, result: "Started.", session_id: sessionId, uuid: randomUUID(),
     duration_ms: 1, duration_api_ms: 1, num_turns: 1, total_cost_usd: 0, usage: { input_tokens: 1, output_tokens: 1 },
     permission_denials: [] });
+};
+const wake = () => {
+  if (exited) return;
+  wakes += 1;
+  log({ event: "wake" });
+  write({ type: "assistant", message: { id: "msg_wake_" + process.pid + "_" + wakes, type: "message", role: "assistant",
+    model: ${JSON.stringify(CLAUDE_MODEL)}, content: [{ type: "text", text: "The background task ended. I go on." }],
+    stop_reason: null, usage: { input_tokens: 1, output_tokens: 1 } },
+    parent_tool_use_id: null, session_id: sessionId, uuid: randomUUID() });
 };
 let buffer = "";
 process.stdin.setEncoding("utf8");
@@ -96,9 +108,19 @@ process.stdin.on("data", (chunk) => {
             summary: "Stopped.", output_file: "", session_id: sessionId, uuid: randomUUID() });
           write({ type: "system", subtype: "background_tasks_changed", tasks: [], session_id: sessionId, uuid: randomUUID() });
         }
+        if (late) setTimeout(wake, 300);
+      }
+      if (message.request?.subtype === "interrupt" && wakes > 0) {
+        log({ event: "wake-interrupted" });
+        write({ type: "result", subtype: "error_during_execution", is_error: true, errors: [], session_id: sessionId,
+          uuid: randomUUID(), duration_ms: 1, duration_api_ms: 1, num_turns: 1, total_cost_usd: 0,
+          usage: { input_tokens: 1, output_tokens: 1 }, permission_denials: [] });
       }
       write({ type: "control_response", response: { subtype: "success", request_id: message.request_id, response: {} } });
-    } else if (message.type === "user") turn(line);
+    } else if (message.type === "user") {
+      log({ event: "user", line });
+      turn(line);
+    }
   }
 });
 process.stdin.on("end", () => exit("stdin"));
@@ -163,8 +185,8 @@ class ClaudeStandIn extends EventEmitter<ClientEvents> implements AgentClient {
     return this.#real.stopBackgroundWork(threadId);
   }
 
-  releaseThread(externalThreadId: string) {
-    return this.#real.releaseThread(externalThreadId);
+  releaseThread(externalThreadId: string, resumes?: boolean) {
+    return this.#real.releaseThread(externalThreadId, resumes);
   }
 
   releaseIdleThreads() {
@@ -204,7 +226,7 @@ const memory: HostMemory = {
   turnLimit: () => 8,
   reserveTurn: () => () => {},
   subscribe: () => () => {},
-  hostedPlan: false,
+  host: "server",
 };
 
 interface Step {
@@ -212,28 +234,6 @@ interface Step {
   passed: boolean;
 }
 const report: { steps: Step[]; passed: boolean; error?: string } = { steps: [], passed: false };
-
-const unused = () => Effect.die(new Error("Not used by this check."));
-const browser: AgentBrowserHost = {
-  listTabs: () => [],
-  toolCanUseTab: () => false,
-  beginTakeover: unused,
-  endTakeover: () => {},
-  userControlTabFor: () => null,
-  awaitUserControlRelease: unused,
-  resolveUploadTarget: unused,
-  handleDynamicTool: unused,
-  onChanged: () => () => {},
-  onControlChanged: () => () => {},
-  onDocumentChanged: () => () => {},
-  clearControls: () => {},
-  endControl: () => {},
-  close: () => Effect.void,
-  clearAgentSession: () => Effect.void,
-  shareTab: () => undefined,
-  unshareThread: () => undefined,
-  agentTab: () => null,
-};
 
 async function waitFor<T>(
   label: string,
@@ -251,7 +251,8 @@ async function waitFor<T>(
 
 interface ProcessEntry {
   pid: number;
-  event: "start" | "exit" | "stop-task";
+  event: "start" | "exit" | "stop-task" | "user" | "wake" | "wake-interrupted";
+  line?: string;
   resume?: string | null;
   sessionId?: string;
   taskId?: string;
@@ -282,6 +283,7 @@ function step(name: string, check: () => void): void {
 await writeFile(claudeExecutable, STAND_IN_CLAUDE, { mode: 0o755 });
 const database = new OpenBotDatabase(userData);
 const store = new AgentStore(userData, home, database);
+const tasks = new AgentThreadStore(store.database);
 const mailbox = new MailboxStore(userData, store.sharedRoot, store.database);
 const agents = new AgentService({
   store,
@@ -330,6 +332,20 @@ try {
     assert.equal(exited(stopping.process.pid), false, "A job that stopped needs no process restart.");
   });
 
+  await runCauseEffect(agents.refreshAllAgentRuntimes("now"));
+  await waitFor("the process to close after a tools change", () => exited(stopping.process.pid));
+  const afterChange = await runCauseEffect(
+    agents.sendMessage({ agentId: stopping.agent.id, text: "After the change." }),
+  );
+  const afterChangeId = afterChange.deliveries[0]?.id;
+  assert.ok(afterChangeId, "No delivery for the message after the change.");
+  await waitFor("the turn after the change", () => mailbox.getDelivery(afterChangeId)?.delivery.status === "completed");
+  step("a tools change after Stop does not report the stopped job", () => {
+    const line = entries().find((entry) => entry.event === "user" && entry.line?.includes("After the change."))?.line;
+    assert.ok(line, "The stand-in got no message after the change.");
+    assert.ok(!line.includes("openbot_lost_background_work"), line);
+  });
+
   const stuck = await startAgent("Stuck", "Start a stuck background task.");
   const startsBeforeStop = starts().length;
   await runCauseEffect(agents.stopBackgroundWork(stuck.agent.id));
@@ -351,6 +367,60 @@ try {
   assert.equal(status, "completed", mailbox.getDelivery(deliveryId)?.delivery.error ?? status);
   step("the next message resumes the same session", () => {
     assert.equal(starts().at(-1)?.resume, stuck.process.sessionId);
+  });
+  step("the next message does not report work that the user stopped", () => {
+    const line = entries().find((entry) => entry.event === "user" && entry.line?.includes("Go on."))?.line;
+    assert.ok(line, "The stand-in got no next message.");
+    assert.ok(!line.includes("openbot_lost_background_work"), line);
+  });
+
+  const owner = await startAgent("Owner", "Start a background task.");
+  const taskRow = (taskId: string) =>
+    agents.getRuntimeSnapshot().backgroundWork?.some((work) => work.taskId === taskId) === true;
+  const taskState = (taskId: string) => agents.listTasks(owner.agent.id).tasks.find(({ id }) => id === taskId)?.state;
+  async function startThread(text: string) {
+    const task = await runCauseEffect(agents.startTask({ agentId: owner.agent.id, text }));
+    await waitFor("the thread's background work", () => taskRow(task.id));
+    await waitFor("the thread's first turn to end", () => taskState(task.id) === "idle");
+    const threadId = tasks.task(task.id)?.threadId;
+    assert.ok(threadId, "The thread is not saved.");
+    const sessions = store.database.listProviderSessions(threadId).map((session) => session.externalSessionId);
+    const process = starts().find((entry) => entry.sessionId && sessions.includes(entry.sessionId));
+    assert.ok(process, "The stand-in logged no process for the thread.");
+    return { task, pid: process.pid };
+  }
+
+  const closing = await startThread("Start a background task in a thread.");
+  await runCauseEffect(agents.closeTask({ agentId: owner.agent.id, taskId: closing.task.id }));
+  step("closing a thread stops its background job and leaves the main chat's job", () => {
+    assert.deepEqual(stopRequests(closing.pid), [`bg-${closing.pid}`]);
+    assert.equal(taskState(closing.task.id), "closed");
+    assert.equal(taskRow(closing.task.id), false);
+    assert.deepEqual(stopRequests(owner.process.pid), []);
+    assert.equal(chatRow(owner.agent.id), true);
+  });
+
+  const late = await startThread("Start a late background task in a thread.");
+  await runCauseEffect(agents.closeTask({ agentId: owner.agent.id, taskId: late.task.id }));
+  const ofLate = (event: ProcessEntry["event"]) =>
+    entries().filter((entry) => entry.pid === late.pid && entry.event === event).length;
+  await waitFor("the late turn to stop", () => ofLate("wake-interrupted") > 0);
+  step("a turn that starts by itself in a closed thread is stopped", () => {
+    assert.equal(ofLate("wake"), 1);
+    assert.equal(taskState(late.task.id), "closed");
+  });
+
+  agents.reopenTask({ agentId: owner.agent.id, taskId: closing.task.id });
+  const followUp = await runCauseEffect(
+    agents.sendMessage({ agentId: owner.agent.id, taskId: closing.task.id, text: "Follow up." }),
+  );
+  const followUpId = followUp.deliveries[0]?.id;
+  assert.ok(followUpId, "No delivery for the follow-up.");
+  await waitFor("the follow-up turn", () => mailbox.getDelivery(followUpId)?.delivery.status === "completed");
+  step("a follow-up in the opened thread runs and does not report the stopped job", () => {
+    const line = entries().find((entry) => entry.event === "user" && entry.line?.includes("Follow up."))?.line;
+    assert.ok(line, "The stand-in got no follow-up.");
+    assert.ok(!line.includes("openbot_lost_background_work"), line);
   });
   report.passed = report.steps.every((entry) => entry.passed);
 } catch (error) {

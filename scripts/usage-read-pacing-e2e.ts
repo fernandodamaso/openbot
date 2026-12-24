@@ -157,6 +157,15 @@ async function pollAfter(minutes: number): Promise<{ sent: number; percent: numb
   return { sent: reads().length - before, percent };
 }
 
+async function askAfter(minutes: number): Promise<{ sent: number; failed: boolean; percent: number | null }> {
+  skewMs += minutes * MINUTE;
+  const before = reads().length;
+  const { failedAccountIds } = await runCauseEffect(agents.refreshUsage("codex"));
+  const failed = failedAccountIds.length > 0;
+  const percent = await poll();
+  return { sent: reads().length - before, failed, percent };
+}
+
 try {
   await runCauseEffect(agents.initialize());
   const first = await poll();
@@ -210,6 +219,50 @@ try {
   const next = await pollAfter(4 + 1 / 60);
   assert.equal(next.sent, 1, "After a success, the interval is four minutes again.");
   report.cases.push({ name: "a read that succeeds ends the wait", details: { recovered, next }, passed: true });
+
+  const askedSoon = await askAfter(0.5);
+  assert.equal(askedSoon.sent, 0, "A refresh less than a minute after a reading reads nothing.");
+  assert.equal(askedSoon.failed, false);
+  assert.equal(askedSoon.percent, next.percent);
+  const askedLater = await askAfter(0.6);
+  assert.equal(
+    askedLater.sent,
+    1,
+    "A refresh more than a minute after a reading reads, and the poll after it does not.",
+  );
+  assert.equal(askedLater.failed, false);
+  assert.ok((askedLater.percent ?? 0) > (next.percent ?? 0), "A refresh shows a new reading inside the interval.");
+  skewMs += 1.1 * MINUTE;
+  const beforeTogether = reads().length;
+  await Promise.all(Array.from({ length: 5 }, () => runCauseEffect(agents.refreshUsage("codex"))));
+  const askedTogether = reads().length - beforeTogether;
+  assert.equal(askedTogether, 1, "Five refreshes at once send one read.");
+  const pollSoon = await pollAfter(1.1);
+  assert.equal(pollSoon.sent, 0, "A poll keeps the four minute interval after a refresh.");
+  report.cases.push({
+    name: "a refresh by the user reads again after a minute, a poll does not",
+    details: { askedSoon, askedLater, askedTogether, pollSoon },
+    passed: true,
+  });
+
+  writeFileSync(failFlag, "");
+  const askedFailed = await askAfter(1);
+  assert.equal(askedFailed.sent, 1);
+  assert.equal(askedFailed.failed, true, "A refresh says that its read failed.");
+  assert.equal(askedFailed.percent, pollSoon.percent, "A failed refresh keeps the last reading.");
+  await rm(failFlag);
+  const askedWaiting = await askAfter(4);
+  assert.equal(askedWaiting.sent, 0, "A refresh does not end the wait after a failed read.");
+  assert.equal(askedWaiting.failed, true, "A refresh during the wait says that the usage could not be read.");
+  assert.equal(askedWaiting.percent, pollSoon.percent);
+  const askedAgain = await askAfter(1.1);
+  assert.equal(askedAgain.sent, 1, "A refresh after the wait reads again.");
+  assert.equal(askedAgain.failed, false);
+  report.cases.push({
+    name: "a refresh by the user keeps the wait after a failed read and says so",
+    details: { askedFailed, askedWaiting, askedAgain },
+    passed: true,
+  });
 
   writeFileSync(pastFlag, "");
   const past = await pollAfter(4 + 1 / 60);

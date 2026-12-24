@@ -1,3 +1,4 @@
+import type { FeedbackOutcome } from "@openbot/contracts/feedback";
 import type { WithdrawFeedbackStatus } from "@openbot/contracts/ipc";
 import { Heading, Text } from "@openbot/ui";
 import type { AgentMessage, AgentProfile, ChatActionMarkerModel } from "@openbot/ui/data";
@@ -209,10 +210,15 @@ export const ReducedMotion: Story = {
   parameters: { chromatic: { prefersReducedMotion: "reduce" } },
 };
 
-function FeedbackSentStory(props: { withdrawn: boolean; result?: WithdrawFeedbackStatus; remote?: boolean }) {
+function FeedbackSentStory(props: {
+  withdrawn: boolean;
+  outcome?: FeedbackOutcome;
+  result?: WithdrawFeedbackStatus;
+  remote?: boolean;
+}) {
   return (
     <main class="foundation-story">
-      <section class="chat-primitives-stage chat-primitives-stage-narrow" aria-label="Feedback sent card">
+      <section aria-label="Feedback sent card">
         <ChatActionMarker
           marker={{
             kind: "feedback-sent",
@@ -221,6 +227,7 @@ function FeedbackSentStory(props: { withdrawn: boolean; result?: WithdrawFeedbac
             number: 5712,
             url: "https://github.com/openbot-hub/openbot/issues/5712",
             withdrawn: props.withdrawn,
+            outcome: props.outcome ?? null,
             timestamp: "2026-11-08T10:02:00.000Z",
           }}
           agents={agents}
@@ -247,6 +254,22 @@ export const FeedbackSentRemoveFails: Story = {
 };
 
 export const FeedbackSentJoinedServer: Story = { render: () => <FeedbackSentStory withdrawn={false} remote /> };
+
+export const FeedbackKnown: Story = {
+  render: () => <FeedbackSentStory withdrawn={false} outcome={{ kind: "known", original: 4210 }} />,
+};
+
+export const FeedbackKnownWithoutIssue: Story = {
+  render: () => <FeedbackSentStory withdrawn={false} outcome={{ kind: "known", original: null }} />,
+};
+
+export const FeedbackDone: Story = {
+  render: () => <FeedbackSentStory withdrawn={false} outcome={{ kind: "done", version: "0.94.0" }} />,
+};
+
+export const FeedbackDoneWithoutVersion: Story = {
+  render: () => <FeedbackSentStory withdrawn={false} outcome={{ kind: "done", version: null }} />,
+};
 
 export const FeedbackWithdrawn: Story = { render: () => <FeedbackSentStory withdrawn /> };
 

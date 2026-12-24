@@ -15,6 +15,7 @@ export const messages = {
   "error.import.routineInvalid": "{name}: ข้ามงานประจำ “{routine}” เนื่องจากชื่อ ข้อความ หรือกำหนดเวลาไม่ถูกต้อง",
   "error.import.memoriesSkipped": "{name}: ข้ามความจำ {skipped} รายการ เนื่องจากว่างเปล่าหรือยาวเกิน {limit} อักขระ",
   "error.import.memoryLimit": "{name}: นำเข้าเฉพาะความจำ {limit} รายการแรกเท่านั้น",
+  "error.import.memoryInclusionReset": "{name}: OpenBot กู้คืนความจำที่ใช้ในทุกแชทไม่ได้ จึงเลือกใหม่",
   "error.import.manifestMissing": "ไฟล์ส่งออกต้องมี {manifest}",
   "error.import.skillFolderMissing": "{name}: โฟลเดอร์สกิล {skill} ไม่มี SKILL.md",
   "error.import.avatarSkipped": "{name}: ข้ามรูปโปรไฟล์ เนื่องจากไม่ใช่ PNG, JPEG หรือ WebP ที่เล็กกว่า 512 KB",
@@ -36,6 +37,16 @@ export const messages = {
   "error.import.zipInvalid": "ไฟล์ที่เลือกไม่ใช่ .zip ที่ถูกต้อง หาก Grok Bot ยังบันทึกไฟล์อยู่ ให้รอแล้วเลือกอีกครั้ง",
   "error.import.entryDamaged": "ไฟล์ในไฟล์ส่งออกเสียหาย",
   "error.import.foldersSkipped": "ไม่รวมไฟล์ {number} ไฟล์ในโฟลเดอร์ .git และ node_modules เครื่องมือสามารถสร้างไฟล์เหล่านี้ใหม่ได้",
+  "error.import.fullPathsSkipped": {
+    other: "ไม่รวมไฟล์ {count} ไฟล์ เพราะชื่อไฟล์เป็นพาธแบบเต็มของคอมพิวเตอร์",
+  },
+  "error.import.fullPathSkillsSkipped": {
+    other: "{name}: ไม่รวมสกิล {count} รายการ เพราะชื่อโฟลเดอร์เป็นพาธแบบเต็มของคอมพิวเตอร์",
+  },
+  "error.import.onlyFullPaths":
+    "ชื่อไฟล์ทั้งหมดในไฟล์ส่งออกเป็นพาธแบบเต็มของคอมพิวเตอร์ จึงนำเข้าอะไรไม่ได้ ส่งออกใหม่อีกครั้งด้วยเอเจนต์ส่งออกของ OpenBot",
+  "error.import.transferChannelThreadsLeftOut": "ไม่ย้ายเธรดของ {name} ย้ายเฉพาะแชทหลัก",
+  "error.import.transferFoldersLeftOut": "ไม่รวมโฟลเดอร์อย่าง node_modules, .venv และ .git ในไฟล์เวิร์กสเปซ",
   "error.import.empty": "ไฟล์ส่งออกว่างเปล่า",
   "error.import.remoteZipTooLarge": "หากต้องการนำเข้าไปยังเซิร์ฟเวอร์ที่เข้าร่วม ไฟล์ส่งออกต้องเป็น .zip ที่เล็กกว่า 100 MB",
   "error.import.hostBusy": "เซิร์ฟเวอร์กำลังอ่านไฟล์ส่งออกอื่น ลองอีกครั้งในอีกไม่กี่นาที",
@@ -72,6 +83,8 @@ export const messages = {
   "error.import.transferChannelInstructionsCut":
     "{name}: ไฟล์มีเฉพาะ {limit} อักขระแรกของคำสั่งช่อง เนื่องจากช่องใหม่มีได้ {limit} อักขระ",
   "error.import.transferSettingSkipped": "ไม่ได้นำเข้า {name} {reason}",
+  "error.import.transferRoutineModelMissing":
+    "{name}: โมเดล “{model}” ของงานประจำ “{routine}” ยังใช้ที่นี่ไม่ได้ งานประจำจึงใช้โมเดลของเอเจนต์",
   "error.import.transferRunsSkipped": "{name}: ไม่ได้นำเข้าประวัติการทำงานของงานประจำ “{routine}”",
   "error.import.transferSharedSkillsSkipped": "อ่านสกิลที่แชร์ไม่สำเร็จ จึงไม่มีอยู่ในไฟล์",
   "error.import.transferSharedSkillsNotAdded": "เพิ่มสกิลที่แชร์ในไฟล์ลงในเซิร์ฟเวอร์นี้ไม่สำเร็จ",
@@ -85,6 +98,7 @@ export const messages = {
   "error.import.transferRoutineFlowSkipped": "การนำเข้าข้ามโฟลว์ของงานประจำหนึ่งรายการ {reason}",
   "error.import.transferCustomAgentCommand":
     "{name}: ไม่นำเข้าเอเจนต์แบบกำหนดเอง เนื่องจากเอเจนต์เหล่านี้เรียกใช้คำสั่ง ตรวจสอบคำสั่ง “{command}” แล้วเพิ่มเอเจนต์อีกครั้งในการตั้งค่า",
+  "error.import.transferOlderSkillLimit": "OpenBot เวอร์ชันเก่านำเข้าเฉพาะ {limit} สกิลแรกของแต่ละเอเจนต์",
   "error.import.transferSkillLimit":
     "{name}: ไฟล์มีเฉพาะ {limit} สกิลแรกจากทั้งหมด {total} สกิล เนื่องจากเอเจนต์มีสกิลได้ {limit} รายการ",
   "error.import.transferFilesGone": "ไฟล์ {number} ไฟล์ถูกลบระหว่างการส่งออก จึงไม่มีอยู่ในไฟล์",

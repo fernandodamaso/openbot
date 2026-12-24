@@ -47,6 +47,7 @@ import { setChatBubbleStyle, useChatBubbleStyle } from "../../chat-bubble-style-
 import { useI18n } from "../../i18n-context";
 import { useInterfaceSizeChoice } from "../../interface-size";
 import { useLayout } from "../../layout";
+import { linkSourceShown, setLinkSourceShown } from "../../link-source-preference";
 import { useLogoColorChoice } from "../../logo-color";
 import { setTextStyle, useTextStyle } from "../../text-style-preference";
 import { useUpdates } from "../updates/updates-context";
@@ -155,6 +156,13 @@ export function SettingsGeneralTab(props: SettingsGeneralTabProps) {
                 />
               </ItemActions>
             </Item>
+            <SwitchField
+              data-settings-row="settings.linkSource.title"
+              checked={linkSourceShown()}
+              onChange={setLinkSourceShown}
+              label={i18n.t("settings.linkSource.title")}
+              description={i18n.t("settings.linkSource.description")}
+            />
           </ItemGroup>
         </SettingsSection>
 

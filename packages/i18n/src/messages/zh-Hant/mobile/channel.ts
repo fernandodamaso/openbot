@@ -6,6 +6,8 @@ export const messages = {
   "mobile.channel.parallel.label": "同時工作的智慧體",
   "mobile.channel.parallel.hint": "可以同時工作的成員數量。",
   "mobile.channel.parallel.default": "{count}（預設）",
+  "mobile.channel.handoffs.label": "每個請求的轉交次數",
+  "mobile.channel.handoffs.hint": "任務停止前，成員之間可以轉交工作的次數。",
   "mobile.channel.retry.when": "智慧體未回覆時",
   "mobile.channel.retry.wait": "等我處理",
   "mobile.channel.retry.backup": "最多重試 3 次，然後使用備用模型",

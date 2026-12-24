@@ -35,6 +35,9 @@ export const messages = defineMessages("composer", {
   "composer.usageLimit.creditsResets":
     "You used all of your {provider} plan limit. Your agents use your credits until it resets {reset}.",
   "composer.usageLimit.creditsTitle": "Using credits",
+  "composer.usageLimit.groupResets": "You used all of your {provider} limit for {group}. It resets {reset}.",
+  "composer.usageLimit.groupSelectModel":
+    "You used all of your {provider} limit for {group}. Select a different model to continue.",
   "composer.usageLimit.resets": "You used all of your {provider} limit. It resets {reset}.",
   "composer.usageLimit.selectModel": "You used all of your {provider} limit. Select a different model to continue.",
   "composer.usageLimit.title": "Usage limit reached",
@@ -106,6 +109,7 @@ export const messages = defineMessages("composer", {
   "composer.upload.cancel": "Cancel upload",
   "composer.upload.uploading": "Uploading {name}",
   "composer.upload.progress": "{sent} of {total}",
+  "composer.upload.stalled": "No progress. Check your connection.",
   "composer.upload.failed": "Upload failed",
   "composer.upload.retry": "Retry {name}",
   "composer.voice.progress": "Downloading voice model {progress}%",
@@ -134,6 +138,7 @@ export const messages = defineMessages("composer", {
   "composer.error.editEnded": "The queue edit has ended.",
   "composer.error.keepAttachments": "Could not keep these attachments with the edit.",
   "composer.error.attachmentLimit": "You can attach at most {limit} files.",
+  "composer.error.folderNotAttached": "Folders cannot be attached: {name}. Attach the files that are in the folder.",
   "composer.error.queuedUnavailable": "This queued message is no longer available.",
   "composer.error.holdQueued": "Could not hold the queued message for editing.",
   "composer.error.cancelEdit": "Could not cancel the queue edit. Try again.",
@@ -147,6 +152,8 @@ export const messages = defineMessages("composer", {
   "composer.voice.prepareFailed": "Could not prepare the voice model. Try again.",
   "composer.voice.noSpeechRecorded": "No speech was recorded.",
   "composer.voice.noSpeechDetected": "No speech was detected.",
+  "composer.voice.otherLanguageOffer":
+    "Dictation knows 25 European languages, such as English. If you spoke another language, select it. Dictation then uses a larger model ({size}).",
   "composer.voice.transcriptTooShort": "Only a small part of this recording was transcribed.",
   "composer.voice.silentMicrophone": "The microphone “{microphone}” sent no sound.",
   "composer.voice.silentMicrophoneUnnamed": "The microphone sent no sound.",

@@ -151,7 +151,8 @@ async function ask<T>(request: XRequest, decode: (value: unknown) => T, windowId
   }
 }
 
-let flushing: Promise<void> | null = null;
+let flushing: Promise<Set<string>> | null = null;
+let flushingForced = false;
 
 const LABELS_KEY = "openbot.x-labels.v1";
 
@@ -185,8 +186,14 @@ function changeOutbox<T>(change: () => Promise<T>): Promise<T> {
   return next;
 }
 
-function flushOutbox(force = false): Promise<void> {
-  flushing ??= (async () => {
+function flushOutbox(force = false, triedBefore: ReadonlySet<string> = new Set()): Promise<Set<string>> {
+  if (flushing) {
+    if (!force || flushingForced) return flushing;
+    return flushing.then((tried) => flushOutbox(true, new Set([...triedBefore, ...tried])));
+  }
+  flushingForced = force;
+  flushing = (async () => {
+    const tried = new Set<string>();
     try {
       const now = Date.now();
       const stored = await readOutbox();
@@ -201,10 +208,11 @@ function flushOutbox(force = false): Promise<void> {
       }
       const kept: QueuedPost[] = [];
       for (const post of queued) {
-        if (!force && post.nextAt > now) {
+        if ((!force || triedBefore.has(post.id)) && post.nextAt > now) {
           kept.push(post);
           continue;
         }
+        tried.add(post.id);
         const answer = await ask(
           { kind: X_MESSAGE, action: "send", payload: post.payload, clientMessageId: post.id },
           decodeXSendResult,
@@ -243,6 +251,7 @@ function flushOutbox(force = false): Promise<void> {
         await chrome.alarms.clear(OUTBOX_ALARM);
         await closeOffscreenIfIdle();
       }
+      return tried;
     } finally {
       flushing = null;
     }

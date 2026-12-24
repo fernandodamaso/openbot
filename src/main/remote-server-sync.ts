@@ -809,10 +809,19 @@ export class RemoteServerSync {
     }),
   );
 
+  readonly #channelThreadIds = new Map<string, readonly string[]>();
+
   constructor(options: RemoteServerSyncOptions) {
     this.#options = options;
     this.agents.onSynced(retainListedScopes(this.routines, this.queues, this.agentPages));
-    this.channels.onSynced(retainListedScopes(this.channelPages));
+    this.channels.onSynced((serverId, rows) => {
+      const ids = new Set([...rows.map(({ id }) => id), ...(this.#channelThreadIds.get(serverId) ?? [])]);
+      this.channelPages.retain(serverId, ids);
+    });
+  }
+
+  noteChannelThreads(serverId: string, threadIds: readonly string[]): void {
+    this.#channelThreadIds.set(serverId, threadIds);
   }
 
   wrote(serverId: string, method: string, path: string): void {

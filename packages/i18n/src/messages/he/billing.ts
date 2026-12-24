@@ -89,7 +89,6 @@ export const messages = {
   "billing.lifecycle.resumeDescription": "החידוש האוטומטי של השרת הזה ימשיך. הסוכנים, השיחות והקבצים שלו נשמרים.",
   "billing.lifecycle.dataStays": "החידוש כבוי. הנתונים שלך נשמרים כשהתוכנית מסתיימת.",
   "billing.lifecycle.deleteServer": "מחיקת השרת…",
-  "billing.lifecycle.plansDescription": "אפשר לנהל כל שרת בנפרד. ביטול החידוש משאיר את הנתונים שלו.",
   "billing.lifecycle.actions": "פעולות עבור {name}",
   "billing.lifecycle.serverLabel": "שרת",
   "billing.lifecycle.renewalLabel": "החידוש הבא",
@@ -110,8 +109,6 @@ export const messages = {
   "billing.lifecycle.deleteTitle": "למחוק את {name}?",
   "billing.lifecycle.saving": "שומר…",
   "billing.lifecycle.failed": "לא ניתן היה לאשר את השינוי. יש לרענן את החיוב ולנסות שוב.",
-  "billing.lifecycle.label": "תצוגה מקדימה של העיצוב · פעולות הדגמה בלבד",
-  "billing.lifecycle.reset": "איפוס התצוגה המקדימה",
   "billing.license.title": "רישיון",
   "billing.license.description": "לעבודה בחברה. אינו כולל שרת.",
   "billing.license.loadFailed": "לא ניתן היה לטעון את הרישיון.",
@@ -287,6 +284,13 @@ export const messages = {
   "billing.license.invite.title": "להוסיף משתמש לרישיון?",
   "billing.license.invite.description": "ההזמנה הזו מוסיפה משתמש אחד לרישיון שלך: {price} נוספים לחודש.",
   "billing.license.invite.confirm": "הוספת משתמש והזמנה",
+  "billing.license.invite.linkDescription":
+    "כדי שאדם חדש יצטרף עם הקישור הזה, יש להוסיף משתמש אחד לרישיון שלך: {price} נוספים לחודש.",
+  "billing.license.invite.linkOneUser":
+    "הרישיון שלך מיועד למשתמש אחד. כדי שאדם חדש יצטרף עם הקישור הזה, יש לשנות אותו ל-Team עבור {users} משתמשים: {price} נוספים לחודש.",
+  "billing.license.invite.linkNote":
+    "אנשים שכבר משתמשים בשרתים שלך יכולים להצטרף עם הקישור ללא עלות נוספת. כל עוד הרישיון שלך מלא, אדם חדש לא יכול להצטרף איתו.",
+  "billing.license.invite.linkOnly": "יצירת קישור בלבד",
   "billing.license.invite.oneUser":
     "הרישיון שלך מיועד למשתמש אחד. ההזמנה הזו משנה אותו ל-Team עבור {users} משתמשים: {price} נוספים לחודש.",
   "billing.license.invite.confirmTeam": "מעבר ל-Team והזמנה",
@@ -310,6 +314,8 @@ export const messages = {
   "billing.details.businessMissing": "יש להזין את שם החברה ואת הכתובת.",
   "billing.details.countryMissing": "יש לבחור את מדינת החיוב.",
   "billing.details.saveFailed": "לא ניתן לשמור את פרטי החיוב",
+  "billing.countryPrompt.title": "לפני התשלום",
+  "billing.countryPrompt.description": "בחרו את מדינת החיוב. OpenBot צריך אותה כדי לחשב את המע״מ על התשלום הזה.",
   "billing.credits.noTarget": "לא נמצאה תוצאה בשם ״{query}״",
   "billing.credits.yours": "חשבון אישי",
   "billing.credits.role.owner": "בעלים",

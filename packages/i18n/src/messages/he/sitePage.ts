@@ -44,6 +44,8 @@ export const messages = {
     "ב-OpenBot יש לפתוח את {marketplace}, אחר כך {apps}, אחר כך {name}, ולבחור {connect}.",
   "sitePage.connect.notOpened":
     "יש להפעיל את OpenBot ולנסות שוב. אם OpenBot אינו במחשב הזה, יש להוריד אותו ולחבר את {name} מהאפליקציה.",
+  "sitePage.connect.notOpenedCopy":
+    "אם OpenBot פתוח, בחרו 'העתקת הקישור' והדביקו את הקישור בחלון {name} ב-OpenBot. אם OpenBot לא מותקן במחשב הזה, הורידו אותו וחברו את {name} מהאפליקציה.",
   "sitePage.mcpReturn.sending": "שולחים את ההתחברות ל-OpenBot…",
   "sitePage.mcpReturn.sent": "הלשונית של OpenBot מסיימת את ההתחברות. אפשר לסגור את הלשונית הזו.",
   "sitePage.mcpReturn.pasteTitle": "יש לסיים את ההתחברות ב-OpenBot",

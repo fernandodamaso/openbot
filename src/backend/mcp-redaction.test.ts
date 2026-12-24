@@ -221,6 +221,7 @@ describe("mcpSecretValues", () => {
       const local = {
         servers: [],
         setThreadId: () => {},
+        linkChildSession: () => {},
         reached: () => false,
         dropped: () => false,
         unlistedSince: () => false,

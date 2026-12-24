@@ -3,7 +3,8 @@ import { mkdir, readdir, readFile, unlink, writeFile } from "node:fs/promises";
 import { createServer as createNetServer } from "node:net";
 import { join, resolve } from "node:path";
 import { isDeepStrictEqual } from "node:util";
-import type { McpManagementInput, McpManagementState } from "@openbot/contracts/openbot-mcp";
+import type { McpLinkIssue, McpManagementInput, McpManagementState } from "@openbot/contracts/openbot-mcp";
+import { sourceText } from "@openbot/i18n/source";
 import { redactText, registerSecretValue } from "@openbot/logging";
 import { Effect, Semaphore } from "effect";
 import { z } from "zod";
@@ -41,6 +42,7 @@ const linkSchema = z.strictObject({
   name: z.string().min(1).max(256),
   token: z.string().regex(/^[A-Za-z0-9_-]{43}$/),
 });
+const LINK_CHECK_TTL_MS = 30_000;
 const linkActions = mcpActions.filter((action) => action !== "delegate");
 
 const mcpLinkGrantName = (hostId: string) => `link-${digest(hostId).slice(0, 24)}`;
@@ -93,13 +95,10 @@ export class McpAccess {
     registerSecretValue(token);
     yield* mcpCall(() => unlink(previous.path));
     yield* writeFileAtomically(join(this.root, "clients", grant.name), token).pipe(toMcpOperationError);
-    yield* mcpCall(() =>
-      writeFile(
-        join(this.root, "grants", `${digest(token)}.json`),
-        JSON.stringify({ ...grant, remote: true, remoteOrigin: this.remote?.origin }),
-        privateFile,
-      ),
-    );
+    yield* writeFileAtomically(
+      join(this.root, "grants", `${digest(token)}.json`),
+      JSON.stringify({ ...grant, remote: true, remoteOrigin: this.remote?.origin }),
+    ).pipe(toMcpOperationError);
     return token;
   }).bind(this);
 
@@ -121,7 +120,8 @@ export class McpAccess {
     const client = join(this.root, "clients", grant.name);
     const file = join(this.root, "grants", `${digest(token)}.json`);
     yield* mcpCall(() => writeFile(client, token, privateFile));
-    yield* mcpCall(() => writeFile(file, JSON.stringify(grant), privateFile)).pipe(
+    yield* writeFileAtomically(file, JSON.stringify(grant)).pipe(
+      toMcpOperationError,
       Effect.onError(() => mcpCall(() => unlink(client)).pipe(Effect.ignore)),
     );
     return { token, client, file };
@@ -165,6 +165,41 @@ export class McpAccess {
     );
   }
 
+  readonly #linkChecks = new Map<string, { own: string; at: number; issue: McpLinkIssue | null }>();
+
+  readonly checkSavedLinks = Effect.fn("McpAccess.checkSavedLinks")(function* (
+    this: McpAccess,
+    state: McpManagementState,
+    refresh: boolean,
+  ) {
+    const { hostId, links } = state;
+    const check = this.options.checkLink;
+    if (!hostId || !links || !check) return state;
+    const now = Date.now();
+    if (refresh) {
+      yield* Effect.forEach(
+        links,
+        ({ hostId: peer }) => {
+          const cached = this.#linkChecks.get(peer);
+          if (cached?.own === hostId && cached.issue !== "unverified" && now - cached.at < LINK_CHECK_TTL_MS)
+            return Effect.void;
+          return check(hostId, peer).pipe(
+            Effect.map((issue) => this.#linkChecks.set(peer, { own: hostId, at: Date.now(), issue })),
+          );
+        },
+        { concurrency: 4, discard: true },
+      ).pipe(Effect.timeoutOption(3000));
+    }
+    state.linkIssues = [];
+    for (const { hostId: peer } of links) {
+      const cached = this.#linkChecks.get(peer);
+      const reason =
+        cached?.own === hostId && (!refresh || now - cached.at < LINK_CHECK_TTL_MS) ? cached.issue : "unverified";
+      if (reason) state.linkIssues.push({ hostId: peer, reason });
+    }
+    return state;
+  }).bind(this);
+
   readonly #setLink = Effect.fn("McpAccess.setLink")(function* (
     this: McpAccess,
     input: Extract<McpManagementInput, { action: "link" | "unlink" }>,
@@ -189,8 +224,15 @@ export class McpAccess {
           yield* removeServer({ mcpServerId: config.id });
         yield* mcpCall(() => unlink(path));
       }
+      this.#linkChecks.delete(input.peerHostId);
       return yield* this.#record(outgoing?.name ?? name, "unlink", "ok");
     }
+    if (!this.options.checkLink) return yield* invalid();
+    const issue = yield* this.options.checkLink(own, input.peerHostId);
+    if (outgoing) this.#linkChecks.set(input.peerHostId, { own, at: Date.now(), issue });
+    if (issue === "ineligible") return yield* Effect.fail(new Error(sourceText("error.mcp.linkOwner")));
+    if (issue || this.options.hostId?.() !== own)
+      return yield* Effect.fail(new Error(sourceText("error.mcp.linkCheckFailed")));
     yield* this.#prepare();
     const port = yield* start();
     if (!port) return yield* invalid();
@@ -230,6 +272,7 @@ export class McpAccess {
         },
       }).pipe(Effect.onError(() => mcpCall(() => unlink(path)).pipe(Effect.ignore)));
     }
+    this.#linkChecks.set(input.peerHostId, { own, at: Date.now(), issue: null });
     return yield* this.#record(input.peerName, "link", "ok");
   }).bind(this);
 
@@ -418,7 +461,7 @@ export class McpAccess {
     const port = names.length ? yield* this.#savedPort() : null;
     for (const name of names) {
       if (!grantSchema.shape.name.safeParse(name).success) continue;
-      const entry = yield* this.#existing(name);
+      const entry = yield* this.#existing(name).pipe(Effect.orElseSucceed(() => null));
       if (!entry || entry.grant.peerHostId) continue;
       const { used, costUsd, unknown } = this.usage(entry.senderId);
       const { agentIds, actions, resourceIds, runsPerHour, expiresAt, remote, budgetUsd, maxConcurrent } = entry.grant;

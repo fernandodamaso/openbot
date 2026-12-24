@@ -260,9 +260,23 @@ export const messages = {
   "customProvider.list.apiKeySaved": "已儲存 API 金鑰",
 
   "customProvider.list.runsOn": "執行於 {name}",
+  "customProvider.list.tooManyModels": "一個端點的模型數量上限為 {max} 個。請編輯此端點，移除不需要的模型。",
   "customProvider.list.editLabel": "修改 {name}",
   "customProvider.list.deleteLabel": "移除 {name}",
   "customProvider.list.confirmTitle": "要移除 {name} 嗎？",
   "customProvider.list.confirmDescription":
     "它的 API 金鑰會被丟棄，它的模型會從選擇器中消失，使用其中任一模型的助手會改用預設模型。",
+  "customProvider.unreadable.unnamed": "未命名的端點",
+  "customProvider.unreadable.summary": "無法讀取：{names}",
+  "customProvider.unreadable.description":
+    "OpenBot 無法讀取這個已儲存的端點，因此助手無法使用它的模型。請移除它，然後重新新增。",
+  "customProvider.unreadable.confirmDescription": "它已儲存的地址、模型和 API 金鑰會被刪除。你無法撤銷此操作。",
+  "customProvider.unreadableList.title": "無法讀取已儲存的端點",
+  "customProvider.unreadableList.description":
+    "OpenBot 無法讀取儲存端點的檔案，因此助手無法使用它們的模型。請新建清單，然後重新新增你的端點。OpenBot 會保留舊檔案。",
+  "customProvider.unreadableList.start": "新建清單",
+  "customProvider.unreadableList.confirmTitle": "要新建清單嗎？",
+  "customProvider.unreadableList.confirmDescription":
+    "新清單是空的，因此你需要重新新增端點及其 API 金鑰。OpenBot 會保留舊檔案。",
+  "customProvider.unreadableList.failed": "無法新建清單。",
 } as const satisfies PartialTranslation<typeof source>;

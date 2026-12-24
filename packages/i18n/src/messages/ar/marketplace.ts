@@ -119,6 +119,8 @@ export const messages = {
   "marketplace.app.reconnect": "إعادة الربط",
   "marketplace.app.connectNamed": "ربط {name}",
   "marketplace.app.reconnectNamed": "إعادة ربط {name}",
+  "marketplace.app.addAgent": "إضافة وكيل",
+  "marketplace.app.addAgentNamed": "إضافة وكيل لـ {name}",
   "marketplace.app.connected": "متصل",
   "marketplace.app.attention": "يحتاج إلى انتباه",
   "marketplace.app.partialTitle": "{name} غير مكتمل",
@@ -480,7 +482,8 @@ export const messages = {
   "marketplace.plugin.obsidian.prompt.recall": "ماذا تقول ملاحظاتي عن القرارات في هذا المشروع؟",
   "marketplace.plugin.obsidian.prompt.save": "احفظ هذا القرار كملاحظة جديدة في خزنتي.",
   "marketplace.plugin.obsidian.prompt.log": "أضف ملخصًا لعمل اليوم إلى ملاحظة Work log.",
-  "marketplace.plugin.obsidian.hint.apiKey": "في Obsidian، افتح Settings > Local REST API وانسخ مفتاح API.",
+  "marketplace.plugin.obsidian.hint.apiKey":
+    'في Obsidian، افتح الإعدادات > إضافات المجتمع > تصفّح، ثم ثبّت "Local REST API with MCP" من Adam Coddington وفعّلها. انسخ مفتاح API من إعدادات الإضافة.',
   "marketplace.plugin.resend.tagline": "البريد الإلكتروني للمعاملات",
   "marketplace.plugin.resend.description":
     "يتيح Resend للوكلاء إرسال رسائل البريد الإلكتروني للمعاملات والتحقق من التسليم عبر واجهة API واحدة. يُمرَّر مفتاح API من لوحة تحكم Resend إلى الخادم المحلي كمتغير بيئة واحد.",
@@ -731,6 +734,7 @@ export const messages = {
   "marketplace.skills.github.openName": "فتح {repository} على GitHub",
   "marketplace.skills.status.notAdded": "غير مضافة",
   "marketplace.skills.status.on": "على {agents}",
+  "marketplace.skills.status.newAgents": "على الوكلاء الجدد",
   "marketplace.skills.agentCount": {
     zero: "لا وكلاء",
     one: "وكيل واحد",
@@ -761,6 +765,11 @@ export const messages = {
   "marketplace.skills.addToAgents": "إضافة إلى الوكلاء",
   "marketplace.skills.onOf": "على {have} من {total}",
   "marketplace.skills.chooseAgents": "{name} موجودة على {agents}. اختر الوكلاء",
+  "marketplace.skills.newAgents.choice": "إضافة إلى الوكلاء الجدد أيضًا",
+  "marketplace.skills.newAgents.title": "الوكلاء الجدد",
+  "marketplace.skills.newAgents.description": "يحصل الوكلاء المُنشَؤون لاحقًا على هذه المهارة",
+  "marketplace.skills.newAgents.inline": "الوكلاء الجدد",
+  "marketplace.skills.newAgents.removeName": "إزالة {name} من الوكلاء الجدد",
   "marketplace.skills.dialog.list": "الوكلاء الذين لديهم {name}",
   "marketplace.skills.dialog.search": {
     zero: "البحث في لا وكلاء",
@@ -860,6 +869,8 @@ export const messages = {
     many: "أُزيلت {name} من {count} وكيلًا.",
     other: "أُزيلت {name} من {count} وكيل.",
   },
+  "marketplace.notice.newAgentsOn": "تُضاف {name} إلى كل وكيل جديد.",
+  "marketplace.notice.newAgentsOff": "لم تعد {name} تُضاف إلى الوكلاء الجدد.",
   "marketplace.error.skillPartial": "لم تتغير {name} على هؤلاء الوكلاء: {agents}. {reason}",
 
   "marketplace.error.openLink": "تعذّر فتح الرابط.",

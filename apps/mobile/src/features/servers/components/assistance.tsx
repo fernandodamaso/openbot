@@ -18,6 +18,7 @@ import {
   editedAssistance,
   type FollowUpGroup,
   followUpDateFormat,
+  followUpSnoozeText,
   formatAlertHour,
   frequencyLabel,
   offerLabel,
@@ -30,6 +31,7 @@ import { useState } from "react";
 import { View } from "react-native";
 import { useUniwind } from "uniwind";
 import { EditableDraft, FollowUpEvidence } from "@/features/servers/components/follow-up-draft";
+import { AttentionSettings } from "@/features/servers/components/follow-up-extras";
 import { FollowUpToggle, ReloadSettings, useFinish } from "@/features/servers/components/follow-up-forms";
 import { MenuButton } from "@/features/servers/components/menu-button";
 import { ProactivityArt } from "@/features/servers/components/proactivity-art";
@@ -62,39 +64,42 @@ export function AlertHours({ state }: { state: PersonalFollowUps }) {
   const { theme } = useUniwind();
   const { preferences, pending, save } = state;
   return (
-    <SettingsSection footer={preferences.alerts ? preferences.timezone : t("followUps.silent")}>
-      <FollowUpToggle
-        label={t("followUps.alerts")}
-        disabled={pending}
-        value={preferences.alerts}
-        onChange={(alerts) => void save({ ...preferences, alerts })}
-      />
-      {preferences.alerts
-        ? (["startHour", "endHour"] as const).map((field) => {
-            const label = t(field === "startHour" ? "followUps.contactFrom" : "followUps.contactTo");
-            const hours = alertHours.filter((hour) =>
-              field === "startHour" ? hour < preferences.endHour : hour > preferences.startHour,
-            );
-            return (
-              <SettingsRow
-                key={field}
-                trailing={
-                  <SettingsPicker
-                    label={label}
-                    value={preferences[field]}
-                    dark={theme === "dark"}
-                    enabled={!pending}
-                    options={hours.map((value) => ({ value, label: formatAlertHour(value, format) }))}
-                    onChange={(value: number) => void save({ ...preferences, [field]: value })}
-                  />
-                }
-              >
-                <Typography.Paragraph>{label}</Typography.Paragraph>
-              </SettingsRow>
-            );
-          })
-        : null}
-    </SettingsSection>
+    <>
+      <SettingsSection footer={preferences.alerts ? preferences.timezone : t("followUps.silent")}>
+        <FollowUpToggle
+          label={t("followUps.alerts")}
+          disabled={pending}
+          value={preferences.alerts}
+          onChange={(alerts) => void save({ ...preferences, alerts })}
+        />
+        {preferences.alerts
+          ? (["startHour", "endHour"] as const).map((field) => {
+              const label = t(field === "startHour" ? "followUps.contactFrom" : "followUps.contactTo");
+              const hours = alertHours.filter((hour) =>
+                field === "startHour" ? hour < preferences.endHour : hour > preferences.startHour,
+              );
+              return (
+                <SettingsRow
+                  key={field}
+                  trailing={
+                    <SettingsPicker
+                      label={label}
+                      value={preferences[field]}
+                      dark={theme === "dark"}
+                      enabled={!pending}
+                      options={hours.map((value) => ({ value, label: formatAlertHour(value, format) }))}
+                      onChange={(value: number) => void save({ ...preferences, [field]: value })}
+                    />
+                  }
+                >
+                  <Typography.Paragraph>{label}</Typography.Paragraph>
+                </SettingsRow>
+              );
+            })
+          : null}
+      </SettingsSection>
+      <AttentionSettings state={state} />
+    </>
   );
 }
 
@@ -567,7 +572,7 @@ function Offer({
           <View className="min-w-0 flex-1">
             <Typography.Paragraph weight="semibold">{t(offerLabel[offer.kind])}</Typography.Paragraph>
             <Typography.Paragraph type="body-xs" className="text-grouped-secondary">
-              {[serverName, offer.laterUntil ? t("followUps.snoozed", { time: date(offer.laterUntil) }) : null]
+              {[serverName, offer.laterUntil ? followUpSnoozeText(offer.laterUntil, timezone, t, format) : null]
                 .filter(Boolean)
                 .join(" · ")}
             </Typography.Paragraph>

@@ -255,6 +255,7 @@ export function OpenBotMcpPanel(props: {
           <OpenBotMcpLinks
             serverId={props.serverId}
             hostId={hostId}
+            issues={panel.state?.linkIssues}
             links={panel.state?.links?.map((link) => link.hostId) ?? []}
             servers={props.servers ?? []}
             calls={props.calls}

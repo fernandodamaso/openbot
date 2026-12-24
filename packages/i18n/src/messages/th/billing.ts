@@ -84,7 +84,6 @@ export const messages = {
   "billing.lifecycle.resumeDescription": "การต่ออายุอัตโนมัติจะกลับมาทำงานสำหรับเซิร์ฟเวอร์นี้ เอเจนต์ บทสนทนา และไฟล์จะยังคงอยู่",
   "billing.lifecycle.dataStays": "ปิดการต่ออายุแล้ว ข้อมูลของคุณจะยังคงอยู่เมื่อแพ็กเกจสิ้นสุด",
   "billing.lifecycle.deleteServer": "ลบเซิร์ฟเวอร์…",
-  "billing.lifecycle.plansDescription": "จัดการเซิร์ฟเวอร์แต่ละเครื่องแยกกัน การยกเลิกการต่ออายุจะเก็บข้อมูลไว้",
   "billing.lifecycle.actions": "การดำเนินการสำหรับ {name}",
   "billing.lifecycle.serverLabel": "เซิร์ฟเวอร์",
   "billing.lifecycle.renewalLabel": "ต่ออายุครั้งถัดไป",
@@ -105,8 +104,6 @@ export const messages = {
   "billing.lifecycle.deleteTitle": "ลบ {name} ไหม",
   "billing.lifecycle.saving": "กำลังบันทึก…",
   "billing.lifecycle.failed": "ยืนยันการเปลี่ยนแปลงไม่ได้ รีเฟรชหน้าการเรียกเก็บเงินแล้วลองอีกครั้ง",
-  "billing.lifecycle.label": "ตัวอย่างดีไซน์ · การดำเนินการจำลองเท่านั้น",
-  "billing.lifecycle.reset": "รีเซ็ตตัวอย่าง",
   "billing.license.title": "ไลเซนส์",
   "billing.license.description": "สำหรับการใช้งานในบริษัท ไม่รวมเซิร์ฟเวอร์",
   "billing.license.loadFailed": "โหลดไลเซนส์ไม่สำเร็จ",
@@ -256,6 +253,13 @@ export const messages = {
   "billing.license.invite.title": "เพิ่มผู้ใช้ในไลเซนส์ไหม",
   "billing.license.invite.description": "คำเชิญนี้จะเพิ่มผู้ใช้ 1 คนในไลเซนส์ของคุณ: เพิ่มขึ้น {price} ต่อเดือน",
   "billing.license.invite.confirm": "เพิ่มผู้ใช้และเชิญ",
+  "billing.license.invite.linkDescription":
+    "หากต้องการให้คนใหม่เข้าร่วมด้วยลิงก์นี้ ให้เพิ่มผู้ใช้ 1 คนในไลเซนส์ของคุณ: เพิ่มขึ้น {price} ต่อเดือน",
+  "billing.license.invite.linkOneUser":
+    "ไลเซนส์ของคุณสำหรับผู้ใช้ 1 คน หากต้องการให้คนใหม่เข้าร่วมด้วยลิงก์นี้ ให้เปลี่ยนเป็น Team สำหรับผู้ใช้ {users} คน: เพิ่มขึ้น {price} ต่อเดือน",
+  "billing.license.invite.linkNote":
+    "คนที่ใช้เซิร์ฟเวอร์ของคุณอยู่แล้วเข้าร่วมด้วยลิงก์ได้โดยไม่มีค่าใช้จ่ายเพิ่ม ขณะที่ไลเซนส์ของคุณเต็ม คนใหม่จะเข้าร่วมด้วยลิงก์นี้ไม่ได้",
+  "billing.license.invite.linkOnly": "สร้างลิงก์อย่างเดียว",
   "billing.license.invite.oneUser":
     "ไลเซนส์ของคุณสำหรับผู้ใช้ 1 คน คำเชิญนี้จะเปลี่ยนเป็น Team สำหรับผู้ใช้ {users} คน: เพิ่มขึ้น {price} ต่อเดือน",
   "billing.license.invite.confirmTeam": "เปลี่ยนเป็น Team และเชิญ",
@@ -276,6 +280,9 @@ export const messages = {
   "billing.details.businessMissing": "กรอกชื่อบริษัทและที่อยู่",
   "billing.details.countryMissing": "เลือกประเทศสำหรับการเรียกเก็บเงิน",
   "billing.details.saveFailed": "บันทึกรายละเอียดการเรียกเก็บเงินไม่สำเร็จ",
+  "billing.countryPrompt.title": "ก่อนชำระเงิน",
+  "billing.countryPrompt.description":
+    "เลือกประเทศสำหรับการเรียกเก็บเงิน OpenBot ต้องใช้ข้อมูลนี้เพื่อคำนวณภาษีมูลค่าเพิ่มของการชำระเงินนี้",
   "billing.referral.split":
     "เพื่อนของคุณได้ส่วนลด {percent} สำหรับการชำระเงินครั้งแรก คุณได้รับ {percent} ของการชำระเงินแต่ละครั้งของเพื่อนเป็นเครดิต",
   "billing.referral.split.friend": "ส่วนลด {percent} สำหรับการชำระเงินครั้งแรกของเพื่อน",

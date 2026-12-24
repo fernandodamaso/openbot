@@ -10,7 +10,7 @@ export const messages = {
   "mcp.connect.useKey": "Stattdessen API-Schlüssel nutzen",
   "mcp.connect.useSignIn": "Stattdessen anmelden",
   "mcp.connect.keyDescription":
-    "Füge Zugangsdaten aus deinem {name}-Konto ein. OpenBot stellt damit eine Verbindung her und speichert sie auf {host}.",
+    "Füge die Zugangsdaten für {name} ein. OpenBot stellt damit eine Verbindung her und speichert sie auf {host}.",
   "mcp.connect.thisComputer": "diesem Computer",
   "mcp.connect.noCredentialDescription":
     "{name} benötigt keine Zugangsdaten. OpenBot verbindet sich einmal, um die verfügbaren Werkzeuge zu ermitteln.",
@@ -30,6 +30,7 @@ export const messages = {
   "mcp.signIn.pageDescription": "Diese Seite ist im Browser auf {host} geöffnet. Melde dich hier an.",
   "mcp.signIn.copyHint": "Wenn die Seite nicht lädt, kopiere den Link und öffne ihn in einem anderen Browser.",
   "mcp.signIn.copyLink": "Link kopieren",
+  "mcp.signIn.otherDevice": "Auf einem anderen Gerät angemeldet?",
   "mcp.signIn.pasteHint":
     "Wenn du dich auf einem anderen Gerät anmeldest, kopiere am Ende die Adresse aus dessen Browser und füge sie hier ein.",
   "mcp.test.connected": {
@@ -52,7 +53,7 @@ export const messages = {
   "mcp.status.didNotStart": "Nicht gestartet",
   "mcp.status.unreachable": "Nicht erreichbar",
   "mcp.server.providerLimitNote":
-    "Nur Claude und Codex: Ein Server mit Arbeitsverzeichnis wird den anderen Anbietern nicht bereitgestellt.",
+    "Manche Anbieter erhalten diesen Server nicht, weil sie ihn nicht in einem Arbeitsverzeichnis starten können.",
   "mcp.server.runtimeDownloading":
     "Die Laufzeitumgebung zum Starten von STDIO-Servern wird heruntergeladen. Ein Server kann möglicherweise erst danach starten.",
   "mcp.server.runtimeDownloadingProgress":
@@ -90,7 +91,7 @@ export const messages = {
   "mcp.panel.removePassthroughVariable": "Weitergegebene Variable {position} entfernen",
   "mcp.panel.workingDirectory": "Arbeitsverzeichnis",
   "mcp.panel.workingDirectoryDescription":
-    "Claude- und Codex-Agenten und der Verbindungstest starten den Server hier. Lass das Feld leer, um diesen Server allen Anbietern bereitzustellen. Die anderen Anbieter können kein Verzeichnis festlegen und überspringen deshalb Server, die eines angeben.",
+    "Agenten und der Verbindungstest starten den Server hier. Lass das Feld leer, um diesen Server allen Anbietern bereitzustellen. Manche Anbieter können kein Verzeichnis festlegen und überspringen deshalb Server, die eines angeben.",
   "mcp.panel.endpointTitle": "Endpunkt",
   "mcp.panel.endpointDescription": "Jeder Anbieter kann einen HTTP-MCP-Server verwenden.",
   "mcp.panel.serverUrl": "Server-URL",
@@ -108,10 +109,19 @@ export const messages = {
   "mcp.panel.notTested": "Noch nicht getestet.",
   "mcp.panel.signIn": "Anmelden",
   "mcp.panel.signOut": "Abmelden",
+  "mcp.panel.alreadySignedIn":
+    "OpenBot ist bereits bei {name} angemeldet. Um dich erneut anzumelden, wähle „Abmelden“ und dann „Anmelden“.",
   "mcp.panel.cancelSignIn": "Anmeldung abbrechen",
   "mcp.panel.useAddress": "Diese Adresse nutzen",
   "mcp.panel.signInTo": "Bei {name} anmelden",
   "mcp.panel.noSignInNeeded": "{name} braucht keine Anmeldung. Es funktioniert bereits.",
+  "mcp.panel.signInAppNeeded":
+    "Der Anmeldeserver kann OpenBot nicht als Anwendung registrieren. Füge zum Anmelden im Bereich Anmelde-App eine Anmelde-App hinzu.",
+  "mcp.panel.signInAppNeededTools": {
+    one: "Der Server antwortet und hat {count} Werkzeug. Sein Anmeldeserver kann OpenBot nicht als Anwendung registrieren. Füge zum Anmelden im Bereich Anmelde-App eine Anmelde-App hinzu.",
+    other:
+      "Der Server antwortet und hat {count} Werkzeuge. Sein Anmeldeserver kann OpenBot nicht als Anwendung registrieren. Füge zum Anmelden im Bereich Anmelde-App eine Anmelde-App hinzu.",
+  },
   "mcp.panel.signInWaiting": {
     one: "Schließe die Anmeldung im Browser ab. OpenBot wartet höchstens {count} Minute.",
     other: "Schließe die Anmeldung im Browser ab. OpenBot wartet höchstens {count} Minuten.",
@@ -120,6 +130,7 @@ export const messages = {
     one: "Die Anmeldeseite wird auf {host} geöffnet. OpenBot wartet höchstens {count} Minute.",
     other: "Die Anmeldeseite wird auf {host} geöffnet. OpenBot wartet höchstens {count} Minuten.",
   },
+  "mcp.panel.addSignInApp": "Anmelde-App hinzufügen",
   "mcp.panel.appTitle": "Anmelde-App",
   "mcp.panel.appDescription":
     "Verwende eine OAuth-App, die du beim Anbieter des Servers registriert hast. OpenBot verwendet sie, wenn der Server OpenBot nicht selbst registrieren kann. Lass das Feld leer, damit OpenBot sich selbst registriert.",

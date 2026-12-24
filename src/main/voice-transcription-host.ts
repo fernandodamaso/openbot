@@ -277,7 +277,7 @@ function recognizerConfig(
         cohereTranscribe: {
           encoder: file("encoder.int8.onnx"),
           decoder: file("decoder.int8.onnx"),
-          language: language || "en",
+          language,
           usePunct: 1,
           useItn: 1,
         },
@@ -477,7 +477,10 @@ async function decode(
 ): Promise<Decoded> {
   try {
     const stream = addon.createOfflineStream(recognizer);
-    if (engine === "cohere-transcribe") addon.offlineStreamSetOption(stream, "language", language || "en");
+    if (engine === "cohere-transcribe") {
+      if (!language) throw new HostFailure("inference-failed");
+      addon.offlineStreamSetOption(stream, "language", language);
+    }
     if (engine === "whisper")
       addon.offlineStreamSetOption(stream, "max_tokens_per_second", String(WHISPER_TOKENS_PER_SECOND));
     addon.acceptWaveformOffline(stream, { samples, sampleRate: SAMPLE_RATE });

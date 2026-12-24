@@ -1,7 +1,6 @@
 import { type ChildProcessWithoutNullStreams, spawn } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { EventEmitter } from "node:events";
-import { StringDecoder } from "node:string_decoder";
 import type { KeyOnlyProviderId } from "@openbot/contracts/agent-providers";
 import { type DynamicRecord, isDynamicRecord } from "@openbot/contracts/runtime-values";
 import { sourceText } from "@openbot/i18n/source";
@@ -9,6 +8,7 @@ import { createOpenBotLogger } from "@openbot/logging";
 import { userErrorMessage } from "@openbot/user-errors";
 import { Effect } from "effect";
 import { RequestTimeoutError } from "./agent-client";
+import { LineSplitter } from "./jsonl";
 import { isDeniedWriteLine, type SpawnTarget, WORKSPACE_ONLY_HINT, withWorkspaceOnlyHint } from "./process-confinement";
 import { limitProcessOutputDrain } from "./process-launch";
 import {
@@ -20,8 +20,6 @@ import { endProcessGroupOnExit, PROVIDER_PROCESS_GROUP, withParentDeathSignal } 
 import { registerProviderProcess } from "./provider-processes";
 import { createDiagnosticStream } from "./stderr-diagnostics";
 import { stopWindowsProcessTree } from "./windows-process-tree";
-
-const PI_RECORD_LIMIT_BYTES = 256 * 1024 * 1024;
 
 export const PI_REQUEST_TIMEOUT_MS = 30_000;
 const logger = createOpenBotLogger("provider-runtime");
@@ -99,8 +97,7 @@ export class PiRpc extends EventEmitter<{ record: [DynamicRecord]; diagnostic: [
     registerProviderProcess(child, this.provider);
     endProcessGroupOnExit(child);
     limitProcessOutputDrain(child);
-    const decoder = new StringDecoder("utf8");
-    let buffered = "";
+    const lines = new LineSplitter(() => new Error("Pi RPC record is too large."));
     let extensionFailure: string | null = null;
     let deniedWrite: string | null = null;
     const diagnostics = createDiagnosticStream({
@@ -140,13 +137,9 @@ export class PiRpc extends EventEmitter<{ record: [DynamicRecord]; diagnostic: [
     });
     let skippedLine = false;
     child.stdout.on("data", (chunk: Buffer) => {
-      buffered += decoder.write(chunk);
       try {
-        let newline = buffered.indexOf("\n");
-        while (newline >= 0) {
-          const line = buffered.slice(0, newline);
-          buffered = buffered.slice(newline + 1);
-          if (Buffer.byteLength(line) > PI_RECORD_LIMIT_BYTES) throw new Error("Pi RPC record is too large.");
+        for (const bytes of lines.push(chunk)) {
+          const line = bytes.toString("utf8");
           const record = line.trim() ? piRecord(line) : null;
           if (record) this.#record(record);
           else if (line.trim() && !skippedLine) {
@@ -156,11 +149,8 @@ export class PiRpc extends EventEmitter<{ record: [DynamicRecord]; diagnostic: [
               length: line.length,
             });
           }
-          newline = buffered.indexOf("\n");
         }
-        if (Buffer.byteLength(buffered) > PI_RECORD_LIMIT_BYTES) throw new Error("Pi RPC record is too large.");
       } catch {
-        buffered = "";
         fail(new Error("Pi returned an invalid RPC record."));
         child.kill("SIGTERM");
       }

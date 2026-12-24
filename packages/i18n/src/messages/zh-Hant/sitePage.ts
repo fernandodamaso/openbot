@@ -43,6 +43,8 @@ export const messages = {
   "sitePage.connect.restartHint": "在 OpenBot 中，依次開啟{marketplace}、{apps}、{name}，然後選擇{connect}。",
   "sitePage.connect.notOpened":
     "請啟動 OpenBot，然後重試。如果這台電腦上沒有 OpenBot，請下載它，並在應用中連線 {name}。",
+  "sitePage.connect.notOpenedCopy":
+    "如果 OpenBot 已開啟，請選擇「複製連結」，然後把連結貼上到 OpenBot 的 {name} 視窗中。如果這台電腦上沒有 OpenBot，請下載後在應用中連線 {name}。",
   "sitePage.mcpReturn.sending": "正在將登入傳送到 OpenBot…",
   "sitePage.mcpReturn.sent": "你的 OpenBot 分頁會完成登入。你可以關閉此分頁。",
   "sitePage.mcpReturn.pasteTitle": "在 OpenBot 中完成登入",

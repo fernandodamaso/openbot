@@ -124,6 +124,10 @@ export const messages = {
   "agent.error.providerNamed": "Error de {provider}",
   "agent.modelSwitch.toastTitle": "{agent} cambió a {model}",
   "agent.modelSwitch.toastBody": "El modelo anterior tuvo un error del proveedor.",
+  "agent.modelSwitch.toastBodyReturns": {
+    one: "El modelo anterior tuvo un error del proveedor. Volverá a él en aproximadamente {count} minuto.",
+    other: "El modelo anterior tuvo un error del proveedor. Volverá a él en aproximadamente {count} minutos.",
+  },
   "agent.modelSwitch.toastBodyNoLicense": "Google dice que tu cuenta no puede usar el modelo anterior.",
   "agent.modelSwitch.showError": "Ver error",
   "agent.color.red": "Rojo",

@@ -3,7 +3,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { copyFile, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import { AGENT_PROVIDERS, type AgentSummary } from "@openbot/contracts/ipc";
+import { AGENT_PROVIDERS, type AgentSummary, usageReadingEvent } from "@openbot/contracts/ipc";
 import type { DynamicRecord } from "@openbot/contracts/runtime-values";
 import { Effect } from "effect";
 import type { z } from "zod";
@@ -48,6 +48,14 @@ const HOLD_MARK = "PROFILE-HOLD";
 const MODEL = "gpt-6-luna";
 const OTHER_MODEL = "gpt-6-sol";
 const ACCOUNT_MODEL = "gpt-6.1-sol";
+const MEMBER = { id: "member-remote", name: "Sam" };
+const RESETS_AT = Math.floor(Date.now() / 1_000) + 7_200;
+const OWN_LIMITS = {
+  limitId: "codex",
+  primary: { usedPercent: 38, windowDurationMins: 300, resetsAt: RESETS_AT },
+  secondary: { usedPercent: 55, windowDurationMins: 10_080, resetsAt: RESETS_AT + 86_400 },
+};
+const TEAM_LIMITS = { ...OWN_LIMITS, primary: { ...OWN_LIMITS.primary, usedPercent: 91 } };
 const EXTRA_MODELS = Array.from({ length: 10 }, (_, index) => `gpt-6-extra-${index + 1}`);
 const CATALOG = [
   { model: MODEL, displayName: "GPT-6 Luna" },
@@ -93,7 +101,7 @@ const answer = (message) => {
   switch (message.method) {
     case "initialize": return write({ id: message.id, result: {} });
     case "account/read": return write({ id: message.id, result: { account: { type: "chatgpt", email: process.env.CODEX_HOME.startsWith(${JSON.stringify(accountsRoot)}) ? "team-b@example.com" : "codex@example.com" } } });
-    case "account/rateLimits/read": return write({ id: message.id, result: { rateLimits: { limitId: "codex", primary: null, secondary: null }, rateLimitsByLimitId: null } });
+    case "account/rateLimits/read": return write({ id: message.id, result: { rateLimits: process.env.CODEX_HOME.startsWith(${JSON.stringify(accountsRoot)}) ? ${JSON.stringify(TEAM_LIMITS)} : ${JSON.stringify(OWN_LIMITS)}, rateLimitsByLimitId: null } });
     case "model/list": return write({ id: message.id, result: { data: process.env.CODEX_HOME.startsWith(${JSON.stringify(accountsRoot)}) ? ${JSON.stringify(ACCOUNT_CATALOG)} : ${JSON.stringify(CATALOG)} } });
     case "plugin/list": return write({ id: message.id, result: { marketplaces: [] } });
     case "config/read": return write({ id: message.id, result: config });
@@ -120,10 +128,11 @@ const answer = (message) => {
       }
       if (!match) return setTimeout(() => finish(params.threadId, turnId), 20);
       const id = "tool-" + turnId;
-      waiting.set(id, { threadId: params.threadId, turnId });
-      const { __tool, ...args } = JSON.parse(match[1]);
-      return write({
-        id,
+      const { __tool, __calls = 1, ...args } = JSON.parse(match[1]);
+      const call = (left) => {
+        waiting.set(id + "-" + left, { threadId: params.threadId, turnId, next: left > 1 ? () => call(left - 1) : null });
+        write({
+        id: id + "-" + left,
         method: "item/tool/call",
         params: {
           threadId: params.threadId,
@@ -133,7 +142,9 @@ const answer = (message) => {
           tool: "tool_call",
           arguments: { name: "openbot." + __tool, arguments: args },
         },
-      });
+        });
+      };
+      return call(__calls);
     }
     case "turn/interrupt": {
       write({ id: message.id, result: {} });
@@ -156,8 +167,11 @@ process.stdin.on("data", (chunk) => {
       else if (!message.method && waiting.has(message.id)) {
         const turn = waiting.get(message.id);
         waiting.delete(message.id);
-        log({ turnId: turn.turnId, result: message.result ?? null, error: message.error ?? null });
-        finish(turn.threadId, turn.turnId);
+        if (turn.next) turn.next();
+        else {
+          log({ turnId: turn.turnId, result: message.result ?? null, error: message.error ?? null });
+          finish(turn.threadId, turn.turnId);
+        }
       }
     }
     newline = buffer.indexOf("\\n");
@@ -177,7 +191,17 @@ interface ChoiceBody {
   providerAccountId: string;
 }
 
+interface UsageToolAccount {
+  provider: string;
+  providerAccountId: string;
+  label?: string;
+  yours?: boolean;
+  windows?: { window: string; percentLeft: number; resetsAt: string | null }[];
+}
+
 interface ProfileToolBody {
+  accounts?: UsageToolAccount[];
+  notReported?: string[];
   providers?: {
     provider: string;
     models?: { id: string }[];
@@ -190,6 +214,7 @@ interface ProfileToolBody {
   providerAccountId?: string;
   backupModels?: { automatic: boolean; order: ChoiceBody[] } | null;
   usageLimitReturn?: unknown;
+  note?: string;
   customProviders?: {
     settings: string;
     endpoints: { id: string; name: string; provider: string; models: string[]; message?: string }[];
@@ -273,6 +298,7 @@ const second = await runCauseEffect(accounts.create("codex"));
 assert.ok(second, "The second Codex account was not created.");
 await runCauseEffect(accounts.rename("codex", second.id, "Team B"));
 let turnedOff: ReadonlySet<string> = new Set();
+let visibleToMembers = true;
 const database = new OpenBotDatabase(userData);
 const store = new AgentStore(userData, home, database);
 const mailbox = new MailboxStore(userData, store.sharedRoot, store.database);
@@ -285,6 +311,9 @@ const agents = new AgentService({
   offProviders: AGENT_PROVIDERS.filter((provider) => provider !== "codex"),
   credentials: { ...NO_PROVIDER_CREDENTIALS, customProviders: () => [ENDPOINT] },
   hiddenModels: (provider) => (provider === "codex" ? turnedOff : undefined),
+  personCanAdminister: (personId) => personId !== MEMBER.id,
+  channelRemotePerson: (personId) => personId === MEMBER.id,
+  crmAgentVisibleToMembers: () => visibleToMembers,
 });
 
 const idle = (agentId: string) =>
@@ -297,9 +326,13 @@ async function callTool(
   agentId: string,
   tool: string,
   args: Partial<ProfileToolArgs> | DynamicRecord = {},
+  sender?: typeof MEMBER,
 ) {
   const receipt = await runCauseEffect(
-    agents.sendMessage({ agentId, text: `${CALL_MARK} <<ARGS${JSON.stringify({ __tool: tool, ...args })}ARGS>>` }),
+    agents.sendMessage(
+      { agentId, text: `${CALL_MARK} <<ARGS${JSON.stringify({ __tool: tool, ...args })}ARGS>>` },
+      sender,
+    ),
   );
   const deliveryId = receipt.deliveries[0]?.id;
   assert.ok(deliveryId, `${name}: no delivery`);
@@ -393,6 +426,106 @@ try {
     listed.text,
   );
 
+  const usage = await callTool("read usage", coordinator.id, "read_usage");
+  const [ownUsage, teamUsage] = usage.body?.accounts ?? [];
+  pass(
+    "read_usage gives the percent left and the reset time of each window of the agent's own account",
+    usage.success &&
+      usage.body?.accounts?.length === 2 &&
+      ownUsage?.providerAccountId === "default" &&
+      ownUsage.yours === true &&
+      JSON.stringify(ownUsage.windows) ===
+        JSON.stringify([
+          { window: "5 hours", percentLeft: 62, resetsAt: new Date(RESETS_AT * 1_000).toISOString() },
+          { window: "weekly", percentLeft: 45, resetsAt: new Date((RESETS_AT + 86_400) * 1_000).toISOString() },
+        ]),
+    usage.text,
+  );
+  pass(
+    "read_usage gives the second account with its label and its own reading",
+    teamUsage?.providerAccountId === second.id &&
+      teamUsage.label === "Team B" &&
+      teamUsage.yours === undefined &&
+      teamUsage.windows?.[0]?.percentLeft === 9,
+    usage.text,
+  );
+  pass(
+    "read_usage has no account email or folder",
+    !usage.text.includes("@") && !usage.text.includes(accountsRoot) && !usage.text.includes(home),
+    usage.text,
+  );
+  const memberUsage = await callTool("read usage for a member", coordinator.id, "read_usage", {}, MEMBER);
+  pass(
+    "read_usage for a member leaves out an account that no agent uses",
+    memberUsage.success &&
+      memberUsage.body?.accounts?.length === 1 &&
+      memberUsage.body.accounts[0]?.providerAccountId === "default" &&
+      !memberUsage.text.includes("Team B"),
+    memberUsage.text,
+  );
+
+  const usageCards = async (agentId = coordinator.id) => {
+    const snapshot = await runCauseEffect(agents.readConversation(agentId));
+    return snapshot.messages.flatMap((message) => {
+      const reading = usageReadingEvent(message);
+      return reading ? [{ turnId: message.turnId, reading, text: message.text }] : [];
+    });
+  };
+  const cardsBefore = await usageCards();
+  pass(
+    "each read for a person posts one card with the reading, and no label or money",
+    cardsBefore.length === 2 &&
+      cardsBefore.every(({ reading }) => reading.limits.some((limit) => limit.primary?.usedPercent === 38)) &&
+      cardsBefore.every(({ text }) => !text.includes("Team B") && !text.includes("money")),
+    JSON.stringify(cardsBefore),
+  );
+  pass(
+    "a card in a chat that members can see leaves out an account that its agent does not use",
+    cardsBefore.every(({ reading }) => reading.limits.every((limit) => limit.accountId !== second.id)),
+    JSON.stringify(cardsBefore),
+  );
+  await callTool("read usage twice in one turn", coordinator.id, "read_usage", { __calls: 2 });
+  const cardsAfterTwoReads = await usageCards();
+  pass("two reads in one turn keep one card", cardsAfterTwoReads.length === 3, JSON.stringify(cardsAfterTwoReads));
+  const routineUsage = async () => {
+    const seen = toolLogs().length;
+    const routine = agents.createRoutine({
+      agentId: worker.id,
+      name: "Read usage",
+      instruction: `${CALL_MARK} <<ARGS${JSON.stringify({ __tool: "read_usage" })}ARGS>>`,
+      active: true,
+      timezone: "UTC",
+      schedule: { kind: "daily", time: "03:00" },
+    });
+    await runCauseEffect(agents.testRoutine({ agentId: worker.id, routineId: routine.id }));
+    const entry = await waitFor("the routine's read_usage result", () => toolLogs()[seen]);
+    await waitFor("the routine turn to end", () => idle(worker.id));
+    return entry.result?.contentItems.map((item) => item.text).join("\n") ?? "";
+  };
+  const sharedRoutine = await routineUsage();
+  pass(
+    "a routine of an agent that members can see gets no label and no account that those agents do not use",
+    sharedRoutine.includes('"percentLeft":62') &&
+      !sharedRoutine.includes("Team B") &&
+      !sharedRoutine.includes(second.id),
+    sharedRoutine,
+  );
+  visibleToMembers = false;
+  const privateRoutine = await routineUsage();
+  pass("a routine on a host with no members reads every account", privateRoutine.includes("Team B"), privateRoutine);
+  const routineCards = await usageCards(worker.id);
+  pass("a routine posts no card", routineCards.length === 0, JSON.stringify(routineCards));
+  const privateUsage = await callTool("read usage in a private chat", coordinator.id, "read_usage");
+  const privateCard = (await usageCards()).at(-1);
+  pass(
+    "a card in a chat that no member can see has every account, and the agent does not list them again",
+    privateCard?.reading.limits.some((limit) => limit.accountId === second.id && limit.primary?.usedPercent === 91) ===
+      true &&
+      privateUsage.text.includes("on a card") &&
+      !usage.text.includes("on a card"),
+    JSON.stringify(privateCard),
+  );
+
   const turnedOffReason =
     "These models are turned off, so the model picker does not show them. An admin turns them on in Server settings > Providers > ChatGPT > Models.";
   const turnedOffOrder = [...EXTRA_MODELS, OTHER_MODEL];
@@ -480,6 +613,12 @@ try {
     JSON.stringify(afterUpdate.backupModels),
   );
   pass("The update_profile result has the account", updated.body?.providerAccountId === second.id, updated.text);
+  pass(
+    "update_profile says that it did not save the agent's own model as a backup",
+    updated.body?.note ===
+      `codex ${MODEL} (account ${second.id}) is not saved in backupModels: it is this agent's own model. A model cannot be its own backup.`,
+    updated.text,
+  );
 
   const listedInUse = await callTool("list models in use", coordinator.id, "list_models", { provider: "codex" });
   pass(
@@ -569,7 +708,7 @@ try {
     "A field that update_profile does not take is refused with the fields that its object takes",
     refused(
       extraBackupField,
-      `Remove unsupported profile fields. backupModels takes only: automatic, order. ${entryFields}`,
+      `Remove unsupported profile fields. backupModels takes only: automatic, order, switchAtPercentLeft. ${entryFields}`,
     ) &&
       refused(extraEntryField, `Remove unsupported profile fields. ${entryFields}`) &&
       refused(extraToolField, "Remove unsupported profile fields. update_profile takes only: agentId, name,") &&
@@ -625,6 +764,25 @@ try {
       JSON.stringify(afterFailures.backupModels) === JSON.stringify(afterUpdate.backupModels),
   );
 
+  const switchPercents: (number | undefined)[] = [];
+  for (const switchAtPercentLeft of [10, undefined, 0]) {
+    const saved = await callTool("set switch percentage", coordinator.id, "update_profile", {
+      agentId: worker.id,
+      backupModels: {
+        automatic: true,
+        order: [{ provider: "codex", model: MODEL }],
+        ...(switchAtPercentLeft === undefined ? {} : { switchAtPercentLeft }),
+      },
+    });
+    pass("update_profile saves the switch percentage", saved.success, saved.text);
+    switchPercents.push(storedAgent(worker.id).backupModels?.switchAtPercentLeft);
+  }
+  pass(
+    "update_profile sets the switch percentage, keeps it when it is omitted, and 0 removes it",
+    JSON.stringify(switchPercents) === JSON.stringify([10, 10, undefined]),
+    JSON.stringify(switchPercents),
+  );
+
   const reset = await callTool("reset", coordinator.id, "update_profile", {
     agentId: worker.id,
     providerAccountId: null,
@@ -637,8 +795,53 @@ try {
       afterReset.providerAccountId === undefined &&
       afterReset.backupModels === undefined &&
       reset.body?.providerAccountId === "default" &&
-      reset.body.backupModels === null,
+      reset.body.backupModels === null &&
+      reset.body.note === undefined,
     reset.text,
+  );
+
+  const byEmail = await callTool("account by email", coordinator.id, "update_profile", {
+    agentId: worker.id,
+    providerAccountEmail: "  Team-B@Example.com ",
+  });
+  pass(
+    "update_profile finds the account by the email that the user names, and does not show the email",
+    byEmail.success &&
+      storedAgent(worker.id).providerAccountId === second.id &&
+      byEmail.body?.providerAccountId === second.id &&
+      !byEmail.text.includes("@"),
+    byEmail.text,
+  );
+  const unknownEmail = await callTool("unknown account email", coordinator.id, "update_profile", {
+    agentId: worker.id,
+    name: "Renamed",
+    providerAccountEmail: "nobody@example.com",
+  });
+  const emailAndId = await callTool("account email and id", coordinator.id, "update_profile", {
+    agentId: worker.id,
+    name: "Renamed",
+    providerAccountId: null,
+    providerAccountEmail: "codex@example.com",
+  });
+  const afterEmailFailures = storedAgent(worker.id);
+  pass(
+    "An unknown account email, or an email with an id, is a tool failure that changes nothing and shows no saved email",
+    refused(unknownEmail, "No account of this provider has this email.") &&
+      refused(emailAndId, "Use providerAccountId or providerAccountEmail, not both.") &&
+      !unknownEmail.text.includes("team-b@") &&
+      !unknownEmail.text.includes("codex@") &&
+      afterEmailFailures.name === "Worker" &&
+      afterEmailFailures.providerAccountId === second.id,
+    [unknownEmail, emailAndId].map((call) => call.text).join("\n"),
+  );
+  const backToOwnSignIn = await callTool("own sign-in again", coordinator.id, "update_profile", {
+    agentId: worker.id,
+    providerAccountId: null,
+  });
+  pass(
+    "The agent goes back to the own sign-in",
+    backToOwnSignIn.success && storedAgent(worker.id).providerAccountId === undefined,
+    backToOwnSignIn.text,
   );
 
   const ownSignIn = await callTool("account model on the own sign-in", coordinator.id, "update_profile", {
@@ -677,9 +880,39 @@ try {
       afterAccountModel.model === ACCOUNT_MODEL &&
       afterAccountModel.providerAccountId === second.id &&
       JSON.stringify(afterAccountModel.backupModels) ===
-        JSON.stringify({ automatic: false, order: [{ provider: "codex", model: MODEL }] }),
+        JSON.stringify({ automatic: false, order: [{ provider: "codex", model: MODEL }] }) &&
+      accountModel.body.note?.startsWith(`codex ${ACCOUNT_MODEL} (account ${second.id}) is not saved`) === true,
     `${accountModel.text}\n${JSON.stringify(afterAccountModel.backupModels)}`,
   );
+  const usageLimitReturn = {
+    provider: "codex" as const,
+    model: OTHER_MODEL,
+    providerAccountId: second.id,
+    reasoningEffort: afterAccountModel.reasoningEffort,
+  };
+  await runCauseEffect(store.updateAgent({ agentId: worker.id, usageLimitReturn }));
+  const returnBackup = await callTool("return model as a backup", coordinator.id, "update_profile", {
+    agentId: worker.id,
+    backupModels: {
+      automatic: false,
+      order: [
+        { provider: "codex", model: OTHER_MODEL, providerAccountId: second.id },
+        { provider: "codex", model: MODEL },
+      ],
+    },
+  });
+  const afterReturnBackup = storedAgent(worker.id);
+  pass(
+    "update_profile says that the model the agent goes back to is not saved as a backup",
+    returnBackup.success &&
+      JSON.stringify(afterReturnBackup.backupModels) ===
+        JSON.stringify({ automatic: false, order: [{ provider: "codex", model: MODEL }] }) &&
+      afterReturnBackup.usageLimitReturn?.model === OTHER_MODEL &&
+      returnBackup.body?.note ===
+        `codex ${OTHER_MODEL} (account ${second.id}) is not saved in backupModels: it is this agent's own model, the one that it goes back to from the backup in use. A model cannot be its own backup.`,
+    returnBackup.text,
+  );
+  await runCauseEffect(store.updateAgent({ agentId: worker.id, usageLimitReturn: null }));
   const bulkModel = await callTool("update_agents to the account model", coordinator.id, "update_agents", {
     agentIds: [worker.id],
     model: ACCOUNT_MODEL,

@@ -12,6 +12,7 @@ import {
   type EmailSyncStatus,
   type EmailTag,
   type EmailThreadSummary,
+  emailDomainCovers,
 } from "@openbot/contracts/ipc";
 import { createStore, type StoreApi } from "zustand/vanilla";
 import { EMAIL_ERROR_KEYS } from "@/features/email/accounts/email-account-text";
@@ -31,6 +32,7 @@ import {
   placeExists,
   placeMatches,
   placeSources,
+  roleFolder,
   ruleOf,
   senderName,
   sendersOf,
@@ -1032,11 +1034,21 @@ function createMailbox(serverId: string): EmailMailbox {
     }
   }
 
+  function inboxExceptionPath(accountId: string, lower: string): string | null {
+    const overview = get().overview;
+    if (!overview) return null;
+    const covered = (overview.domainRules ?? []).some(
+      (rule) => rule.accountId === accountId && emailDomainCovers(rule.domain, lower),
+    );
+    return covered ? (roleFolder(overview, accountId, "inbox")?.path ?? null) : null;
+  }
+
   async function fileSender(accountId: string, address: string, folderPath: string | null): Promise<void> {
     const { t } = currentText();
     const overview = get().overview;
     const previous = ruleOf(overview, accountId, address)?.folderPath ?? null;
     const lower = address.toLowerCase();
+    const savedPath = folderPath ?? inboxExceptionPath(accountId, lower);
     const name = senderName(
       get().threads.find((entry) => entry.from.address.toLowerCase() === lower)?.from ?? { name: "", address },
     );
@@ -1051,7 +1063,7 @@ function createMailbox(serverId: string): EmailMailbox {
                 entry.folderPath !== folderPath,
             )
             .map((entry) => entry.key);
-    const rule = await changeSetting({ kind: "rule-set", accountId, address, folderPath });
+    const rule = await changeSetting({ kind: "rule-set", accountId, address, folderPath: savedPath });
     if (!rule?.ok) return;
     const undo = () => {
       void changeSetting({ kind: "rule-set", accountId, address, folderPath: previous });

@@ -155,7 +155,7 @@ export const messages = {
     "{name} esegue i tuoi endpoint personalizzati. I loro modelli sono nella scheda Personalizzato.",
   "provider.picker.showCustomModels": "Mostra modelli",
   "provider.picker.museNoModels":
-    "Muse non ha inviato modelli per questo account. Muse potrebbe non essere disponibile nel paese in cui viene eseguito questo agente. Scegli un modello di un altro provider.",
+    "Muse Code non ha inviato modelli per questo account. Muse Code potrebbe non essere disponibile nel paese in cui viene eseguito questo agente. Scegli un modello di un altro provider.",
   "provider.picker.customEmpty":
     "Aggiungi un endpoint compatibile con OpenAI, cioè un server di modelli su questo computer o un qualsiasi servizio con URL di base e chiave.",
   "provider.picker.customPending":
@@ -168,6 +168,7 @@ export const messages = {
   "provider.picker.usageLimitResets": "{limit} · Si azzera il {time}",
   "provider.picker.usageLimitLabel": "{name}, limite di utilizzo raggiunto",
   "provider.picker.usageLimitResetsLabel": "{name}, limite di utilizzo raggiunto, si azzera il {time}",
+  "provider.picker.thinking": "Ragionamento",
   "provider.picker.effort": "Livello di impegno",
   "provider.picker.effortLabel": "Impegno di ragionamento dell’agente",
   "provider.picker.effortFixed": "{effort}, fissato da {provider}",
@@ -197,8 +198,8 @@ export const messages = {
   "provider.effort.max": "Massimo",
   "provider.effort.ultra": "Ultra",
   "provider.effort.persistent": "Persistente",
-  "provider.museKey.title": "Chiave API di Meta per Muse",
-  "provider.museKey.description": "Salva una chiave API Meta sull’host, oppure usa la CLI di Muse per accedere.",
+  "provider.museKey.title": "Chiave API di Meta per Muse Code",
+  "provider.museKey.description": "Salva una chiave API Meta sull’host, oppure usa la CLI di Muse Code per accedere.",
   "provider.museKey.label": "Chiave API di Meta",
   "provider.geminiKey.title": "Chiave API Gemini",
   "provider.geminiKey.description":
@@ -314,6 +315,9 @@ export const messages = {
   "provider.account.poolChip": "Pool",
   "provider.account.poolCount": "Pool di {accounts}",
   "provider.account.poolInUse": "{pool} · {name} in uso",
+  "provider.settings.defaultModel": "Modello predefinito",
+  "provider.settings.defaultModelHint": "I nuovi agenti iniziano con questo modello.",
+  "provider.settings.useRecommended": "Usa consigliato",
   "provider.settings.accountsPooledDescription": "{count} di {max}. Gli agenti condividono questi account.",
   "provider.settings.disconnectTitle": "Disconnettere {name}?",
   "provider.settings.disconnectOthers": "Gli altri account {provider} attendono finché non ricolleghi {provider}.",
@@ -328,7 +332,7 @@ export const messages = {
     "Oppure usa una chiave API di Anthropic. Funziona senza un piano Claude. Anthropic addebita ogni richiesta alla chiave.",
   "provider.settings.claudePlanHint": "L’accesso a Claude richiede un piano Claude che includa Claude Code.",
   "provider.settings.museKeyInUse":
-    "Muse usa questa chiave, non il tuo accesso. Per usare il tuo accesso, rimuovi la chiave.",
+    "Muse Code usa questa chiave, non il tuo accesso. Per usare il tuo accesso, rimuovi la chiave.",
   "provider.settings.versionInstalledByUser": "{version} · installata da te",
   "provider.settings.versionDownloaded": "{version} · scaricata da OpenBot",
   "provider.settings.otherVersionInstalledByUser": "Non in uso: {version} · installata da te",
@@ -415,8 +419,7 @@ export const messages = {
   "provider.settings.deleteTitle": "Elimina {name}",
   "provider.settings.deleteOn":
     "Disattiva {name} ed elimina la CLI scaricata da OpenBot. Account, accessi e agenti restano.",
-  "provider.settings.deleteOff":
-    "Elimina la CLI che OpenBot ha scaricato per {name} ({size}). Account, accessi e agenti restano.",
+  "provider.settings.deleteOff": "Elimina la CLI che OpenBot ha scaricato ({size}). Account, accessi e agenti restano.",
   "provider.settings.removeDownloadFailed": "Impossibile rimuovere il download.",
   "provider.settings.disconnectLocalOnly":
     "OpenBot disconnette {provider} su questo computer. La CLI di {provider} nel tuo terminale mantiene il proprio accesso.",

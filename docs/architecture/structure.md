@@ -138,7 +138,9 @@ SolidJS, provider, Cloudflare, and application code; and the account server to d
   for themselves, outside `openbot.db` and outside the migration runner. One file gives the agents
   one namespace and lets them join across each other's tables. Every agent can read and write every
   table; the `openbot_metadata` table records the agent that created each one, and that owner is the
-  only agent allowed to drop or alter it while that agent exists. SQLite's own authorizer refuses the
+  only agent allowed to drop or alter it, or to add or remove its triggers and indexes, while that agent
+  exists. No agent can create a view, because SQLite does not tell the authorizer which tables a new view
+  reads; any agent can drop a view that an older version let it make. SQLite's own authorizer refuses the
   other cases, so the rule does not depend on reading the model's SQL. The agents own these schemas, so nothing copies
   or migrates them before a release, and a table stays when the agent that made it is deleted. Then
   `list_tables` shows `ownerDeleted`, and any agent can drop or alter the table when the user asks. The

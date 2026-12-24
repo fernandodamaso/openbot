@@ -36,6 +36,12 @@ import {
   withUiBlockAdminActions,
 } from "@openbot/contracts/team-protocol/ui-block-admin-actions-v1";
 import {
+  addUiBlockArchiveThreads,
+  TEAM_UI_BLOCK_ARCHIVE_THREADS_CAPABILITY,
+  UI_BLOCK_ARCHIVE_THREADS_BYTES_LIMIT,
+  withUiBlockArchiveThreads,
+} from "@openbot/contracts/team-protocol/ui-block-archive-threads-v1";
+import {
   addUiBlockAutoAnswers,
   TEAM_UI_BLOCK_AUTO_ANSWER_CAPABILITY,
   withUiBlockAutoAnswers,
@@ -526,11 +532,16 @@ try {
         { name: "danger button", spec: dangerSpec, admin: ["delete"] },
         { name: "danger card", spec: { ...confirmSpec, danger: true }, admin: ["send"] },
         { name: "second confirmation", spec: ownerOnlySpec, admin: ["yes"] },
-        { name: "Gmail send", spec: plain, confirmed: { actionId: "send", run }, admin: ["send", "send-always"] },
+        {
+          name: "Gmail send",
+          spec: plain,
+          confirmed: { sendsEmail: true, actionId: "send", run },
+          admin: ["send", "send-always"],
+        },
         {
           name: "team mailbox send",
           spec: plain,
-          confirmed: { actionId: "send", members: true, run, alternative },
+          confirmed: { sendsEmail: true, actionId: "send", members: true, run, alternative },
           admin: ["send-always"],
         },
         { name: "quick replies", spec: repliesSpec, admin: [] },
@@ -801,6 +812,41 @@ try {
     assert.equal(message.uiBlock?.state.status, "closed");
     assert.equal(message.uiBlock?.state.outcome, "Closed by a new message");
     return message.uiBlock?.state;
+  });
+
+  await step("a chat message closes a question card with a reason, and the person's X does not (#29326)", async () => {
+    const closedQuestion = async (turnId: string, close: (id: number) => unknown) => {
+      const id = nextRequest++;
+      const questions = [
+        {
+          id: "send",
+          header: "Send",
+          question: "Send the report?",
+          options: [
+            { label: "Yes", description: "" },
+            { label: "No", description: "" },
+          ],
+        },
+      ];
+      const request = { id, method: "item/tool/call", params: { threadId: THREAD, turnId, arguments: { questions } } };
+      registry.surfaceDynamicPrompt(client, request);
+      await close(id);
+      const message = snapshot.messages.find((candidate) => candidate.id === `question-prompt:${turnId}:${id}`);
+      return message?.questionPrompt?.resolution;
+    };
+    const closed = {
+      byMessage: await closedQuestion("turn-29326-message", () =>
+        registry.releaseForUserMessage("agent-1", THREAD, "turn-29326-message"),
+      ),
+      byPerson: await closedQuestion("turn-29326-person", (id) => answer(id, {}, OWNER)),
+      byTurnEnd: await closedQuestion("turn-29326-end", () => registry.clearForTurn(THREAD, "turn-29326-end", true)),
+    };
+    assert.deepEqual(closed, {
+      byMessage: { status: "cancelled", closedBy: "message" },
+      byPerson: { status: "cancelled" },
+      byTurnEnd: { status: "expired" },
+    });
+    return closed;
   });
 
   await step("a member's message keeps an owner-only card open for the owner (#29282)", async () => {
@@ -1287,6 +1333,129 @@ try {
     for (const value of [undefined, null, "yes", {}, [], ["gone"]]) {
       assert.ok(normalizeConversationUiBlock({ ...adminBlock, adminActionIds: value }), "the card was refused");
       assert.equal(listOf(value), undefined);
+    }
+  });
+
+  const archiveThreads = [
+    { id: "openbot-thread-1", title: "Fix the login redirect", updatedAt: "2026-12-23T12:00:00.000Z" },
+    { id: "openbot-thread-2", title: "Morning brief", updatedAt: "2026-12-22T12:00:00.000Z" },
+  ];
+  const archivePage = page([{ ...formMessage, id: "archive-1", uiBlock: { ...adminBlock, archiveThreads } }]);
+
+  await step("ui-block-archive-threads-v1: only a protocol 10 peer with it gets the threads (#20455)", () => {
+    assert.ok(TEAM_CURRENT_CAPABILITIES.includes(TEAM_UI_BLOCK_ARCHIVE_THREADS_CAPABILITY));
+    assert.ok(!teamCapabilitiesForProtocol(9).includes(TEAM_UI_BLOCK_ARCHIVE_THREADS_CAPABILITY));
+    assert.ok(teamCapabilitiesForProtocol(10).includes(TEAM_UI_BLOCK_ARCHIVE_THREADS_CAPABILITY));
+    const plain = encodeTeamProtocolV7CurrentHttpResponse("GET", PAGE_PATH, 200, archivePage, { uiBlocks: true });
+    assert.ok(hasUiBlock(plain) && !plain.includes("archiveThreads"));
+    const wire = JSON.parse(withUiBlockArchiveThreads(plain, archivePage));
+    const onDesktop = (capabilities: TeamCurrentCapability[]) =>
+      decodeRemoteBody("GET", PAGE_PATH, 200, wire, 10, capabilities, (value) => JSON.stringify(value));
+    assert.ok(onDesktop([TEAM_UI_BLOCK_ARCHIVE_THREADS_CAPABILITY]).includes('"title":"Morning brief"'));
+    assert.ok(!onDesktop([]).includes("archiveThreads"));
+  });
+
+  await step("ui-block-archive-threads-v1: the newest cards keep their threads within the byte limit", () => {
+    const long = Array.from({ length: 50 }, (_, index) => ({
+      id: `openbot-thread-${index}`,
+      title: "é".repeat(120),
+      updatedAt: "2026-12-23T12:00:00.000Z",
+    }));
+    const many = page(
+      Array.from({ length: 12 }, (_, index) => ({
+        ...formMessage,
+        id: `archive-${index}`,
+        uiBlock: { ...adminBlock, blockId: `block-${index}`, archiveThreads: long },
+      })),
+    );
+    const plain = encodeTeamProtocolV7CurrentHttpResponse("GET", PAGE_PATH, 200, many, { uiBlocks: true });
+    const read = JSON.parse(plain);
+    addUiBlockArchiveThreads(read, many);
+    const kept = many.messages.map((_, index) => read.messages[index].uiBlock.archiveThreads !== undefined);
+    assert.ok(kept.includes(true) && kept.includes(false), "The limit has no effect.");
+    assert.deepEqual(
+      kept,
+      [...kept].sort((left, right) => Number(left) - Number(right)),
+      "An older card won.",
+    );
+    const added = Buffer.byteLength(JSON.stringify(read)) - Buffer.byteLength(plain);
+    assert.ok(added <= UI_BLOCK_ARCHIVE_THREADS_BYTES_LIMIT + many.messages.length * 32);
+    return { kept: kept.filter(Boolean).length, added };
+  });
+
+  await step("an approved archive card keeps only the threads that the host archived (#20455)", async () => {
+    const spec = normalizeUiBlockSpec({
+      type: "confirm",
+      title: "Archive 2 finished threads?",
+      actions: [
+        { id: "archive", label: "Archive", style: "primary" },
+        { id: "cancel", label: "Cancel" },
+      ],
+    });
+    assert(spec);
+    const show = (turnId: string, detachAfterMs?: number) => {
+      const id = nextRequest++;
+      const card: SurfacedUiBlock = {
+        blockId: `block-${id}`,
+        spec,
+        archiveThreads,
+        confirmed: {
+          actionId: "archive",
+          members: true,
+          run: () =>
+            Effect.sync(() => {
+              card.archiveThreads = archiveThreads.slice(0, 1);
+              return { status: "archived", count: "1" };
+            }),
+          lateNote: () => "Still open: Morning brief",
+        },
+      };
+      const request = { id, method: "item/tool/call", params: { threadId: THREAD, turnId } };
+      registry.surfaceUiBlock(client, detachAfterMs === undefined ? request : { ...request, detachAfterMs }, card);
+      const message = snapshot.messages.find((candidate) => candidate.id === `question-prompt:${turnId}:${id}`);
+      assert.deepEqual(message?.uiBlock?.archiveThreads, archiveThreads);
+      return { id, message };
+    };
+    const approved = show("turn-archive-1");
+    await answer(approved.id, asNewClient(spec, { actionId: "archive" }), MEMBER);
+    assert.equal(client.answers.get(approved.id)?.value?.status, "archived");
+    assert.equal(approved.message?.uiBlock?.state.response?.actionId, "archive");
+    assert.deepEqual(approved.message?.uiBlock?.archiveThreads, archiveThreads.slice(0, 1));
+    const cancelled = show("turn-archive-2");
+    await answer(cancelled.id, asNewClient(spec, { actionId: "cancel" }), MEMBER);
+    assert.deepEqual(cancelled.message?.uiBlock?.archiveThreads, archiveThreads);
+    lateAnswersOn = true;
+    try {
+      const lateText = async (turnId: string, actionId: string) => {
+        const late = show(turnId, 10);
+        await client.answered(late.id);
+        assert.equal(client.answers.get(late.id)?.value?.status, "waiting");
+        await answer(late.id, asNewClient(spec, { actionId }), MEMBER);
+        return lateAnswers.at(-1)?.text ?? "";
+      };
+      const approvedLate = await lateText("turn-archive-3", "archive");
+      assert.ok(approvedLate.endsWith("Archive\n\nStill open: Morning brief"), approvedLate);
+      const cancelledLate = await lateText("turn-archive-4", "cancel");
+      assert.ok(cancelledLate.endsWith("Cancel"), cancelledLate);
+    } finally {
+      lateAnswersOn = false;
+    }
+  });
+
+  await step("a malformed thread list never breaks a card", () => {
+    const [first] = archiveThreads;
+    for (const value of [
+      null,
+      "x",
+      {},
+      [],
+      [first, first],
+      [{ ...first, title: "" }],
+      [{ ...first, updatedAt: "x" }],
+    ]) {
+      const block = normalizeConversationUiBlock({ ...adminBlock, archiveThreads: value });
+      assert.ok(block, "the card was refused");
+      assert.equal(block.archiveThreads, undefined);
     }
   });
 

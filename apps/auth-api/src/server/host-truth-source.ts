@@ -174,7 +174,7 @@ function needsRepair(state: string): boolean {
   return state === "unsynced" || state === "stale";
 }
 
-function hostTruthSourceOn(bindings: HostTruthSourceBindings): boolean {
+export function hostTruthSourceOn(bindings: HostTruthSourceBindings): boolean {
   return (
     hostTruthSource(bindings) !== "d1" &&
     bindings.HOST_TRUTH_MODE?.trim() === "read" &&

@@ -85,7 +85,6 @@ export const messages = {
   "billing.lifecycle.resumeDescription": "該伺服器將恢復自動續訂。其助手、對話和檔案會保留。",
   "billing.lifecycle.dataStays": "續訂已關閉。方案結束後，你的資料會保留。",
   "billing.lifecycle.deleteServer": "移除伺服器…",
-  "billing.lifecycle.plansDescription": "分別管理每台伺服器。取消續訂會保留其資料。",
   "billing.lifecycle.actions": "{name}的操作",
   "billing.lifecycle.serverLabel": "伺服器",
   "billing.lifecycle.renewalLabel": "下次續訂",
@@ -106,8 +105,6 @@ export const messages = {
   "billing.lifecycle.deleteTitle": "要刪除 {name} 嗎？",
   "billing.lifecycle.saving": "儲存中…",
   "billing.lifecycle.failed": "無法確認更改。請重新整理帳單後重試。",
-  "billing.lifecycle.label": "設計預覽 · 操作均為模擬",
-  "billing.lifecycle.reset": "還原預覽",
   "billing.license.title": "許可證",
   "billing.license.description": "適用於公司工作。不包含伺服器。",
   "billing.license.loadFailed": "許可證載入失敗。",
@@ -264,6 +261,13 @@ export const messages = {
   "billing.license.invite.title": "將一名使用者新增到許可證？",
   "billing.license.invite.description": "此邀請會為你的許可證增加 1 個使用者：每月多支付 {price}。",
   "billing.license.invite.confirm": "新增使用者並發送邀請",
+  "billing.license.invite.linkDescription":
+    "要讓新成員透過此連結加入，請為你的許可證增加 1 個使用者：每月多支付 {price}。",
+  "billing.license.invite.linkOneUser":
+    "你的許可證只包含 1 位使用者。要讓新成員透過此連結加入，請將其改為 {users} 位使用者的團隊版：每月多 {price}。",
+  "billing.license.invite.linkNote":
+    "已在使用你伺服器的人可以透過連結加入，無需額外費用。許可證已滿時，新成員無法透過此連結加入。",
+  "billing.license.invite.linkOnly": "僅建立連結",
   "billing.license.invite.oneUser":
     "你的許可證只包含 1 位使用者。該邀請會將其改為 {users} 位使用者的團隊版：每月多 {price}。",
   "billing.license.invite.confirmTeam": "改為團隊版並邀請",
@@ -284,6 +288,8 @@ export const messages = {
   "billing.details.businessMissing": "請輸入公司名稱和地址。",
   "billing.details.countryMissing": "請選擇帳單國家/地區。",
   "billing.details.saveFailed": "無法儲存帳單資訊",
+  "billing.countryPrompt.title": "付款前",
+  "billing.countryPrompt.description": "請選擇帳單國家/地區。OpenBot 需要它來計算此次付款的增值稅。",
   "billing.credits.noTarget": "沒有名為「{query}」的項目",
   "billing.credits.yours": "個人帳戶",
   "billing.credits.role.owner": "擁有者",

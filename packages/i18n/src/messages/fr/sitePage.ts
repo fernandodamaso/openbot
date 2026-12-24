@@ -50,6 +50,8 @@ export const messages = {
     "Dans OpenBot, ouvrez {marketplace}, puis {apps}, puis {name}, et sélectionnez {connect}.",
   "sitePage.connect.notOpened":
     "Lancez OpenBot, puis réessayez. Si OpenBot n’est pas sur cet ordinateur, téléchargez-le et connectez {name} depuis l’app.",
+  "sitePage.connect.notOpenedCopy":
+    "Si OpenBot est ouvert, choisissez Copier le lien, puis collez le lien dans la fenêtre {name} d’OpenBot. Si OpenBot n’est pas sur cet ordinateur, téléchargez-le et connectez {name} depuis l’app.",
   "sitePage.mcpReturn.sending": "Envoi de la connexion à OpenBot…",
   "sitePage.mcpReturn.sent": "Votre onglet OpenBot termine la connexion. Vous pouvez fermer cet onglet.",
   "sitePage.mcpReturn.pasteTitle": "Terminez la connexion dans OpenBot",

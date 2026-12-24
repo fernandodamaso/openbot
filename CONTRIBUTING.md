@@ -174,7 +174,7 @@ they fit. Each prompt has a limit of 180,000 bytes, including rules, PR details 
 This leaves space for the CLI to add its own text. The runner masks known keys, bearer tokens and
 quoted credential values before it divides a diff. If three lines of context still do not fit, the
 runner reviews the changes in sections, one at a time. It keeps file changes together when possible.
-The first section also checks open findings. All sections share a 15-minute limit. Each must return
+The first section also checks open findings. All sections share a 45-minute limit. Each must return
 a valid result with the unique code at the end of its prompt. A missing code or a failed section
 leaves the previous report in place.
 For a review with multiple sections, `meta.sections` gives the total and `meta.completed` gives the
@@ -226,7 +226,7 @@ original commit messages, prior findings or expected answers.
 - Read `.openbot-build/norbiai-review-bench-*.json`. Only a complete live run gives a score.
   A match needs a blocker in the expected file and line range. Its text must match patterns for
   both the trigger and the failure. The PR title alone cannot give a match.
-  `failedReviews` lists reviews that did not complete, for example after the 15-minute limit. A
+  `failedReviews` lists reviews that did not complete, for example after the 45-minute limit. A
   failed review counts as a miss or as a blocked fix. `missed` lists cases without a match.
   `blockedAfterFix` lists fixes with any blocker.
   `repeatedAfterFix` lists fixes that still match the original issue. Check the recorded findings

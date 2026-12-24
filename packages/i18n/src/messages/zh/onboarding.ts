@@ -52,6 +52,7 @@ export const messages = {
   "onboarding.provider.copilotAccount": "使用 Copilot 套餐的多种模型",
   "onboarding.provider.mistralAccount": "使用 Mistral 账户的 Mistral 模型",
   "onboarding.provider.hermesNous": "Nous Portal 套餐或你的 Hermes 设置",
+  "onboarding.provider.museCodePlan": "Muse Code 套餐或 Meta API 密钥",
   "onboarding.provider.inceptionKey": "使用 Inception API 密钥运行 Mercury 模型",
   "onboarding.provider.deepseekKey": "使用 DeepSeek API 密钥的 DeepSeek 模型",
   "onboarding.provider.openrouterKey": "使用 OpenRouter API 密钥的众多模型",
@@ -125,8 +126,9 @@ export const messages = {
   "onboarding.chat.placeholder": "名字（选填）",
   "onboarding.chat.greet": "{name}，很高兴认识你！",
   "onboarding.history.privacy":
-    "我可以使用你的订阅。我还会查看你在此电脑上的近期聊天，以便推荐 AI 助手。这些内容不会离开此电脑。",
+    "我可以使用你的订阅。该订阅的 AI 还会读取你在此电脑上的近期聊天，为你创建 AI 助手。其他任何人都不会收到这些内容。",
   "onboarding.history.question": "要把谁加入你的团队？",
+  "onboarding.history.preparing": "正在为你准备团队…",
   "onboarding.history.found": "我根据你最近在 {provider} 中的聊天挑选了这些。每个智能体都是负责一类工作的 AI 助手。",
   "onboarding.history.mixed": "我根据你最近在 {provider} 中的聊天和你的目标挑选了这些。",
   "onboarding.history.empty": "你最近在 {provider} 中的聊天没有明显规律，所以这些是按你的目标挑选的。",

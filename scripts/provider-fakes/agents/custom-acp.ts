@@ -1,3 +1,4 @@
+import { existsSync } from "node:fs";
 import { type LogValue, logEntry, serveFakeAcpAgent } from "../acp-agent";
 
 const title = process.env.FAKE_TITLE;
@@ -39,6 +40,11 @@ const effortOptions = (model: string) => {
   ];
 };
 const sessionModels = new Map<string, string>();
+const signedOut = () =>
+  Boolean(
+    process.env.FAKE_SIGN_IN || (process.env.FAKE_SIGNED_IN_FILE && !existsSync(process.env.FAKE_SIGNED_IN_FILE)),
+  );
+const listsNoModels = () => Boolean(process.env.FAKE_NO_MODELS_FILE && existsSync(process.env.FAKE_NO_MODELS_FILE));
 
 let sessions = 0;
 serveFakeAcpAgent(
@@ -46,30 +52,37 @@ serveFakeAcpAgent(
     initialize: (request, peer) =>
       peer.reply(request, {
         protocolVersion: 1,
-        agentInfo: { name: "fake", title, version: "1.2.3" },
+        agentInfo: { name: process.env.FAKE_NAME ?? "fake", title, version: process.env.FAKE_VERSION ?? "1.2.3" },
         agentCapabilities: { loadSession: true },
       }),
     "session/new": (request, peer) => {
-      if (process.env.FAKE_SIGN_IN) return peer.fail(request, { code: -32000, message: "Authentication required" });
+      if (signedOut()) return peer.fail(request, { code: -32000, message: "Authentication required" });
       sessions += 1;
-      const models = process.env.FAKE_MODELS
-        ? {
-            models: {
-              availableModels: [
-                { modelId: "fast", name: "Fast" },
-                { modelId: "deep", name: "Deep" },
-                { modelId: '["deep","v2"]', name: "Deep v2" },
-              ],
-              currentModelId: "fast",
-            },
-          }
-        : {};
+      const models =
+        process.env.FAKE_MODELS && !listsNoModels()
+          ? {
+              models: {
+                availableModels: [
+                  { modelId: "fast", name: "Fast" },
+                  { modelId: "deep", name: "Deep" },
+                  { modelId: '["deep","v2"]', name: "Deep v2" },
+                ],
+                currentModelId: "fast",
+              },
+            }
+          : {};
       const response = {
         sessionId: `s-${sessions}`,
         ...models,
         ...(process.env.FAKE_EFFORTS ? { configOptions: effortOptions("plain") } : {}),
       };
       setTimeout(() => peer.reply(request, response), Number(process.env.FAKE_SESSION_DELAY_MS ?? 0));
+    },
+    "session/set_model": (request, peer) => {
+      const { modelId = "" } = request.params;
+      const refused = listsNoModels() || (modelId === "deep" && Boolean(process.env.FAKE_REFUSES_DEEP));
+      if (!refused) return peer.reply(request, {});
+      peer.fail(request, { code: -32602, message: `Unknown model ID: ${modelId}` });
     },
     "session/set_config_option": (request, peer) => {
       const { sessionId = "", configId, value = "" } = request.params;

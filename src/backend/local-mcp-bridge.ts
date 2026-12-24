@@ -44,6 +44,7 @@ export interface LocalMcpSession {
     headers: Array<{ name: string; value: string }>;
   }>;
   setThreadId(threadId: string): void;
+  linkChildSession(sessionId: string): void;
   reached(): boolean;
   dropped(sentAt: number, limitMs: number): boolean;
   unlistedSince(sentAt: number): boolean;
@@ -92,10 +93,14 @@ const LOCAL_MCP_KEEP_ALIVE_MS = 95_000;
 
 const EXCHANGES_KEPT = 12;
 
+const MAX_CLOSED_ROUTES = 256;
+
 const TRAFFIC_EVENTS_KEPT = 64;
 
 const RPC_METHOD_PATTERN = /^[a-z][a-z/_]{0,63}$/i;
 const DISCOVER_METHOD = "server/discover";
+
+const MAX_CHILD_SESSIONS = 512;
 
 function keepIdleConnections(server: HttpServer): HttpServer {
   server.keepAliveTimeout = LOCAL_MCP_KEEP_ALIVE_MS;
@@ -115,6 +120,7 @@ function keepIdleConnections(server: HttpServer): HttpServer {
 class BridgeMember {
   readonly namespaces: ReadonlyMap<string, DynamicToolNamespace>;
   calledAt: number | null = null;
+  readonly #childSessions = new Set<string>();
 
   constructor(
     public threadId: string,
@@ -122,6 +128,19 @@ class BridgeMember {
     tools: DynamicToolNamespace[],
   ) {
     this.namespaces = new Map(tools.map((group) => [group.name, group]));
+  }
+
+  linkChildSession(sessionId: string): void {
+    this.#childSessions.delete(sessionId);
+    this.#childSessions.add(sessionId);
+    for (const oldest of this.#childSessions) {
+      if (this.#childSessions.size <= MAX_CHILD_SESSIONS) break;
+      this.#childSessions.delete(oldest);
+    }
+  }
+
+  startedSession(sessionId: unknown): boolean {
+    return typeof sessionId === "string" && this.#childSessions.has(sessionId);
   }
 
   invocation() {
@@ -247,6 +266,7 @@ export class LocalMcpBridge {
       setThreadId(threadId) {
         member.threadId = threadId;
       },
+      linkChildSession: (sessionId) => member.linkChildSession(sessionId),
       reached: () => routes.every((route) => route.reached),
       dropped: (sentAt, limitMs) => {
         const now = Date.now();
@@ -315,6 +335,10 @@ export class LocalMcpBridge {
     if (shareKey === null || this.#openShared.get(shareKey) !== route) return;
     this.#openShared.delete(shareKey);
     this.#closedShared.set(shareKey, route);
+    for (const oldest of this.#closedShared.keys()) {
+      if (this.#closedShared.size <= MAX_CLOSED_ROUTES) break;
+      this.#closedShared.delete(oldest);
+    }
   }
 
   #renewToken(route: BridgeRoute, member: BridgeMember): void {
@@ -472,7 +496,9 @@ export class LocalMcpBridge {
       runCauseEffect(
         Effect.gen({ self: this }, function* (): Effect.fn.Return<CallToolResult, McpOperationError> {
           const caller = extra._meta?.[OPENCODE_SESSION_META];
-          const named = route.members.find(({ threadId }) => threadId === caller);
+          const named =
+            route.members.find(({ threadId }) => threadId === caller) ??
+            route.members.find((session) => session.startedSession(caller));
           const active = route.members.filter((session) => session.activeTurnId() !== null);
           const namespace = route.namespace.name;
           if (!named && active.length > 1)

@@ -34,16 +34,14 @@
   max-width: var(--message-wide-bubble-width);
   padding: 0;
   background: transparent;
-  border: none;
 }
 
 [data-single-routine] .subagents-list > li {
   display: flex;
   min-width: 0;
   min-height: var(--openbot-control-lg);
-  border: 1px solid var(--openbot-border);
-  border-radius: var(--openbot-radius-card);
-  background: var(--openbot-bg-canvas);
+  border-radius: var(--openbot-radius-bubble);
+  background: var(--openbot-bg-surface);
 }
 
 .subagents-group[data-single-routine] .subagents-list :is(.subagents-row, .routine-run-menu) {
@@ -54,11 +52,12 @@
   display: flex;
   flex: 1 1 auto;
   align-items: center;
+  justify-content: flex-start;
   min-width: 0;
   width: auto;
   gap: var(--openbot-space-2);
   padding-block: var(--openbot-space-1-5);
-  padding-inline: var(--openbot-space-3) 0;
+  padding-inline: var(--openbot-space-4) 0;
   border-radius: inherit;
   border-start-end-radius: 0;
   border-end-end-radius: 0;
@@ -81,6 +80,17 @@
   display: flex;
   flex: none;
   max-width: 55%;
+}
+
+[data-single-routine]
+  .subagents-row
+  .subagents-live:is([data-state="running"], [data-state="waiting"], [data-state="failed"]) {
+  flex: 0 1 auto;
+  min-width: 80px;
+}
+
+[data-single-routine] .subagents-row .subagents-status {
+  flex: none;
 }
 
 [data-single-routine] .subagents-elapsed,
@@ -125,7 +135,7 @@
 }
 
 [data-single-routine] .subagents-row:only-child {
-  padding-inline-end: var(--openbot-space-3);
+  padding-inline-end: var(--openbot-space-4);
   border-radius: inherit;
 }
 
@@ -164,7 +174,10 @@
 
 [data-single-routine]
   .subagents-list
-  > li:is(:hover, :has(:focus-visible), :has(.routine-run-menu[aria-expanded="true"])),
+  > li:is(:hover, :has(:focus-visible), :has(.routine-run-menu[aria-expanded="true"])) {
+  background-image: linear-gradient(var(--openbot-hover), var(--openbot-hover));
+}
+
 .subagents-dock[data-routine-dock] .subagents-dock-bar:is(:hover, :focus-visible, [aria-expanded="true"]) {
   border-color: var(--openbot-border-strong);
   background-image: linear-gradient(var(--openbot-hover), var(--openbot-hover));
@@ -186,7 +199,7 @@
 
 .routine-dock-list .subagents-list {
   width: 100%;
-  border: none;
+  background: transparent;
 }
 
 [data-single-routine] .subagents-row[aria-expanded] .subagents-row-chevron {

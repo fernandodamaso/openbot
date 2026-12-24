@@ -2,9 +2,9 @@ import { defineMessages } from "../../../message";
 
 export const messages = defineMessages("error.skill", {
   "error.skill.symlinks": "Skill packages cannot contain symbolic links.",
-  "error.skill.expandedTooLarge": "The expanded skill must be under 10 MB.",
+  "error.skill.expandedTooLarge": "The expanded skill must be under {limit} MB.",
   "error.skill.irregularEntry": "Skill packages can contain only regular files and folders.",
-  "error.skill.packageTooLarge": "The skill package must be under 10 MB.",
+  "error.skill.packageTooLarge": "The skill package must be under {limit} MB.",
   "error.skill.missingSkillFile": "The skill package must contain SKILL.md at its root.",
   "error.skill.frontmatterMissing": "SKILL.md must begin with YAML frontmatter.",
   "error.skill.metadataInvalid": "SKILL.md metadata is invalid.",
@@ -39,6 +39,7 @@ export const messages = defineMessages("error.skill", {
   "error.skill.chooseLocalAgent": "Choose a local agent first.",
   "error.skill.localLibraryUnavailable": "Local skill library is unavailable.",
   "error.skill.lockInvalid": "The installed skill record is invalid. It was left unchanged.",
+  "error.skill.recordDamaged": "This skill's install record is damaged. Repair the skill, or remove it.",
   "error.skill.installPathSymlink": "Skill installation paths cannot contain symbolic links.",
   "error.skill.duplicateSlug": 'Two skills are named "{slug}". Rename one of them before publishing.',
   "error.skill.publishNeedsRepair": "{name} has local changes or needs repair before publishing.",

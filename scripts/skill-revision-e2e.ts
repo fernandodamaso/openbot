@@ -1,18 +1,29 @@
 import assert from "node:assert/strict";
-import { createHash } from "node:crypto";
-import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { createHash, randomUUID } from "node:crypto";
+import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
+import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-import type { AgentSummary, SkillConversationEvent } from "@openbot/contracts/ipc";
+import {
+  type AgentSummary,
+  type AgentTemplateDetail,
+  decodeLibrarySkills,
+  type SkillConversationEvent,
+} from "@openbot/contracts/ipc";
+import { AGENT_INSTALL_CAPABILITY, AGENT_INSTALL_ROUTES } from "@openbot/contracts/team-protocol/agent-install-v1";
+import { sourceText } from "@openbot/i18n/source";
 import { Effect, Exit, Schema } from "effect";
 import { zipSync } from "fflate";
 import { runLocalSkillTool } from "../src/backend/agent/skill-tools";
 import { AgentLifecycleFailed } from "../src/backend/agent-service";
 import { isMissingFileError } from "../src/backend/file-errors";
+import { AgentTemplateService } from "../src/main/agent-template-service";
 import { localSkillLearner } from "../src/main/local-skill-learner";
 import { LocalSkillLibrary } from "../src/main/local-skill-library";
 import { localSkillTools } from "../src/main/local-skill-tools";
-import { SkillMarketplaceService } from "../src/main/skill-marketplace-service";
+import { SkillMarketplaceFailure, SkillMarketplaceService } from "../src/main/skill-marketplace-service";
+import { HttpError } from "../src/main/team-api/http-error";
+import { routeAgentInstall } from "../src/main/team-api/route-agent-install";
 
 interface CaseReport {
   name: string;
@@ -46,6 +57,37 @@ const V2 = skillFile("1. Collect the numbers.\n2. Write three bullets, no summar
 const V3 = skillFile("1. Collect the numbers from the CSV column `total_eur`.\n2. Write three bullets, no summary.");
 const hash = (text: string) => createHash("sha256").update(text).digest("hex");
 
+const HELPER = "helper";
+const helperFile = (body: string) => `---\nname: ${HELPER}\ndescription: Help with the task.\n---\n${body}\n`;
+const NOTES = "---\nname: notes\ndescription: Keep notes.\n---\nWrite short notes.\n";
+const MINE = helperFile("My own steps.");
+const TEMPLATE_ALPHA = "TemplateAlpha_00000000";
+const TEMPLATE_BRAVO = "TemplateBravo_00000000";
+const TEMPLATE_CHARLIE = "TemplateCharl_00000000";
+const TEMPLATE_DELTA = "TemplateDelta_00000000";
+const decodeInstalled = Schema.decodeUnknownSync(
+  Schema.fromJsonString(Schema.Struct({ agentId: Schema.String, name: Schema.String })),
+);
+
+function templateDetail(id: string, updatedAt: string, markdown: string[]): AgentTemplateDetail {
+  return {
+    id,
+    name: "Helper Agent",
+    title: "",
+    description: "Help with the task.",
+    avatarSeed: "helper-agent",
+    avatarHue: null,
+    avatarUrl: null,
+    creatorName: "Template author",
+    updatedAt,
+    routines: [],
+    skills: markdown.map((text) => {
+      const name = text.match(/^name: "?([^"\n]+)"?$/mu)?.[1] ?? "";
+      return { kind: "embedded", slug: name.toLowerCase().replaceAll(" ", "-"), name, markdown: text };
+    }),
+  };
+}
+
 function agent(id: string, workspacePath: string): AgentSummary {
   return {
     id,
@@ -78,6 +120,259 @@ async function installed(workspace: string): Promise<{ version: number; texts: s
   if (!entry) return null;
   const texts = await Promise.all(ROOTS.map((root) => readFile(join(workspace, root, SLUG, "SKILL.md"), "utf8")));
   return { version: entry.version, texts };
+}
+
+async function templateScenarios(
+  base: string,
+  agents: AgentSummary[],
+  library: LocalSkillLibrary,
+  service: SkillMarketplaceService,
+  scenario: (name: string, check: () => Promise<void>) => Promise<void>,
+): Promise<void> {
+  const templates = new Map<string, AgentTemplateDetail>();
+  let failInstall = false;
+  const marketplaceInstalls: string[] = [];
+  const templateService = new AgentTemplateService(
+    {
+      requestAuthorized: (path, _init, decoder) =>
+        Effect.sync(() => decoder(templates.get(decodeURIComponent(path.split("/").at(-1) ?? "")))),
+      downloadAuthorized: () => Effect.die(new Error("A template in this test has no avatar.")),
+      resolveApiUrl: (value) => value,
+    },
+    {
+      listAgents: () => agents,
+      listRoutines: () => [],
+      resolveAvatar: () => null,
+      createAgentProfile: (input) =>
+        Effect.promise(async () => {
+          const id = `template-agent-${randomUUID()}`;
+          const workspace = join(base, id);
+          await mkdir(workspace);
+          const created = { ...agent(id, workspace), name: input.name };
+          agents.push(created);
+          return created;
+        }),
+      setAvatar: () => Effect.die(new Error("A template in this test has no avatar.")),
+      createRoutine: () => ({ id: "routine" }),
+      deleteAgent: (agentId) =>
+        Effect.sync(() => {
+          agents.splice(
+            agents.findIndex((item) => item.id === agentId),
+            1,
+          );
+        }),
+    },
+    {
+      listTemplateSkills: () => Effect.succeed([]),
+      installVersion: (input) => Effect.sync(() => marketplaceInstalls.push(input.skillId)),
+      library: () => library,
+      installLocal: (input) =>
+        failInstall
+          ? Effect.fail(new SkillMarketplaceFailure({ cause: new Error(sourceText("error.skill.folderTaken")) }))
+          : service.installLocal(input),
+    },
+  );
+  const server = createServer((request, response) => {
+    const json = (status: number, value: object | null) => {
+      response.writeHead(status, { "content-type": "application/json" });
+      response.end(JSON.stringify(value));
+      return "handled" as const;
+    };
+    routeAgentInstall(
+      {
+        request,
+        response,
+        method: request.method ?? "",
+        url: new URL(request.url ?? "/", "http://127.0.0.1"),
+        protocol: 1,
+        capabilities: new Set([AGENT_INSTALL_CAPABILITY]),
+        member: {
+          id: "owner",
+          username: "owner",
+          email: null,
+          name: null,
+          role: "owner",
+          createdAt: "2026-11-25T00:00:00.000Z",
+          disabled: false,
+        },
+        token: "",
+        sessionId: "",
+        sessionExpiresAt: "",
+        fromChrome: false,
+        agentLevel: () => "manage",
+        sentMessage: () => undefined,
+        json,
+        empty: (status) => {
+          response.writeHead(status);
+          response.end();
+          return "handled";
+        },
+      },
+      {
+        agentTemplates: templateService,
+        marketplaceAgents: { install: () => Effect.die(new Error("This test adds only templates.")) },
+      },
+      new Set(),
+      () => false,
+    ).catch((error: unknown) => json(error instanceof HttpError ? error.status : 500, {}));
+  });
+  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+  const address = server.address();
+  assert.ok(address && typeof address === "object");
+  const { port } = address;
+  const install = async (templateId: string) => {
+    const detail = templates.get(templateId);
+    const response = await fetch(`http://127.0.0.1:${port}${AGENT_INSTALL_ROUTES.template}`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ templateId, timezone: "UTC", expectedUpdatedAt: detail?.updatedAt }),
+    });
+    return { status: response.status, body: await response.text() };
+  };
+  const bySlug = async (slug: string) => (await Effect.runPromise(library.list())).find((skill) => skill.slug === slug);
+  const installedSlugs = async (agentId: string) =>
+    (await Effect.runPromise(service.listInstalled(agentId))).map((skill) => [skill.slug, skill.skillId, skill.state]);
+
+  try {
+    const mineWorkspace = join(base, "mine");
+    await mkdir(mineWorkspace);
+    agents.push(agent("mine", mineWorkspace));
+    const bundle = (text: string) => zipSync({ "SKILL.md": new TextEncoder().encode(text) });
+    const own = await Effect.runPromise(library.createFromBundle(bundle(MINE)));
+    const notes = await Effect.runPromise(library.createFromBundle(bundle(NOTES)));
+    await Effect.runPromise(service.installLocal({ agentId: "mine", skillId: own.id, revision: 1 }));
+    let copyId = "";
+
+    await scenario("a template keeps your own skill with the same name and adds its own copy", async () => {
+      templates.set(
+        TEMPLATE_ALPHA,
+        templateDetail(TEMPLATE_ALPHA, "2026-11-25T00:00:00.000Z", [helperFile("The template's steps."), NOTES]),
+      );
+      const added = await install(TEMPLATE_ALPHA);
+      assert.equal(added.status, 200);
+      const { agentId } = decodeInstalled(added.body);
+      assert.deepEqual(await Effect.runPromise(library.revisions(own.id)), [1]);
+      assert.equal((await Effect.runPromise(library.get(own.id))).instructions, "My own steps.");
+      assert.deepEqual(await installedSlugs("mine"), [[HELPER, own.id, "installed"]]);
+      const copy = await bySlug(`${HELPER}-2`);
+      assert.ok(copy);
+      copyId = copy.id;
+      assert.equal(copy.name, `${HELPER} 2`);
+      assert.equal(copy.instructions, "The template's steps.");
+      assert.equal(await Effect.runPromise(library.templateOrigin(copy.id, 1)), `${TEMPLATE_ALPHA}:${HELPER}`);
+      assert.equal(await Effect.runPromise(library.templateOrigin(own.id, 1)), null);
+      assert.deepEqual((await installedSlugs(agentId)).toSorted(), [
+        [`${HELPER}-2`, copy.id, "installed"],
+        ["notes", notes.id, "installed"],
+      ]);
+    });
+
+    await scenario("adding the same template again revises only its own copy", async () => {
+      templates.set(
+        TEMPLATE_ALPHA,
+        templateDetail(TEMPLATE_ALPHA, "2026-11-25T01:00:00.000Z", [helperFile("The template's new steps.")]),
+      );
+      assert.equal((await install(TEMPLATE_ALPHA)).status, 200);
+      assert.deepEqual((await Effect.runPromise(library.revisions(copyId))).toSorted(), [1, 2]);
+      assert.deepEqual(await Effect.runPromise(library.revisions(own.id)), [1]);
+      assert.equal(await bySlug(`${HELPER}-3`), undefined);
+      assert.deepEqual(await installedSlugs("mine"), [[HELPER, own.id, "installed"]]);
+    });
+
+    await scenario("a template skill named like an earlier copy does not change that copy", async () => {
+      const other = "---\nname: helper 2\ndescription: Help with another task.\n---\nA different skill.\n";
+      templates.set(TEMPLATE_ALPHA, templateDetail(TEMPLATE_ALPHA, "2026-11-25T01:30:00.000Z", [other]));
+      assert.equal((await install(TEMPLATE_ALPHA)).status, 200);
+      assert.deepEqual((await Effect.runPromise(library.revisions(copyId))).toSorted(), [1, 2]);
+      assert.equal((await Effect.runPromise(library.get(copyId))).instructions, "The template's new steps.");
+      const separate = await bySlug(`${HELPER}-2-2`);
+      assert.ok(separate);
+      assert.equal(separate.instructions, "A different skill.");
+      assert.equal(await Effect.runPromise(library.templateOrigin(separate.id, 1)), `${TEMPLATE_ALPHA}:${HELPER}-2`);
+    });
+
+    await scenario("a different template with the same skill name adds a separate copy", async () => {
+      templates.set(
+        TEMPLATE_BRAVO,
+        templateDetail(TEMPLATE_BRAVO, "2026-11-25T02:00:00.000Z", [
+          helperFile("Another author's steps.").replace(`name: ${HELPER}`, `name: "${HELPER}"`),
+        ]),
+      );
+      assert.equal((await install(TEMPLATE_BRAVO)).status, 200);
+      const copy = await bySlug(`${HELPER}-3`);
+      assert.ok(copy);
+      assert.equal(copy.name, `${HELPER} 3`);
+      assert.equal(copy.instructions, "Another author's steps.");
+      assert.equal(await Effect.runPromise(library.templateOrigin(copy.id, 1)), `${TEMPLATE_BRAVO}:${HELPER}`);
+      assert.deepEqual((await Effect.runPromise(library.revisions(copyId))).toSorted(), [1, 2]);
+      assert.deepEqual(await Effect.runPromise(library.revisions(own.id)), [1]);
+    });
+
+    await scenario("a failed template add leaves no new skill", async () => {
+      templates.set(
+        TEMPLATE_CHARLIE,
+        templateDetail(TEMPLATE_CHARLIE, "2026-11-25T03:00:00.000Z", [helperFile("Steps that do not install.")]),
+      );
+      const before = (await readdir(library.root)).toSorted();
+      failInstall = true;
+      const failed = await install(TEMPLATE_CHARLIE).finally(() => {
+        failInstall = false;
+      });
+      assert.equal(failed.status, 409);
+      assert.deepEqual((await readdir(library.root)).toSorted(), before);
+      assert.equal(await bySlug(`${HELPER}-4`), undefined);
+      assert.deepEqual(await Effect.runPromise(library.revisions(own.id)), [1]);
+    });
+
+    await scenario("adding a template again keeps the edits that somebody made to its copy", async () => {
+      const edited = helperFile("The template's steps with my edit.").replace(`name: ${HELPER}`, `name: ${HELPER} 2`);
+      await Effect.runPromise(library.reviseFromBundle(copyId, 2, bundle(edited)));
+      const add = async (updatedAt: string, text: string) => {
+        templates.set(TEMPLATE_ALPHA, templateDetail(TEMPLATE_ALPHA, updatedAt, [helperFile(text)]));
+        assert.equal((await install(TEMPLATE_ALPHA)).status, 200);
+      };
+      await add("2026-11-25T04:00:00.000Z", "The template's third steps.");
+      assert.equal((await Effect.runPromise(library.get(copyId))).instructions, "The template's steps with my edit.");
+      assert.equal((await Effect.runPromise(library.revisions(copyId))).length, 3);
+      const fresh = await bySlug(`${HELPER}-4`);
+      assert.ok(fresh);
+      assert.equal(fresh.instructions, "The template's third steps.");
+      for (const [updatedAt, text] of [
+        ["2026-11-25T05:00:00.000Z", "The template's fourth steps."],
+        ["2026-11-25T06:00:00.000Z", "The template's fifth steps."],
+      ] as const)
+        await add(updatedAt, text);
+      assert.equal((await Effect.runPromise(library.revisions(fresh.id))).length, 3);
+      assert.equal((await Effect.runPromise(library.get(fresh.id))).instructions, "The template's fifth steps.");
+      assert.equal(await bySlug(`${HELPER}-5`), undefined);
+    });
+
+    await scenario("a renamed copy does not take the folder of a Marketplace skill in the same template", async () => {
+      const detail = templateDetail(TEMPLATE_DELTA, "2026-11-25T07:00:00.000Z", [
+        NOTES.replace("Write short notes.", "Write long notes."),
+      ]);
+      templates.set(TEMPLATE_DELTA, {
+        ...detail,
+        skills: [
+          ...detail.skills,
+          {
+            kind: "marketplace",
+            skillId: "market-notes",
+            versionId: "1",
+            slug: "notes-2",
+            name: "notes 2",
+            version: 1,
+          },
+        ],
+      });
+      assert.equal((await install(TEMPLATE_DELTA)).status, 200);
+      assert.deepEqual(marketplaceInstalls, ["market-notes"]);
+      assert.equal(await bySlug("notes-2"), undefined);
+      assert.equal((await bySlug("notes-3"))?.instructions, "Write long notes.");
+    });
+  } finally {
+    await new Promise<void>((resolve) => server.close(() => resolve()));
+  }
 }
 
 async function main(): Promise<void> {
@@ -447,6 +742,57 @@ async function main(): Promise<void> {
         !(await Effect.runPromise(refreshFails.inLocalLibrary("local-skill-00000000-0000-4000-8000-000000000099"))),
       );
     });
+    await scenario("the library lists every accepted icon, and makes one small copy of a large one", async () => {
+      const signature = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+      const png = (bytes: number, fill: number) => Buffer.concat([signature, Buffer.alloc(bytes - 8, fill)]);
+      const dataUrl = (bytes: Buffer) => `data:image/png;base64,${bytes.toString("base64")}`;
+      const icons = {
+        "icon-none": null,
+        "icon-small": png(4 * 1024, 1),
+        "icon-large": png(200 * 1024, 2),
+        "icon-kept": png(512 * 1024, 3),
+        "icon-refused": png(512 * 1024 + 1, 4),
+      };
+      const copy = png(2 * 1024, 5);
+      const iconLibrary = new LocalSkillLibrary(join(base, "icon-library"), () => []);
+      for (const [name, icon] of Object.entries(icons)) {
+        const text = `---\nname: ${name}\ndescription: Icon case.\n---\nWork.\n`;
+        const files = { "SKILL.md": new TextEncoder().encode(text), ...(icon ? { "assets/icon.png": icon } : {}) };
+        await Effect.runPromise(iconLibrary.createFromBundle(zipSync(files)));
+      }
+      const fitted: number[] = [];
+      const iconService = new SkillMarketplaceService(
+        { requestAuthorized: network, downloadAuthorized: network, resolveApiUrl: (value) => value },
+        () => [],
+        undefined,
+        iconLibrary,
+        undefined,
+        undefined,
+        (bytes) => {
+          fitted.push(bytes.length);
+          return bytes.equals(icons["icon-large"]) ? copy : null;
+        },
+      );
+      const listed = async () => {
+        const skills = decodeLibrarySkills(await Effect.runPromise(iconService.listLibrary()));
+        return Object.fromEntries(skills.map((entry) => [entry.name, entry.iconUrl ?? null]));
+      };
+      const expected = {
+        "icon-none": null,
+        "icon-small": dataUrl(icons["icon-small"]),
+        "icon-large": dataUrl(copy),
+        "icon-kept": dataUrl(icons["icon-kept"]),
+        "icon-refused": null,
+      };
+      assert.deepEqual(await listed(), expected);
+      assert.deepEqual(await listed(), expected);
+      assert.deepEqual(
+        fitted.sort((a, b) => a - b),
+        [200 * 1024, 512 * 1024],
+      );
+    });
+
+    await templateScenarios(base, agents, library, service, scenario);
   } finally {
     await rm(base, { recursive: true, force: true }).catch((error: unknown) => {
       if (!isMissingFileError(error)) throw error;

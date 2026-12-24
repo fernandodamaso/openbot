@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import { isString } from "@openbot/contracts/runtime-values";
 import {
   CLIENT_BROWSER_FAILURE_CODES,
+  type ClientBrowserAddedCommand,
   type ClientBrowserCommand,
   type ClientBrowserFailureCode,
   type ClientBrowserResult,
@@ -19,8 +20,10 @@ import {
 } from "../browser-tools";
 import { boundedScriptValue } from "../model-text-limit";
 import { type DynamicToolResult, isRecord } from "../protocol";
+import { rememberNewest } from "../remember-newest";
 
 const TAB_PREFIX = "chrome:";
+const OPENED_TABS_LIMIT = 200;
 
 export class ClientBrowserFailed extends Schema.TaggedError<ClientBrowserFailed>()("ClientBrowserFailed", {
   code: Schema.Literals(CLIENT_BROWSER_FAILURE_CODES),
@@ -30,6 +33,7 @@ export class ClientBrowserFailed extends Schema.TaggedError<ClientBrowserFailed>
 export interface SharedChrome {
   chrome: string;
   tabs: ClientTab[];
+  commands: readonly ClientBrowserAddedCommand[];
 }
 
 export interface ClientBrowser {
@@ -41,6 +45,28 @@ export interface ClientBrowser {
     agent: { id: string; name: string },
     command: ClientBrowserCommand,
   ): Effect.Effect<ClientBrowserResult, ClientBrowserFailed>;
+}
+
+export class OpenedChromeTabs {
+  readonly #tabs = new Set<string>();
+
+  add(agentId: string, tabId: string): void {
+    rememberNewest(this.#tabs, `${agentId}\n${tabId}`, OPENED_TABS_LIMIT);
+  }
+
+  has(agentId: string, tabId: string): boolean {
+    return this.#tabs.has(`${agentId}\n${tabId}`);
+  }
+
+  forget(agentId: string, tabId: string): void {
+    this.#tabs.delete(`${agentId}\n${tabId}`);
+  }
+}
+
+export interface ChromeTurn {
+  requesters: readonly string[];
+  fromApp: boolean;
+  answersOthers: boolean;
 }
 
 function memberKey(memberId: string): string {
@@ -57,7 +83,26 @@ export function isClientBrowserCall(tool: string, args: unknown): boolean {
 }
 
 const NOTE =
-  'chromeTabs are the open tabs of the person\'s own Chrome; the first is the tab that the person looks at now. They take snapshot, screenshot, navigate, click, type, press, scroll, wait_for, run_script and close_tab; open with browser: "chrome" opens one there. open, navigate and wait_for return a snapshot; use run_script for a known sequence of steps. The person approves each new site; a denied action is final.';
+  'chromeTabs are the open tabs of the person\'s own Chrome; the first is the tab that the person looks at now. They take snapshot, screenshot, navigate, click, type, select_option, press, scroll, wait_for, run_script and close_tab; open with browser: "chrome" opens one there. open, navigate and wait_for return a snapshot; use run_script for a known sequence of steps. The person approves each new site; a denied action is final.';
+
+const APP_NOTE =
+  "The person's own Chrome is connected through the OpenBot extension. Use it only when the person asks for their own Chrome; else use the OpenBot browser. open with browser: \"chrome\" opens a new tab there, with the person's sign-ins. chromeTabs are only the tabs that you opened there. The person approves each new site in Chrome, so tell them to look there. When a click opens another tab, you cannot see it: call open with the address of the link. You cannot use a tab that the person opened: for that, ask the person to send the request from the OpenBot side panel in Chrome.";
+
+export function withOpenedTabs(
+  result: DynamicToolResult,
+  browser: ClientBrowser | null,
+  memberId: string,
+  agentId: string,
+  opened: OpenedChromeTabs,
+): DynamicToolResult {
+  const chromes = browser?.tabs(memberId);
+  if (!chromes) return result;
+  const chromeTabs = chromes
+    .flatMap(({ chrome, tabs }) => tabs.map((tab) => sharedTab(memberId, chrome, tab)))
+    .filter((tab) => opened.has(agentId, tab.id));
+  const text = JSON.stringify({ chromeTabs, note: APP_NOTE });
+  return { ...result, contentItems: [...result.contentItems, { type: "inputText", text }] };
+}
 
 export function withClientTabs(
   result: DynamicToolResult,
@@ -74,8 +119,11 @@ export function withClientTabs(
   return { ...result, contentItems: [...result.contentItems, { type: "inputText", text }] };
 }
 
-const TOOLS = "snapshot, screenshot, navigate, click, type, press, scroll, wait_for, run_script and close_tab";
+const TOOLS =
+  "snapshot, screenshot, navigate, click, type, select_option, press, scroll, wait_for, run_script and close_tab";
 const UNSUPPORTED = `On a Chrome tab, use only ${TOOLS}.`;
+const PERSON_CHOOSES_OPTION =
+  "The OpenBot extension in this Chrome is an older version that cannot choose an option of a dropdown. Do not type into the dropdown. Ask the person to choose the option in that tab, then go on.";
 const PERSON_TYPES_SECRETS =
   "On a Chrome tab, the person types passwords and other secrets. Ask the person to type it in that tab, then go on.";
 const NOT_SHARED =
@@ -86,6 +134,13 @@ const MANY_REQUESTERS =
   "Chrome tabs are not available in this turn, because it answers messages from more than one person. Use the OpenBot browser: call open without browser. To use their own Chrome, a person sends the request alone from the OpenBot side panel in Chrome.";
 export const CHROME_DROPPED =
   "The connection to the person's Chrome dropped for a moment, so this action may not have run. Wait a few seconds, then check the page and try again if needed. If it fails again, tell the person.";
+const APP_SHARING_STOPPED =
+  'The person\'s Chrome is not connected now: "Share browser tabs" is off in the OpenBot extension, or the extension lost its connection to OpenBot. Tell the person, and do not move the work to the OpenBot browser without asking.';
+const ANSWERS_OTHERS =
+  "The person's Chrome is not available in this turn, because the turn also handles other work, and its answer can go to a routine, another person or a chat app. Do not move the request to the OpenBot browser without asking. Finish that work, and ask the person to send the request again after it.";
+const APP_OPEN_DROPPED = `${CHROME_DROPPED} The new tab can be open in Chrome, but you cannot see it from this chat, so ask the person to look before you open the address again.`;
+const NOT_OPENED_HERE =
+  'From this chat, you can use only the Chrome tabs that you opened, and this is not one of them now. For a page, call open with browser: "chrome" again. To use a tab that the person opened, ask the person to send the request from the OpenBot side panel in Chrome.';
 
 function onlyRequester(requesters: readonly string[]): readonly string[] {
   return requesters.length === 1 ? requesters : [];
@@ -98,10 +153,31 @@ function notSharedText(browser: ClientBrowser | null, requesters: readonly strin
   return browser?.dropped(requester) ? CHROME_DROPPED : SHARING_STOPPED;
 }
 
-function chromeFailureText(browser: ClientBrowser, memberId: string, chrome: string, error: ClientBrowserFailed) {
+export function answersOthersRefusal(browser: ClientBrowser | null, requesters: readonly string[]): DynamicToolResult {
+  return failure(requesters.some((id) => browser?.tabs(id)) ? ANSWERS_OTHERS : NOT_SHARED);
+}
+
+function appRefusal(browser: ClientBrowser | null, requesters: readonly string[], openedTab: string | null): string {
+  const [requester] = onlyRequester(requesters);
+  if (requester === undefined) return requesters.some((id) => browser?.tabs(id)) ? MANY_REQUESTERS : NOT_SHARED;
+  if (browser?.tabs(requester)) return FAILURES["not-found"];
+  if (browser?.dropped(requester)) return CHROME_DROPPED;
+  return openedTab?.startsWith(`${TAB_PREFIX}${memberKey(requester)}:`) ? APP_SHARING_STOPPED : NOT_SHARED;
+}
+
+function chromeFailureText(
+  browser: ClientBrowser,
+  memberId: string,
+  chrome: string,
+  fromApp: boolean,
+  opens: boolean,
+  error: ClientBrowserFailed,
+) {
+  if (fromApp && opens && error.message === CHROME_DROPPED) return APP_OPEN_DROPPED;
   if (error.code !== "not-shared") return failureText(error);
   const otherChrome = browser.tabs(memberId)?.some((shared) => shared.chrome !== chrome);
-  return otherChrome ? FAILURES["not-found"] : SHARING_STOPPED;
+  if (otherChrome) return FAILURES["not-found"];
+  return fromApp ? APP_SHARING_STOPPED : SHARING_STOPPED;
 }
 
 const FAILURES: Record<ClientBrowserFailureCode, string> = {
@@ -115,7 +191,16 @@ const FAILURES: Record<ClientBrowserFailureCode, string> = {
 
 const EXTENSION_LATE = "The command took too long, and the agent was told that it did not run.";
 
+const BROWSER_PAGE_REFUSALS = ["The extensions gallery cannot be scripted.", "Cannot access a chrome:// URL"];
+const BROWSER_REFUSES_PAGE =
+  "The browser does not let extensions read or use this page, so OpenBot cannot use this tab. Do not try again on this tab. Tell the person that their browser blocks extensions on this page. When the task does not need the person's sign-in in that browser, open the page in the OpenBot browser: call open without browser.";
+
+function refusesPage(error: ClientBrowserFailed): boolean {
+  return error.code === "failed" && BROWSER_PAGE_REFUSALS.some((refusal) => error.message.endsWith(refusal));
+}
+
 function failureText(error: ClientBrowserFailed): string {
+  if (refusesPage(error)) return BROWSER_REFUSES_PAGE;
   if (!error.message) return FAILURES[error.code];
   if (error.code === "failed") return `${FAILURES.failed} ${redactText(error.message)}`;
   return error.code === "timeout" && error.message !== EXTENSION_LATE ? error.message : FAILURES[error.code];
@@ -135,7 +220,12 @@ function clientTarget(target: Target): ClientBrowserTarget | string {
   return target.kind === "css" ? { css: target.selector } : { text: target.text };
 }
 
-function clientCommand(tool: string, args: unknown, tabId: string): ClientBrowserCommand | string {
+function clientCommand(
+  tool: string,
+  args: unknown,
+  tabId: string,
+  runsSelect: () => boolean,
+): ClientBrowserCommand | string {
   if (tool === "submit_secret" || tool === "request_takeover") return PERSON_TYPES_SECRETS;
   let call: ReturnType<typeof parseBrowserToolCall>;
   try {
@@ -169,6 +259,11 @@ function clientCommand(tool: string, args: unknown, tabId: string): ClientBrowse
       if (isString(target)) return target;
       return { kind: "type", tabId, target, text: call.args.text, submit: call.args.submit ?? false };
     }
+    case "select_option": {
+      if (!runsSelect()) return PERSON_CHOOSES_OPTION;
+      const target = clientTarget(call.args.target);
+      return isString(target) ? target : { kind: "select", tabId, target, values: call.args.values };
+    }
     case "press":
       return call.args.target
         ? "On a Chrome tab, press takes no target."
@@ -199,9 +294,9 @@ function toolResult(memberId: string, chrome: string, result: ClientBrowserResul
 }
 
 const READS_PAGE = new Set(["open", "navigate", "wait_for"]);
-const ACTS_ON_PAGE = new Set(["click", "type", "press", "scroll"]);
+const ACTS_ON_PAGE = new Set(["click", "type", "select_option", "press", "scroll"]);
 const SCRIPT_UNSUPPORTED =
-  "On a Chrome tab, a script can use navigate, click, type, press, scroll, waitFor with text or a time, sleep and snapshot.";
+  "On a Chrome tab, a script can use navigate, click, type, selectOption, press, scroll, waitFor with text or a time, sleep and snapshot.";
 
 type ChromeCall = (command: ClientBrowserCommand) => Effect.Effect<ClientBrowserResult, ClientBrowserFailed>;
 
@@ -223,6 +318,7 @@ function stepOutcome(error: ClientBrowserFailed, explain: ExplainFailure): Brows
 const runChromeScript = Effect.fn("runChromeScript")(function* (
   call: ChromeCall,
   explain: ExplainFailure,
+  runsSelect: () => boolean,
   args: BrowserToolArguments<"run_script">,
   tabId: string,
   memberId: string,
@@ -242,7 +338,7 @@ const runChromeScript = Effect.fn("runChromeScript")(function* (
     },
     runStep: (step) => {
       const { action, ...fields } = step;
-      const command = clientCommand(action, { ...fields, tabId: args.tabId }, tabId);
+      const command = clientCommand(action, { ...fields, tabId: args.tabId }, tabId, runsSelect);
       if (isString(command))
         return Effect.succeed<BrowserStepOutcome>({
           status: "error",
@@ -287,7 +383,11 @@ export const runClientBrowserTool = Effect.fn("runClientBrowserTool")(function* 
   agent: { id: string; name: string },
   tool: string,
   args: unknown,
+  opened = new OpenedChromeTabs(),
+  fromApp = false,
 ) {
+  const calledTab = tool !== "open" && isRecord(args) && isString(args.tabId) ? args.tabId : null;
+  const openedHere = calledTab !== null && opened.has(agent.id, calledTab);
   const sharing = onlyRequester(requesters).filter((memberId) => browser?.tabs(memberId));
   let memberId: string | undefined;
   let chrome = "";
@@ -301,10 +401,35 @@ export const runClientBrowserTool = Effect.fn("runClientBrowserTool")(function* 
     chrome = chromeKey;
     tabId = rest.join(":");
   }
-  if (!browser || !memberId) return failure(notSharedText(browser, requesters));
+  if (fromApp && calledTab !== null && !openedHere && sharing.length) return failure(NOT_OPENED_HERE);
+  if (!browser || !memberId)
+    return failure(
+      fromApp ? appRefusal(browser, requesters, openedHere ? calledTab : null) : notSharedText(browser, requesters),
+    );
   const member = memberId;
-  const call: ChromeCall = (next) => browser.call(member, chrome, agent, next);
-  const explain: ExplainFailure = (error) => chromeFailureText(browser, member, chrome, error);
+  const call: ChromeCall = (next) =>
+    browser.call(member, chrome, agent, next).pipe(
+      Effect.tap((result) =>
+        Effect.sync(() => {
+          if (next.kind === "open" && result.tab) opened.add(agent.id, sharedTab(member, chrome, result.tab).id);
+          if (calledTab === null || !openedHere) return;
+          if (next.kind === "close_tab") opened.forget(agent.id, calledTab);
+          else opened.add(agent.id, calledTab);
+        }),
+      ),
+      Effect.tapError((error) =>
+        Effect.sync(() => {
+          const connected = browser.tabs(member)?.some((shared) => shared.chrome === chrome);
+          if (error.code === "not-found" && connected && calledTab !== null) opened.forget(agent.id, calledTab);
+        }),
+      ),
+    );
+  const explain: ExplainFailure = (error) =>
+    chromeFailureText(browser, member, chrome, fromApp, tool === "open", error);
+  const runsSelect = () => {
+    const shared = browser.tabs(member)?.find((entry) => entry.chrome === chrome);
+    return !shared || shared.commands.includes("select");
+  };
   if (tool === "run_script") {
     let parsed: ReturnType<typeof parseBrowserToolCall>;
     try {
@@ -318,9 +443,9 @@ export const runClientBrowserTool = Effect.fn("runClientBrowserTool")(function* 
       .tabs(member)
       ?.find((shared) => shared.chrome === chrome)
       ?.tabs.find((tab) => tab.id === tabId)?.url;
-    return yield* runChromeScript(call, explain, script, tabId, member, chrome, firstUrl);
+    return yield* runChromeScript(call, explain, runsSelect, script, tabId, member, chrome, firstUrl);
   }
-  const command = clientCommand(tool, args, tabId);
+  const command = clientCommand(tool, args, tabId, runsSelect);
   if (isString(command)) return failure(command);
   const reads =
     (READS_PAGE.has(tool) && !(command.kind === "wait_for" && "ms" in command)) ||

@@ -37,7 +37,7 @@ const CALL_MARK = "CU-CALL";
 const MODEL = "gpt-6-luna";
 
 const FAKE_CODEX = `#!/usr/bin/env node
-const { appendFileSync } = require("node:fs");
+const { appendFileSync, existsSync } = require("node:fs");
 if (process.argv.includes("--version")) {
   process.stdout.write("codex-cli 0.160.1\\n");
   process.exit(0);
@@ -84,11 +84,11 @@ const answer = (message) => {
       const text = (params.input || []).map((item) => item.text || "").join("\\n");
       write({ id: message.id, result: { turn: { id: turnId, status: "inProgress", items: [] } } });
       write({ method: "turn/started", params: { threadId: params.threadId, turn: { id: turnId } } });
-      const match = text.includes(${JSON.stringify(CALL_MARK)}) ? /<<LABEL(\\w+)LABEL>>/.exec(text) : null;
+      const match = text.includes(${JSON.stringify(CALL_MARK)}) ? [...text.matchAll(/<<LABEL(\\w+)LABEL>>(?:<<READ([\\w-]+)READ>>)?/g)].at(-1) : null;
       if (!match) return setTimeout(() => finish(params.threadId, turnId), 20);
       const id = "tool-" + turnId;
       waiting.set(id, { threadId: params.threadId, turnId, label: match[1] });
-      return write({
+      const call = () => write({
         id,
         method: "item/tool/call",
         params: {
@@ -97,9 +97,17 @@ const answer = (message) => {
           callId: "call-" + turnId,
           namespace: "openbot",
           tool: "tool_call",
-          arguments: { name: "openbot.read_agent", arguments: {} },
+          arguments: { name: "openbot.read_agent", arguments: match[2] ? { agentId: match[2] } : {} },
         },
       });
+      if (!match[1].startsWith("held")) return call();
+      appendFileSync(LOG, JSON.stringify({ held: match[1] }) + "\\n");
+      const timer = setInterval(() => {
+        if (!existsSync(LOG + "." + match[1])) return;
+        clearInterval(timer);
+        call();
+      }, 10);
+      return;
     }
     case "turn/interrupt": {
       write({ id: message.id, result: {} });
@@ -138,6 +146,10 @@ interface ToolLog {
   result: { success: boolean; contentItems: { type: string; text: string }[] } | null;
 }
 
+interface HeldLog {
+  held: string;
+}
+
 interface StartLog {
   start: string;
   servers: string[];
@@ -147,6 +159,7 @@ interface StartLog {
 interface AgentProfileBody {
   computerUse?: boolean;
   computerUseReady?: boolean;
+  computerUseNext?: string;
   computerUseInThisThread?: boolean;
 }
 
@@ -210,6 +223,7 @@ const computerUseServer: McpServerConfig = {
 
 let computerUseReady = true;
 const computerUseStops: string[] = [];
+let operatorId = "";
 
 async function waitFor<T>(label: string, read: () => T | null | undefined | false, timeoutMs = 20_000): Promise<T> {
   const deadline = Date.now() + timeoutMs;
@@ -221,7 +235,7 @@ async function waitFor<T>(label: string, read: () => T | null | undefined | fals
   }
 }
 
-function logLines(): (ToolLog | StartLog)[] {
+function logLines(): (ToolLog | StartLog | HeldLog)[] {
   let text = "";
   try {
     text = readFileSync(fakeLog, "utf8");
@@ -269,13 +283,23 @@ async function startLinkedTask(agentId: string, label: string) {
     join(store.mcpRoot, "grants", `${grantId}.json`),
     JSON.stringify({ name: "peer", agentIds: [agentId], expiresAt: null }),
   );
-  await runCauseEffect(
+  const task = await runCauseEffect(
     agents.startTask(
       { agentId, text: `${CALL_MARK} <<LABEL${label}LABEL>>` },
       { id: mcpTaskSenderId(grantId), name: "MCP · peer" },
     ),
   );
-  return profileRead(label);
+  return { ...(await profileRead(label)), taskId: task.id };
+}
+
+async function readInTurn(label: string, taskId: string | null, duringTurn: () => Promise<void>, readAgentId?: string) {
+  const text = `${CALL_MARK} <<LABEL${label}LABEL>>${readAgentId ? `<<READ${readAgentId}READ>>` : ""}`;
+  if (taskId) await runCauseEffect(agents.sendMessage({ agentId: operatorId, taskId, text }));
+  else taskId = (await runCauseEffect(agents.startTask({ agentId: operatorId, text }))).id;
+  await waitFor(`${label} turn`, () => logLines().some((log) => "held" in log && log.held === label));
+  await duringTurn();
+  writeFileSync(`${fakeLog}.${label}`, "");
+  return { ...(await profileRead(label)), taskId };
 }
 
 function pass(name: string, condition: boolean, detail?: string) {
@@ -312,6 +336,7 @@ try {
       initialMessage: "Hello.",
     }),
   );
+  operatorId = agent.id;
   pass(
     "The new agent has Computer Use on",
     store.list().some((row) => row.id === agent.id && row.computerUse),
@@ -373,6 +398,57 @@ try {
     "A side thread is still told that Computer Use is not ready and where to fix it when the driver does not run",
     stopped.computerUse === "not-ready" && stopped.namesSettings && stopped.body?.computerUseReady === false,
     JSON.stringify(stopped),
+  );
+
+  const refreshForAnotherReason = () => runCauseEffect(agents.refreshAllAgentRuntimes("after-background-work"));
+  const linkedReply = await readInTurn("heldLinkedReply", linked.taskId, refreshForAnotherReason);
+  pass(
+    "A reply of the user in a task from a linked server gets no note, because that task never gets Computer Use",
+    linkedReply.servers?.length === 0 &&
+      linkedReply.body?.computerUseReady === true &&
+      linkedReply.body.computerUseNext === undefined,
+    JSON.stringify(linkedReply),
+  );
+
+  const becomeReady = async () => {
+    computerUseReady = true;
+    await runCauseEffect(agents.notifyComputerUseChanged("after-background-work"));
+  };
+  computerUseReady = false;
+  const readyInTurn = await readInTurn("heldReady", null, becomeReady);
+  pass(
+    "When Computer Use becomes ready during a turn, read_agent says that the tools arrive with the next turn",
+    readyInTurn.computerUse === "not-ready" &&
+      readyInTurn.body?.computerUseReady === true &&
+      readyInTurn.body.computerUseNext?.includes("from your next turn") === true,
+    JSON.stringify(readyInTurn),
+  );
+  const nextTurn = await readInTurn("heldNext", readyInTurn.taskId, refreshForAnotherReason);
+  pass(
+    "The next turn has the Computer Use server, and another pending refresh gives no such note",
+    nextTurn.servers?.includes(COMPUTER_USE_MCP_SERVER_NAME) === true &&
+      nextTurn.computerUse === "ready" &&
+      nextTurn.body?.computerUseReady === true &&
+      nextTurn.body.computerUseNext === undefined,
+    JSON.stringify(nextTurn),
+  );
+  const teammate = await runCauseEffect(
+    agents.createAgent({
+      name: "Teammate",
+      description: "Teammate",
+      avatarSeed: "teammate",
+      avatarHue: null,
+      initialMessage: "Hello.",
+    }),
+  );
+  computerUseReady = false;
+  const readTeammate = await readInTurn("heldTeammate", null, becomeReady, teammate.id);
+  pass(
+    "read_agent for another agent gives no note about this session",
+    readTeammate.computerUse === "not-ready" &&
+      readTeammate.body?.computerUseReady === true &&
+      readTeammate.body.computerUseNext === undefined,
+    JSON.stringify(readTeammate),
   );
 
   await runCauseEffect(agents.updateAgent({ agentId: agent.id, computerUse: false }));

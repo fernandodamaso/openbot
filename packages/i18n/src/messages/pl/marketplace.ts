@@ -104,6 +104,8 @@ export const messages = {
   "marketplace.app.reconnect": "Połącz ponownie",
   "marketplace.app.connectNamed": "Połącz: {name}",
   "marketplace.app.reconnectNamed": "Połącz ponownie: {name}",
+  "marketplace.app.addAgent": "Dodaj agenta",
+  "marketplace.app.addAgentNamed": "Dodaj agenta: {name}",
   "marketplace.app.connected": "Połączono",
   "marketplace.app.attention": "Wymaga uwagi",
   "marketplace.app.partialTitle": "{name} nie jest kompletny",
@@ -493,7 +495,8 @@ export const messages = {
   "marketplace.plugin.obsidian.prompt.recall": "Co moje notatki mówią o decyzjach w tym projekcie?",
   "marketplace.plugin.obsidian.prompt.save": "Zapisz tę decyzję jako nową notatkę w moim sejfie.",
   "marketplace.plugin.obsidian.prompt.log": "Dodaj podsumowanie dzisiejszej pracy do mojej notatki Dziennik pracy.",
-  "marketplace.plugin.obsidian.hint.apiKey": "W Obsidianie otwórz Settings > Local REST API i skopiuj klucz API.",
+  "marketplace.plugin.obsidian.hint.apiKey":
+    "W Obsidianie otwórz Ustawienia > Wtyczki społeczności > Przeglądaj, a następnie zainstaluj i włącz wtyczkę „Local REST API with MCP” (autor: Adam Coddington). Skopiuj klucz API z ustawień tej wtyczki.",
   "marketplace.plugin.resend.tagline": "E-maile transakcyjne",
   "marketplace.plugin.resend.description":
     "Resend pozwala agentom wysyłać e-maile transakcyjne i sprawdzać ich dostarczenie przez jedno API. Klucz API z panelu Resend jest przekazywany do lokalnego serwera jako jedna zmienna środowiskowa.",
@@ -763,6 +766,7 @@ export const messages = {
   "marketplace.skills.github.openName": "Otwórz {repository} w GitHub",
   "marketplace.skills.status.notAdded": "Niedodana",
   "marketplace.skills.status.on": "Włączona: {agents}",
+  "marketplace.skills.status.newAgents": "U nowych agentów",
   "marketplace.skills.agentCount": {
     one: "{count} agent",
     few: "{count} agenci",
@@ -789,6 +793,11 @@ export const messages = {
   "marketplace.skills.addToAgents": "Dodaj do agentów",
   "marketplace.skills.onOf": "Włączona u {have} z {total}",
   "marketplace.skills.chooseAgents": "{name} jest u: {agents}. Wybierz agentów",
+  "marketplace.skills.newAgents.choice": "Dodaj też do nowych agentów",
+  "marketplace.skills.newAgents.title": "Nowi agenci",
+  "marketplace.skills.newAgents.description": "Agenci utworzeni później dostają tę umiejętność",
+  "marketplace.skills.newAgents.inline": "nowych agentów",
+  "marketplace.skills.newAgents.removeName": "Usuń {name} z nowych agentów",
   "marketplace.skills.dialog.list": "Agenci z umiejętnością {name}",
   "marketplace.skills.dialog.search": {
     one: "Szukaj: {count} agent",
@@ -870,6 +879,8 @@ export const messages = {
     many: "Usunięto {name} z {count} agentów.",
     other: "Usunięto {name} z {count} agenta.",
   },
+  "marketplace.notice.newAgentsOn": "Każdy nowy agent dostaje umiejętność {name}.",
+  "marketplace.notice.newAgentsOff": "Nowi agenci nie dostają już umiejętności {name}.",
   "marketplace.error.skillPartial": "{name} nie zmieniła się u tych agentów: {agents}. {reason}",
   "marketplace.error.openLink": "Nie udało się otworzyć linku.",
   "marketplace.error.copyLink": "Nie udało się skopiować linku.",

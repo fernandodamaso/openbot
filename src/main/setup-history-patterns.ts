@@ -118,22 +118,35 @@ function rolesIn(text: string, tools: readonly SetupHistoryTool[]) {
   return inferred;
 }
 
-export function setupHistorySummary(prompts: readonly string[]): SetupHistorySummary {
-  const ranked = new Map<SetupHistoryRole, { count: number; score: number; tools: Map<SetupHistoryTool, number> }>();
-  const seen = new Set<string>();
+function comparable(prompt: string) {
+  return prompt
+    .normalize("NFKD")
+    .replace(/(\p{Script=Latin})\p{M}+/gu, "$1")
+    .normalize("NFC")
+    .replace(/ı/gu, "i")
+    .replace(/[-_]+/gu, " ")
+    .trim();
+}
+
+export function distinctSetupPrompts(prompts: readonly string[]) {
+  const distinct = new Map<string, { prompt: string; text: string }>();
   for (const prompt of prompts) {
-    const text = prompt
-      .normalize("NFKD")
-      .replace(/(\p{Script=Latin})\p{M}+/gu, "$1")
-      .normalize("NFC")
-      .replace(/ı/gu, "i")
-      .replace(/[-_]+/gu, " ")
-      .trim();
-    if (!text || text.startsWith("/") || text.startsWith("<") || seen.has(text.toLowerCase())) continue;
-    seen.add(text.toLowerCase());
+    const text = comparable(prompt);
+    const key = text.toLowerCase();
+    if (!text || text.startsWith("/") || text.startsWith("<") || distinct.has(key)) continue;
+    distinct.set(key, { prompt: prompt.trim(), text });
+    if (distinct.size >= SETUP_HISTORY_LIMIT) break;
+  }
+  return [...distinct.values()];
+}
+
+export function setupHistorySummary(prompts: readonly string[]): SetupHistorySummary {
+  const distinct = distinctSetupPrompts(prompts);
+  const ranked = new Map<SetupHistoryRole, { count: number; score: number; tools: Map<SetupHistoryTool, number> }>();
+  for (const [index, { text }] of distinct.entries()) {
     const tools = toolsIn(text);
     const roles = rolesIn(text, tools);
-    const weight = (1 + (SETUP_HISTORY_LIMIT - seen.size) / SETUP_HISTORY_LIMIT) / Math.max(1, roles.length);
+    const weight = (1 + (SETUP_HISTORY_LIMIT - index - 1) / SETUP_HISTORY_LIMIT) / Math.max(1, roles.length);
     for (const role of roles) {
       const match = ranked.get(role) ?? { count: 0, score: 0, tools: new Map<SetupHistoryTool, number>() };
       match.count += 1;
@@ -141,7 +154,6 @@ export function setupHistorySummary(prompts: readonly string[]): SetupHistorySum
       for (const tool of tools) match.tools.set(tool, (match.tools.get(tool) ?? 0) + weight);
       ranked.set(role, match);
     }
-    if (seen.size >= SETUP_HISTORY_LIMIT) break;
   }
   const matches = [...ranked]
     .sort(([, a], [, b]) => b.score - a.score)
@@ -156,5 +168,5 @@ export function setupHistorySummary(prompts: readonly string[]): SetupHistorySum
           .map(([tool]) => tool),
       }),
     );
-  return { requests: seen.size, matches };
+  return { requests: distinct.length, matches };
 }

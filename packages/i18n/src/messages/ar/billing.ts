@@ -89,7 +89,6 @@ export const messages = {
   "billing.lifecycle.resumeDescription": "سيُستأنف التجديد التلقائي لهذا الخادم. يبقى وكلاؤه ومحادثاته وملفاته.",
   "billing.lifecycle.dataStays": "التجديد متوقف. تبقى بياناتك عند انتهاء الخطة.",
   "billing.lifecycle.deleteServer": "حذف الخادم…",
-  "billing.lifecycle.plansDescription": "أدر كل خادم على حدة. إلغاء التجديد يحتفظ ببياناته.",
   "billing.lifecycle.actions": "إجراءات {name}",
   "billing.lifecycle.serverLabel": "الخادم",
   "billing.lifecycle.renewalLabel": "التجديد التالي",
@@ -110,8 +109,6 @@ export const messages = {
   "billing.lifecycle.deleteTitle": "حذف {name}؟",
   "billing.lifecycle.saving": "جارٍ الحفظ…",
   "billing.lifecycle.failed": "تعذّر تأكيد التغيير. حدّث الفوترة وأعد المحاولة.",
-  "billing.lifecycle.label": "معاينة التصميم · إجراءات تجريبية فقط",
-  "billing.lifecycle.reset": "إعادة تعيين المعاينة",
   "billing.license.title": "الترخيص",
   "billing.license.description": "للعمل في شركة. لا يتضمن خادمًا.",
   "billing.license.loadFailed": "تعذّر تحميل الترخيص.",
@@ -321,6 +318,13 @@ export const messages = {
   "billing.license.invite.title": "إضافة مستخدم إلى الترخيص؟",
   "billing.license.invite.description": "تضيف هذه الدعوة مستخدمًا واحدًا إلى ترخيصك: {price} إضافية شهريًا.",
   "billing.license.invite.confirm": "إضافة مستخدم ودعوة",
+  "billing.license.invite.linkDescription":
+    "لكي ينضم شخص جديد عبر هذا الرابط، أضف مستخدمًا واحدًا إلى ترخيصك: {price} إضافية شهريًا.",
+  "billing.license.invite.linkOneUser":
+    "ترخيصك لمستخدم واحد. لكي ينضم شخص جديد عبر هذا الرابط، غيّره إلى Team لـ {users} مستخدمين: {price} إضافية شهريًا.",
+  "billing.license.invite.linkNote":
+    "يمكن للأشخاص الذين يستخدمون خوادمك بالفعل الانضمام عبر الرابط بلا تكلفة إضافية. ما دام ترخيصك ممتلئًا، لا يمكن لشخص جديد الانضمام عبره.",
+  "billing.license.invite.linkOnly": "إنشاء الرابط فقط",
   "billing.license.invite.oneUser":
     "ترخيصك لمستخدم واحد. تغيّره هذه الدعوة إلى Team لـ {users} مستخدمين: {price} إضافية شهريًا.",
   "billing.license.invite.confirmTeam": "التغيير إلى Team ودعوة",
@@ -347,6 +351,9 @@ export const messages = {
   "billing.details.businessMissing": "أدخل اسم الشركة والعنوان.",
   "billing.details.countryMissing": "اختر بلد الفوترة.",
   "billing.details.saveFailed": "تعذّر حفظ بيانات الفوترة",
+  "billing.countryPrompt.title": "قبل الدفع",
+  "billing.countryPrompt.description":
+    "اختر بلد الفوترة. يحتاج OpenBot إليه لحساب ضريبة القيمة المضافة على هذه الدفعة.",
   "billing.credits.noTarget": "لا توجد نتيجة باسم «{query}»",
   "billing.credits.yours": "الحساب الشخصي",
   "billing.credits.role.owner": "المالك",

@@ -90,8 +90,6 @@ export const messages = {
     "Automatische verlenging wordt hervat voor deze server. De agents, gesprekken en bestanden blijven bewaard.",
   "billing.lifecycle.dataStays": "Verlenging staat uit. Je gegevens blijven bewaard als het abonnement eindigt.",
   "billing.lifecycle.deleteServer": "Server verwijderen…",
-  "billing.lifecycle.plansDescription":
-    "Beheer elke server apart. Als je de verlenging opzegt, blijven de gegevens bewaard.",
   "billing.lifecycle.actions": "Acties voor {name}",
   "billing.lifecycle.serverLabel": "Server",
   "billing.lifecycle.renewalLabel": "Volgende verlenging",
@@ -113,8 +111,6 @@ export const messages = {
   "billing.lifecycle.deleteTitle": "{name} verwijderen?",
   "billing.lifecycle.saving": "Opslaan…",
   "billing.lifecycle.failed": "De wijziging kan niet worden bevestigd. Vernieuw Facturering en probeer het opnieuw.",
-  "billing.lifecycle.label": "Ontwerpvoorbeeld · Alleen nepacties",
-  "billing.lifecycle.reset": "Voorbeeld resetten",
   "billing.license.title": "Licentie",
   "billing.license.description": "Voor werk bij een bedrijf. Er is geen server bij inbegrepen.",
   "billing.license.loadFailed": "Kan de licentie niet laden.",
@@ -210,6 +206,13 @@ export const messages = {
   "billing.license.invite.description":
     "Deze uitnodiging voegt 1 gebruiker toe aan je licentie: {price} meer per maand.",
   "billing.license.invite.confirm": "Toevoegen en uitnodigen",
+  "billing.license.invite.linkDescription":
+    "Voeg 1 gebruiker toe aan je licentie zodat een nieuwe persoon met deze link kan deelnemen: {price} meer per maand.",
+  "billing.license.invite.linkOneUser":
+    "Je licentie is voor 1 gebruiker. Zet haar om naar Team voor {users} gebruikers zodat een nieuwe persoon met deze link kan deelnemen: {price} meer per maand.",
+  "billing.license.invite.linkNote":
+    "Mensen die je servers al gebruiken, kunnen zonder extra kosten met de link deelnemen. Zolang je licentie vol is, kan een nieuwe persoon er niet mee deelnemen.",
+  "billing.license.invite.linkOnly": "Alleen link maken",
   "billing.license.invite.max": {
     one: "Je licentie heeft {count} gebruiker, het maximum. Neem contact met ons op voor een grotere licentie. Nieuwe mensen kunnen niet meedoen op je servers.",
     other:
@@ -229,6 +232,9 @@ export const messages = {
   "billing.details.businessMissing": "Vul de bedrijfsnaam en het adres in.",
   "billing.details.countryMissing": "Kies je factuurland.",
   "billing.details.saveFailed": "Kan de factuurgegevens niet opslaan",
+  "billing.countryPrompt.title": "Voordat je betaalt",
+  "billing.countryPrompt.description":
+    "Kies je factuurland. OpenBot heeft het nodig om de btw over deze betaling te berekenen.",
   "billing.credits.noTarget": "Geen resultaat voor ‘{query}’",
   "billing.credits.yours": "Persoonlijk account",
   "billing.credits.role.owner": "Eigenaar",

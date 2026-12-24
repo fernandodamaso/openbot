@@ -60,6 +60,7 @@ import { withConversationSubagents } from "./subagents-v1";
 import { withConversationTurnStarts } from "./turn-started-at-v1";
 import { withConversationUiBlocks } from "./ui-blocks-v1";
 import { withUsageGroups } from "./usage-groups-v1";
+import { withUsageMoney } from "./usage-money-v1";
 import { withUsageReadFailedReason } from "./usage-read-failed-reason-v1";
 import { withUsageReadFailed } from "./usage-read-failed-v1";
 import { isUsageRoute, withUsageTertiary } from "./usage-tertiary-v1";
@@ -207,6 +208,7 @@ export function encodeTeamProtocolV8CurrentHttpResponse(
     usageGroups?: boolean;
     usageReadFailed?: boolean;
     usageReadFailedReason?: boolean;
+    usageMoney?: boolean;
     agentPendingRuntime?: boolean;
     agentSetupGuide?: boolean;
     memoryChanges?: boolean;
@@ -226,6 +228,7 @@ export function encodeTeamProtocolV8CurrentHttpResponse(
     usageGroups,
     usageReadFailed,
     usageReadFailedReason,
+    usageMoney,
     agentPendingRuntime,
     agentSetupGuide,
     memoryChanges,
@@ -245,6 +248,7 @@ export function encodeTeamProtocolV8CurrentHttpResponse(
   const withUsage = usageTertiary && isUsageRoute(method, path);
   const withGroups = usageGroups && isUsageRoute(method, path);
   const withReadFailed = usageReadFailed && isUsageRoute(method, path);
+  const withMoney = usageMoney && isUsageRoute(method, path);
   const withExtent = historyExtent && isHistoryExtentRoute(method, path);
   const withBlocks = uiBlocks && isConversationRoute(method, path);
   const withSubagents = subagents && isConversationRoute(method, path);
@@ -258,6 +262,7 @@ export function encodeTeamProtocolV8CurrentHttpResponse(
     !withUsage &&
     !withGroups &&
     !withReadFailed &&
+    !withMoney &&
     !withExtent &&
     !withBlocks &&
     !withSubagents &&
@@ -274,6 +279,7 @@ export function encodeTeamProtocolV8CurrentHttpResponse(
   if (withGroups) output = withUsageGroups(output, value, true);
   if (withReadFailed) output = withUsageReadFailed(output, value, true);
   if (withReadFailed && usageReadFailedReason) output = withUsageReadFailedReason(output, value);
+  if (withMoney) output = withUsageMoney(output, value, true);
   if (withExtent) output = withPageHistoryExtent(output, value);
   if (withBlocks) output = withConversationUiBlocks(output, value);
   if (withSubagents) output = withConversationSubagents(output, value);
@@ -357,8 +363,11 @@ export function decodeTeamProtocolV8CurrentHttpResponse(
       value,
     );
   const withUsage = isUsageRoute(method, path)
-    ? withUsageReadFailedReason(
-        withUsageReadFailed(withUsageGroups(withUsageTertiary(decoded, value), value), value),
+    ? withUsageMoney(
+        withUsageReadFailedReason(
+          withUsageReadFailed(withUsageGroups(withUsageTertiary(decoded, value), value), value),
+          value,
+        ),
         value,
       )
     : decoded;

@@ -315,6 +315,7 @@ class RecordingClient extends CodexAppServerClient {
 
 function agentAnswer(raw: string | undefined): {
   status?: string;
+  next?: string;
   actionId?: string;
   messageId?: string;
   note?: string;
@@ -389,6 +390,7 @@ async function showDraft(
       spec,
       ...(note ? { note } : {}),
       confirmed: {
+        sendsEmail: true,
         actionId: GMAIL_SEND_ACTION_ID,
         run: () =>
           sendGmailDraft(
@@ -403,6 +405,10 @@ async function showDraft(
     },
   );
   return { id, spec, draft };
+}
+
+function outcomeOf(requestId: number): string | undefined {
+  return snapshot.messages.find((message) => message.uiBlock?.blockId === `block-${requestId}`)?.uiBlock?.state.outcome;
 }
 
 function previewOf(spec: UiBlockSpec): string {
@@ -671,6 +677,43 @@ try {
     assert.equal(answer.status, "skipped");
     assert.ok(answer.note?.includes(ORIGINAL_LINK), answer.note);
     return answer;
+  });
+
+  await step("a new user message closes the card, and the card and the agent say that nothing was sent", async () => {
+    const card = await showDraft(HIDDEN_DRAFT);
+    const count = sent.length;
+    registry.releaseForUserMessage(AGENT, THREAD, `turn-${card.id}`);
+    const answer = agentAnswer(client.answers.get(card.id));
+    assert.equal(answer.status, "skipped");
+    assert.ok(answer.next?.includes("the email was not sent"), answer.next);
+    assert.equal(outcomeOf(card.id), sourceText("status.agent.emailClosedByMessage"));
+    const late = await refused(press(card.id, card.spec, GMAIL_SEND_ACTION_ID));
+    assert.equal(late, sourceText("error.backend.promptInactive"));
+    assert.equal(sent.length, count);
+    return { outcome: outcomeOf(card.id), next: answer.next };
+  });
+
+  await step("after a send that failed, the closed card does not claim that nothing was sent", async () => {
+    const card = await showDraft(REFUSED_DRAFT);
+    await refused(press(card.id, card.spec, GMAIL_SEND_ACTION_ID));
+    registry.releaseForUserMessage(AGENT, THREAD, `turn-${card.id}`);
+    const answer = agentAnswer(client.answers.get(card.id));
+    assert.ok(!answer.next?.includes("not sent"), answer.next);
+    assert.equal(outcomeOf(card.id), sourceText("status.agent.uiBlockClosedByMessage"));
+    return outcomeOf(card.id);
+  });
+
+  await step("a detached card that a message closes says that nothing was sent", async () => {
+    lateAnswers.open = true;
+    const card = await showDraft(HIDDEN_DRAFT, 50);
+    await client.answered(card.id);
+    lateAnswers.open = false;
+    registry.closeDetachedForUserMessage(AGENT, THREAD);
+    const notes = registry.takeClosedQuestions(AGENT, THREAD);
+    assert.equal(notes.length, 1);
+    assert.ok(notes[0]?.includes("the email was not sent"), notes[0]);
+    assert.equal(outcomeOf(card.id), sourceText("status.agent.emailClosedByMessage"));
+    return notes;
   });
 
   await step("a card that detaches tells the agent at once, and the late answer quotes the warning", async () => {

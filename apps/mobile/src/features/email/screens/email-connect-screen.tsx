@@ -34,6 +34,8 @@ import { useText } from "@/shared/lib/text";
 import { useDiscardGuard } from "@/shared/lib/use-discard-guard";
 import { ChevronDown, ChevronUp } from "@/shared/ui/icons";
 
+const CONNECT_ERROR_KEYS = { ...EMAIL_ERROR_KEYS, "app-password": "error.email.appPasswordRefused" } as const;
+
 export function EmailConnectScreen() {
   const { t } = useText();
   const { serverId } = useLocalSearchParams<{ serverId: string }>();
@@ -129,7 +131,7 @@ function ConnectForm({ serverId, blocked }: { serverId: string; blocked: string 
         setError(
           result.error === "duplicate"
             ? t("mobile.emailAccounts.connect.taken", { address: typed })
-            : t(EMAIL_ERROR_KEYS[result.error]),
+            : t(CONNECT_ERROR_KEYS[result.error]),
         );
         return;
       }

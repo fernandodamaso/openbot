@@ -19,6 +19,7 @@ import {
   ServerPersonalityRow,
   ServerRemoteChatContentRow,
   ServerSkillLearningRow,
+  ServerSkillLimitRow,
 } from "@/features/servers/components/server-learning-rows";
 import { ServerSharedInstructionsRow } from "@/features/servers/components/server-shared-instructions";
 import {
@@ -353,6 +354,7 @@ export function permitsAgentSettings(checks: ServerChecks, serverId: string): bo
     checks.canManageServerSharedInstructions(serverId) ||
     checks.canManageAgentMemoryLimit(serverId) ||
     checks.canManageMemoryReview(serverId) ||
+    checks.canManageAgentSkillLimit(serverId) ||
     checks.canManageSkillLearning(serverId) ||
     checks.canManageBrowsingMemory(serverId) ||
     checks.canManageRemoteChatContent(serverId) ||
@@ -453,6 +455,7 @@ export function ServerAgentsSection({ serverId }: { serverId: string }) {
   const sharedInstructions = useServerFlag(serverId, "canManageServerSharedInstructions");
   const memoryLimit = useServerFlag(serverId, "canManageAgentMemoryLimit");
   const memoryReview = useServerFlag(serverId, "canManageMemoryReview");
+  const skillLimit = useServerFlag(serverId, "canManageAgentSkillLimit");
   const skillLearning = useServerFlag(serverId, "canManageSkillLearning");
   const browsingMemory = useServerFlag(serverId, "canManageBrowsingMemory");
   const remoteChatContent = useServerFlag(serverId, "canManageRemoteChatContent");
@@ -472,6 +475,7 @@ export function ServerAgentsSection({ serverId }: { serverId: string }) {
     [
       memoryLimit ? <ServerMemoryLimitRow key="memoryLimit" serverId={serverId} /> : null,
       memoryReview ? <ServerMemoryReviewRow key="memoryReview" serverId={serverId} /> : null,
+      skillLimit ? <ServerSkillLimitRow key="skillLimit" serverId={serverId} /> : null,
       skillLearning ? <ServerSkillLearningRow key="skillLearning" serverId={serverId} /> : null,
       browsingMemory ? <ServerBrowsingMemoryRow key="browsingMemory" serverId={serverId} /> : null,
     ],

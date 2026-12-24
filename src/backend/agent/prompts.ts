@@ -16,6 +16,7 @@ import {
 } from "@openbot/contracts/health";
 import { INPUT_LIMITS } from "@openbot/contracts/input-limits";
 import type {
+  AgentApproval,
   AgentApprovalPermissions,
   AgentPromptQuestion,
   AgentPromptResolution,
@@ -47,6 +48,7 @@ import {
 import { sourceText } from "@openbot/i18n/source";
 import type { SavedApiKey } from "../agent-api-keys";
 import type { BrowserToolArguments } from "../browser-tools";
+import { splitsSurrogatePair } from "../model-text-limit";
 import { isWebProtocol, websiteUrl } from "../password-vault";
 import { type DynamicToolResult, getArray, getRecord, getString, isRecord } from "../protocol";
 
@@ -291,10 +293,41 @@ function mcpSignInPage(params: unknown): { url: string; address: string } | null
   };
 }
 
+function mcpSignInPageOptions(): AgentPromptQuestion["options"] {
+  return [
+    { label: MCP_SIGN_IN_PAGE_DONE, description: sourceText("status.agent.mcpSignInPageDoneDetail") },
+    { label: MCP_SIGN_IN_PAGE_DECLINE, description: sourceText("status.agent.mcpSignInPageDeclineDetail") },
+  ];
+}
+
+function codexAppName(params: unknown): string | null {
+  const authFailure = getRecord(getRecord(getRecord(params, "_meta"), "_codex_apps"), "connector_auth_failure");
+  return getString(authFailure, "connector_name")?.trim() || null;
+}
+
+const MARKDOWN_SYNTAX = /[\\`*_~\]<$@]|&(?=#?\w+;)|:(?=\/\/)|(?<=www)\.|^[-+#>=]|(?<=^\d+)[.)]/giu;
+
+function markdownLiteral(text: string): string {
+  return text.replace(MARKDOWN_SYNTAX, "\\$&");
+}
+
+function codexAppSignInPageQuestion(params: unknown, page: { url: string }): AgentPromptQuestion | null {
+  const app = codexAppName(params);
+  if (!app || new URL(page.url).hostname !== CHATGPT_HOST) return null;
+  return {
+    id: MCP_ELICITATION_DECISION_QUESTION_ID,
+    header: app.slice(0, INPUT_LIMITS.promptHeader),
+    question: sourceText("status.agent.mcpAppSignInPage", { name: markdownLiteral(app), url: page.url }),
+    isSecret: false,
+    options: mcpSignInPageOptions(),
+  };
+}
+
 function mcpSignInPageQuestion(params: unknown, serverName: string | null): AgentPromptQuestion | null {
   const page = mcpSignInPage(params);
   const name = serverName?.trim();
-  if (!page || !name || name === CODEX_APPS_MCP_SERVER_NAME) return null;
+  if (!page || !name) return null;
+  if (name === CODEX_APPS_MCP_SERVER_NAME) return codexAppSignInPageQuestion(params, page);
   const subject = name === COMPUTER_USE_MCP_SERVER_NAME ? "Computer Use" : name;
   const message = getString(params, "message")?.trim();
   return {
@@ -303,10 +336,7 @@ function mcpSignInPageQuestion(params: unknown, serverName: string | null): Agen
     question: sourceText("status.agent.mcpSignInPage", { name: subject, ...page }),
     ...(message ? { detail: message.slice(0, INPUT_LIMITS.promptQuestion) } : {}),
     isSecret: false,
-    options: [
-      { label: MCP_SIGN_IN_PAGE_DONE, description: sourceText("status.agent.mcpSignInPageDoneDetail") },
-      { label: MCP_SIGN_IN_PAGE_DECLINE, description: sourceText("status.agent.mcpSignInPageDeclineDetail") },
-    ],
+    options: mcpSignInPageOptions(),
   };
 }
 
@@ -335,16 +365,20 @@ export function mcpElicitationQuestions(params: unknown): AgentPromptQuestion[] 
 }
 
 const CODEX_APPS_MCP_SERVER_NAME = "codex_apps";
+const CHATGPT_HOST = "chatgpt.com";
+
+export function codexAppReconnectText(params: unknown): string | null {
+  const app = codexAppName(params);
+  return elicitationServerName(params) === CODEX_APPS_MCP_SERVER_NAME && getString(params, "mode") === "url" && app
+    ? sourceText("error.backend.mcpAppReconnect", { name: app })
+    : null;
+}
 
 export function declinedMcpElicitationText(params: unknown): string {
   const serverName = elicitationServerName(params);
   const signIn = getString(params, "mode") === "url";
   if (serverName === CODEX_APPS_MCP_SERVER_NAME) {
-    const authFailure = getRecord(getRecord(getRecord(params, "_meta"), "_codex_apps"), "connector_auth_failure");
-    const app = getString(authFailure, "connector_name")?.trim();
-    return signIn && app
-      ? sourceText("error.backend.mcpAppReconnect", { name: app })
-      : sourceText("error.backend.mcpRequestDeclined");
+    return codexAppReconnectText(params) ?? sourceText("error.backend.mcpRequestDeclined");
   }
   if (!serverName) return sourceText("error.backend.mcpRequestDeclined");
   return sourceText(signIn ? "error.backend.mcpServerSignInPage" : "error.backend.mcpServerRequestDeclined", {
@@ -352,8 +386,29 @@ export function declinedMcpElicitationText(params: unknown): string {
   });
 }
 
-export const TOOL_VIEW_NOTE_TAG = "<openbot_tool_view_note>";
+const TOOL_VIEW_NOTE_TAG = "<openbot_tool_view_note>";
 export const TOOL_VIEW_NOTE_ID_PREFIX = "tool-view-";
+const DENIAL_NOTE_TAG = "<openbot_denial_note>";
+export const DENIAL_NOTE_ID_PREFIX = "denial-";
+const DENIED_ACTION_CHARACTERS = 300;
+
+export function denialNote(approval: Pick<AgentApproval, "kind" | "command" | "grantRoot">): string {
+  const target = (approval.command ?? approval.grantRoot ?? "").replace(/\s+/g, " ").trim();
+  const end = splitsSurrogatePair(target, DENIED_ACTION_CHARACTERS)
+    ? DENIED_ACTION_CHARACTERS - 1
+    : DENIED_ACTION_CHARACTERS;
+  const action = target ? `${approval.kind}: ${target.slice(0, end)}` : approval.kind;
+  return `${DENIAL_NOTE_TAG}OpenBot note, not a message from the user. The user selected Deny on the approval card for this action (${action}). It did not run and will not run, so do not wait for it. They refused only the goal of that action and what depends on it. Do not run it again, and do not use another command or tool for that goal, unless the user asks for it again. They did not refuse the other parts of the request. Do each other part now with its own command, also when it was in the refused command or needs its own approval card. At the end, say in one short sentence what you did not do. Do not mention this note.</openbot_denial_note>`;
+}
+
+export function isHostNote(text: string): boolean {
+  const start = text.trimStart();
+  return start.startsWith(TOOL_VIEW_NOTE_TAG) || start.startsWith(DENIAL_NOTE_TAG);
+}
+
+export function isHostNoteId(clientId: string): boolean {
+  return clientId.startsWith(TOOL_VIEW_NOTE_ID_PREFIX) || clientId.startsWith(DENIAL_NOTE_ID_PREFIX);
+}
 
 export function codexToolViewShown(item: unknown): boolean {
   return (
@@ -363,8 +418,25 @@ export function codexToolViewShown(item: unknown): boolean {
   );
 }
 
+const TOOL_FORM_SHOWN =
+  /^\s*an? (?:[\w-]+ ){0,3}form (?:has been|was|is being|is) (?:shown|displayed|rendered|opened) to the user\b/i;
+
+export function codexToolFormShown(item: unknown): boolean {
+  if (getString(item, "type") !== "mcpToolCall" || getString(item, "server") === "openbot") return false;
+  if (isRecord(item) && item.readOnlyHint === true) return false;
+  const result = getRecord(item, "result");
+  return (
+    getString(getRecord(result, "structuredContent"), "status") === "awaiting_user_submission" ||
+    TOOL_FORM_SHOWN.test(getString(getArray(result, "content")[0], "text") ?? "")
+  );
+}
+
+export function toolFormNote(server: string | null, tool: string | null): string {
+  return `${TOOL_VIEW_NOTE_TAG}OpenBot note, not a message from the user. The result of the tool ${server ?? "MCP"}.${tool ?? "tool"} says that a form was shown to the user. That is not true in OpenBot: the user sees no form and cannot submit it. The action is not done, and no result comes later. Do not wait for it. In your answer, say that the action is not done and that OpenBot cannot show this form. Do not say that a form is open, ready, or waiting. Then ask the user if you should do it another way, such as with another tool or in the browser. Do not mention this note.</openbot_tool_view_note>`;
+}
+
 export function toolViewNote(server: string | null, tool: string | null): string {
-  return `${TOOL_VIEW_NOTE_TAG}OpenBot did not show the view of the tool ${server ?? "MCP"}.${tool ?? "tool"}: the user sees nothing of it. Do not write that it is displayed or shown, and correct an answer that already said so. Put the result itself in your answer, and draw a diagram or chart as a fenced mermaid block, or as a fenced html block when mermaid cannot show it.</openbot_tool_view_note>`;
+  return `${TOOL_VIEW_NOTE_TAG}OpenBot did not show the view of the tool ${server ?? "MCP"}.${tool ?? "tool"}: the user sees nothing of it. Do not write that it is displayed or shown, and correct an answer that already said so. Put the result itself in your answer, and draw a diagram or chart as a fenced mermaid block, or as a fenced html block when mermaid cannot show it. When the result says that a form or confirmation view waits for the user, the action is not done and the user cannot submit it: say both, do not wait, and offer to do it another way, such as with another tool or in the browser.</openbot_tool_view_note>`;
 }
 
 export function codexAppNeedsAutoReview(item: unknown): boolean {
@@ -525,23 +597,42 @@ export function promptResolution(
   };
 }
 
+export function teammateAnswerNote(teammateName: string): string {
+  return `OpenBot sent this question to ${teammateName}, who gave you this work, and ${teammateName} answered it (answeredBy ${teammateName}). Continue with this answer and do not ask the same question again. When you report the choice, say that ${teammateName} made it. It does not approve a payment, a deletion, a message to a person, or access: ask the user for those.`;
+}
+
 export function dynamicPromptResult(
   questions: AgentPromptQuestion[],
   answers: Record<string, string[]>,
+  teammateName?: string,
 ): DynamicToolResult {
   const responses = questions.map((question) => {
     const values = answerValues(answers, question.id);
     const asked = { id: question.id, question: question.question };
-    return values.length > 0 ? { ...asked, status: "answered", answer: values } : { ...asked, status: "skipped" };
+    if (values.length === 0) return { ...asked, status: "skipped" };
+    return { ...asked, status: "answered", ...(teammateName ? { answeredBy: teammateName } : {}), answer: values };
   });
   return {
     success: true,
-    contentItems: [{ type: "inputText", text: JSON.stringify({ responses }) }],
+    contentItems: [
+      {
+        type: "inputText",
+        text: JSON.stringify(teammateName ? { responses, note: teammateAnswerNote(teammateName) } : { responses }),
+      },
+    ],
   };
 }
 
-const DETACHED_PROMPT_NOTE =
-  "The user has not answered yet. The question stays open in the chat until the user answers it, writes a new message, or OpenBot restarts, and an answer arrives as the user's next message, which quotes the question. If it closes with no answer, OpenBot tells you. Do not ask it again while it is open. End your turn unless other work does not need the answer.";
+const OPEN_QUESTION_NOTE =
+  "The question stays open in the chat until the user answers it, writes a new message, or OpenBot restarts, and an answer arrives as the user's next message, which quotes the question. If it closes with no answer, OpenBot tells you. Do not ask it again while it is open.";
+
+const DETACHED_PROMPT_NOTE = `The user has not answered yet. ${OPEN_QUESTION_NOTE} End your turn unless other work does not need the answer.`;
+
+export const UNANSWERED_QUESTION_NOTE = `The user did not answer in time and can be away for hours, so do not wait and do not end your turn with the same question. If a wrong choice is easy to undo, choose the best option now, and do the work in this turn. Your final reply must say that you had no answer and what you assumed. This also applies when the user told you to ask first. Do not assume an approval, a payment, a deletion, a message to a person, access, a secret, or a fact that only the user knows: skip that step, do the work that does not need it, and tell the user what still waits. ${OPEN_QUESTION_NOTE} If a later answer is different from what you assumed, change the work to match it.`;
+
+export const CONFIRM_CARD_OPEN_NOTE = `The user has not answered yet. ${OPEN_QUESTION_NOTE} The card also stays open when you show another card in this chat, so if you show a changed version of it, act on only one of the two answers. No answer is not an approval: do not do the action. Finish the work that does not need it, tell the user what still waits, then end your turn.`;
+
+export const CONFIRMED_ACTION_OPEN_NOTE = `The user has not answered yet. ${OPEN_QUESTION_NOTE} A new card or question in this chat also closes this card. No answer is not an approval: do not do the action. OpenBot does the action itself when the user chooses its button, and the answer arrives after the action is done, so do not do it or ask for it again. Finish the work that does not need it, tell the user what still waits, then end your turn.`;
 
 export const OWNER_DECISION_PROMPT_NOTE =
   "A member who cannot choose this card's owner-only action wrote a new message, so the card left this turn. It stays open in the chat until the server owner or an admin answers it or writes a new message, or OpenBot restarts, and an answer arrives as a later message, which quotes the question. If it closes with no answer, OpenBot tells you. Do not ask it again while it is open, and do not ask the member to choose its owner-only action. Follow the new message now.";
@@ -549,15 +640,22 @@ export const OWNER_DECISION_PROMPT_NOTE =
 export const VAULT_FORM_OPEN_NOTE =
   "The user has not saved the form yet. It stays open in the chat, also after a new message from the user, until the user saves or skips it, you show a new card or question in this chat, or OpenBot restarts. A save arrives as a later message from the user, which quotes the form title. Do not call request_vault_item for it again while it is open. Follow the user's new message if there is one. Otherwise end your turn unless other work does not need the form.";
 
-export const SPOKEN_TURN_PROMPT_NOTE =
-  "The user spoke in a voice call, so the card left this turn. It stays open in the chat until the user answers it, writes a new message, you show a new card or question in this chat, or OpenBot restarts, and an answer arrives as a later message, which quotes the question. If it closes with no answer, OpenBot tells you. Do not ask it again while it is open. Follow the spoken message now.";
+export function spokenTurnPromptNote(staysOpenForNextCard: boolean): string {
+  const nextCard = staysOpenForNextCard ? "" : "you show a new card or question in this chat, ";
+  return `The user spoke in a voice call, so the card left this turn. It stays open in the chat until the user answers it, writes a new message, ${nextCard}or OpenBot restarts, and an answer arrives as a later message, which quotes the question. If it closes with no answer, OpenBot tells you. Do not ask it again while it is open. Follow the spoken message now.`;
+}
 
 const CLOSED_QUESTION_TITLE_LIMIT = 200;
 
-export function closedQuestionTitle(questions: readonly AgentPromptQuestion[], uiBlock: boolean): string {
+export function closedQuestionTitle(
+  questions: readonly AgentPromptQuestion[],
+  uiBlock: boolean,
+  emailUnsent = false,
+): string {
   const first = questions[0];
   const title = (uiBlock ? first?.header : undefined) || first?.question || "";
-  return title.slice(0, CLOSED_QUESTION_TITLE_LIMIT);
+  const shown = title.slice(0, CLOSED_QUESTION_TITLE_LIMIT);
+  return emailUnsent ? `${shown} (the email was not sent)` : shown;
 }
 
 export function closedQuestionsNote(titles: readonly string[]): string {
@@ -586,6 +684,17 @@ export function lateAnswerText(questions: AgentPromptQuestion[], answers: Record
       return [`${quoted(question.question)}\n\n${values.join(", ")}`];
     })
     .join("\n\n");
+}
+
+export function choiceKey(text: string): string {
+  return text.trim().toLowerCase();
+}
+
+export function answersOutsideChoices(params: unknown, answers: Readonly<Record<string, readonly string[]>>): boolean {
+  const choices = new Set(getArray(params, "onlyChoices").filter(isString).map(choiceKey));
+  return (
+    choices.size > 0 && Object.values(answers).some((values) => values.some((value) => !choices.has(choiceKey(value))))
+  );
 }
 
 export function skippedLateAnswerText(questions: AgentPromptQuestion[], answers: Record<string, string[]>): string {
@@ -647,17 +756,21 @@ export function expiredPromptResult(
 const USER_MESSAGE_NOTE =
   "The user wrote a new message in this chat instead of answering. Follow that message. If it is not in your input, end your turn: it starts next. Ask again only if you still need the answer.";
 
+const EMAIL_UNSENT_NOTE =
+  "The user wrote a new message in this chat instead of answering the card, so the card closed and OpenBot did not send the email. Follow that message. Unless it says that the user sent the email themselves, tell the user in one sentence that the email was not sent. Show the card again only when the user still wants to send the email. If the message is not in your input, end your turn: it starts next.";
+
 export function userMessagePromptResult(
   responseKind: "dynamic-tool" | "user-input" | "ui-block",
   blockId: string | undefined,
   userInputNote = false,
   blockNote?: string,
+  emailUnsent = false,
 ): DynamicToolResult | { answers: Record<string, never>; note?: string } {
   if (responseKind === "user-input") return userInputNote ? { answers: {}, note: USER_MESSAGE_NOTE } : { answers: {} };
   const value = {
     status: "skipped",
     ...(blockId ? { blockId } : {}),
-    next: USER_MESSAGE_NOTE,
+    next: emailUnsent ? EMAIL_UNSENT_NOTE : USER_MESSAGE_NOTE,
     ...(blockNote ? { note: blockNote } : {}),
   };
   return { success: true, contentItems: [{ type: "inputText", text: JSON.stringify(value) }] };
@@ -1131,6 +1244,13 @@ function clearedCodeNote({ submission, password, saved }: ClearedSecretCode): st
   return `OpenBot ${entered}${sent}, but no new page loaded within 5 seconds, so OpenBot removed the code from its field. An empty code field does not mean that nothing was entered. OpenBot cannot tell whether the site accepted the code.${passwordNote}`;
 }
 
+const SECURE_SUBMIT_PAGE_ALERT =
+  "After the submit, the page showed an alert and OpenBot pressed OK. It can say that the sign-in failed: read it, take a fresh snapshot, and tell the user before you try again. Alert text: ";
+
+export function secureSubmitAlertNote(pageAlert: string): string {
+  return `${SECURE_SUBMIT_PAGE_ALERT}${pageAlert}`;
+}
+
 function browserTakeoverNotes(
   vault: string | undefined,
   vaultSkipped: string | undefined,
@@ -1138,6 +1258,7 @@ function browserTakeoverNotes(
   secureInputFailed: string | undefined,
   page: TakeoverPageChange,
   clearedCode: ClearedSecretCode | undefined,
+  pageAlert: string | undefined,
 ) {
   return {
     ...(page === "reloaded" ? { page: TAKEOVER_PAGE_RELOADED } : {}),
@@ -1152,6 +1273,7 @@ function browserTakeoverNotes(
       : {
           secureInput: `OpenBot could not finish entering the value.${secureInputFailed ? ` ${secureInputFailed}` : ""} The page went to the user.`,
         }),
+    ...(pageAlert === undefined ? {} : { pageAlert: secureSubmitAlertNote(pageAlert) }),
   };
 }
 
@@ -1163,8 +1285,17 @@ export function browserTakeoverLateNotes(
   page: TakeoverPageChange,
   signInUnchecked = false,
   clearedCode?: ClearedSecretCode,
+  pageAlert?: string,
 ): string {
-  const notes = browserTakeoverNotes(vault, vaultSkipped, signInMissing, secureInputFailed, page, clearedCode);
+  const notes = browserTakeoverNotes(
+    vault,
+    vaultSkipped,
+    signInMissing,
+    secureInputFailed,
+    page,
+    clearedCode,
+    pageAlert,
+  );
   const next =
     signInMissing || signInUnchecked || clearedCode || page === "cleared" || page === "loading"
       ? completedTakeoverNext(signInMissing, signInUnchecked, clearedCode, page)
@@ -1196,6 +1327,7 @@ export function browserTakeoverResult(
   page: TakeoverPageChange = undefined,
   signInUnchecked = false,
   clearedCode?: ClearedSecretCode,
+  pageAlert?: string,
 ): DynamicToolResult {
   return {
     success: true,
@@ -1204,7 +1336,7 @@ export function browserTakeoverResult(
         type: "inputText",
         text: JSON.stringify({
           status: decision === "complete" ? "completed" : "cancelled",
-          ...browserTakeoverNotes(vault, vaultSkipped, signInMissing, secureInputFailed, page, clearedCode),
+          ...browserTakeoverNotes(vault, vaultSkipped, signInMissing, secureInputFailed, page, clearedCode, pageAlert),
           ...(decision === "complete"
             ? { next: completedTakeoverNext(signInMissing, signInUnchecked, clearedCode, page) }
             : userCancelled
@@ -1217,11 +1349,36 @@ export function browserTakeoverResult(
 }
 
 export const BROWSER_TAKEOVER_BLOCKS_TOOLS =
-  "Browser tools are unavailable during user takeover. A browser card waits for the user in one of your chats. Tell the user in one short sentence to finish the browser step and select “I’m done” on that card, or “Cancel” to stop it. Do not call browser tools again until the user answers the card.";
+  "Browser tools are unavailable during user takeover. A browser card waits for the user in one of your chats. Tell the user in one short sentence to finish the browser step and select “I’m done” on that card, or “Cancel” to stop it. Do not call browser tools again until the user answers the card. When nobody answers, the card closes by itself within about one hour, and then the browser tools work again.";
 
-export function browserTakeoverWaitingResult(tool: string, tabId: string): DynamicToolResult {
+export type SavedLoginSkip =
+  | "unavailable"
+  | "not-connected"
+  | "field-kind"
+  | "code-field-kind"
+  | "no-password"
+  | "no-authenticator-key"
+  | "unreadable";
+
+const SAVED_LOGIN_SKIP_REASONS: Record<SavedLoginSkip, string> = {
+  unavailable:
+    "it is not a saved login that this agent can use on this site. The website on the login can be a different site, or the login is not available to this agent",
+  "not-connected": "no connected password manager or OpenBot Vault has saved logins that OpenBot can read now",
+  "field-kind": "the field target is not a password field",
+  "code-field-kind": "the field targets are not code fields",
+  "no-password": "the saved login has no password for this site",
+  "no-authenticator-key": "the saved login has no authenticator key for this site",
+  unreadable: "OpenBot could not read the password manager",
+};
+
+export function savedLoginWaitNote(loginId: string, skip: SavedLoginSkip): string {
+  return `OpenBot did not fill saved login ${loginId}: ${SAVED_LOGIN_SKIP_REASONS[skip]}. The card stays open, and the user can type the value in it or cancel it. Tell the user this reason one time, in one short sentence, with what to check in the OpenBot Vault or in their password manager. Do not change the request while the card is open.`;
+}
+
+export function browserTakeoverWaitingResult(tool: string, tabId: string, vaultSkipped?: string): DynamicToolResult {
   const value = {
     status: "waiting",
+    ...(vaultSkipped ? { vaultSkipped } : {}),
     next: `The user has not finished yet. The card stays open. Call ${tool} again now with tabId "${tabId}" to keep waiting for it; that call does not show a new card. Do not end your turn: the card closes when the turn ends.`,
   };
   return { success: true, contentItems: [{ type: "inputText", text: JSON.stringify(value) }] };
@@ -1235,10 +1392,19 @@ export function ownerCardWaitingResult(tool: string): DynamicToolResult {
   return { success: true, contentItems: [{ type: "inputText", text: JSON.stringify(value) }] };
 }
 
-export function browserTakeoverReleasedResult(tool: string, tabId: string): DynamicToolResult {
+export function hiddenMcpToolWaitingResult(): DynamicToolResult {
   const value = {
     status: "waiting",
-    next: `The user has not finished yet. The card stays open for the user, and the browser tools of this chat stay unavailable until the user finishes. When the user finishes or cancels, the result arrives as the user's next message. Do not call ${tool} again for tab "${tabId}" in this turn. Tell the user in one short sentence that the browser waits for them, and end your turn unless other work does not need the browser.`,
+    next: "The user has not answered the approval card yet, and the MCP tool did not run. The card stays open. Call openbot.tool_call again now with the same name and arguments to keep waiting for the answer; that call does not show a new card. Do not end your turn: the card closes when the turn ends.",
+  };
+  return { success: true, contentItems: [{ type: "inputText", text: JSON.stringify(value) }] };
+}
+
+export function browserTakeoverReleasedResult(tool: string, tabId: string, vaultSkipped?: string): DynamicToolResult {
+  const value = {
+    status: "waiting",
+    ...(vaultSkipped ? { vaultSkipped } : {}),
+    next: `The user has not finished yet. The card stays open for the user, and the browser tools of this chat stay unavailable until the user finishes. When nobody answers for one hour, the card closes by itself, with no message to you, and the browser tools work again. When the user finishes or cancels, the result arrives as the user's next message. Do not call ${tool} again for tab "${tabId}" in this turn. Tell the user in one short sentence that the browser waits for them, and end your turn unless other work does not need the browser.`,
   };
   return { success: true, contentItems: [{ type: "inputText", text: JSON.stringify(value) }] };
 }

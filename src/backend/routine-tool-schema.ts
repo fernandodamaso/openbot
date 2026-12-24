@@ -68,7 +68,7 @@ export const routineScheduleZodSchema = z
   .describe("Routine schedule. Weekdays use 0 for Sunday through 6 for Saturday; clock values use HH:mm local time.");
 
 export const ROUTINE_INSTRUCTION_RULE =
-  "Each run starts a new session that sees only the newest chat messages, so write an instruction that a reader with no chat can follow. Name the service and the tool to use, such as openbot_browser for a website with the site and its signed-in tab, or the MCP tool or teammate. Also name the account, the steps, what to report and where, and when to report nothing. Do not write 'as before' or refer to the chat.";
+  "All runs share one session, which grows and can restart, so write for a reader with no chat. Name the service and tool, such as openbot_browser with the site and its signed-in tab, or an MCP tool or teammate, the account, steps, what to report and where, and when to report nothing. Do not write 'as before' or cite the chat. A run cannot create routines or later reminders: create them now, or tell the user.";
 
 export const routineInstructionZodSchema = z
   .string()

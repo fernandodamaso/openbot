@@ -4,6 +4,7 @@ import {
   type FollowUpSettings as Settings,
 } from "@openbot/contracts/team-protocol/follow-ups-v1";
 import {
+  type FollowUpSourceDraft,
   followUpDateFormat,
   followUpInstant,
   followUpLocalDate,
@@ -12,7 +13,12 @@ import {
   followUpSourceStatus,
   followUpSummary,
   removesScope,
+  removesSources,
   removeUnusedSources,
+  settingsWithSources,
+  sourceDraftFor,
+  sourcesChanged,
+  sourcesToSave,
   toggleChoice,
   unavailableReason,
 } from "@openbot/team-client/follow-ups";
@@ -22,6 +28,8 @@ import { useEffect, useState } from "react";
 import { View } from "react-native";
 import { useCSSVariable, useUniwind } from "uniwind";
 import { RoutineDatePicker, RoutineTimePicker } from "@/features/agents/components/routine-schedule-time";
+import { useMinuteClock } from "@/features/servers/components/follow-up-extras";
+import { FollowUpSourceRows } from "@/features/servers/components/follow-up-source-rows";
 import { ServerAvatar } from "@/features/servers/components/server-avatar";
 import type { FollowUpsScreenState, PersonalFollowUps } from "@/features/servers/model/use-follow-ups";
 import {
@@ -137,11 +145,7 @@ function ConfirmChange({
 export function FollowUpSourceList({ state }: { state: PersonalFollowUps }) {
   const { t, format } = useText();
   const { preferences, groups, pending, retry, change } = state;
-  const [now, setNow] = useState(Date.now);
-  useEffect(() => {
-    const timer = setInterval(() => setNow(Date.now()), 60_000);
-    return () => clearInterval(timer);
-  }, []);
+  const now = useMinuteClock();
   const next = followUpSummary(groups).next;
   return (
     <>
@@ -209,6 +213,9 @@ export function FollowUpSettings({
   agents,
   snapshot,
   change,
+  saveSettings,
+  hasControls,
+  controlsQuery,
   pending,
   failure,
   serverName,
@@ -224,10 +231,15 @@ export function FollowUpSettings({
   }));
   const stale = base.revision !== snapshot.revision;
   const [draft, setDraft] = useState(base.settings);
+  const controls = hasControls ? controlsQuery.data : undefined;
+  const saved: FollowUpSourceDraft = { mailboxes: controls?.mailboxes ?? [], calendars: controls?.calendars ?? [] };
+  const [picked, setPicked] = useState<FollowUpSourceDraft | null>(null);
+  const sources = sourceDraftFor(picked ?? saved, draft);
   function reload() {
     const settings = { ...snapshot.settings, enabled: snapshot.included };
     setBase({ revision: snapshot.revision, settings });
     setDraft(settings);
+    setPicked(null);
     setRecent(false);
     setConfirmation(null);
     clear();
@@ -236,7 +248,10 @@ export function FollowUpSettings({
   const [confirmation, setConfirmation] = useState<"scope" | "forget" | null>(null);
   const [search, setSearch] = useState("");
   const patch = (delta: Partial<Settings>) => setDraft((current) => ({ ...current, ...delta }));
-  const dirty = recent || JSON.stringify(draft) !== JSON.stringify(base.settings);
+  const dirty =
+    recent ||
+    JSON.stringify(draft) !== JSON.stringify(base.settings) ||
+    (picked !== null && sourcesChanged(saved, picked));
   const valid =
     !stale &&
     draft.agentIds?.length !== 0 &&
@@ -245,11 +260,18 @@ export function FollowUpSettings({
     (draft.agentIds ?? []).every((id) => agents.some((agent) => agent.id === id));
   const finish = useFinish(dirty, pending);
   const selected = followUpMailAgent(draft, agents);
-  const settings = removeUnusedSources(draft, agents);
-  const apply = () => void change({ kind: "settings", revision: base.revision, settings, recent }).then(finish);
+  const settings = controls ? settingsWithSources(draft, sources) : removeUnusedSources(draft, agents);
+  const removed = controls
+    ? removesSources(controls, sources) || removesScope({ ...base.settings, mailboxId: null }, settings)
+    : removesScope(base.settings, settings);
+  const apply = () =>
+    void saveSettings(
+      { kind: "settings", revision: base.revision, settings, recent },
+      controls ? sourcesToSave(controls, sources, base.settings, settings) : undefined,
+    ).then(finish);
   function save() {
     if (!valid || pending) return;
-    if (!removesScope(base.settings, settings)) return apply();
+    if (!removed) return apply();
     setConfirmation("scope");
   }
   if (confirmation && !stale) {
@@ -326,10 +348,25 @@ export function FollowUpSettings({
           )}
         </View>
       ) : null}
-      {!draft.topics.includes("waiting") && (base.settings.mailboxId || base.settings.github) ? (
+      {!draft.topics.includes("waiting") &&
+      (base.settings.mailboxId || base.settings.github || saved.mailboxes.length > 0) ? (
         <SettingsNote>{t("followUps.sourcesPaused")}</SettingsNote>
       ) : null}
-      {(draft.topics.includes("waiting") || base.settings.mailboxId) && snapshot.mailboxes.length > 0 && selected ? (
+      {controls ? (
+        <FollowUpSourceRows
+          controls={controls}
+          draft={sources}
+          mailboxes={followUpMailboxes(snapshot, t, format)}
+          agents={agents.filter((agent) => !draft.agentIds || draft.agentIds.includes(agent.id))}
+          showMail={draft.topics.includes("waiting") || controls.mailboxes.length > 0}
+          pending={pending}
+          onChange={setPicked}
+        />
+      ) : null}
+      {!controls &&
+      (draft.topics.includes("waiting") || base.settings.mailboxId) &&
+      snapshot.mailboxes.length > 0 &&
+      selected ? (
         <SettingsSection
           title={t("followUps.email")}
           footer={selected && draft.mailboxId ? t("followUps.mailDetail", { agent: selected.name }) : undefined}

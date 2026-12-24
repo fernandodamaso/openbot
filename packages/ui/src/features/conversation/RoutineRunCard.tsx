@@ -74,7 +74,7 @@ export function routineGroupModel(
           if (progress) return { text: sourceText(progress), glyph: "tool" };
           if (details?.instruction) return { text: details.instruction, glyph: "text" };
         }
-        if (status === "failed") {
+        if (status === "failed" || run.status === "interrupted") {
           const failure = props.failure?.(run.runId);
           if (failure) return { text: sourceText(failure) };
         }
@@ -129,7 +129,7 @@ export interface LegacyRoutineRunCardProps {
 function legacyRunRow(props: LegacyRoutineRunCardProps, { t, sourceText }: ReturnType<typeof useText>): RunRow {
   const { run } = props;
   const stateLabel = t(STATUS[run.status]);
-  const failure = run.status === "failed" ? props.failure?.(run.runId) : undefined;
+  const failure = run.status === "failed" || run.status === "interrupted" ? props.failure?.(run.runId) : undefined;
   const startedAt = run.previousTransitions?.[0]?.timestamp ?? run.timestamp;
   const finishedAt = startedAt === run.timestamp ? undefined : run.timestamp;
   const toggle = props.onToggleMessages;

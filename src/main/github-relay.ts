@@ -1,3 +1,4 @@
+import type { WorkflowGitHubCatalog } from "@openbot/contracts/ipc";
 import type { GitHubDeliveryStatus } from "@openbot/contracts/signal-protocol/github-route";
 import { createOpenBotLogger, toLogValue } from "@openbot/logging";
 import { Effect, Result, Semaphore } from "effect";
@@ -11,6 +12,7 @@ import type { GitHubIngressDelivery, GitHubIngressHandler, GitHubRouteIssue, Sig
 const logger = createOpenBotLogger("github-relay");
 
 const HELD_REFRESH_MS = 60_000;
+const RECEIVING_GRACE_MS = 60_000;
 
 interface GitHubRelayAccount {
   issueGitHubRoute(
@@ -25,6 +27,7 @@ export interface GitHubRelayOptions {
   githubTokens(): Effect.Effect<readonly string[], unknown>;
   ingress(): Pick<SignalIngress, "acquireGitHub" | "reconnect" | "githubReady" | "handleGitHub">;
   held: GitHubRouteHeldFile;
+  now?: () => number;
 }
 
 export interface GitHubRelayHandler {
@@ -40,6 +43,7 @@ function earliest(first: number | null, second: number | null): number | null {
 
 export class GitHubRelay {
   readonly #options: GitHubRelayOptions;
+  readonly #now: () => number;
   #repositories: readonly string[] = [];
   #release: (() => void) | null = null;
   #routed = new Map<string, GitHubRouteTicketRepository>();
@@ -47,15 +51,19 @@ export class GitHubRelay {
   #heldRead = false;
   #gapFrom: number | null = null;
   readonly #heldFile = Semaphore.makeUnsafe(1);
+  #watchedSince: number;
 
   constructor(options: GitHubRelayOptions) {
     this.#options = options;
+    this.#now = options.now ?? Date.now;
+    this.#watchedSince = this.#now();
   }
 
   setRepositories(names: readonly string[]): void {
     const next = [...new Set(names.map((name) => name.toLowerCase()))].sort();
     const changed = next.join("\n") !== this.#repositories.join("\n");
     this.#repositories = next;
+    if (changed) this.#watchedSince = this.#now();
     const ingress = this.#options.ingress();
     if (next.length === 0) {
       this.#releaseRoute();
@@ -77,6 +85,20 @@ export class GitHubRelay {
 
   routed(fullName: string): GitHubRouteTicketRepository | null {
     return this.#routed.get(fullName.toLowerCase()) ?? null;
+  }
+
+  withReceiving(catalog: WorkflowGitHubCatalog): WorkflowGitHubCatalog {
+    if (this.#now() - this.#watchedSince < RECEIVING_GRACE_MS) return catalog;
+    const watched = new Set(this.#repositories);
+    const connected = this.connected();
+    return {
+      ...catalog,
+      repositories: catalog.repositories.map((repository) =>
+        watched.has(repository.fullName.toLowerCase())
+          ? { ...repository, receiving: connected && this.routed(repository.fullName) !== null }
+          : repository,
+      ),
+    };
   }
 
   handle(handler: GitHubRelayHandler | null): void {

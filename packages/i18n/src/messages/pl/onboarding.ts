@@ -55,6 +55,7 @@ export const messages = {
   "onboarding.provider.copilotAccount": "Wiele modeli z planem Copilot",
   "onboarding.provider.mistralAccount": "Modele Mistral z kontem Mistral",
   "onboarding.provider.hermesNous": "Plan Nous Portal lub Twoja konfiguracja Hermes",
+  "onboarding.provider.museCodePlan": "Plan Muse Code lub klucz API Meta",
   "onboarding.provider.inceptionKey": "Modele Mercury z kluczem API Inception",
   "onboarding.provider.deepseekKey": "Modele DeepSeek z kluczem API DeepSeek",
   "onboarding.provider.openrouterKey": "Wiele modeli z kluczem API OpenRouter",
@@ -130,8 +131,9 @@ export const messages = {
   "onboarding.chat.placeholder": "Imię (opcjonalnie)",
   "onboarding.chat.greet": "Miło Cię poznać, {name}!",
   "onboarding.history.privacy":
-    "Mogę użyć Twojego planu. Przejrzę też Twoje ostatnie czaty na tym komputerze, aby zaproponować pomocników AI. Pozostaną tutaj.",
+    "Mogę użyć Twojego planu. Jego AI przeczyta też Twoje ostatnie czaty z tego komputera, aby stworzyć dla Ciebie pomocników AI. Nikt inny ich nie dostanie.",
   "onboarding.history.question": "Kogo dodać do Twojego zespołu?",
+  "onboarding.history.preparing": "Przygotowuję Twój zespół…",
   "onboarding.history.found":
     "Wybór opiera się na Twoich ostatnich czatach w {provider}. Każdy agent to pomocnik AI do jednego rodzaju zadań.",
   "onboarding.history.mixed": "Wybór opiera się na Twoich ostatnich czatach w {provider} i Twoim celu.",

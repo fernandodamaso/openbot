@@ -2,7 +2,7 @@ import { AppLoadingShell } from "@openbot/ui/features/account/AppLoadingShell";
 import { Loading, lazy, onSettled } from "solid-js";
 import { WebSlowLoadNotice } from "../../src/renderer/src/features/web-client/WebSlowLoadNotice";
 import { showSavedAppearance } from "../../src/renderer/src/features/web-client/web-appearance-preference";
-import { markSoftwareRendering } from "../../src/renderer/src/software-rendering";
+import { settleSoftwareRendering } from "../../src/renderer/src/software-rendering";
 import "../../src/renderer/src/features/web-client/web-client.css";
 
 const LoadingScreen = lazy(async () => ({
@@ -29,7 +29,7 @@ export function createBrowserAppPage(loadWebApp: () => Promise<typeof import("@o
 
   return function BrowserAppPage() {
     onSettled(showSavedAppearance);
-    onSettled(markSoftwareRendering);
+    onSettled(() => settleSoftwareRendering());
     return (
       <div id="root">
         <Loading fallback={<StartingApp />}>

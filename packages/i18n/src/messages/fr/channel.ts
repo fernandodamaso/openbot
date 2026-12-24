@@ -5,6 +5,7 @@ export const messages = {
   "channel.retry.backupModel": "Modèle de secours",
   "channel.parallel.label": "Agents en même temps",
   "channel.parallel.default": "{count} (par défaut)",
+  "channel.handoffs.label": "Transferts par demande",
   "channel.retry.when": "Aucune réponse de l’agent",
   "channel.retry.wait": "M’attendre",
   "channel.retry.backup": "Réessayer, puis utiliser le modèle de secours",
@@ -34,10 +35,13 @@ export const messages = {
   "channel.stoppedTask.label": "Tâche arrêtée de {name}",
   "channel.stoppedTask.reassignLabel": "Réattribuer la tâche arrêtée de {name}",
   "channel.stoppedTask.cancel": "Annuler la tâche",
-  "channel.stoppedTask.assignmentLoop":
-    "{names} se sont passé cette tâche trop de fois. Elle a été arrêtée pour éviter une boucle.",
-  "channel.stoppedTask.assignmentLoopMembers":
-    "Les membres se sont passé cette tâche trop de fois. Elle a été arrêtée pour éviter une boucle.",
+  "channel.stoppedTask.handoffs": { one: "Arrêtée après {count} transfert", other: "Arrêtée après {count} transferts" },
+  "channel.stoppedTask.continueLonger": "Continuer plus longtemps",
+  "channel.stoppedTask.handoffMenu": "Transferts avant l’arrêt de ce canal",
+  "channel.stoppedTask.handoffsNow": {
+    one: "Ce canal s’arrête maintenant après {count} transfert.",
+    other: "Ce canal s’arrête maintenant après {count} transferts.",
+  },
   "channel.conversation.noMembers": "Ajoutez des agents dans les réglages du canal pour commencer le travail.",
   "channel.conversation.waitFull": "En attente – {name} commence quand une tâche en cours se termine",
   "channel.conversation.waitPlace": "En attente – {name} commence quand une place se libère. En cours : {working}",
@@ -101,6 +105,8 @@ export const messages = {
   "channel.settings.compact.description":
     "Les membres gardent un court résumé de leur session du canal et utilisent moins de jetons.",
   "channel.settings.compact.failed": "Impossible de compacter le contexte du canal.",
+  "channel.settings.compact.started":
+    "La compaction a commencé. Les membres raccourcissent le contexte du canal en arrière-plan.",
   "channel.settings.deleteHistory.title": "Supprimer l’historique",
   "channel.settings.deleteHistory.description":
     "Les messages sont supprimés et les membres les oublient. La configuration du canal reste.",

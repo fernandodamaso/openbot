@@ -121,6 +121,7 @@ export const messages = {
   "routine.history.skipped": { other: "{count} 件スキップ: 予定時刻に実行されませんでした" },
   "routine.history.skippedMore": { other: "{count} 件を超えてスキップ: 予定時刻に実行されませんでした" },
   "routine.history.ranLate": "{time} に遅れて実行",
+  "routine.history.nothingNew": "新しい情報なし",
   "routine.history.range": "{from} – {until}",
   "routine.history.activityFailed": "Webhook のリクエストを読み込めませんでした。",
 
@@ -344,6 +345,10 @@ export const messages = {
   "routine.settings.instructionPlaceholderChannel": "このチャンネルが行うことを説明してください。",
   "routine.settings.instructionNoUpdateHint":
     "報告することがないときに何も送らないようにするには、[[no-update]] と答えるようエージェントに指示してください。",
+  "routine.settings.model.agent": "エージェントと同じ ({model}、{effort})",
+  "routine.settings.model.own": "別のモデル",
+  "routine.settings.model.saveFailed":
+    "ルーティンは保存されましたが、モデルは保存されていません。もう一度お試しください。",
   "routine.settings.limitPolicy": "アカウントが上限に達している場合",
   "routine.settings.limitPolicy.wait": "待機してリセット後に実行",
   "routine.settings.limitPolicy.skip": "この実行をスキップ",

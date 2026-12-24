@@ -91,8 +91,6 @@ export const messages = {
     "Die automatische Verlängerung wird für diesen Server fortgesetzt. Seine Agenten, Unterhaltungen und Dateien bleiben erhalten.",
   "billing.lifecycle.dataStays": "Die Verlängerung ist aus. Deine Daten bleiben erhalten, wenn der Tarif endet.",
   "billing.lifecycle.deleteServer": "Server löschen…",
-  "billing.lifecycle.plansDescription":
-    "Verwalte jeden Server einzeln. Beim Kündigen der Verlängerung bleiben seine Daten erhalten.",
   "billing.lifecycle.actions": "Aktionen für {name}",
   "billing.lifecycle.serverLabel": "Server",
   "billing.lifecycle.renewalLabel": "Nächste Verlängerung",
@@ -115,8 +113,6 @@ export const messages = {
   "billing.lifecycle.saving": "Wird gespeichert…",
   "billing.lifecycle.failed":
     "Die Änderung konnte nicht bestätigt werden. Aktualisiere die Abrechnung und versuche es erneut.",
-  "billing.lifecycle.label": "Designvorschau · Nur simulierte Aktionen",
-  "billing.lifecycle.reset": "Vorschau zurücksetzen",
   "billing.license.title": "Lizenz",
   "billing.license.description": "Für die Arbeit in einem Unternehmen. Ein Server ist nicht enthalten.",
   "billing.license.loadFailed": "Die Lizenz konnte nicht geladen werden.",
@@ -282,6 +278,13 @@ export const messages = {
   "billing.license.invite.title": "Nutzer zur Lizenz hinzufügen?",
   "billing.license.invite.description": "Diese Einladung fügt deiner Lizenz 1 Nutzer hinzu: {price} mehr pro Monat.",
   "billing.license.invite.confirm": "Hinzufügen und einladen",
+  "billing.license.invite.linkDescription":
+    "Damit eine neue Person über diesen Link beitreten kann, füge deiner Lizenz 1 Nutzer hinzu: {price} mehr pro Monat.",
+  "billing.license.invite.linkOneUser":
+    "Deine Lizenz gilt für 1 Nutzer. Damit eine neue Person über diesen Link beitreten kann, stelle sie auf Team für {users} Nutzer um: {price} mehr pro Monat.",
+  "billing.license.invite.linkNote":
+    "Personen, die deine Server schon nutzen, können ohne Mehrkosten über den Link beitreten. Solange deine Lizenz voll ist, kann eine neue Person damit nicht beitreten.",
+  "billing.license.invite.linkOnly": "Nur Link erstellen",
   "billing.license.invite.oneUser":
     "Deine Lizenz gilt für 1 Nutzer. Diese Einladung stellt sie auf Team für {users} Nutzer um: {price} mehr pro Monat.",
   "billing.license.invite.confirmTeam": "Zu Team wechseln und einladen",
@@ -304,6 +307,9 @@ export const messages = {
   "billing.details.businessMissing": "Gib den Firmennamen und die Adresse ein.",
   "billing.details.countryMissing": "Wähle dein Rechnungsland.",
   "billing.details.saveFailed": "Rechnungsdaten konnten nicht gespeichert werden",
+  "billing.countryPrompt.title": "Vor der Zahlung",
+  "billing.countryPrompt.description":
+    "Wähle dein Rechnungsland. OpenBot braucht es, um die Mehrwertsteuer für diese Zahlung zu berechnen.",
   "billing.credits.noTarget": "Kein Eintrag mit dem Namen „{query}“",
   "billing.credits.yours": "Privates Konto",
   "billing.credits.role.owner": "Eigentümer",

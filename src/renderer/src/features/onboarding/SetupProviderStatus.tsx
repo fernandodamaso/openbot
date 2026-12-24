@@ -1,4 +1,5 @@
 import { ProviderLogo } from "@openbot/brand";
+import { isInstallerProvider } from "@openbot/contracts/agent-providers";
 import { Bubble, BubbleContent, Button, Check, CircleAlert } from "@openbot/ui";
 import { type ProviderPickerOption, SetupProgress } from "@openbot/ui/components/ProviderPicker";
 import { useText } from "@openbot/ui/text";
@@ -62,7 +63,8 @@ export function SetupProviderStatus(props: SetupProviderStatusProps) {
     }
   };
   const actionLabel = () => {
-    if (props.option.state === "outdated" && !props.error) return t("onboarding.provider.update");
+    if (props.option.state === "outdated" && !props.error && !isInstallerProvider(props.option.id))
+      return t("onboarding.provider.update");
     return phase() === "failed" ? t("common.retry") : t("provider.action.signIn");
   };
   const actionShown = () => (phase() === "sign-in" || phase() === "failed") && Boolean(props.onAction);

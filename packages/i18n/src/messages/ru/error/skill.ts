@@ -3,9 +3,9 @@ import type { messages as source } from "../../en/error/skill";
 
 export const messages = {
   "error.skill.symlinks": "В пакетах навыков не может быть символических ссылок.",
-  "error.skill.expandedTooLarge": "Распакованный навык должен занимать меньше 10 МБ.",
+  "error.skill.expandedTooLarge": "Распакованный навык должен занимать меньше {limit} МБ.",
   "error.skill.irregularEntry": "В пакетах навыков могут быть только обычные файлы и папки.",
-  "error.skill.packageTooLarge": "Пакет навыка должен занимать меньше 10 МБ.",
+  "error.skill.packageTooLarge": "Пакет навыка должен занимать меньше {limit} МБ.",
   "error.skill.missingSkillFile": "В корне пакета навыка должен быть файл SKILL.md.",
   "error.skill.frontmatterMissing": "SKILL.md должен начинаться с YAML-заголовка.",
   "error.skill.metadataInvalid": "Метаданные SKILL.md недопустимы.",
@@ -40,6 +40,7 @@ export const messages = {
   "error.skill.chooseLocalAgent": "Сперва выберите локального агента.",
   "error.skill.localLibraryUnavailable": "Локальная библиотека навыков недоступна.",
   "error.skill.lockInvalid": "Запись об установленном навыке недопустима. Она оставлена без изменений.",
+  "error.skill.recordDamaged": "Запись об установке этого навыка повреждена. Восстановите навык или удалите его.",
   "error.skill.installPathSymlink": "В путях установки навыков не может быть символических ссылок.",
   "error.skill.duplicateSlug": 'Два навыка называются "{slug}". Переименуйте один из них, прежде чем публиковать.',
   "error.skill.publishNeedsRepair": "У {name} есть локальные изменения, или его нужно восстановить перед публикацией.",

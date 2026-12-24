@@ -159,6 +159,11 @@ export function MobileChatView({
     [conversation?.references, memberId, accountUserId],
   );
   const tasks = useOpenAgentTasks(agent.serverId, agent.id);
+  const continuedAnswerIds = tasks.flatMap((task) => task.continuedAnswerId ?? []).join("\n");
+  const stillWorkingMessageIds = useMemo(
+    () => new Set(continuedAnswerIds ? continuedAnswerIds.split("\n") : []),
+    [continuedAnswerIds],
+  );
   const threadMenu = useChatThreadMenu(agent, MAIN_THREAD_ID);
   const contextMeter = useComposerContextMeter({ serverId: agent.serverId, agentId: agent.id });
   const pins = useMessagePins(agent.serverId, agent.id);
@@ -247,13 +252,10 @@ export function MobileChatView({
   );
   const [historyLoadFailed, setHistoryLoadFailed] = useState(false);
   const [catchingUp, setCatchingUp] = useState(false);
-  const [focus, setFocus] = useState<{ messageId: string; loaded: boolean; unread: boolean } | null>(() =>
-    focusMessageId
-      ? { messageId: focusMessageId, loaded: false, unread: false }
-      : firstUnreadMessageId
-        ? { messageId: firstUnreadMessageId, loaded: false, unread: true }
-        : null,
-  );
+  const [focus, setFocus] = useState<{ messageId: string; loaded: boolean; unread: boolean } | null>(() => {
+    const messageId = focusMessageId ?? firstUnreadMessageId;
+    return messageId ? { messageId, loaded: false, unread: !focusMessageId } : null;
+  });
   const focusRef = useRef(focus);
   focusRef.current = focus;
   const focusEnded = useRef(false);
@@ -569,6 +571,7 @@ export function MobileChatView({
       markUnreadMessageIds={markUnreadMessageIds}
       togglePin={pins.enabled ? togglePin : undefined}
       pinnedMessageIds={pinnedMessageIds}
+      stillWorkingMessageIds={stillWorkingMessageIds}
       unreadLineMessageIds={unreadLineMessageIds}
       sendToChannel={sendToChannel}
       questionForm={questionForm}
@@ -589,9 +592,9 @@ export function MobileChatView({
       olderLoading={conversation?.olderLoading ?? false}
       olderError={conversation?.olderError ?? false}
       loadOlder={loadOlder}
-      focusMessageId={focus && (!focus.unread || focus.loaded) ? focus.messageId : null}
+      focusMessageId={focus?.messageId ?? null}
       focusUnread={focus?.unread ?? false}
-      holdOpening={online && Boolean(canPlaceFocus)}
+      focusPending={Boolean(focus) && !canPlaceFocus}
       catchingUp={catchingUp}
       onFocusPlaced={clearFocus}
       detached={detached}

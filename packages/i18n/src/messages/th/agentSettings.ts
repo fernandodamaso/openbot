@@ -80,8 +80,13 @@ export const messages = {
   "agentSettings.backupModels.valueCount": { other: "{mode} · {count}" },
   "agentSettings.backupModels.intro": "เมื่อ {model} ถึงขีดจำกัดการใช้งานก่อนที่ {name} จะเริ่มเขียน {name} จะถามคุณว่าจะใช้โมเดลใด",
   "agentSettings.backupModels.introAutomatic":
-    "เมื่อ {model} ถึงขีดจำกัดการใช้งานหรือขีดจำกัดค่าใช้จ่าย {name} จะเปลี่ยนไปใช้โมเดลแรกที่ใช้ได้ตามลำดับ {name} จะเปลี่ยนด้วยเมื่อ {model} ล้มเหลวเพราะข้อผิดพลาดจากผู้ให้บริการก่อนที่ {name} จะเริ่มเขียน",
+    "เมื่อ {model} ถึงขีดจำกัดการใช้งานหรือขีดจำกัดค่าใช้จ่าย {name} จะเปลี่ยนไปใช้โมเดลแรกที่ใช้ได้ตามลำดับ {name} อาจเปลี่ยนด้วยเมื่อ {model} ล้มเหลวเพราะข้อผิดพลาดจากผู้ให้บริการ",
+  "agentSettings.backupModels.introLowUsage":
+    "เมื่อ {model} เหลือขีดจำกัดการใช้งาน {percent} หรือน้อยกว่า {name} จะเริ่มข้อความถัดไปด้วยโมเดลแรกที่ใช้ได้ตามลำดับ และจะกลับไปใช้ {model} หลังจากรีเซ็ต {name} อาจเปลี่ยนด้วยเมื่อ {model} ล้มเหลวเพราะข้อผิดพลาดจากผู้ให้บริการ",
   "agentSettings.backupModels.ask": "ถามก่อนเปลี่ยน",
+  "agentSettings.backupModels.switchAt": "เปลี่ยนเมื่อ",
+  "agentSettings.backupModels.switchAtLimit": "ถึงขีดจำกัด",
+  "agentSettings.backupModels.switchAtPercent": "เหลือ {percent}",
   "agentSettings.backupModels.order": "ลำดับ",
   "agentSettings.backupModels.listLabel": "โมเดลสำรองตามลำดับ",
   "agentSettings.backupModels.position": "โมเดลสำรอง {position}",
@@ -177,8 +182,7 @@ export const messages = {
   "agentSettings.busyMessage.steerUnsupported": "{provider} ปรับทิศทางรอบที่กำลังทำงานไม่ได้ ข้อความที่ส่งขณะทำงานจะรอในคิว",
   "agentSettings.notificationLevel.title": "แจ้งเตือนฉัน",
   "agentSettings.notificationLevel.server": "ค่าเริ่มต้นของเซิร์ฟเวอร์ ({level})",
-  "agentSettings.notificationLevel.note":
-    "ตัวเลือกนี้ใช้กับคุณเท่านั้นและมีผลกับทุกอุปกรณ์ของคุณ เมื่อเซิร์ฟเวอร์ปิดเสียงหรือตั้งเป็น ไม่แจ้งเตือน เอเจนต์นี้ก็จะเงียบด้วย",
+  "agentSettings.notificationLevel.note": "ตัวเลือกนี้ใช้กับคุณเท่านั้นและมีผลกับทุกอุปกรณ์ของคุณ",
   "agentSettings.newChat.title": "แชทใหม่",
   "agentSettings.newChat.description":
     "เอเจนต์จะเริ่มต้นใหม่ในแชทหลักและยังค้นดูข้อความเดิมได้เมื่อจำเป็น เธรดย่อยและการตั้งค่าของเอเจนต์ยังคงเดิม",
@@ -209,7 +213,7 @@ export const messages = {
   "agentSettings.fullAccess.askConfirm": "ใช้ ถามก่อน",
   "agentSettings.links.usage": "การใช้งาน",
   "agentSettings.links.apps": "แอป",
-  "agentSettings.links.appsScope": "ทุกเอเจนต์",
+  "agentSettings.links.appsCount": { other: "{used} จาก {count} แอป" },
   "agentSettings.links.memories": "ความจำ",
   "agentSettings.links.memoriesCount": { other: "บันทึกแล้ว {count} รายการ" },
   "agentSettings.links.skills": "สกิล",
@@ -224,7 +228,10 @@ export const messages = {
   "agentSettings.checkIn.failed": "เปลี่ยนการตรวจสอบไม่ได้ ลองอีกครั้ง",
   "agentSettings.runtime.workspaceNote":
     "เฉพาะเวิร์กสเปซ จะจำกัดการเขียนไว้ที่เวิร์กสเปซของเอเจนต์นี้ โฟลเดอร์ที่แชร์ และโฟลเดอร์ชั่วคราว การอ่านและเครือข่ายยังใช้ได้",
-  "agentSettings.runtime.workspaceEnforcedCommand": "คำสั่งที่ต้องเขียนภายนอกจะถามคุณก่อน",
+  "agentSettings.runtime.workspaceNoteClaude":
+    "เฉพาะเวิร์กสเปซ จะจำกัดการเขียนไว้ที่เวิร์กสเปซของเอเจนต์นี้ โฟลเดอร์ที่แชร์ และโฟลเดอร์ชั่วคราว การอ่านยังใช้ได้ แต่คำสั่งเชื่อมต่อกับคอมพิวเตอร์เครื่องอื่นโดยตรงไม่ได้ เช่น ผ่าน ssh หรือกับฐานข้อมูล สำหรับการเชื่อมต่อเหล่านี้ ให้เลือก “เข้าถึงเต็มรูปแบบ”",
+  "agentSettings.runtime.workspaceEnforcedCommand":
+    "คำสั่งที่ต้องเขียนภายนอก หรือต้องใช้ GPU บน Mac จะถามคุณก่อน หากคุณยอมรับ จะมีเพียงคำสั่งนั้นที่ทำงานนอกแซนด์บ็อกซ์",
   "agentSettings.runtime.workspaceEnforcedClaude": "การแก้ไขไฟล์ภายนอกจะถามคุณก่อน คำสั่งเขียนภายนอกไม่ได้",
   "agentSettings.runtime.workspaceUnlimited": "ควบคุมคอมพิวเตอร์และเบราว์เซอร์ OpenBot ไม่ถูกจำกัด คุณปิดควบคุมคอมพิวเตอร์ได้ด้านล่าง",
   "agentSettings.computerUse.title": "ควบคุมคอมพิวเตอร์",

@@ -140,7 +140,7 @@ export const messages = {
   "provider.picker.endpointModelsInCustom": "{name} menjalankan endpoint khusus Anda. Modelnya ada di tab Khusus.",
   "provider.picker.showCustomModels": "Tampilkan model",
   "provider.picker.museNoModels":
-    "Muse tidak mengirim model untuk akun ini. Muse mungkin tidak tersedia di negara tempat agen ini berjalan. Pilih model dari penyedia lain.",
+    "Muse Code tidak mengirim model untuk akun ini. Muse Code mungkin tidak tersedia di negara tempat agen ini berjalan. Pilih model dari penyedia lain.",
   "provider.picker.customEmpty":
     "Tambahkan endpoint yang kompatibel dengan OpenAI, berupa server model di komputer ini atau layanan apa pun dengan URL dasar dan kunci.",
   "provider.picker.customPending":
@@ -153,6 +153,7 @@ export const messages = {
   "provider.picker.usageLimitResets": "{limit} · Direset {time}",
   "provider.picker.usageLimitLabel": "{name}, batas penggunaan tercapai",
   "provider.picker.usageLimitResetsLabel": "{name}, batas penggunaan tercapai, direset {time}",
+  "provider.picker.thinking": "Berpikir",
   "provider.picker.effort": "Upaya",
   "provider.picker.effortLabel": "Tingkat upaya penalaran agen",
   "provider.picker.effortFixed": "{effort}, ditetapkan oleh {provider}",
@@ -182,8 +183,8 @@ export const messages = {
   "provider.effort.max": "Max",
   "provider.effort.ultra": "Ultra",
   "provider.effort.persistent": "Persisten",
-  "provider.museKey.title": "Kunci API Meta untuk Muse",
-  "provider.museKey.description": "Simpan kunci API Meta di host atau gunakan CLI Muse untuk masuk.",
+  "provider.museKey.title": "Kunci API Meta untuk Muse Code",
+  "provider.museKey.description": "Simpan kunci API Meta di host atau gunakan CLI Muse Code untuk masuk.",
   "provider.museKey.label": "Kunci API Meta",
   "provider.geminiKey.title": "Kunci API Gemini",
   "provider.geminiKey.description":
@@ -311,6 +312,9 @@ export const messages = {
   "provider.settings.noMatch": "Tidak ada penyedia yang cocok dengan “{query}”.",
   "provider.settings.noConnectedMatch": "Tidak ada penyedia terhubung yang cocok dengan “{query}”.",
   "provider.settings.defaultHint": "Agen baru mulai dengan penyedia ini.",
+  "provider.settings.defaultModel": "Model bawaan",
+  "provider.settings.defaultModelHint": "Agen baru mulai dengan model ini.",
+  "provider.settings.useRecommended": "Pakai yang disarankan",
   "provider.settings.accountsWaiting": { other: "{accounts} · {count} perlu masuk" },
   "provider.settings.badge.signIn": "Masuk",
   "provider.settings.badge.error": "Kesalahan",
@@ -357,7 +361,7 @@ export const messages = {
     "Atau gunakan kunci API Anthropic. Kunci ini berfungsi tanpa paket Claude. Anthropic membebankan biaya setiap permintaan ke kunci tersebut.",
   "provider.settings.claudePlanHint": "Masuk ke Claude memerlukan paket Claude yang mencakup Claude Code.",
   "provider.settings.museKeyInUse":
-    "Muse menggunakan kunci ini, bukan data masuk Anda. Untuk menggunakan data masuk Anda, hapus kunci.",
+    "Muse Code menggunakan kunci ini, bukan data masuk Anda. Untuk menggunakan data masuk Anda, hapus kunci.",
   "provider.settings.addKey": "Tambahkan kunci",
   "provider.settings.changeKey": "Ganti kunci",
   "provider.settings.runtime": "Runtime",
@@ -454,8 +458,7 @@ export const messages = {
   "provider.settings.deleteTitle": "Hapus {name}",
   "provider.settings.deleteOn":
     "Menonaktifkan {name} dan menghapus CLI yang diunduh OpenBot. Akun, data masuk, dan agen tetap ada.",
-  "provider.settings.deleteOff":
-    "Menghapus CLI yang diunduh OpenBot untuk {name} ({size}). Akun, data masuk, dan agen tetap ada.",
+  "provider.settings.deleteOff": "Menghapus CLI yang diunduh OpenBot ({size}). Akun, data masuk, dan agen tetap ada.",
   "provider.settings.removeDownloadFailed": "Gagal menghapus unduhan.",
   "provider.settings.endpoints": "Endpoint",
   "provider.settings.noEndpoints": "Tidak ada endpoint.",

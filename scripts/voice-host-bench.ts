@@ -198,7 +198,7 @@ async function benchTranscription(
       addonPath: join(RUNTIME, VOICE_RUNTIME_ADDON),
       modelDirectory: MODEL_DIRECTORIES[modelId],
       engine: MODEL_ENGINES[modelId],
-      language: "",
+      language: MODEL_ENGINES[modelId] === "cohere-transcribe" ? "en" : "",
       leadingSilenceSamples: 0,
       numThreads,
       sessionConfig,

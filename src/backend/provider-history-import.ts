@@ -7,13 +7,14 @@ import {
 } from "@openbot/contracts/ipc";
 import { Duration, Effect } from "effect";
 import { generatedMediaKind } from "./agent/image-generation";
-import { TOOL_VIEW_NOTE_ID_PREFIX } from "./agent/prompts";
+import { isHostNoteId } from "./agent/prompts";
 import {
   isFillerAnswer,
   isNoResponseRequestedAnswer,
   isNoUpdateAnswer,
   isNoUpdateToolCall,
   isRoutineNoUpdateLookalike,
+  isRoutinePlaceholderAnswer,
   isTextAnswer,
   keptQuietAnswer,
   quietNarration,
@@ -298,9 +299,13 @@ function importCompletedTurn(
     const answers = yield* routineTurnAnswers(input, fragment.turnId);
     const routine = fragment.status === undefined || fragment.status === "completed" ? answers.routine : "none";
     const routineKeep = routine === "none" ? null : keptRoutineMessage(routine, input.provider);
-    const keep = answers.teammateUpdatesOnly
+    const routineRun = routine !== "none" && answers.routinesOnly;
+    const hidesNoResponse =
+      answers.teammateUpdatesOnly || routineRun || (yield* providerSync(() => selfStartedClaudeTurn(input, fragment)));
+    const withoutPlaceholder = withoutAnswer(routineRun ? isRoutinePlaceholderAnswer : isNoResponseRequestedAnswer);
+    const keep = hidesNoResponse
       ? (message: ConversationMessage) =>
-          (routineKeep === null ? [message] : routineKeep(message)).flatMap(withoutNoResponseRequested)
+          (routineKeep === null ? [message] : routineKeep(message)).flatMap(withoutPlaceholder)
       : routineKeep;
     const liveTurnId =
       fragment.liveTurnId ??
@@ -437,6 +442,7 @@ function answerFlags() {
   let marker = false;
   let report = false;
   let filler = false;
+  let noResponse = false;
   let similar = false;
   let similarFiller = false;
   return {
@@ -447,14 +453,15 @@ function answerFlags() {
       else if (isRoutineNoUpdateLookalike(item.text)) {
         if (isFillerAnswer(item.text)) similarFiller = true;
         else similar = true;
-      } else if (isFillerAnswer(item.text)) filler = true;
+      } else if (isNoResponseRequestedAnswer(item.text)) noResponse = true;
+      else if (isFillerAnswer(item.text)) filler = true;
       else report = true;
     },
     summary(routinesOnly: boolean) {
       return {
-        signaled: marker || similar || similarFiller,
+        signaled: marker || similar || similarFiller || (routinesOnly && noResponse),
         reported: report || (!routinesOnly && similar),
-        filler: filler || (!routinesOnly && similarFiller),
+        filler: filler || (!routinesOnly && (similarFiller || noResponse)),
       };
     },
   };
@@ -463,6 +470,7 @@ function answerFlags() {
 interface TurnAnswers {
   readonly routine: RoutineTurnAnswers;
   readonly teammateUpdatesOnly: boolean;
+  readonly routinesOnly: boolean;
 }
 
 function routineTurnAnswers(
@@ -487,12 +495,13 @@ function routineTurnAnswers(
     const turnAnswers = (routine: RoutineTurnAnswers): TurnAnswers => ({
       routine,
       teammateUpdatesOnly: teammateUpdates && prompts > 0,
+      routinesOnly: routineOnly && !failureReported,
     });
     const query = { sessionId: input.sessionId, turnId, afterIndex: -1, limit: TURN_PAGE_SIZE };
     for (;;) {
       const rows = yield* providerSync(() => input.database.stagedProviderHistoryItems(query));
       for (const { item } of rows) {
-        if (item.type === "userMessage" && item.clientId?.startsWith(TOOL_VIEW_NOTE_ID_PREFIX)) continue;
+        if (item.type === "userMessage" && item.clientId && isHostNoteId(item.clientId)) continue;
         if (item.type === "userMessage" && typeof item.clientId === "string") {
           const delivery = input.findDelivery(item.clientId)?.delivery;
           prompts += 1;
@@ -524,7 +533,7 @@ function routineTurnAnswers(
             continue;
           }
           foundDelivery = true;
-          requestsOnly &&= teammateRequest(delivery);
+          requestsOnly &&= teammateRequest(delivery, followsUpOwnAnswer);
           routineOnly &&= delivery?.sender.kind === "routine";
           replied &&= delivery !== undefined && input.requestReplied?.(delivery.id) === true;
           if (delivery?.status === "completed" && delivery.error !== null) failureReported = true;
@@ -554,10 +563,21 @@ function routineTurnAnswers(
   });
 }
 
-function withoutNoResponseRequested(message: ConversationMessage): ConversationMessage[] {
-  return message.author === "assistant" && isTextAnswer(message) && isNoResponseRequestedAnswer(message.text)
-    ? []
-    : [message];
+function selfStartedClaudeTurn(input: ProviderHistoryImportInput, fragment: ProviderHistoryFragment): boolean {
+  if (input.provider !== "claude" || fragment.liveTurnId === undefined) return false;
+  const row = input.database.connection
+    .prepare(
+      `SELECT 1 AS found FROM projection_thread_messages
+       WHERE thread_id = ? AND turn_id = ? AND author IN ('user', 'agent')
+       LIMIT 1`,
+    )
+    .get(input.publicThreadId, fragment.liveTurnId);
+  return row === undefined;
+}
+
+function withoutAnswer(hidden: (text: string) => boolean) {
+  return (message: ConversationMessage): ConversationMessage[] =>
+    message.author === "assistant" && isTextAnswer(message) && hidden(message.text) ? [] : [message];
 }
 
 function storedTurnReport(input: ProviderHistoryImportInput, turnId: string): boolean {

@@ -141,10 +141,6 @@ export function consumeAppSetup(nav: MarketplaceNavigation, id: string): void {
   });
 }
 
-export function isMarketplaceTab(value: string): value is MarketplaceTab {
-  return value === "apps" || value === "agents" || value === "skills";
-}
-
 export function serverAddress(server: McpServerConfig): string {
   if (server.transport === "stdio") return server.command;
   try {

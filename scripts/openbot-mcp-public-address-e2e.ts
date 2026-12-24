@@ -252,6 +252,7 @@ function startHost() {
       listAgents: () => Array.from({ length: 60 }, (_, index) => agent(index)),
       taskWaitsForPerson: () => false,
       listQueue: () => ({ deliveries: [] }),
+      isDeletingAgent: () => false,
     }),
     mailbox: stub({ deliveriesForMember: () => [], getDelivery: () => null }),
     turnAnswer: () => null,
@@ -259,6 +260,7 @@ function startHost() {
     savePeer: () => Effect.succeed([]),
     removeServer: () => Effect.succeed([]),
     listServers: () => [],
+    checkLink: () => Effect.succeed(null),
     linkRequest: () => Effect.succeed({ status: 502, body: "" }),
     publicAddress: {
       available: () => hosted,

@@ -195,6 +195,7 @@ async function scheduledRun(fixture: Fixture, routine: Routine): Promise<Routine
 function assertSkipped(run: RoutineRun): void {
   assert.equal(run.deliveryId, null, "A skipped run sends nothing to the agent.");
   assert.equal(run.status, "succeeded", "A skipped run ends as succeeded.");
+  assert.equal(run.quiet, true, "History marks a skipped run as nothing new.");
 }
 
 function assertWoke(run: RoutineRun): void {
@@ -334,6 +335,7 @@ async function refusePathNames(): Promise<CaseDetails> {
         },
         fixture.agentId,
         () => false,
+        () => "not_person",
       ),
     );
     assert.ok(result && JSON.stringify(result).includes("scripts"), "The agent tool refuses a path.");
@@ -362,6 +364,7 @@ async function agentToolSetsAndRemoves(): Promise<CaseDetails> {
           },
           fixture.agentId,
           () => false,
+          () => "not_person",
         ),
       );
     await update("feed-check.sh");
@@ -409,6 +412,7 @@ async function otherAgentCannotSetScript(): Promise<CaseDetails> {
           },
           other.id,
           () => false,
+          () => "not_person",
         ),
       );
     const updated = await call("update_routine", {

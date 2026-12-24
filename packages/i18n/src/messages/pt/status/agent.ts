@@ -4,6 +4,7 @@ import type { messages as source } from "../../en/status/agent";
 export const messages = {
   "status.agent.followUpsFailedTitle": "Corrigir as verificações de {pull}",
   "status.agent.followUpsFailedReason": "Uma verificação do GitHub falhou no último commit.",
+  "status.agent.followUpsMeetingReason": "Com {people}",
   "status.agent.mcpToolApproval": "Usar o app {app}: {tool}",
   "status.agent.mcpConsentAllowOnce": "Permitir uma vez",
   "status.agent.mcpConsentAllowOnceDetail": "Permitir esta solicitação de {name}.",
@@ -18,6 +19,9 @@ export const messages = {
   "status.agent.modelSwitchedForLimit": "Limite de uso atingido. O modelo mudou para {model}.",
   "status.agent.modelSwitchedForLimitStartedWork":
     "Limite de uso atingido depois que o trabalho começou. O trabalho continuou em {model}, o primeiro modelo disponível na ordem dos modelos de reserva.",
+  "status.agent.modelSwitchedForLowUsage":
+    "{previous} tem {percent}% de uso ou menos restante. O modelo mudou para {model}.",
+  "status.agent.modelReturnedWithoutBackup": "Nenhum modelo reserva está pronto. O modelo voltou para {model}.",
   "status.agent.modelReturnedAfterLimit": "O limite de uso terminou. O modelo voltou para {model}.",
   "status.agent.modelTriedAfterLimit":
     "O modelo voltou para {model} para tentar de novo. O provedor não mostrou se o limite de uso terminou.",
@@ -30,7 +34,9 @@ export const messages = {
     "Pulada: a última execução espera capacidade livre no computador que executa o OpenBot",
   "status.agent.routineSkippedRunWaitsProvider": "Pulada: a última execução espera o provedor iniciar",
   "status.agent.routineSkippedUsageLimit": "Pulada: o limite de uso foi atingido",
+  "status.agent.routineSkippedNotRunning": "Pulada: o OpenBot não estava em execução",
   "status.agent.modelSwitchedForError": "Erro do provedor. O modelo mudou para {model}.",
+  "status.agent.modelSwitchedForNoAnswer": "{previous} encerrou o turno sem resposta. O modelo mudou para {model}.",
   "status.agent.modelSwitchedForSpentBalance":
     "{previous} ficou sem créditos. Trocado para {model}. Para usá-lo de novo, adicione créditos e depois selecione-o.",
   "status.agent.modelSwitchedForNoLicense":
@@ -62,6 +68,11 @@ export const messages = {
   "status.agent.screenCaptureWindow": "Capturar a janela {name} e enviar a imagem ao modelo do agente.",
   "status.agent.screenCaptureRegion":
     "Capturar a área da tela em {x}, {y}, {width} × {height} pontos e enviar a imagem ao modelo do agente.",
+  "status.agent.vaultCardPayment":
+    "Pagar {amount} a {site} com o cartão salvo {card}: {item}. Depois da sua aprovação, os agentes podem usar este cartão neste site dentro dos limites do cartão. Remova o site em Configurações de servidor > Vault.",
+  "status.agent.vaultCardFillNoAmount":
+    "Preencher o cartão salvo {card} em {site}. A página não mostra nenhum valor. Depois da sua aprovação, os agentes podem usar este cartão neste site dentro dos limites do cartão. Remova o site em Configurações de servidor > Vault.",
+  "status.agent.vaultCardUsed": "Cartão {card} preenchido em {site} para {amount}: {item}",
   "status.agent.solveSecurityCheck":
     "Permitir que este agente resolva as verificações de segurança (CAPTCHAs) de {site}. Depois da sua aprovação, ele também fará isso em tarefas e rotinas futuras. Para interromper, exclua a memória de {site} nas configurações do agente. Recuse para resolver esta verificação por conta própria.",
   "status.agent.reportProblem":
@@ -71,6 +82,10 @@ export const messages = {
   "status.agent.sendIdea": "Isto vira uma issue pública no GitHub. Seu nome não aparece.",
   "status.agent.feedbackRecentErrors": "Erros recentes no chat:",
   "status.agent.feedbackSameAs": "Adiciona à issue #{issue}",
+  "status.agent.feedbackKnown": "Enviado para a equipe do OpenBot: {title}\nJá relatado",
+  "status.agent.feedbackKnownIssue": "Enviado para a equipe do OpenBot: {title}\nJá acompanhado na issue #{issue}",
+  "status.agent.feedbackDone": "Enviado para a equipe do OpenBot: {title}\nPronto",
+  "status.agent.feedbackDoneVersion": "Enviado para a equipe do OpenBot: {title}\nPronto no OpenBot {version}",
   "status.agent.feedbackSent": "Enviado para a equipe do OpenBot: {title}",
   "status.agent.feedbackWithdrawn": "Removido do GitHub: {title}",
   "status.agent.feedbackWithdrawCommand": "Remover o relato #{issue} do GitHub",
@@ -96,6 +111,11 @@ export const messages = {
   "status.agent.workflowDelete":
     "Excluir o fluxo de trabalho {title} com suas execuções e versões. Suas etapas abertas param.",
   "status.agent.deleteAgents": "Excluir {agents} com seus chats e arquivos. Não é possível desfazer.",
+  "status.agent.deleteAgentsWithProviderHistory":
+    "Excluir {agents} com seus chats, arquivos e histórico do provedor. O Codex só arquiva os chats dele, e parte do histórico do provedor pode ficar. Não é possível desfazer.",
+  "status.agent.skillReplaceEdits":
+    "Substituir a habilidade {skill} pela v{version}? Suas edições em {files} serão perdidas.",
+  "status.agent.skillRemoveEdits": "Remover a habilidade {skill}? Suas edições em {files} serão perdidas.",
   "status.agent.nearSignatureReceived": "O OpenBot recebeu a assinatura. Você pode fechar esta aba.",
   "status.agent.nearSignatureUnknown": "O OpenBot não está aguardando esta assinatura. Comece de novo no OpenBot.",
   "status.agent.nearPayment": "Pagar {amount} {symbol} para {recipient} pela carteira cripto, para {domain}: {reason}",
@@ -117,6 +137,21 @@ export const messages = {
   "status.agent.nearSummaryUnfreeze": "Os agentes podem pagar por esta carteira de novo, dentro das suas regras.",
   "status.agent.screenCaptureProgress": "Pedindo para capturar a tela…",
   "status.agent.screenCaptureReviewing": "Analisando a captura de tela…",
+  "status.agent.meetSearchNotConnected":
+    "Não consegui pesquisar na web. A pesquisa na web em chamadas precisa do ChatGPT. Conecte ou ative em Configurações de servidor → Provedores.",
+  "status.agent.meetSearchUsageLimit":
+    "Não consegui pesquisar na web. A conta do ChatGPT atingiu seu limite de uso. Peça de novo quando o limite for redefinido.",
+  "status.agent.meetSearchBusy":
+    "Não consegui pesquisar na web. Há pesquisas demais em andamento. Peça de novo em um minuto.",
+  "status.agent.meetSearchFailed":
+    "A pesquisa na web não terminou. Peça de novo. Se falhar outra vez, verifique o ChatGPT em Configurações de servidor → Provedores.",
+  "status.agent.meetStepCamera": "Preparando a câmera do avatar.",
+  "status.agent.meetStepOpen": "Abrindo a reunião.",
+  "status.agent.meetStepName": "Inserindo o nome de convidado {guest}.",
+  "status.agent.meetStepRequest": "Solicitando acesso ao Google Meet como {guest}.",
+  "status.agent.meetNotStarted": "A chamada do Google Meet não começou. Tente novamente em alguns minutos.",
+  "status.agent.meetStoppedAt": "O Google Meet parou nesta etapa: {detail}",
+  "status.agent.meetStoppedWaiting": "O Google Meet parou enquanto {guest} aguardava para participar.",
   "status.agent.browserOpening": "Abrindo uma página da web…",
   "status.agent.browserReading": "Lendo a página da web…",
   "status.agent.browserClicking": "Clicando na página da web…",
@@ -134,6 +169,7 @@ export const messages = {
   "status.agent.skillUsing": "Usando a habilidade {name}…",
   "status.agent.backdropSetting": "Mudando o fundo…",
   "status.agent.dashboardUpdating": "Atualizando o Painel…",
+  "status.agent.followUpsUpdating": "Verificando a Proatividade…",
   "status.agent.widgetUpdating": "Atualizando um widget da tela de início…",
   "status.agent.skillReading": "Lendo uma habilidade…",
   "status.agent.toolStepFailed":
@@ -168,7 +204,9 @@ export const messages = {
   "status.agent.memoryChangesWithConflicts":
     "Memórias: {saved} salvas, {updated} atualizadas, {forgotten} esquecidas, {notChanged} não alteradas porque outro tópico as alterou antes.",
   "status.agent.mcpToolCall": "Executar a ferramenta {tool} do servidor MCP {name}.",
+  "status.agent.teammateAnswered": "{name} respondeu a esta pergunta.",
   "status.agent.uiBlockClosedByMessage": "Fechado por uma nova mensagem",
+  "status.agent.emailClosedByMessage": "O e-mail não foi enviado. Fechado por uma nova mensagem.",
   "status.agent.apiKeyScope.label": "Salvar para",
   "status.agent.apiKeyScope.vault": "Todos os agentes (Vault)",
   "status.agent.apiKeyScope.agent": "Apenas este agente",
@@ -193,6 +231,12 @@ export const messages = {
   "status.agent.compactionContinues": "A conexão parou enquanto o agente compactava o contexto. O agente continua.",
   "status.agent.providerExitContinues": "O agente parou antes de terminar a resposta. O agente continua.",
   "status.agent.branchTitle": "Chat ramificado",
+  "status.agent.archiveThreads.title": {
+    one: "Arquivar {count} tópico concluído?",
+    other: "Arquivar {count} tópicos concluídos?",
+  },
+  "status.agent.archiveThreads.archive": "Arquivar",
+  "status.agent.archiveThreads.stillOpen": "Ainda abertos, porque estão em uso de novo: {threads}",
   "status.agent.gmailSend.title": "Enviar este e-mail?",
   "status.agent.gmailSend.from": "De",
   "status.agent.gmailSend.to": "Para",

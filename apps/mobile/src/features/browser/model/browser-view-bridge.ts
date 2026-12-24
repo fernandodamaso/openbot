@@ -32,6 +32,7 @@ export type BrowserViewBridgeOpen = {
   viewport: { width: number; height: number } | null;
   pageCopy: boolean;
   dialog: boolean;
+  fileChooser: boolean;
 };
 
 export type BrowserViewBridgeCommand =
@@ -70,6 +71,7 @@ export function createBrowserViewBridge(
       viewport: view?.options.viewport ?? null,
       pageCopy: view?.options.pageCopy ?? false,
       dialog: view?.options.dialog ?? false,
+      fileChooser: view?.options.fileChooser ?? false,
     }),
   );
 
@@ -180,6 +182,7 @@ export function createBrowserViewBridge(
           viewport: pageSize(value.viewport),
           pageCopy: value.pageCopy === true,
           dialog: value.dialog === true,
+          fileChooser: value.fileChooser === true,
         });
       else if (value.type === "close") close(viewId);
       else if (value.type === "input" && Array.isArray(value.inputs)) input(viewId, value.inputs);

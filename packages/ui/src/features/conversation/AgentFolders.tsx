@@ -26,6 +26,7 @@ import {
 import { SettingsLinkGroup, SettingsLinkRow } from "@openbot/ui/components/SettingsPanel";
 import { createSignal, createStore, For, onSettled, Show } from "solid-js";
 import { useText } from "../../text";
+import { carriesFiles } from "./file-drag";
 
 export interface AgentFolderCalls {
   list: (agentId: string) => Promise<AgentFolderList>;
@@ -61,10 +62,6 @@ export function droppedFolders(transfer: DataTransfer | null): File[] | null {
     folders.push(file);
   }
   return folders.length > 0 ? folders : null;
-}
-
-export function carriesFiles(event: DragEvent): boolean {
-  return event.dataTransfer?.types.includes("Files") === true;
 }
 
 export function createAgentFolders(source: () => AgentFolderSource | undefined) {

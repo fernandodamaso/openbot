@@ -16,3 +16,14 @@ export function toolCallIdempotencyKey({
   const fingerprint = createHash("sha256").update(source, "utf8").digest("hex");
   return [fingerprint, turnId, "tool-call"].join(":");
 }
+
+export function messageSendIdempotencyKey(
+  params: { threadId: string; turnId: string; tool: string },
+  senderAgentId: string,
+  content: unknown,
+): string {
+  const digest = createHash("sha256")
+    .update(JSON.stringify([params.threadId, params.turnId, params.tool, senderAgentId, content]))
+    .digest("hex");
+  return `${digest}:${params.turnId}:message-send`;
+}

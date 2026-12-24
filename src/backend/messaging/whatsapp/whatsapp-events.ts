@@ -40,6 +40,24 @@ const DECLINE_TEXT = /^(2|deny|no)$/iu;
 const CONTACT_LIMIT = 20;
 const CONTACT_PHONE_LIMIT = 5;
 const CONTACT_FIELD_LIMIT = 128;
+const WRAPPER_DEPTH = 5;
+const UNREADABLE_TEXT = "[A WhatsApp message that OpenBot cannot read]";
+const SILENT_KINDS: ReadonlySet<string> = new Set([
+  "messageContextInfo",
+  "senderKeyDistributionMessage",
+  "fastRatchetKeySenderKeyDistributionMessage",
+  "albumMessage",
+  "secretEncryptedMessage",
+  "messageHistoryBundle",
+  "reactionMessage",
+  "encReactionMessage",
+  "pollUpdateMessage",
+  "encEventResponseMessage",
+  "keepInChatMessage",
+  "pinInChatMessage",
+  "messageHistoryNotice",
+  "callLogMesssage",
+]);
 
 export interface WhatsAppIdentity {
   number: string;
@@ -100,7 +118,7 @@ export async function whatsAppInbound(
   if ((key.fromMe && context.isOwnPost(id)) || isFailureNoticeId(id)) return null;
   const age = context.now - sentAt(message);
   if (age > WHATSAPP_HISTORY_KEEP_MS) return null;
-  const content = normalizeMessageContent(message.message);
+  const content = openedContent(message.message);
   if (!content || content.reactionMessage) return null;
   const protocol = content.protocolMessage;
   if (protocol && !savedChange(protocol)) return null;
@@ -171,9 +189,20 @@ export async function whatsAppInbound(
     );
   if (isSelfChat && customStatus) return null;
   if (isSelfChat && isOtherOpenBotPost(text)) return historyOnly ? null : { type: "otherOpenBot", chatJid };
-  context.chats.rememberKey(id, { fromMe: Boolean(key.fromMe), participant: key.participant ?? null, text });
+  const unreadable = !text && files.length === 0;
+  if (unreadable && contentKinds(content).length === 0) return null;
+  context.chats.rememberKey(id, {
+    chatJid,
+    fromMe: Boolean(key.fromMe),
+    participant: key.participant ?? null,
+    text,
+    media: files.length > 0,
+  });
   if (files[0])
-    context.chats.rememberMedia(files[0].id, business ? { ...message, message: mediaOf(business) } : message);
+    context.chats.rememberMedia(
+      files[0].id,
+      business ? { ...message, message: mediaOf(business) } : { ...message, message: content },
+    );
 
   const quotedThread = quotedId ? context.threadOf(quotedId) : null;
   const everyMessage = isGroup && answersEveryMessage(context.rules, chatJid);
@@ -210,12 +239,15 @@ export async function whatsAppInbound(
     threadKey,
     authorId,
     authorName: name,
-    text: (await historyText(text, mentioned, chatJid, context)) || files.map((file) => file.name).join(", "),
+    text:
+      (await historyText(text, mentioned, chatJid, context)) ||
+      files.map((file) => file.name).join(", ") ||
+      UNREADABLE_TEXT,
     sentAt: isoTime(message),
     ...(files.length ? { files } : {}),
   };
   const groupNotice = isGroup && !namesMe && files.length === 0 && (isWhatsAppGroupFailure(text) || customStatus);
-  if (historyOnly || groupNotice || (isGroup && !addressed && !quotedThread)) {
+  if (historyOnly || unreadable || groupNotice || (isGroup && !addressed && !quotedThread)) {
     context.chats.rememberMessage(remembered);
     return null;
   }
@@ -289,7 +321,7 @@ async function applyChange(
     context.chats.forgetMessage(chatJid, messageId, authorId);
     return;
   }
-  const edited = normalizeMessageContent(protocol.editedMessage);
+  const edited = openedContent(protocol.editedMessage);
   const shown = edited && (businessMessage(edited) ?? edited);
   const text = shown ? textOf(shown) : "";
   if (!shown || !text) return;
@@ -340,11 +372,33 @@ function mediaOf(content: BusinessMedia): proto.IMessage {
   return {};
 }
 
+function openedContent(message: proto.IMessage | null | undefined): proto.IMessage | undefined {
+  let content = normalizeMessageContent(message);
+  for (let depth = 0; content && depth < WRAPPER_DEPTH; depth++) {
+    const kinds = contentKinds(content);
+    const inner = kinds.length === 1 ? wrappedMessage(kinds[0]?.[1]) : null;
+    if (!inner) break;
+    content = normalizeMessageContent(inner);
+  }
+  return content;
+}
+
+function contentKinds(content: proto.IMessage): Array<[string, unknown]> {
+  return Object.entries(content).filter(([kind, value]) => value != null && !SILENT_KINDS.has(kind));
+}
+
+function wrappedMessage(value: unknown): proto.IMessage | null {
+  if (typeof value !== "object" || value === null || !("message" in value)) return null;
+  const inner = value.message;
+  return typeof inner === "object" && inner !== null ? inner : null;
+}
+
 function contextOf(content: proto.IMessage): proto.IContextInfo | null {
   return (
     content.extendedTextMessage?.contextInfo ??
     content.imageMessage?.contextInfo ??
     content.videoMessage?.contextInfo ??
+    content.ptvMessage?.contextInfo ??
     content.documentMessage?.contextInfo ??
     content.audioMessage?.contextInfo ??
     content.contactMessage?.contextInfo ??
@@ -355,13 +409,50 @@ function contextOf(content: proto.IMessage): proto.IContextInfo | null {
 
 function textOf(content: proto.IMessage): string {
   return (
-    content.conversation ??
-    content.extendedTextMessage?.text ??
-    content.imageMessage?.caption ??
-    content.videoMessage?.caption ??
-    content.documentMessage?.caption ??
-    contactsText(content)
-  ).trim();
+    (
+      content.conversation ??
+      content.extendedTextMessage?.text ??
+      content.imageMessage?.caption ??
+      content.videoMessage?.caption ??
+      content.ptvMessage?.caption ??
+      content.documentMessage?.caption ??
+      contactsText(content)
+    ).trim() || describedText(content)
+  );
+}
+
+function describedText(content: proto.IMessage): string {
+  const place = content.locationMessage;
+  if (place) return bracketed("Location", [place.name, place.address, coordinates(place)]);
+  const live = content.liveLocationMessage;
+  if (live) return bracketed("Live location", [live.caption, coordinates(live)]);
+  const poll =
+    content.pollCreationMessage ??
+    content.pollCreationMessageV2 ??
+    content.pollCreationMessageV3 ??
+    content.pollCreationMessageV5;
+  if (poll) {
+    const options = (poll.options ?? []).map((option) => oneLine(option.optionName)).filter(Boolean);
+    return bracketed("Poll", [poll.name, options.length ? `Options: ${options.join(", ")}` : null]);
+  }
+  return content.stickerMessage ? "[Sticker]" : "";
+}
+
+function coordinates(place: { degreesLatitude?: number | null; degreesLongitude?: number | null }): string | null {
+  const { degreesLatitude: latitude, degreesLongitude: longitude } = place;
+  return Number.isFinite(latitude) && Number.isFinite(longitude) ? `${latitude},${longitude}` : null;
+}
+
+function bracketed(kind: string, details: ReadonlyArray<string | null | undefined>): string {
+  const text = details
+    .map((detail) => oneLine(detail))
+    .filter(Boolean)
+    .join(" ");
+  return text ? `[${kind}: ${text}]` : `[${kind}]`;
+}
+
+function oneLine(value: string | null | undefined): string {
+  return (value ?? "").replace(/\s+/gu, " ").trim();
 }
 
 function contactsText(content: proto.IMessage): string {
@@ -394,12 +485,7 @@ function vcardFields(vcard: string | null | undefined): { name: string; phones: 
 }
 
 function contactValue(value: string): string {
-  return value
-    .replace(/\\n/giu, " ")
-    .replace(/\\([,;\\])/gu, "$1")
-    .replace(/\s+/gu, " ")
-    .trim()
-    .slice(0, CONTACT_FIELD_LIMIT);
+  return oneLine(value.replace(/\\n/giu, " ").replace(/\\([,;\\])/gu, "$1")).slice(0, CONTACT_FIELD_LIMIT);
 }
 
 function filesOf(content: proto.IMessage, chatJid: string, messageId: string): InboundFile[] {
@@ -415,13 +501,14 @@ function filesOf(content: proto.IMessage, chatJid: string, messageId: string): I
         url: id,
       },
     ];
-  if (content.videoMessage)
+  const video = content.videoMessage ?? content.ptvMessage;
+  if (video)
     return [
       {
         id,
-        name: `video-${messageId}.${extension(content.videoMessage.mimetype, "mp4")}`,
-        mimeType: content.videoMessage.mimetype ?? "video/mp4",
-        size: size(content.videoMessage.fileLength),
+        name: `video-${messageId}.${extension(video.mimetype, "mp4")}`,
+        mimeType: video.mimetype ?? "video/mp4",
+        size: size(video.fileLength),
         url: id,
       },
     ];
@@ -460,17 +547,13 @@ function quoteOf(
   where: { rawChat: string; chatJid: string; quotedId: string; isGroup: boolean },
   context: WhatsAppInboundContext,
 ) {
-  const raw = normalizeMessageContent(contextInfo.quotedMessage);
+  const raw = openedContent(contextInfo.quotedMessage);
   if (!raw) return null;
   const business = businessMessage(raw);
   const quoted = business ?? raw;
   const author = contextInfo.participant ? userOf(jidNormalizedUser(contextInfo.participant)) : null;
   const stored = context.chats.media(`${where.chatJid}|${where.quotedId}`);
-  const files = filesOf(
-    (stored?.message ? normalizeMessageContent(stored.message) : null) ?? quoted,
-    where.chatJid,
-    where.quotedId,
-  );
+  const files = filesOf(openedContent(stored?.message) ?? quoted, where.chatJid, where.quotedId);
   if (files[0] && !stored)
     context.chats.rememberMedia(files[0].id, {
       key: {
@@ -479,7 +562,7 @@ function quoteOf(
         fromMe: false,
         ...(where.isGroup && contextInfo.participant ? { participant: contextInfo.participant } : {}),
       },
-      message: business ? mediaOf(business) : (contextInfo.quotedMessage ?? null),
+      message: business ? mediaOf(business) : quoted,
     });
   const names = files.length ? `(Attached files: ${files.map((file) => file.name).join(", ")})` : "";
   return {

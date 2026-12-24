@@ -33,6 +33,7 @@ export const messages = {
   "server.connection.panelsFailed": "Certains panneaux de l’espace de travail n’ont pas pu se charger. Réessayez.",
   "server.connection.retry": "Réessayer",
   "server.connection.manage": "Ouvrir les réglages",
+  "server.connection.switchAccount": "Changer de compte",
   "server.connection.restored": "Connexion à {name} rétablie",
   "server.connection.details": "Détails",
 
@@ -378,6 +379,10 @@ export const messages = {
   "server.settings.experimentalCrm": "CRM",
   "server.settings.experimentalCrmDescription":
     "Affiche la page CRM aux propriétaires et administrateurs, permet aux agents de lire le CRM et synchronise Stripe. Si vous le désactivez, les données restent.",
+  "server.settings.appStudio": "App Studio",
+  "server.settings.appStudioDescription":
+    "Affiche App Studio à tous les membres de ce serveur. Ils peuvent créer des apps par chat. Si vous le désactivez, les apps restent. Les membres sur d’autres ordinateurs voient le changement à leur prochaine connexion.",
+  "server.settings.appStudioLoadFailed": "Impossible de charger le réglage App Studio de ce serveur.",
   "server.settings.backgroundCompaction": "Compactage en arrière-plan",
   "server.settings.backgroundCompactionDescription":
     "Les agents Claude et Pi préparent un compactage pendant qu’ils travaillent, pour qu’une longue discussion n’ait pas à l’attendre. Chaque compactage préparé est un appel de modèle de plus.",
@@ -494,6 +499,9 @@ export const messages = {
   "server.settings.memoryReviewOff": "Désactivée",
   "server.settings.memoryReviewTurns": { one: "Tous les {count} tour", other: "Tous les {count} tours" },
   "server.settings.memoryReviewLoadFailed": "Impossible de charger le réglage de revue des souvenirs.",
+  "server.settings.skillLimit": "Compétences par agent",
+  "server.settings.skillLimitDescription": "Nombre de compétences que chaque agent de ce serveur peut avoir.",
+  "server.settings.skillLimitLoadFailed": "Impossible de charger la limite de compétences de ce serveur.",
   "server.settings.skillLearning": "Apprentissage des compétences",
   "server.settings.skillLearningDescription":
     "Indique si les agents de ce serveur enregistrent ce qu’ils apprennent sous forme de compétences.",
@@ -526,6 +534,14 @@ export const messages = {
   "server.settings.hostKeyChanged": "Dernier changement",
   "server.settings.hostKeyChangedDescription": "{date}. L’ancienne clé et la nouvelle clé ont signé ce changement.",
   "server.settings.hostKeyOwnerOnly": "Seul le propriétaire peut changer la clé du serveur.",
+  "server.settings.newServerTitle": "En faire un nouveau serveur",
+  "server.settings.newServerDescription":
+    "Utilisez cette option si cet ordinateur a été copié depuis un autre ordinateur, par exemple avec l’Assistant migration, et que les deux ordinateurs ne voient pas le serveur de l’autre.",
+  "server.settings.newServerAction": "Nouveau serveur",
+  "server.settings.newServerConfirmTitle": "Faire de cet ordinateur un nouveau serveur ?",
+  "server.settings.newServerConfirmDescription":
+    "Cet ordinateur reçoit une nouvelle identité de serveur. Ses agents, discussions et fichiers restent ici. L’ancien serveur reste sur l’autre ordinateur avec ses membres, invitations, crédits, sites publiés, liens webhook, liens avec d’autres serveurs et connexions à Slack, Discord et Telegram. Sur le nouveau serveur, invitez à nouveau des personnes, republiez les sites et reconnectez les serveurs et les applications de discussion.",
+  "server.settings.newServerDone": "Cet ordinateur est maintenant un nouveau serveur",
   "server.settings.removeTitle": "Supprimer le serveur",
   "server.settings.removeDescription":
     "Supprimez ce serveur du service de comptes pour tous les membres. Utilisez cette action quand son ordinateur n’est plus disponible.",
@@ -641,6 +657,18 @@ export const messages = {
     one: "Ce serveur a atteint la limite de {count} membre. Retirez un membre pour inviter une nouvelle personne.",
     other: "Ce serveur a atteint la limite de {count} membres. Retirez un membre pour inviter une nouvelle personne.",
   },
+  "server.invite.planFull": {
+    one: "L’offre de ce serveur permet {count} membre, propriétaire compris. Pour inviter plus de personnes, changez d’offre dans Facturation.",
+    other:
+      "L’offre de ce serveur permet {count} membres, propriétaire compris. Pour inviter plus de personnes, changez d’offre dans Facturation.",
+  },
+  "server.invite.planFullAskOwner": {
+    one: "L’offre de ce serveur permet {count} membre, propriétaire compris. Pour inviter plus de personnes, demandez au propriétaire de changer d’offre.",
+    other:
+      "L’offre de ce serveur permet {count} membres, propriétaire compris. Pour inviter plus de personnes, demandez au propriétaire de changer d’offre.",
+  },
+  "server.invite.planFullLicense":
+    "Votre licence n’a plus d’utilisateur disponible : une nouvelle personne ajoute donc aussi 1 utilisateur à votre licence.",
   "server.invite.qrLabel": "Code QR de l’invitation",
   "server.invite.qrDescription": "Scannez ce code dans OpenBot Mobile pour rejoindre ce serveur.",
   "server.invite.accepted": "Invitation acceptée",
@@ -785,6 +813,8 @@ export const messages = {
   "server.update.dialog.downloadPreparing": "Préparation du téléchargement…",
   "server.update.dialog.downloadRunning": "{progress} · Les agents continuent de travailler.",
   "server.update.dialog.downloadDone": "Téléchargée.",
+  "server.update.dialog.downloadFailed":
+    "Le dernier téléchargement a échoué. S’il échoue à nouveau, contactez l’administrateur de l’hôte.",
   "server.update.dialog.restartStep": "Redémarrer {name}",
   "server.update.dialog.restartPending": "Les membres perdent la connexion pendant environ une minute.",
   "server.update.dialog.restartWaiting": "Le redémarrage attend la fin : {reasons}.",

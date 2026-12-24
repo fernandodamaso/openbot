@@ -36,6 +36,9 @@ export const messages = {
     "Salah satu langkah sebelumnya gagal atau berhenti saat terakhir dijalankan. Jalankan ulang langkah itu terlebih dahulu.",
   "error.workflow.checkInvalid": "Pemeriksaan langkah ini tidak valid. Perbaiki, lalu jalankan langkah ini lagi.",
   "error.workflow.modelFailed": "Model gagal menjawab. Jalankan langkah ini lagi.",
+  "error.workflow.modelNoAnswer":
+    "Model tidak memberikan jawaban yang dapat dipakai. Pilih model lain atau jalankan langkah ini lagi.",
+  "error.workflow.modelStopped": "Model berhenti sebelum menjawab. Jalankan langkah ini lagi atau pilih model lain.",
   "error.workflow.modelTimedOut":
     "Model tidak menjawab tepat waktu. Pilih tingkat upaya lebih rendah atau model yang lebih cepat untuk langkah ini, lalu jalankan lagi.",
   "error.workflow.modelToolUse":
@@ -45,6 +48,8 @@ export const messages = {
   "error.workflow.modelImageType":
     "Langkah model hanya dapat membaca gambar PNG, JPEG, GIF, dan WebP. Hubungkan gambar dengan salah satu format tersebut.",
   "error.workflow.modelUnavailable": "Model pada langkah ini tidak tersedia. Pilih model lain untuk langkah ini.",
+  "error.workflow.providerNoSteps":
+    "{provider} tidak dapat menjalankan langkah alur kerja. Pilih model dari penyedia lain untuk langkah ini.",
   "error.workflow.providerBusy": "Penyedia sedang sibuk. Tunggu beberapa menit, lalu jalankan langkah ini lagi.",
   "error.workflow.providerOffline":
     "OpenBot gagal menghubungi penyedia. Periksa koneksi internet, lalu jalankan langkah ini lagi.",
@@ -159,6 +164,8 @@ export const messages = {
     "Model Higgsfield ini memerlukan paket Higgsfield. Dapatkan paket di higgsfield.ai/pricing atau pilih model lain.",
   "error.workflow.higgsfieldBlocked":
     "Higgsfield tidak membuat file karena pemeriksaan kontennya menghentikan proses. Ubah prompt atau gambar masukan, lalu jalankan langkah ini lagi.",
+  "error.workflow.higgsfieldFramesWithReferences":
+    "Model Higgsfield ini tidak dapat memakai bingkai pertama atau terakhir bersama media referensi. Hapus bingkai atau referensinya, lalu jalankan langkah ini lagi.",
   "error.workflow.higgsfieldFailed": "Higgsfield gagal membuat file: {reason}",
   "error.workflow.higgsfieldTimeout":
     "Higgsfield tidak menyelesaikan file tepat waktu. Periksa riwayat Anda di higgsfield.ai sebelum menjalankan langkah ini lagi.",

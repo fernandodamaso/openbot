@@ -18,6 +18,13 @@ same as on the web view path, so hosts need no change.
 bytes that wait. `countQueuedBytes` (`apps/mobile/src/features/workspace/model/channel-send-queue.ts`)
 counts the waiting bytes instead, so an upload pauses at 4 MB. Without it, WebRTC closes the channel
 when more than 16 MB waits. Check it when you update `react-native-webrtc`.
+`react-native-webrtc` gives each received packet to JavaScript as base64 text and decodes it there, which
+blocks the JavaScript thread for about 2.4 ms for each 60 KB of a download. `keepFilePacketsAsText`
+(`apps/mobile/src/features/workspace/model/file-packets.ts`) keeps the packets of the `files` channel as
+text, and `readFileChunkText` (`packages/team-client/src/webrtc-packet-text.ts`) reads only their
+header. The text of the file part goes to the native file writer, because the 63 header bytes and the
+60 KB parts of the host end on a base64 boundary. A packet with another shape uses the usual decode.
+Run `bun scripts/mobile-native-team-transport-e2e.ts --files` when you update `react-native-webrtc`.
 The web view path stays as the fallback: an Expo DOM component owns the browser `RTCPeerConnection`
 inside a hidden WebView and passes only serializable, validated commands and events to the native
 React UI. The app uses it in Expo Go (no native WebRTC module), when the account service turns on the
@@ -258,6 +265,32 @@ reconnect cannot leave an invisible gap. Older-page responses do not advance the
 The in-memory conversation store notifies subscribers per agent and combines streamed text once
 per animation frame. Windows above 50 messages are released when their last subscriber leaves;
 the complete history remains in the host database. Connection recovery prioritizes observed chats.
+After recovery, the phone also reads the newest page of saved chats that changed
+(`apps/mobile/src/features/workspace/model/chat-warm-up.ts`): unread chats first, one at a time, at most 12
+on Wi-Fi and 6 on mobile data. While a chat is open, it waits up to 3 seconds before each one. Low power mode stops this.
+
+The list gets its final position before the screen draws it: the rows are measured in the same JavaScript
+step that creates the list. So a chat never opens hidden, and nothing fades in. The patch of
+`@legendapp/list` does this (`placesBeforeDrawing`). `use-list-placement.ts` creates the list again when all
+rows are replaced or when the chat goes to another message, and `chat-list-stage.tsx` shows the old rows
+until the new list is ready. This includes a first unread message that is known only after the first drawing,
+if the reader did not move the list and the new rows do not show that message. A flexible space above the first row (`startSpace`) takes size changes of rows
+above the viewport, because a native scroll correction can show one wrong frame. The space goes away when
+the reader comes near the first row. A scroll without a finger, such as a tap on the iPhone status bar, stops
+at the first row. On Android the first drawing uses scroll offset 0, because Android
+applies a scroll offset before the new layout. A size change of one pixel or less is ignored: it comes from
+the rounding to whole pixels, and with `startSpace` it would start a new layout on every frame.
+
+A thread screen reserves the line for older messages from the start when the first answer of the host is
+full (`CONVERSATION_SNAPSHOT_MESSAGE_LIMIT`), and shows the messages when the thread list is also there, because the
+branch line comes from that list. So neither line appears later and moves the thread. It takes the first unread message from the
+unread list of all threads, so an unread thread is drawn at that message from the start. Its own read state can be
+old until the host answers.
+
+The list measures its footer in the same step in which its content changes (`reportFooterSize`), and the
+activity row takes its space together with the sent message and shows 1-2 frames later. So the blank space under the message is calculated one time, and the scroll to it
+has the correct end. A waiting message has its creation time, so the day line above it does not appear later.
+
 Mobile chat keeps viewport and composer measurements in its motion controller. The last user
 message is the list's `anchoredEndSpace` anchor: the list adds a blank-space inset under it, and
 streamed replies consume that inset without autoscrolling. Initial history positioning and the
@@ -508,8 +541,11 @@ WebRTC, the host reads the protocol of an `http.request` from the capability mar
 with no marker comes from a release before v0.7.0, and the host refuses it with status 426 and
 `client_update_required`, as the HTTP gate refuses a request with no protocol header.
 
-Two optional capabilities make the WebRTC traffic smaller. The client sends each of them only when
-the host declares it, and mobile sends neither.
+Two optional capabilities make the WebRTC traffic smaller. The client uses each of them only when
+the host declares it. The phone app declares `capability-session-v1` on its native transport
+(`wireSavings: "requests"`), and both on its web view transport. The native transport does not declare
+`frame-deflate-v1`, because the Hermes engine inflates on the JavaScript thread: about 7 ms for a 50 KB
+answer on an Apple silicon Mac, and more on a phone. The share extension of the phone declares neither.
 
 - `capability-session-v1` (`capability-session-v1.ts`): the client sends its full `capabilities`
   and `absent` lists in one request, then omits them on the next requests of the same connection.
@@ -658,8 +694,12 @@ The optional `agent-waits-v1` capability (protocol 9 only) adds `POST /v1/agent-
 agent in the composer of a joined server, with Cancel. `src/main/team-api/route-agent-waits.ts` owns
 the authorization. A hidden or missing agent gets 404; a cancel needs `chat` on the agent (else 403).
 The host cuts each request text to 2,000 characters. A wait that is already closed gets 409 with the
-host's sentence. The host sends no event when a wait changes, so a client reads the list again after a
-cancel and when a turn of the agent starts or ends.
+host's sentence. A client reads the list again after a cancel and when a turn of the agent starts or
+ends. The optional `agent-waits-events-v1` capability (protocol 10 only) adds the event
+`{ type: "waits-invalidated", agentId }` (`team-protocol/agent-waits-events-v1.ts`). The host sends it
+each time a wait of the agent opens, wakes, closes or is cancelled, also in a side thread or a channel,
+and only to a member with `chat` on the agent. The event has no wait data: the client reads the list
+again. A client of a host without the capability keeps only the turn reads.
 
 The optional `pending-approval-v1` capability (protocol 9 only) adds `POST /v1/agent-approvals/read`
 (`agentId`, `requestId`). It returns `{ approval }`, the whole copy of one approval that the agent waits
@@ -732,6 +772,15 @@ routes answer `off`, the ids of the providers that are off after the call, at mo
 status routes leave out `off`, so a client reads it from this list. The host refuses the custom agent
 provider (`acp`) with 400, and a provider that an agent uses or that is busy with 409 and the host's
 message. Without the capability a client hides the switch for that host.
+
+The optional `provider-download-v1` capability (protocol 10 only) adds
+`POST /v1/admin/provider-downloads/measure` and `POST /v1/admin/provider-downloads/remove` (`provider`).
+They are the Delete action of the host's provider CLIs in Server Settings > Providers. Only owners and
+admins can use them (else 403). Measure answers `bytes` and `versions` of the copies that Delete can
+remove now, which is 0 while the provider is on. Remove follows the rules of
+[the local Delete](providers.md): it keeps accounts, sign-ins and agents, and the host refuses it with
+409 and its own message while the provider is on or a download runs. A provider with no CLI that
+OpenBot downloads gets 400. Without the capability a client hides Delete for that host.
 
 The optional `routines-once-v1` capability (protocol 9 only) adds `POST /v1/routines-once/list`
 (`owner`), `POST /v1/routines-once/create` (`owner` and the routine, with a `once` schedule) and
@@ -961,6 +1010,33 @@ event, the client keeps the requests of the event. The event goes only to a sock
 capability, and only for an agent on which the member has `chat` (as the list route). `AgentTasks.requestsChanged` sends it. A host
 without the capability does not send it, and the client uses the reads above.
 
+The optional `agent-task-steps-v1` capability (protocol 10 only) adds the `agent-task-step` event
+(`taskId`, `agentId`, `threadId`, `turnId`, `step`, `detail`, optional `running` and `error`). The host
+sends it for each step of a running thread, so the thread lists its steps as the main chat does. `step`
+counts the steps of the turn from 0, and a client ignores a number that it already has. `error` is the
+error of a failed step. `AgentTasks.event` sends it in place of `turn-progress`, which a released client
+keeps for each agent and would show in the main chat. The event goes only to a socket that declares the
+capability and includes conversations, and only for an agent that the member can see. A client keeps the
+steps in memory: after a reconnect it lists the new steps, and the desktop and web clients show the full
+saved trace when the turn ends. A host without the capability does not send it, and the thread shows only
+the `progress` text of `agent-tasks-changed` while it runs.
+
+The optional `agent-task-conversation-changes-v1` capability (protocol 10 only) adds the
+`agent-task-conversation-change` event: an `agent-task-conversation` event whose `snapshot.messages` holds only the
+new and changed messages, with `change` (`baseRevision`, `length`, `removedIds`, `indexes`). `indexes` gives the
+place of each sent message in the new list, and `length` is the size of that list. The host
+(`src/main/team-api/thread-conversation-changes.ts`) keeps, for each event socket, the message digests of the last
+threads that it sent. It sends the full `agent-task-conversation` when it has no base, when messages moved, when all
+messages changed, and when the revision went back. A new `agent-event-scope` clears the bases: the WebRTC host peer
+sends it again after an `event-reset`. The client (`packages/team-client/src/agent-task-conversations.ts`) builds the
+full event again before the app sees it. When the base does not match, it reads the thread with
+`POST /v1/agent-tasks/read` and shows nothing partial. A peer without the capability gets the full event each time.
+
+The optional `agent-task-continued-answer-v1` capability (protocol 10 only) adds `continuedAnswerId` to a
+task: the ID of the main chat message with its newest answer, while the task works in a turn that it started
+itself. The client shows on that message that the task still works. The host leaves the field out for a client
+without the capability, and a client that gets no field shows no mark.
+
 The optional `agent-usage-limit-v1` capability (protocol 9 only) adds `POST /v1/agent-usage-limit/list`
 (empty body) and `POST /v1/agent-usage-limit/switch` (`agentId`, `provider`, `model`,
 `reasoningEffort`, optional `providerAccountId`). The released `runtime-snapshot` event does not carry
@@ -975,6 +1051,15 @@ the list again; the desktop main process adds the list to the snapshot that it f
 `src/main/team-api/route-agent-usage-limit.ts` owns them. Without the capability a client does not show
 the usage-limit card for that host. Only an owner or admin sees "Next time, switch without asking" on
 the card, because the backup models use `agent-backup-models-v1`.
+
+The optional `agent-pool-room-v1` capability (protocol 10) adds `agentsWithPoolRoom` to the
+`agent-usage-limit-v1` list: the visible agents whose next message the account pool can run on an
+account that is not spent. An agent that is already on such an account is also in the list, because a
+member's agent list carries no account and the client then checks the provider's own sign-in. The host
+sends the field only to a peer that declares the capability. The desktop, the joined desktop and the web
+client show no "Usage limit reached" and no "Using credits" banner above the message field for these
+agents. Without the field the banner shows as before. The host sends the released `runtime-snapshot`
+event when the list changes.
 
 The optional `agent-setup-guide-v1` capability adds the read-only field `setupGuide: true`
 to the OpenBot agent from desktop setup. Protocol 10 clients get it on the agent list,

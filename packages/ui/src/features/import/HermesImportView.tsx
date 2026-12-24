@@ -328,6 +328,11 @@ function HermesReview(props: {
         }}
       </For>
 
+      <Show when={props.importing}>
+        <p class="storage-summary-caption" role="status">
+          {t("import.hermes.waitForResult")}
+        </p>
+      </Show>
       <div class="agent-import-actions">
         <Button type="button" variant="ghost" disabled={props.importing} onClick={() => props.onCancel()}>
           {t("common.cancel")}

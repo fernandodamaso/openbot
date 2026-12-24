@@ -177,12 +177,12 @@ export function useChatQueue(
   const lastWaiting = useRef<AwaitingReply[]>([]);
   const waiting = useMemo(() => {
     const agentName = (id: string) => agents.find((agent) => agent.serverId === serverId && agent.id === id)?.name;
-    const rows = awaitingReplies(messages, replies, waits, agentName).filter(
+    const rows = awaitingReplies(messages, replies, waits, agentName, query.data?.channelRequests).filter(
       (row) => !(hiddenReplyIds.has(row.id) && (row.state === "replied" || row.state === "failed")),
     );
     lastWaiting.current = replaceEqualDeep(lastWaiting.current, rows);
     return lastWaiting.current;
-  }, [messages, replies, waits, agents, serverId, hiddenReplyIds]);
+  }, [messages, replies, waits, agents, serverId, query.data?.channelRequests, hiddenReplyIds]);
   useEffect(() => {
     if (!edit) return;
     const timer = setTimeout(() => {

@@ -21,7 +21,7 @@ export function fixtureOption(name: string) {
 
 export function dockStoryOptions() {
   const storybook = fixtureOption("storybook");
-  assert.ok(storybook, "Pass --storybook=<url> with the URL that `bun run storybook` reports.");
+  assert.ok(storybook, "Pass --storybook=<url> with the URL that `bun run storybook:static` reports.");
   return { storybook, browserExecutable: fixtureOption("browser-executable") };
 }
 

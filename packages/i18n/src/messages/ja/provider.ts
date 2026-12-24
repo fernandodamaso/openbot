@@ -149,7 +149,7 @@ export const messages = {
     "{name} はカスタムエンドポイントを実行しています。そのモデルは「カスタム」タブにあります。",
   "provider.picker.showCustomModels": "モデルを表示",
   "provider.picker.museNoModels":
-    "Muse はこのアカウントにモデルを返しませんでした。このエージェントが動作している国では Muse を利用できない可能性があります。別のプロバイダーのモデルを選択してください。",
+    "Muse Code はこのアカウントにモデルを返しませんでした。このエージェントが動作している国では Muse Code を利用できない可能性があります。別のプロバイダーのモデルを選択してください。",
   "provider.picker.customEmpty":
     "OpenAI 互換のエンドポイントを追加してください。このコンピューター上のモデルサーバーでも、ベース URL とキーがあるサービスでも使えます。",
   "provider.picker.customPending":
@@ -162,6 +162,7 @@ export const messages = {
   "provider.picker.usageLimitResets": "{limit} · {time} にリセット",
   "provider.picker.usageLimitLabel": "{name}、使用量の上限に達しました",
   "provider.picker.usageLimitResetsLabel": "{name}、使用量の上限に達しました、{time} にリセット",
+  "provider.picker.thinking": "思考",
   "provider.picker.effort": "推論の強さ",
   "provider.picker.effortLabel": "エージェントの推論の強さ",
   "provider.picker.effortFixed": "{effort}（{provider} が固定）",
@@ -191,8 +192,8 @@ export const messages = {
   "provider.effort.max": "最大",
   "provider.effort.ultra": "ウルトラ",
   "provider.effort.persistent": "持続",
-  "provider.museKey.title": "Muse 用の Meta API キー",
-  "provider.museKey.description": "ホストに Meta API キーを保存するか、Muse CLI を使ってサインインしてください。",
+  "provider.museKey.title": "Muse Code 用の Meta API キー",
+  "provider.museKey.description": "ホストに Meta API キーを保存するか、Muse Code CLI を使ってサインインしてください。",
   "provider.museKey.label": "Meta API キー",
   "provider.geminiKey.title": "Gemini API キー",
   "provider.geminiKey.description":
@@ -305,6 +306,9 @@ export const messages = {
   "provider.account.poolChip": "プール",
   "provider.account.poolCount": "{accounts}のプール",
   "provider.account.poolInUse": "{pool} · {name} を使用中",
+  "provider.settings.defaultModel": "デフォルトのモデル",
+  "provider.settings.defaultModelHint": "新しいエージェントはこのモデルで始まります。",
+  "provider.settings.useRecommended": "おすすめを使用",
   "provider.settings.accountsPooledDescription":
     "{max} 件中 {count} 件。エージェントはこれらのアカウントを共有します。",
   "provider.settings.disconnectTitle": "{name} を切断しますか？",
@@ -320,7 +324,7 @@ export const messages = {
     "または Anthropic API キーを使います。Claude プランがなくても使えます。各リクエストはキーに請求されます。",
   "provider.settings.claudePlanHint": "Claude へのサインインには、Claude Code を含む Claude プランが必要です。",
   "provider.settings.museKeyInUse":
-    "Muse はサインインではなく、このキーを使います。サインインを使うには、キーを削除してください。",
+    "Muse Code はサインインではなく、このキーを使います。サインインを使うには、キーを削除してください。",
   "provider.settings.versionInstalledByUser": "{version} · 自分でインストール",
   "provider.settings.versionDownloaded": "{version} · OpenBot がダウンロード",
   "provider.settings.otherVersionInstalledByUser": "未使用：{version} · 自分でインストール",
@@ -403,7 +407,7 @@ export const messages = {
   "provider.settings.deleteOn":
     "{name} をオフにして、OpenBot がダウンロードした CLI を削除します。アカウント、サインイン、エージェントは残ります。",
   "provider.settings.deleteOff":
-    "OpenBot が {name} 用にダウンロードした CLI（{size}）を削除します。アカウント、サインイン、エージェントは残ります。",
+    "OpenBot がダウンロードした CLI（{size}）を削除します。アカウント、サインイン、エージェントは残ります。",
   "provider.settings.removeDownloadFailed": "ダウンロードを削除できませんでした。",
   "provider.settings.disconnectLocalOnly":
     "OpenBot はこのコンピュータで {provider} からサインアウトします。ターミナルの {provider} CLI はサインインしたままです。",

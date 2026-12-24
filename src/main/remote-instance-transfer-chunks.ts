@@ -25,7 +25,7 @@ import { readFully, sha256Hex, writeFully } from "./instance-transfer-chunks";
 import { RemoteProtocolError, RemoteRequestError } from "./remote-server-errors";
 import { AGENT_IMPORT_UPLOAD_TIMEOUT_MS, type RemoteServerManager } from "./remote-server-manager";
 import { RemoteWorkflowError } from "./remote-service-effects";
-import { TeamFileStalledError } from "./team-webrtc-file-transfer";
+import { isUploadStall } from "./team-webrtc-file-transfer";
 
 type Remote = Pick<RemoteServerManager, "request" | "sendInstanceTransferPart" | "readInstanceTransferPart">;
 type TransferError = ArchiveOperationError | RemoteWorkflowError;
@@ -95,11 +95,7 @@ function isRefusal(error: TransferError): boolean {
 }
 
 function isStall(error: TransferError): boolean {
-  if (!(error instanceof RemoteWorkflowError)) return false;
-  const { cause } = error;
-  return (
-    cause instanceof TeamFileStalledError || (cause instanceof RemoteRequestError && cause.code === "remote_timeout")
-  );
+  return error instanceof RemoteWorkflowError && isUploadStall(error.cause);
 }
 
 function retryPart<A>(
@@ -134,8 +130,8 @@ async function hashFile(handle: FileHandle, size: number, buffer: Buffer): Promi
 function progressReporter(size: number, report: ((sent: number, total: number) => void) | undefined) {
   let reported = -1;
   let reportedAt = 0;
-  return (sent: number, force = false) => {
-    if (!report || sent <= reported) return;
+  return (sent: number, force = false, restarted = false) => {
+    if (!report || (sent <= reported && !restarted)) return;
     const now = Date.now();
     if (!force && now - reportedAt < PROGRESS_INTERVAL_MS) return;
     reported = sent;
@@ -228,10 +224,15 @@ export const downloadTransferInParts = Effect.fn("RemoteInstanceTransfer.downloa
       const whole = createHash("sha256");
       report(0, true);
       for (const [index, expected] of file.chunks.entries()) {
-        const length = Math.min(file.chunkBytes, file.size - index * file.chunkBytes);
+        const position = index * file.chunkBytes;
+        const length = Math.min(file.chunkBytes, file.size - position);
+        const partProgress = {
+          size: length,
+          onProgress: (received: number) => report(position + received, received === 0, received === 0),
+        };
         const bytes = yield* retryPart(
           remote
-            .readInstanceTransferPart(serverId, { exportId: file.exportId, index })
+            .readInstanceTransferPart(serverId, { exportId: file.exportId, index }, partProgress)
             .pipe(
               Effect.flatMap((bytes) =>
                 bytes.length === length && sha256Hex(bytes) === expected
@@ -241,8 +242,8 @@ export const downloadTransferInParts = Effect.fn("RemoteInstanceTransfer.downloa
             ),
         );
         whole.update(bytes);
-        yield* archiveCall(() => writeFully(handle, bytes, index * file.chunkBytes));
-        report(index * file.chunkBytes + bytes.length, true);
+        yield* archiveCall(() => writeFully(handle, bytes, position));
+        report(position + bytes.length, true);
       }
       if (whole.digest("hex") !== file.sha256) return yield* invalidPart();
     }).pipe(Effect.ensuring(archiveCall(() => handle.close()).pipe(Effect.ignore)));

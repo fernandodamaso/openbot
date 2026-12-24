@@ -1,28 +1,49 @@
-import { spawnSync } from "node:child_process";
+import { ChildProcess, spawnSync } from "node:child_process";
 import { createHash, randomBytes } from "node:crypto";
+import { EventEmitter } from "node:events";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
+import { createInterface } from "node:readline";
+import { PassThrough } from "node:stream";
 import { fileURLToPath } from "node:url";
+import { siteLimitForPlan } from "@openbot/contracts/billing";
 import {
   HOSTED_SITE_HOST_ID_HEADER,
   HOSTED_SITE_HOST_TOKEN_HEADER,
   HOSTED_SITE_RELEASE_ON_FAILURE_HEADER,
+  HOSTED_SITE_SHARED_FREE_LIMIT,
+  HOSTED_SITE_UNLINKED_LIMIT,
 } from "@openbot/contracts/hosted-sites";
 import { TRANSLATED_LOCALES } from "@openbot/i18n/locale";
 import { sourceText, sourceTranslateFor } from "@openbot/i18n/source";
 import { userErrorMessage } from "@openbot/user-errors";
 import { Effect } from "effect";
 import { z } from "zod";
+import { ConversationRuntime } from "../src/backend/agent/conversation-runtime";
+import { HostedSiteCoordinator, toHostedSiteOperationFailed } from "../src/backend/agent/hosted-site-coordinator";
+import type { HostedSiteMutationTool } from "../src/backend/agent/hosted-site-events";
+import type { AgentClient } from "../src/backend/agent-client";
+import { AgentStore } from "../src/backend/agent-store";
+import { runCauseEffect } from "../src/backend/effect-boundary";
+import { OpenBotDatabase } from "../src/backend/openbot-database";
+import type { AppServerNotification, AppServerRequest, RequestId } from "../src/backend/protocol";
+import { ProviderClientOperationError } from "../src/backend/provider-client-effects";
 import { CentralAuthOperationError } from "../src/main/central-auth-effects";
 import { AuthApiError } from "../src/main/central-auth-manager";
 import { type HostedSiteAuthClient, HostedSiteDesktopService } from "../src/main/hosted-site-service";
+import { formatLocalServerReady, LocalServerMarketplace } from "../src/main/local-server-child";
+import { LocalServers } from "../src/main/local-servers/local-servers";
+import { toRemoteWorkflowError } from "../src/main/remote-service-effects";
 import { readAppsD1Truth, requireAppsD1TruthOnMain } from "./apps-d1-truth";
 import { developmentChildEnvironment } from "./development-environment";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 const REPORT = join(ROOT, ".openbot-build", "hosted-site-limits-e2e.json");
 const DAY = 86_400_000;
+const FREE = HOSTED_SITE_SHARED_FREE_LIMIT;
+const STARTER = siteLimitForPlan("starter");
+const FREE_POOL_FULL = `share ${FREE} active sites`;
 const SCENARIOS = [
   "free-pool",
   "license-pool",
@@ -35,6 +56,8 @@ const SCENARIOS = [
   "failed-new-upload",
   "leaked-claim",
   "desktop-recovery",
+  "own-site-recovery",
+  "extra-server",
 ] as const;
 type Scenario = (typeof SCENARIOS)[number];
 
@@ -46,6 +69,7 @@ const listSchema = z.object({
   limitReason: z.enum(["shared", "account"]).optional(),
 });
 const uploadSchema = z.object({ uploadId: z.string(), site: z.object({ id: z.string() }) });
+const registrationSchema = z.object({ machineToken: z.string() });
 const errorSchema = z.object({ error: z.object({ code: z.string(), message: z.string() }) });
 
 function d1<T>(sql: string, schema: z.ZodType<T>): T[] {
@@ -129,6 +153,7 @@ class Account {
         `DELETE FROM server_site_limits WHERE owner_user_id = ${id}`,
         `DELETE FROM billing_subscriptions WHERE user_id = ${id}`,
         `DELETE FROM licenses WHERE user_id = ${id}`,
+        `DELETE FROM remote_memberships WHERE user_id = ${id}`,
         `DELETE FROM remote_hosts WHERE owner_user_id = ${id}`,
         `DELETE FROM auth_sessions WHERE user_id = ${id}`,
         `DELETE FROM users WHERE id = ${id}`,
@@ -223,6 +248,13 @@ class Account {
   }
 
   desktop(server: Server, fault: () => Fault | null) {
+    return new HostedSiteDesktopService(this.client(fault), () => ({
+      hostId: server.id,
+      machineToken: server.token,
+    }));
+  }
+
+  client(fault: () => Fault | null): HostedSiteAuthClient {
     const client: HostedSiteAuthClient = {
       requestAuthorized: (path, init, decoder) =>
         Effect.gen({ self: this }, function* () {
@@ -251,7 +283,49 @@ class Account {
           Effect.mapError((cause) => new CentralAuthOperationError({ cause })),
         ),
     };
-    return new HostedSiteDesktopService(client, () => ({ hostId: server.id, machineToken: server.token }));
+    return client;
+  }
+
+  async registerHost(hostId: string): Promise<string> {
+    const response = await this.post("/v2/remote/hosts/register", {
+      hostId,
+      name: "Own site recovery",
+      ownerMembershipId: `${hostId}-owner`,
+      devicePublicKey: null,
+      rotateCredential: true,
+      automatic: true,
+    });
+    if (!response.ok) throw await Effect.runPromise(AuthApiError.fromResponseEffect(response));
+    return registrationSchema.parse(await response.json()).machineToken;
+  }
+
+  async revokeHost(server: Server) {
+    const response = await this.post(`/v2/remote/hosts/${server.id}/revoke-credential`, { machineToken: server.token });
+    if (!response.ok) throw new Error(`The credential was not revoked: ${response.status} ${await response.text()}`);
+  }
+
+  removeHostMembership(hostId: string) {
+    d1(`DELETE FROM remote_memberships WHERE host_id = ${quote(hostId)}`, z.unknown());
+  }
+
+  moveSite(siteId: string, hostId: string) {
+    d1(`UPDATE hosted_sites SET server_id = ${quote(hostId)} WHERE id = ${quote(siteId)}`, z.unknown());
+  }
+
+  deleteSite(siteId: string) {
+    d1(`UPDATE hosted_sites SET status = 'deleted' WHERE id = ${quote(siteId)}`, z.unknown());
+  }
+
+  expireSite(siteId: string) {
+    d1(`UPDATE hosted_sites SET expires_at = ${Date.now() - DAY} WHERE id = ${quote(siteId)}`, z.unknown());
+  }
+
+  private post(path: string, body: Record<string, string | boolean | null>) {
+    return fetch(`${this.api}${path}`, {
+      method: "POST",
+      headers: this.headers(null, { "Content-Type": "application/json" }),
+      body: JSON.stringify(body),
+    });
   }
 
   private headers(server: Server | null, extra: Record<string, string> = {}): Record<string, string> {
@@ -337,12 +411,14 @@ class Account {
 }
 
 interface Fault {
-  step: "create" | "activate" | "all";
+  step: "create" | "activate" | "account-list" | "all";
   kind: "answer-lost" | "connection-lost" | "not-sent" | "offline";
 }
 
-function requestStep(path: string, init: RequestInit): "create" | "activate" | "other" {
+function requestStep(path: string, init: RequestInit): "create" | "activate" | "account-list" | "other" {
   if (path.endsWith("/activate")) return "activate";
+  if (path === "/v1/sites/" && init.method === "GET" && !new Headers(init.headers).has(HOSTED_SITE_HOST_ID_HEADER))
+    return "account-list";
   return init.method === "POST" ? "create" : "other";
 }
 
@@ -395,16 +471,19 @@ async function expectList(
 }
 
 const scenarios: Record<Scenario, (account: Account) => Promise<void>> = {
+  "own-site-recovery": recoverOwnSite,
+  "extra-server": publishFromExtraServer,
   async "free-pool"(account) {
     const first = account.addServer("first");
     const second = account.addServer("second");
-    expectPublished("free-pool", "the first server gets the 1 free site", await account.publish(first));
-    expectRefused("free-pool", "the second server shares it", await account.publish(second), "share 1 active site");
-    await expectList("free-pool", "the first server shows its site", account, first, {
-      limit: 1,
-      used: 1,
+    await account.publishMany(first, FREE);
+    record("free-pool", "the first server gets the free sites", true, `${FREE} published`);
+    expectRefused("free-pool", "the second server shares it", await account.publish(second), FREE_POOL_FULL);
+    await expectList("free-pool", "the first server shows its sites", account, first, {
+      limit: FREE,
+      used: FREE,
       reason: "shared",
-      sites: 1,
+      sites: FREE,
     });
     await expectList("free-pool", "the second server shows no free slot", account, second, {
       limit: 0,
@@ -412,7 +491,14 @@ const scenarios: Record<Scenario, (account: Account) => Promise<void>> = {
       reason: "shared",
       sites: 0,
     });
-    expectPublished("free-pool", "the unlinked bucket stays separate", await account.publish(null));
+    await account.publishMany(null, HOSTED_SITE_UNLINKED_LIMIT);
+    record("free-pool", "the unlinked bucket stays separate", true, `${HOSTED_SITE_UNLINKED_LIMIT} published`);
+    expectRefused(
+      "free-pool",
+      "the unlinked bucket stops at its limit",
+      await account.publish(null),
+      `limit of ${HOSTED_SITE_UNLINKED_LIMIT} active sites`,
+    );
   },
 
   async "license-pool"(account) {
@@ -438,15 +524,20 @@ const scenarios: Record<Scenario, (account: Account) => Promise<void>> = {
       sites: 3,
     });
     account.setLicense(3, "past_due", Date.now() - DAY);
-    expectRefused("license-pool", "a lapsed license gives the free pool", await account.publish(first), "share 1");
+    expectRefused("license-pool", "a lapsed license gives the free pool", await account.publish(first), FREE_POOL_FULL);
     await expectList("license-pool", "a lapsed license deletes no site", account, first, {
-      limit: 1,
+      limit: FREE,
       used: 4,
       reason: "shared",
       sites: 4,
     });
     account.setLicense(3, "canceled", Date.now() + 30 * DAY);
-    expectRefused("license-pool", "an ended license gives the free pool", await account.publish(second), "share 1");
+    expectRefused(
+      "license-pool",
+      "an ended license gives the free pool",
+      await account.publish(second),
+      FREE_POOL_FULL,
+    );
   },
 
   async "server-plan"(account) {
@@ -456,14 +547,19 @@ const scenarios: Record<Scenario, (account: Account) => Promise<void>> = {
     account.setPlan(paid, "starter");
     await account.publishMany(pool, 3);
     expectRefused("server-plan", "the pool of 1 user holds 3 sites", await account.publish(pool), "share 3");
-    await account.publishMany(paid, 3);
-    record("server-plan", "the Starter server has its own 3 sites", true, "3 published with a full pool");
-    expectRefused("server-plan", "the Starter server stops at 3", await account.publish(paid), "3 active sites");
+    await account.publishMany(paid, STARTER);
+    record("server-plan", "the Starter server has its own sites", true, `${STARTER} published with a full pool`);
+    expectRefused(
+      "server-plan",
+      "the Starter server stops at its limit",
+      await account.publish(paid),
+      `${STARTER} active sites`,
+    );
     await expectList("server-plan", "the Starter list shows its plan", account, paid, {
-      limit: 3,
-      used: 3,
+      limit: STARTER,
+      used: STARTER,
       reason: null,
-      sites: 3,
+      sites: STARTER,
     });
   },
 
@@ -471,7 +567,7 @@ const scenarios: Record<Scenario, (account: Account) => Promise<void>> = {
     const pool = account.addServer("pool");
     const custom = account.addServer("custom");
     account.setCustomLimit(custom, 2);
-    expectPublished("custom-limit", "the pool gets its 1 free site", await account.publish(pool));
+    await account.publishMany(pool, FREE);
     await account.publishMany(custom, 2);
     record("custom-limit", "the custom server gets 2 sites with a full pool", true, "2 published");
     expectRefused("custom-limit", "the custom server stops at 2", await account.publish(custom), "2 active sites");
@@ -488,6 +584,7 @@ const scenarios: Record<Scenario, (account: Account) => Promise<void>> = {
   async race(account) {
     const first = account.addServer("first");
     const second = account.addServer("second");
+    await account.publishMany(first, FREE - 1);
     const results = await Promise.all([account.start(first), account.start(second)]);
     const accepted = results.filter((result) => result.ok).length;
     const refused = results.filter((result) => !result.ok && result.code === "site_limit").length;
@@ -495,7 +592,7 @@ const scenarios: Record<Scenario, (account: Account) => Promise<void>> = {
     for (const result of results) if (result.ok) await account.finish(result.upload, result.body);
     const lists = await Promise.all([account.list(first), account.list(second)]);
     const used = lists.reduce((sum, list) => sum + list.used, 0);
-    record("race", "the pool holds 1 site", used === 1, `${used} used`);
+    record("race", "the pool holds only its limit", used === FREE, `${used} used`);
   },
 
   async "account-cap"(account) {
@@ -564,24 +661,28 @@ const scenarios: Record<Scenario, (account: Account) => Promise<void>> = {
       !refused.ok && refused.code === "upload_session_limit",
       refused.ok ? "a slot was freed" : refused.code,
     );
+    account.deleteSite(published.siteId);
+    const deleted = await account.start(null, published.siteId);
+    record(
+      "replace-retry",
+      "a replace of a deleted site says that the site was deleted",
+      !deleted.ok && deleted.code === "site_deleted",
+      deleted.ok ? "a session started" : deleted.code,
+    );
   },
 
   async "idle-new-upload"(account) {
     const pool = account.addServer("pool");
+    await account.publishMany(pool, FREE - 1);
     const stopped = await account.start(pool);
     if (!stopped.ok) throw new Error(`The upload was refused: ${stopped.code} ${stopped.message}`);
     await expectList("idle-new-upload", "the stopped upload holds the slot, not shown", account, pool, {
-      limit: 1,
-      used: 1,
+      limit: FREE,
+      used: FREE,
       reason: "shared",
-      sites: 0,
+      sites: FREE - 1,
     });
-    expectRefused(
-      "idle-new-upload",
-      "a live upload keeps the slot",
-      await account.publish(pool),
-      "share 1 active site",
-    );
+    expectRefused("idle-new-upload", "a live upload keeps the slot", await account.publish(pool), FREE_POOL_FULL);
     const put = await account.put(stopped.upload, stopped.body);
     record("idle-new-upload", "the stopped upload sends its file", put.ok, String(put.status));
     account.backdateUploads(61_000, false);
@@ -589,23 +690,24 @@ const scenarios: Record<Scenario, (account: Account) => Promise<void>> = {
       "idle-new-upload",
       "a recent file upload keeps the slot",
       await account.publish(pool),
-      "share 1 active site",
+      FREE_POOL_FULL,
     );
     account.backdateUploads(61_000, true);
     expectPublished("idle-new-upload", "a new site takes the slot of the idle upload", await account.publish(pool));
     const late = await account.put(stopped.upload, stopped.body);
     const code = late.ok ? "accepted" : errorSchema.parse(await late.json()).error.code;
     record("idle-new-upload", "the idle upload is closed", code === "upload_expired", code);
-    await expectList("idle-new-upload", "the pool holds 1 site", account, pool, {
-      limit: 1,
-      used: 1,
+    await expectList("idle-new-upload", "the pool holds only its limit", account, pool, {
+      limit: FREE,
+      used: FREE,
       reason: "shared",
-      sites: 1,
+      sites: FREE,
     });
   },
 
   async "failed-new-upload"(account) {
     const server = account.addServer("pool");
+    await account.publishMany(server, FREE - 1);
     const started = await account.start(server);
     if (!started.ok) throw new Error(`The upload was refused: ${started.code} ${started.message}`);
     const { upload, uploadKey } = started;
@@ -620,11 +722,11 @@ const scenarios: Record<Scenario, (account: Account) => Promise<void>> = {
     await check("an active file upload keeps its slot", uploadKey, "upload_incomplete");
     account.leakClaim(upload.uploadId, 91_000);
     await check("the failed upload releases the slot", uploadKey, "upload_released");
-    await expectList("failed-new-upload", "the empty list has a free slot", account, server, {
-      limit: 1,
-      used: 0,
+    await expectList("failed-new-upload", "the list has a free slot", account, server, {
+      limit: FREE,
+      used: FREE - 1,
       reason: "shared",
-      sites: 0,
+      sites: FREE - 1,
     });
     expectPublished("failed-new-upload", "the next publish starts immediately", await account.publish(server));
   },
@@ -656,6 +758,7 @@ const scenarios: Record<Scenario, (account: Account) => Promise<void>> = {
     );
 
     const pool = account.addServer("pool");
+    await account.publishMany(pool, FREE - 1);
     const stopped = await account.start(pool);
     if (!stopped.ok) throw new Error(`The upload was refused: ${stopped.code} ${stopped.message}`);
     const sent = await account.put(stopped.upload, stopped.body);
@@ -666,7 +769,7 @@ const scenarios: Record<Scenario, (account: Account) => Promise<void>> = {
       "leaked-claim",
       "a recent claim keeps the slot of the new site",
       await account.publish(pool),
-      "share 1 active site",
+      FREE_POOL_FULL,
     );
     account.leakClaim(stopped.upload.uploadId, 91_000);
     expectPublished(
@@ -681,6 +784,7 @@ const scenarios: Record<Scenario, (account: Account) => Promise<void>> = {
 
   async "desktop-recovery"(account) {
     const server = account.addServer("pool");
+    await account.publishMany(server, FREE - 1);
     const sourcePath = mkdtempSync(join(tmpdir(), "openbot-site-e2e-"));
     writeFileSync(join(sourcePath, "index.html"), "<!doctype html><title>e2e</title>");
     let fault: Fault | null = null;
@@ -721,11 +825,11 @@ const scenarios: Record<Scenario, (account: Account) => Promise<void>> = {
       const lostCreate = await publish("First", { step: "create", kind: "answer-lost" });
       check("a lost create answer says how to recover", asksToRetry(lostCreate.shown), lostCreate.shown);
       check("the time starts at the last attempt", lostCreate.shown.includes("up to 15 min"), lostCreate.shown);
-      const list = { limit: 1, reason: "shared" as const };
+      const list = { limit: FREE, reason: "shared" as const };
       await expectList("desktop-recovery", "the hidden upload holds the slot", account, server, {
         ...list,
-        used: 1,
-        sites: 0,
+        used: FREE,
+        sites: FREE - 1,
       });
       const other = await publish("Second");
       check("another publish names the hidden upload and the limit", namesHiddenUpload(other.shown), other.shown);
@@ -744,7 +848,7 @@ const scenarios: Record<Scenario, (account: Account) => Promise<void>> = {
         !/fetch failed/iu.test(lostActivation.shown),
         lostActivation.shown,
       );
-      await expectList("desktop-recovery", "the site is live", account, server, { ...list, used: 1, sites: 1 });
+      await expectList("desktop-recovery", "the site is live", account, server, { ...list, used: FREE, sites: FREE });
       await expectLimitOnly("a live site with a lost answer gives only the limit", "Second");
       const replayed = await publish("Third");
       check("the same publish returns the live site", replayed.siteId !== null, replayed.shown);
@@ -802,6 +906,358 @@ const scenarios: Record<Scenario, (account: Account) => Promise<void>> = {
     }
   },
 };
+
+interface ClientEvents {
+  notification: [AppServerNotification];
+  request: [AppServerRequest];
+  diagnostic: [string];
+  exit: [Error | null];
+}
+
+class ToolCaller extends EventEmitter<ClientEvents> implements AgentClient {
+  readonly provider = "codex" as const;
+  readonly running = true;
+  answer: string | null = null;
+
+  start(): void {}
+
+  stop() {
+    return Effect.void;
+  }
+
+  request<T>(): Effect.Effect<T, ProviderClientOperationError> {
+    return Effect.fail(new ProviderClientOperationError({ cause: new Error("This client makes no requests.") }));
+  }
+
+  notify(): void {}
+
+  respond(_id: RequestId, result: unknown): void {
+    this.answer = JSON.stringify(result);
+  }
+
+  respondError(_id: RequestId, error: { code: number; message: string }): void {
+    this.answer = error.message;
+  }
+}
+
+async function recoverOwnSite(account: Account) {
+  const root = mkdtempSync(join(tmpdir(), "openbot-site-recovery-"));
+  const hostId = `${account.id}-own`;
+  const otherId = account.addServer("other").id;
+  let token: string | null = await account.registerHost(hostId);
+  let fault: Fault | null = null;
+  let registrations = 0;
+  const warnings: string[] = [];
+  const service = new HostedSiteDesktopService(
+    account.client(() => fault),
+    () => (token ? { hostId, machineToken: token } : null),
+    undefined,
+    {
+      hostId: () => hostId,
+      register: () =>
+        Effect.tryPromise({
+          try: async () => {
+            registrations += 1;
+            token = await account.registerHost(hostId);
+          },
+          catch: (cause) => new CentralAuthOperationError({ cause }),
+        }),
+      warn: (_message, cause) => warnings.push(cause instanceof Error ? cause.message : String(cause)),
+    },
+  );
+  const database = new OpenBotDatabase(join(root, "state"));
+  const store = new AgentStore(join(root, "state"), join(root, "home"), database);
+  const conversation = new ConversationRuntime(
+    store,
+    () => {},
+    () => store.list(),
+  );
+  const check = (step: string, passed: boolean, detail: string) => record("own-site-recovery", step, passed, detail);
+  try {
+    await runCauseEffect(store.initialize());
+    const agent = await runCauseEffect(
+      store.createAgent({ name: "Sites", description: "Publishes sites", avatarSeed: "sites", avatarHue: null }),
+    );
+    const threadId = store.ensureThreadIdNow(agent.id);
+    conversation.bindThread(threadId, agent.id, threadId);
+    const sourcePath = join(agent.workspacePath, "site");
+    mkdirSync(sourcePath, { recursive: true });
+    const coordinator = new HostedSiteCoordinator({
+      store,
+      conversation,
+      hostedSites: {
+        list: () => service.list().pipe(toHostedSiteOperationFailed),
+        publish: (input, roots) => service.publish(input, roots).pipe(toHostedSiteOperationFailed),
+        replace: (input, roots) => service.replace(input, roots).pipe(toHostedSiteOperationFailed),
+        delete: (siteId) => service.delete(siteId).pipe(toHostedSiteOperationFailed),
+      },
+      emitError: () => {},
+      reportFailure: () => {},
+      isStopping: () => false,
+      redact: (text) => text,
+    });
+    const call = async (tool: HostedSiteMutationTool, siteId: string | null, title: string) => {
+      writeFileSync(join(sourcePath, "index.html"), `<!doctype html><title>${title}</title>`);
+      const client = new ToolCaller();
+      const id = crypto.randomUUID();
+      const args = { sourcePath, title, description: "A site that checks the recovery", ...(siteId ? { siteId } : {}) };
+      const params = { threadId, turnId: `turn-${id}`, callId: id, namespace: null, tool, arguments: args };
+      const request = { method: "item/tool/call", id, params };
+      const prepared = await Effect.runPromise(coordinator.prepareApproval(client, request, params, tool));
+      if (prepared) {
+        await Effect.runPromise(
+          coordinator.resolveApproval(prepared.mutation, { client, id, agentId: agent.id }, "accept"),
+        );
+      }
+      return { asked: prepared !== null, answer: client.answer ?? "" };
+    };
+    const signOut = async () => {
+      if (token) await account.revokeHost({ id: hostId, token });
+      token = null;
+      registrations = 0;
+    };
+    const refusal = sourceText("error.site.notListedHere");
+    const refused = (result: { asked: boolean; answer: string }) => !result.asked && result.answer.includes(refusal);
+
+    await call("publish_site", null, "First");
+    const [site] = (await Effect.runPromise(service.list())).sites;
+    if (!site) throw new Error("The site was not published.");
+    check("the site belongs to this server", site.serverId === hostId, String(site.serverId));
+
+    await signOut();
+    const listed = await Effect.runPromise(service.list());
+    check(
+      "the list shows the site at the same address with no credential",
+      listed.sites.length === 1 && listed.sites[0]?.url === site.url && listed.used === 1,
+      `${listed.sites.length} listed, used ${listed.used}`,
+    );
+    check("the list registers the host once", registrations === 1, String(registrations));
+
+    await signOut();
+    const replaced = await call("replace_site", site.id, "Second");
+    const [after] = (await Effect.runPromise(service.list())).sites;
+    check(
+      "replace_site keeps the address with no credential",
+      replaced.asked && after?.id === site.id && after.url === site.url && after.title === "Second",
+      `${after?.title} at ${after?.url}`,
+    );
+    check("the host registers once", registrations === 1, String(registrations));
+
+    await call("publish_site", null, "Extra");
+    const extra = (await Effect.runPromise(service.list())).sites.find((entry) => entry.title === "Extra");
+    if (!extra) throw new Error("The extra site was not published.");
+    await signOut();
+    const deleted = await call("delete_site", extra.id, "Extra");
+    const left = (await Effect.runPromise(service.list())).sites.map((entry) => entry.id);
+    check(
+      "delete_site removes the site with no credential",
+      deleted.asked && left.length === 1 && left[0] === site.id,
+      deleted.answer,
+    );
+
+    await signOut();
+    account.moveSite(site.id, otherId);
+    const other = await call("replace_site", site.id, "Third");
+    check("a site of another server is refused", refused(other), other.answer);
+    check("the refusal does not name the other server", !other.answer.includes(otherId), other.answer);
+    check("a site of another server does not register the host", registrations === 0, String(registrations));
+
+    account.moveSite(site.id, hostId);
+    fault = { step: "account-list", kind: "not-sent" };
+    const failedLookup = await Effect.runPromise(service.list());
+    fault = null;
+    check(
+      "a failed lookup lists the unlinked sites",
+      failedLookup.sites.length === 0 && registrations === 0 && warnings.length === 1,
+      warnings.join("; "),
+    );
+
+    account.removeHostMembership(hostId);
+    const removed = await call("replace_site", site.id, "Fourth");
+    check("a removed server stays removed", refused(removed) && token === null, warnings.at(-1) ?? "no warning");
+
+    account.expireSite(site.id);
+    registrations = 0;
+    const expired = await call("replace_site", site.id, "Fifth");
+    check("an expired site is refused", refused(expired) && registrations === 0, expired.answer);
+  } finally {
+    database.close();
+    rmSync(root, { recursive: true, force: true });
+  }
+
+  for (const locale of TRANSLATED_LOCALES) {
+    const shown = userErrorMessage(new Error(sourceText("error.site.notListedHere")), HIDDEN_FALLBACK, locale);
+    const own = sourceTranslateFor(locale)("error.site.notListedHere");
+    check(`the app shows the refusal (${locale})`, shown === own && own.length <= 300, `${own.length} characters`);
+  }
+}
+
+class PipeChild extends ChildProcess {
+  readonly input = new PassThrough();
+  readonly output = new PassThrough();
+  override stdin: ChildProcess["stdin"] = this.input;
+  override stdout: ChildProcess["stdout"] = this.output;
+  override stderr: ChildProcess["stderr"] = null;
+  override readonly stdio: ChildProcess["stdio"] = [this.input, this.output, null, undefined, undefined];
+
+  constructor(ready: string) {
+    super();
+    setImmediate(() => this.output.write(ready));
+  }
+
+  override kill(signal?: NodeJS.Signals | number): boolean {
+    setImmediate(() => this.emit("exit", null, typeof signal === "string" ? signal : null));
+    return true;
+  }
+}
+
+async function publishFromExtraServer(account: Account) {
+  const root = mkdtempSync(join(tmpdir(), "openbot-extra-server-"));
+  const server = account.addServer("extra");
+  const other = account.addServer("other");
+  const check = (step: string, passed: boolean, detail: string) => record("extra-server", step, passed, detail);
+  let fault: Fault | null = null;
+  let published = true;
+  const client = account.client(() => fault);
+  const child = new PipeChild(
+    formatLocalServerReady({
+      serverId: server.id,
+      serverName: "Extra server",
+      apiUrl: "http://127.0.0.1:45123",
+      fingerprint: "fingerprint",
+      publicKey: "public-key",
+      ownerMemberId: "owner",
+    }),
+  );
+  const desktop = new LocalServers({
+    registryPath: join(root, "servers.json"),
+    userDataRoot: join(root, "local-servers"),
+    agentRoot: join(root, "agents"),
+    runtimeRoot: join(root, "runtimes"),
+    cipher: { encrypt: (value) => Buffer.from(value), decrypt: (value) => Buffer.from(value).toString() },
+    remoteServers: {
+      setThisComputerServers: () => undefined,
+      setRegisteredThisComputerServers: () => undefined,
+      attachLocalServer: (input) =>
+        Effect.succeed({
+          notificationsMuted: false,
+          notificationsMutedUntil: null,
+          notificationLevel: "all",
+          id: input.serverId,
+          kind: "remote",
+          apiUrl: input.apiUrl,
+          remoteDesktopAvailable: false,
+          logoUrl: null,
+          name: "Extra",
+          role: "owner",
+          state: "online",
+          active: false,
+          thisComputer: true,
+        }),
+      detachLocalServer: () => Effect.void,
+    },
+    account: {
+      accountId: () => account.id,
+      accountPending: () => false,
+      register: () => Effect.void,
+      registerRetryAfterMs: () => null,
+      credential: () => server.token,
+      listMembers: () => Effect.succeed([]),
+      remove: () => Effect.void,
+      apiOrigin: new URL(account.api).origin,
+      requestAuthorized: (path, init, timeoutMs) =>
+        client.requestAuthorized(path, init, (value) => value, timeoutMs).pipe(toRemoteWorkflowError),
+      downloadAuthorized: () => Effect.succeed(new Uint8Array()),
+    },
+    command: { executable: "openbot", args: [] },
+    trash: () => Promise.resolve(),
+    log: { info: () => undefined, warn: () => undefined },
+    platform: "linux",
+    telemetryOff: () => false,
+    spawn: () => child,
+  });
+  const bridge = new LocalServerMarketplace(
+    (line) => child.output.write(line),
+    (path) => path,
+  );
+  bridge.setSignedIn(true);
+  createInterface({ input: child.input }).on("line", (line) => {
+    const command = JSON.parse(line);
+    if (command.type === "marketplace") bridge.answer(command);
+  });
+  const service = new HostedSiteDesktopService(
+    bridge,
+    () => (published ? { hostId: server.id, machineToken: "a token that the desktop app must replace" } : null),
+    undefined,
+    null,
+    bridge,
+  );
+  const failure = (operation: ReturnType<typeof service.publish> | ReturnType<typeof service.delete>) =>
+    runCauseEffect(operation).then(
+      () => "accepted",
+      (error: unknown) => (error instanceof Error ? error.message : String(error)),
+    );
+  try {
+    await Effect.runPromise(desktop.load());
+    await Effect.runPromise(desktop.initialize());
+    await runCauseEffect(desktop.create("Extra server", "device"));
+    const sourcePath = join(root, "site");
+    mkdirSync(sourcePath);
+    writeFileSync(join(sourcePath, "index.html"), "<!doctype html><title>Extra</title>");
+    writeFileSync(join(sourcePath, "picture.png"), randomBytes(10 * 1024 * 1024 - 1024));
+    const input = { sourcePath, title: "Extra", description: "A site of an extra server" };
+
+    const site = await runCauseEffect(service.publish(input));
+    check("a site of almost 10 MB is published", site.serverId === server.id, `${site.size} bytes`);
+    const title = "Second\u2028line\u2029end";
+    const replaced = await runCauseEffect(service.replace({ ...input, title, siteId: site.id }));
+    check("a replacement keeps the address", replaced.url === site.url, replaced.url);
+    check("a title with line separators arrives complete", replaced.title === title, JSON.stringify(replaced.title));
+
+    await account.publishMany(null, 1);
+    const listed = await runCauseEffect(service.list());
+    check(
+      "the list holds only the sites of this server",
+      listed.sites.length === 1 && listed.sites[0]?.id === site.id && listed.used === 1,
+      `${listed.sites.length} listed, used ${listed.used}`,
+    );
+
+    account.moveSite(site.id, other.id);
+    const foreignReplace = await failure(service.replace({ ...input, siteId: site.id }));
+    const foreignDelete = await failure(service.delete(site.id));
+    check(
+      "a site of another server is refused",
+      foreignReplace !== "accepted" && foreignDelete !== "accepted",
+      `${foreignReplace} / ${foreignDelete}`,
+    );
+    account.moveSite(site.id, server.id);
+
+    rmSync(join(sourcePath, "picture.png"));
+    fault = { step: "activate", kind: "connection-lost" };
+    const lost = await failure(service.publish({ ...input, title: "Lost" }));
+    fault = null;
+    const [unconfirmed = ""] = sourceText("error.site.uploadUnconfirmed", { minutes: 15, reason: "" }).split("15");
+    check("a lost connection keeps its explanation", lost.startsWith(unconfirmed), lost);
+
+    bridge.setSignedIn(false);
+    fault = { step: "all", kind: "offline" };
+    const offline = await failure(service.delete(site.id));
+    fault = null;
+    check("an account service outage does not ask for a sign-in", offline === "fetch failed", offline);
+    published = false;
+    const signedOut = await failure(service.publish(input));
+    check("a signed-out desktop app asks for a sign-in", signedOut === sourceText("error.auth.signInFirst"), signedOut);
+    bridge.setSignedIn(true);
+    published = true;
+
+    await runCauseEffect(service.delete(site.id));
+    const left = await runCauseEffect(service.list());
+    check("a deleted site leaves the list", !left.sites.some((entry) => entry.id === site.id), `used ${left.used}`);
+  } finally {
+    await Effect.runPromise(desktop.stop());
+    rmSync(root, { recursive: true, force: true });
+  }
+}
 
 async function main(args: string[]) {
   requireAppsD1TruthOnMain(

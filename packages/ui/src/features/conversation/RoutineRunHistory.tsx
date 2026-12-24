@@ -8,7 +8,7 @@ import {
   type RoutineRunFields,
 } from "@openbot/contracts/ipc";
 import type { EventActivity, EventRoutineRef, ListEventActivityInput } from "@openbot/contracts/ipc-events";
-import type { AppMessages, AppTextKey } from "@openbot/i18n";
+import { type AppMessages, type AppTextKey, matchingSourceKeys } from "@openbot/i18n";
 import { Button, Check, CirclePause, Clock3, Minus, Text, TriangleAlert, X } from "@openbot/ui";
 import { createEffect, createSignal, createUniqueId, For, Match, Show, Switch, untrack } from "solid-js";
 import { type TextValue, useText } from "../../text";
@@ -168,6 +168,18 @@ export function RoutineRunHistory(props: RoutineRunHistoryProps) {
   );
 }
 
+const ROUTINE_STOP_KEYS: ReadonlySet<string> = new Set([
+  "error.agent.routineProviderStopped",
+  "error.agent.routineRestarted",
+  "error.provider.lowMemoryStopped",
+  "error.provider.lowMemoryStoppedHosted",
+  "error.provider.lowMemoryStoppedComputer",
+]);
+
+export function isRoutineStopReason(error: string): boolean {
+  return matchingSourceKeys(error).some((key) => ROUTINE_STOP_KEYS.has(key));
+}
+
 function RunRow(props: { run: RoutineRunFields; onOpenRun?: ((messageId: string) => void) | undefined }) {
   const text = useText();
   const { t } = text;
@@ -179,11 +191,18 @@ function RunRow(props: { run: RoutineRunFields; onOpenRun?: ((messageId: string)
     return t("routine.history.manualRun", { time });
   };
   const late = () => lateStart(props.run);
-  const failure = () => (props.run.status === "failed" && props.run.error ? text.sourceText(props.run.error) : null);
+  const reason = () => {
+    const error = props.run.error;
+    if (!error) return null;
+    if (props.run.status === "failed" || props.run.status === "cancelled") return text.sourceText(error);
+    return props.run.status === "interrupted" && isRoutineStopReason(error) ? text.sourceText(error) : null;
+  };
+  const nothingNew = () => props.run.status === "succeeded" && props.run.quiet === true;
   const reasonId = createUniqueId();
+  const nothingNewId = createUniqueId();
   const content = (
     <>
-      <Show when={late() || failure()} fallback={<span>{label()}</span>}>
+      <Show when={late() || reason() || nothingNew()} fallback={<span>{label()}</span>}>
         <span class="agent-routine-run-text">
           <span>{label()}</span>
           <Show when={late()}>
@@ -193,12 +212,17 @@ function RunRow(props: { run: RoutineRunFields; onOpenRun?: ((messageId: string)
               </span>
             )}
           </Show>
-          <Show when={failure()}>
-            {(reason) => (
-              <span id={reasonId} class="agent-routine-run-note" title={reason()}>
-                {reason()}
+          <Show when={reason()}>
+            {(note) => (
+              <span id={reasonId} class="agent-routine-run-note" title={note()}>
+                {note()}
               </span>
             )}
+          </Show>
+          <Show when={nothingNew()}>
+            <span id={nothingNewId} class="agent-routine-run-note">
+              {t("routine.history.nothingNew")}
+            </span>
           </Show>
         </span>
       </Show>
@@ -216,7 +240,7 @@ function RunRow(props: { run: RoutineRunFields; onOpenRun?: ((messageId: string)
           type="button"
           class="agent-routine-run-row agent-routine-run-link"
           aria-label={t("routine.history.openRun", { run: label() })}
-          aria-describedby={failure() ? reasonId : undefined}
+          aria-describedby={reason() ? reasonId : nothingNew() ? nothingNewId : undefined}
           data-cuelume-tap="navigate"
           onClick={() => props.onOpenRun?.(messageId())}
         >

@@ -2,7 +2,6 @@ import type { PartialTranslation } from "../../../message";
 import type { messages as source } from "../../en/mobile/app";
 
 export const messages = {
-  "mobile.app.route.scanQrCode": "Escanear código QR",
   "mobile.app.route.actionsNeeded": "Ações necessárias",
   "mobile.app.route.newChannel": "Novo canal",
   "mobile.app.route.createAgent": "Novo agente",

@@ -147,6 +147,7 @@ export const messages = {
   "mobile.workflow.step.gone": "Langkah ini sudah tidak ada dalam alur kerja.",
   "mobile.workflow.step.agent": "Agen",
   "mobile.workflow.step.agentHint": "Agen mengerjakan tugas dengan keluaran langkah sebelumnya.",
+  "mobile.workflow.step.runInThread": "Jalankan di utas terpisah",
   "mobile.workflow.step.noAgents": "Server ini tidak memiliki agen yang dapat Anda gunakan.",
   "mobile.workflow.step.task": "Tugas",
   "mobile.workflow.step.model": "Model",
@@ -240,6 +241,10 @@ export const messages = {
   "mobile.workflow.run.hideOutput": "Sembunyikan keluaran",
   "mobile.workflow.run.answerYes": "Jawaban: ya",
   "mobile.workflow.run.answerNo": "Jawaban: tidak",
+  "mobile.workflow.run.startWaitRetry": "{provider} tidak dapat dimulai. OpenBot mencoba lagi pukul {time}.",
+  "mobile.workflow.run.startWaitNotReady":
+    "{provider} belum siap. Langkah ini dimulai saat {provider} siap. Untuk memeriksanya, buka Penyedia di komputer yang menjalankan OpenBot.",
+  "mobile.workflow.run.inputShortened": "Masukan terlalu panjang. Langkah ini tidak menerima semuanya.",
   "mobile.workflow.run.approve": "Setujui",
   "mobile.workflow.run.decline": "Tolak",
   "mobile.workflow.run.retry": "Coba lagi langkah ini",
@@ -303,7 +308,7 @@ export const messages = {
   "mobile.workflow.github.event.issue.closed": "Isu ditutup",
   "mobile.workflow.github.event.issue.labeled": "Isu diberi label",
   "mobile.workflow.github.event.pr.opened": "Pull request dibuka",
-  "mobile.workflow.github.event.pr.updated": "Commit baru",
+  "mobile.workflow.github.event.pr.updated": "Commit di pull request",
   "mobile.workflow.github.event.pr.reviewRequested": "Tinjauan diminta",
   "mobile.workflow.github.event.pr.reviewSubmitted": "Tinjauan dikirim",
   "mobile.workflow.github.event.pr.checksFailed": "Pemeriksaan gagal",
@@ -327,6 +332,8 @@ export const messages = {
   "mobile.workflow.github.alert.missing": "OpenBot tidak dapat melihat {repository} di GitHub.",
   "mobile.workflow.github.alert.readOnly": "OpenBot tidak dapat mengubah isu dan pull request di {repository}.",
   "mobile.workflow.github.alert.eventsOff": "GitHub belum mengirim peristiwa dari {repository}.",
+  "mobile.workflow.github.alert.notReceiving":
+    "OpenBot saat ini tidak menerima peristiwa dari {repository}. Peristiwa baru tidak memulai pelaksanaan sampai OpenBot terhubung lagi.",
   "mobile.workflow.github.alert.noEvent":
     "Pemicu bukan peristiwa GitHub. Pilih repositori dan ambil nomor dari masukan.",
   "mobile.workflow.github.alert.pullRequestOnly":

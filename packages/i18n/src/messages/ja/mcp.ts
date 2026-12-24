@@ -10,7 +10,7 @@ export const messages = {
   "mcp.connect.useKey": "代わりに API キーを使う",
   "mcp.connect.useSignIn": "代わりにサインインする",
   "mcp.connect.keyDescription":
-    "{name} アカウントの認証情報を貼り付けてください。OpenBot はそれを使って接続し、{host} に保存します。",
+    "{name} の認証情報を貼り付けてください。OpenBot はそれを使って接続し、{host} に保存します。",
   "mcp.connect.thisComputer": "このコンピューター",
   "mcp.connect.noCredentialDescription":
     "{name} は認証情報を必要としません。OpenBot は一度接続して、提供されるツールを確認します。",
@@ -30,6 +30,7 @@ export const messages = {
   "mcp.signIn.pageDescription": "このページは {host} のブラウザーで開いています。ここでサインインしてください。",
   "mcp.signIn.copyHint": "ページが読み込まれない場合は、リンクをコピーして別のブラウザーで開いてください。",
   "mcp.signIn.copyLink": "リンクをコピー",
+  "mcp.signIn.otherDevice": "別のデバイスでサインインしましたか？",
   "mcp.signIn.pasteHint":
     "別のデバイスでサインインした場合は、最後にそのブラウザーに表示されたアドレスをコピーしてここに貼り付けてください。",
   "mcp.test.connected": { other: "接続済み · ツール {count} 個" },
@@ -49,7 +50,7 @@ export const messages = {
   "mcp.status.didNotStart": "起動しませんでした",
   "mcp.status.unreachable": "接続できません",
   "mcp.server.providerLimitNote":
-    "Claude と Codex のみ: 作業ディレクトリを指定したサーバーは、ほかのプロバイダーには渡されません。",
+    "一部のプロバイダーは作業ディレクトリでサーバーを起動できないため、このサーバーは渡されません。",
   "mcp.server.runtimeDownloading":
     "STDIO サーバーの起動に使うランタイムをダウンロードしています。完了するまでサーバーが起動しないことがあります。",
   "mcp.server.runtimeDownloadingProgress":
@@ -87,7 +88,7 @@ export const messages = {
   "mcp.panel.removePassthroughVariable": "引き継ぐ変数 {position} を削除",
   "mcp.panel.workingDirectory": "作業ディレクトリ",
   "mcp.panel.workingDirectoryDescription":
-    "Claude と Codex のエージェントと接続テストは、ここでサーバーを起動します。空のままにすると、すべてのプロバイダーにこのサーバーを渡します。ほかのプロバイダーはディレクトリを設定できないため、ディレクトリを指定したサーバーは使われません。",
+    "エージェントと接続テストは、ここでサーバーを起動します。空のままにすると、すべてのプロバイダーにこのサーバーを渡します。一部のプロバイダーはディレクトリを設定できないため、ディレクトリを指定したサーバーは使われません。",
   "mcp.panel.endpointTitle": "エンドポイント",
   "mcp.panel.endpointDescription": "すべてのプロバイダーが HTTP MCP サーバーを使えます。",
   "mcp.panel.serverUrl": "サーバー URL",
@@ -104,16 +105,25 @@ export const messages = {
   "mcp.panel.notTested": "まだテストしていません。",
   "mcp.panel.signIn": "サインイン",
   "mcp.panel.signOut": "サインアウト",
+  "mcp.panel.alreadySignedIn":
+    "OpenBot はすでに {name} にサインインしています。もう一度サインインするには、「サインアウト」を選んでから「サインイン」を選んでください。",
   "mcp.panel.cancelSignIn": "サインインをキャンセル",
   "mcp.panel.useAddress": "このアドレスを使う",
   "mcp.panel.signInTo": "{name} にサインイン",
   "mcp.panel.noSignInNeeded": "{name} はサインイン不要です。このまま使えます。",
+  "mcp.panel.signInAppNeeded":
+    "サインインサーバーは OpenBot をアプリとして登録できません。サインインするには、「サインインアプリ」セクションでサインインアプリを追加してください。",
+  "mcp.panel.signInAppNeededTools": {
+    other:
+      "サーバーは応答し、ツールが {count} 個あります。サインインサーバーは OpenBot をアプリとして登録できません。サインインするには、「サインインアプリ」セクションでサインインアプリを追加してください。",
+  },
   "mcp.panel.signInWaiting": {
     other: "ブラウザーでサインインを完了してください。OpenBot は {count} 分後に待機をやめます。",
   },
   "mcp.panel.signInWaitingOn": {
     other: "{host} でサインインページを開いています。OpenBot は {count} 分後に待機をやめます。",
   },
+  "mcp.panel.addSignInApp": "サインインアプリを追加",
   "mcp.panel.appTitle": "サインインアプリ",
   "mcp.panel.appDescription":
     "サーバーのプロバイダーに登録した OAuth アプリを使います。サーバーが OpenBot を自動で登録できない場合に OpenBot がこのアプリを使います。OpenBot に自動で登録させる場合は空のままにしてください。",

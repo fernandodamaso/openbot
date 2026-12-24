@@ -338,6 +338,7 @@ export const messages = {
   "mobile.server.routines.status.paused": "Wstrzymana",
   "mobile.server.routines.status.failed": "Niepowodzenie",
   "mobile.server.routines.status.completed": "Ukończona",
+  "mobile.server.routines.zoneTime": "Czas: {city}",
   "mobile.server.threads.unsupported": "Ten host nie obsługuje wątków. Zaktualizuj OpenBot na hoście.",
   "mobile.server.threads.agentLabel": "Rozpocznij wątek z {name}",
   "mobile.server.threads.section.needsYou": "Czeka na ciebie",
@@ -406,13 +407,25 @@ export const messages = {
   "mobile.server.threads.actions": "Działania wątku",
   "mobile.server.threads.stop": "Zatrzymaj wątek",
   "mobile.server.threads.close": "Archiwizuj",
+  "mobile.server.threads.archiveFinished.title": "Archiwizuj zakończone wątki",
+  "mobile.server.threads.archiveFinished.day": "Starsze niż 1 dzień",
+  "mobile.server.threads.archiveFinished.threeDays": "Starsze niż 3 dni",
+  "mobile.server.threads.archiveFinished.week": "Starsze niż 1 tydzień",
+  "mobile.server.threads.archiveFinished.all": "Wszystkie zakończone",
+  "mobile.server.threads.archiveFinished.done": {
+    one: "Zarchiwizowano {count} wątek",
+    few: "Zarchiwizowano {count} wątki",
+    many: "Zarchiwizowano {count} wątków",
+    other: "Zarchiwizowane wątki: {count}",
+  },
+  "mobile.server.threads.archiveFinished.undo": "Cofnij",
   "mobile.server.threads.reopen": "Przywróć",
-  "mobile.server.threads.closedNote": "Ten wątek jest zarchiwizowany. Przywróć go, aby wysłać wiadomość.",
   "mobile.server.threads.queued": "Wiadomości czekające w tym wątku",
   "mobile.server.threads.failedTitle": "Wątek nie powiódł się",
   "mobile.server.threads.failedBody": "Dostawca nie podał przyczyny. Wyślij wiadomość, aby spróbować ponownie.",
   "mobile.server.threads.messagePlaceholder": "Wiadomość do wątku",
   "mobile.server.threads.continuePlaceholder": "Kontynuuj wątek",
+  "mobile.server.threads.restorePlaceholder": "Wyślij wiadomość, aby przywrócić ten wątek",
   "mobile.server.threads.notFound": "Tego wątku nie ma już na serwerze.",
   "mobile.server.threads.error.start": "Nie udało się rozpocząć wątku.",
   "mobile.server.threads.error.send": "Nie udało się wysłać wiadomości do wątku.",
@@ -480,6 +493,20 @@ export const messages = {
   "mobile.server.members.permanentLimit": "Unieważnij stały link z zaproszeniem, zanim utworzysz kolejny.",
   "mobile.server.members.full":
     "Ten serwer ma maksymalną liczbę członków ({limit}). Usuń członka, aby zaprosić nową osobę.",
+  "mobile.server.members.planFull": {
+    one: "Limit członków w planie tego serwera, razem z właścicielem: {count}. Aby zaprosić więcej osób, zmień plan w OpenBot na komputerze.",
+    few: "Limit członków w planie tego serwera, razem z właścicielem: {count}. Aby zaprosić więcej osób, zmień plan w OpenBot na komputerze.",
+    many: "Limit członków w planie tego serwera, razem z właścicielem: {count}. Aby zaprosić więcej osób, zmień plan w OpenBot na komputerze.",
+    other:
+      "Limit członków w planie tego serwera, razem z właścicielem: {count}. Aby zaprosić więcej osób, zmień plan w OpenBot na komputerze.",
+  },
+  "mobile.server.members.planFullAskOwner": {
+    one: "Limit członków w planie tego serwera, razem z właścicielem: {count}. Aby zaprosić więcej osób, poproś właściciela o zmianę planu.",
+    few: "Limit członków w planie tego serwera, razem z właścicielem: {count}. Aby zaprosić więcej osób, poproś właściciela o zmianę planu.",
+    many: "Limit członków w planie tego serwera, razem z właścicielem: {count}. Aby zaprosić więcej osób, poproś właściciela o zmianę planu.",
+    other:
+      "Limit członków w planie tego serwera, razem z właścicielem: {count}. Aby zaprosić więcej osób, poproś właściciela o zmianę planu.",
+  },
   "mobile.server.members.inviteUsed": "Zaproszenie przyjęte. Członek dołączył do tego serwera.",
   "mobile.server.members.inviteSent": "Wysłano zaproszenie na adres {email}.",
   "mobile.server.members.permanentCreated":
@@ -675,6 +702,9 @@ export const messages = {
   "mobile.server.settings.signalHomePlaceSaoPaulo": "São Paulo",
   "mobile.server.settings.voiceModelDescription":
     "Agenci na tym serwerze używają tego modelu, aby transkrybować dźwięk filmów bez napisów.",
+  "mobile.server.settings.voiceLanguageModelOnly":
+    "Język, którym mówisz. Ten model zna tylko te języki i nie rozpoznaje języka sam.",
+  "mobile.server.settings.voiceLanguageAutomatic": "Język, w którym mówisz. Automatycznie rozpoznaje go z nagrania.",
   "mobile.server.settings.voiceModelLoading": "Wczytywanie rozpoznawania mowy…",
   "mobile.server.settings.voiceModelLoadFailed": "Nie udało się wczytać modelu rozpoznawania mowy serwera.",
   "mobile.server.settings.voiceModelSaveFailed": "Nie udało się zmienić modelu rozpoznawania mowy. Spróbuj ponownie.",
@@ -760,6 +790,12 @@ export const messages = {
     other: "Co {count} tury",
   },
   "mobile.server.settings.memoryReviewLoadFailed": "Nie udało się wczytać ustawienia przeglądu wspomnień.",
+  "mobile.server.settings.skillLimit": "Umiejętności na agenta",
+  "mobile.server.settings.skillLimitDescription": "Ile umiejętności może mieć każdy agent na tym serwerze.",
+  "mobile.server.settings.skillLimitLoadFailed": "Nie udało się wczytać limitu umiejętności tego serwera.",
+  "mobile.server.settings.skillLimitSaveFailed": "Nie udało się zapisać limitu umiejętności. Spróbuj ponownie.",
+  "mobile.server.settings.skillLimitUnsupported":
+    "Zaktualizuj OpenBot na tym serwerze, aby zmienić tu jego limit umiejętności.",
   "mobile.server.settings.skillLearning": "Uczenie się umiejętności",
   "mobile.server.settings.skillLearningDescription":
     "Czy agenci na tym serwerze zapisują to, czego się nauczą, jako umiejętności.",
@@ -913,6 +949,14 @@ export const messages = {
   "mobile.server.browserProxies.shareHint":
     "Aby użyć swojego komputera, udostępnij go w aplikacji OpenBot na komputer.",
   "mobile.server.vault.importFailedTitle": "Nie udało się zaimportować haseł",
+  "mobile.server.vault.payWithoutAsking": "Płać bez pytania",
+  "mobile.server.vault.cardLimitPayment": "Limit na płatność (USD)",
+  "mobile.server.vault.cardLimitDay": "Limit na dzień (USD)",
+  "mobile.server.vault.cardLimitInvalid": "Wpisz kwotę większą niż 0, np. 50 lub 12.50.",
+  "mobile.server.vault.cardLimitOverDay": "To więcej niż limit dzienny.",
+  "mobile.server.vault.cardSpent": "{spent} z {limit} dziś",
+  "mobile.server.vault.cardAsks": "Agenci pytają przed każdą płatnością",
+  "mobile.server.vault.fillSitesFooter": "Agenci pytają właściciela, zanim użyją tej karty w innej witrynie.",
   "mobile.server.route.connectors": "Konektory",
   "mobile.server.connectors.unavailable":
     "Połącz się z tym serwerem jako właściciel lub administrator, aby zarządzać jego konektorami.",
@@ -965,7 +1009,7 @@ export const messages = {
     "{host} usuwa klucz API i hasło główne. Agenci na {host} nie mogą już wypełniać danych logowania z Bitwarden.",
   "mobile.server.connectors.github.title": "GitHub",
   "mobile.server.connectors.github.description":
-    "Każdy agent na serwerze {host} może używać twoich repozytoriów, zgłoszeń i pull requestów z GitHub oraz gh i git.",
+    "Agenci na serwerze {host} mogą używać twoich repozytoriów, zgłoszeń i pull requestów z GitHub oraz gh i git.",
   "mobile.server.connectors.github.unavailable": "OpenBot na tym serwerze nie może połączyć z GitHub.",
   "mobile.server.connectors.github.connect": "Połącz GitHub",
   "mobile.server.connectors.github.codeTitle": "Wpisz ten kod w GitHub",
@@ -974,6 +1018,8 @@ export const messages = {
   "mobile.server.connectors.github.copyAndOpen": "Kopiuj kod i otwórz GitHub",
   "mobile.server.connectors.github.accountTitle": "Konto",
   "mobile.server.connectors.github.connectedAs": "Połączono jako @{login}",
+  "mobile.server.connectors.github.agentsFooter":
+    "Dotyczy narzędzi GitHub, gh i git. Agent nadal może znaleźć dane logowania do GitHub zapisane na komputerze, na którym działa.",
   "mobile.server.connectors.github.chooseRepositories": "Wybierz repozytoria",
   "mobile.server.connectors.github.repositoriesFooter":
     "Agenci mogą używać tylko repozytoriów, w których zainstalowano OpenBot GitHub App.",
@@ -1307,6 +1353,8 @@ export const messages = {
   "mobile.server.connectors.whatsapp.failedBusy": "Trwa inne łączenie. Poczekaj, aż się skończy, i spróbuj ponownie.",
   "mobile.server.connectors.whatsapp.failedUnavailable":
     "OpenBot nie może połączyć się z WhatsApp. Sprawdź połączenie z internetem.",
+  "mobile.server.connectors.whatsapp.failedDeclined":
+    "WhatsApp nie przyjął połączenia z OpenBot. Odczekaj kilka minut i spróbuj ponownie.",
   "mobile.server.connectors.whatsapp.tryAgain": "Ponów",
   "mobile.server.connectors.whatsapp.agentStepDescription":
     "Ten nowy agent odpowiada na wiadomości do OpenBot na numerze {number} i na każdym numerze, który połączysz później.",
@@ -1470,6 +1518,7 @@ export const messages = {
   "mobile.server.providers.addAccountWithCode": "Dodaj konto kodem",
   "mobile.server.providers.addAccountWithKey": "Dodaj konto kluczem API",
   "mobile.server.providers.accountFailedTitle": "Nie udało się zmienić konta",
+  "mobile.server.providers.accountSignInAgain": "Zaloguj się ponownie",
   "mobile.server.providers.accountSignInWithCode": "Zaloguj się kodem",
   "mobile.server.providers.accountsKeyHint":
     "Każdy agent używa jednego konta. Wybierz je w ustawieniach agenta. Nowe konto wymaga klucza API tego konta.",
@@ -1565,6 +1614,9 @@ export const messages = {
   "mobile.server.environment.loadFailed": "Nie udało się wczytać zmiennych {name}.",
   "mobile.server.environment.invalid": "Najpierw popraw nazwy.",
   "mobile.server.providers.disconnect": "Rozłącz",
+  "mobile.server.providers.deleteTitle": "Usuń {name}",
+  "mobile.server.providers.deleteBody":
+    "Usuwa CLI pobrane przez OpenBot dla {name} ({size}). Konta, logowania i agenci zostają.",
   "mobile.server.providers.disconnectTitle": "Rozłączyć {name}?",
   "mobile.server.providers.disconnectBody":
     "OpenBot wylogowuje {provider} na serwerze. Agenci czekają, aż ponownie połączysz {provider}.",
@@ -1603,7 +1655,7 @@ export const messages = {
     "Albo użyj klucza API Anthropic. Działa bez planu Claude. Anthropic nalicza opłatę za każde żądanie na klucz.",
   "mobile.server.providers.claudePlanHint": "Logowanie do Claude wymaga planu Claude, który obejmuje Claude Code.",
   "mobile.server.providers.museKeyInUse":
-    "Muse używa tego klucza, a nie Twojego logowania. Aby używać logowania, usuń klucz.",
+    "Muse Code używa tego klucza, a nie Twojego logowania. Aby używać logowania, usuń klucz.",
   "mobile.server.providers.sectionUse": "Użycie",
   "mobile.server.providers.useProvider": "Używaj {name}",
   "mobile.server.providers.turnOnToUse": "Włącz {name}, aby go używać.",
@@ -1622,7 +1674,21 @@ export const messages = {
   "mobile.server.acpRegistry.updateFailedTitle": "Nie udało się zaktualizować agenta",
   "mobile.server.acpRegistry.removeFailedTitle": "Nie udało się usunąć środowiska",
   "mobile.server.acpRegistry.cancelFailedTitle": "Nie udało się anulować instalacji",
+  "mobile.server.customProviders.tooManyModels":
+    "Maksymalna liczba modeli w endpoincie: {max}. Edytuj ten endpoint i usuń modele, których nie potrzebujesz.",
   "mobile.server.customProviders.removeFailedTitle": "Nie udało się usunąć endpointu",
+  "mobile.server.customProviders.unreadableUnnamed": "Endpoint bez nazwy",
+  "mobile.server.customProviders.unreadable":
+    "OpenBot nie może odczytać tego zapisanego endpointu, więc agenci nie mogą używać jego modeli. Usuń go, a potem dodaj ponownie.",
+  "mobile.server.customProviders.unreadableRemoveBody":
+    "Zapisany adres, modele i klucz API zostaną usunięte. Nie możesz tego cofnąć.",
+  "mobile.server.customProviders.unreadableList":
+    "OpenBot nie może odczytać pliku z zapisanymi endpointami, więc agenci nie mogą używać ich modeli. Zacznij nową listę, a potem dodaj endpointy ponownie. OpenBot zachowa stary plik.",
+  "mobile.server.customProviders.newList": "Zacznij nową listę",
+  "mobile.server.customProviders.newListTitle": "Zacząć nową listę?",
+  "mobile.server.customProviders.newListBody":
+    "Nowa lista jest pusta, więc musisz ponownie dodać endpointy i ich klucze API. OpenBot zachowa stary plik.",
+  "mobile.server.customProviders.newListFailed": "Nie udało się zacząć nowej listy.",
   "mobile.server.mcp.unsupported": "Zaktualizuj OpenBot na tym serwerze, aby zarządzać tutaj jego serwerami MCP.",
   "mobile.server.mcp.accessUnsupported":
     "Zaktualizuj OpenBot na tym serwerze, aby wybrać, kto dostaje jego serwery MCP.",
@@ -1642,7 +1708,7 @@ export const messages = {
   "mobile.server.mcp.stdioDescription": "Serwer uruchamia to polecenie na komputerze serwera.",
   "mobile.server.mcp.httpDescription": "Każdy dostawca może używać serwera MCP HTTP.",
   "mobile.server.mcp.providerLimit":
-    "Tylko Claude i Codex: inni dostawcy nie dostają serwera, który ma katalog roboczy.",
+    "Niektórzy dostawcy nie dostają tego serwera, bo nie mogą go uruchomić w katalogu roboczym.",
   "mobile.server.mcp.command": "Polecenie",
   "mobile.server.mcp.commandHint": "Tylko program. Każde następne słowo wpisz w Argumentach.",
   "mobile.server.mcp.arguments": "Argumenty",
@@ -1791,6 +1857,8 @@ export const messages = {
   "mobile.server.planLimits.window.total": "Łącznie",
   "mobile.server.planLimits.window.cursorModels": "Modele Cursor",
   "mobile.server.planLimits.window.otherModels": "Inne modele",
+  "mobile.server.planLimits.money.balance": "Saldo",
+  "mobile.server.planLimits.money.spentThisMonth": "Wydano w tym miesiącu",
   "mobile.server.settings.updates": "Aktualizacje",
   "mobile.server.settings.updateAvailable": "Dostępna aktualizacja",
   "mobile.server.route.updates": "Aktualizacje",
@@ -2106,6 +2174,8 @@ export const messages = {
   "mobile.server.import.importAgents": "Importuj: {agents}",
   "mobile.server.import.importBoth": "Importuj: {agents} i {channels}",
   "mobile.server.import.importing": "Importowanie…",
+  "mobile.server.import.waitForResult":
+    "Agenci mogą się pojawić, zanim OpenBot zakończy import plików, umiejętności, wspomnień i kanałów. Poczekaj na wynik. Nie uruchamiaj importu ponownie.",
   "mobile.server.import.applyFailed": "Import nie został ukończony.",
   "mobile.server.import.duplicatesTitle": "Importować zduplikowanych agentów?",
   "mobile.server.import.duplicatesBody":
@@ -2307,6 +2377,10 @@ export const messages = {
   "mobile.server.dashboard.askUpdatePrompt": "Zaktualizuj kartę pulpitu „{title}” (ID {id}) aktualnymi danymi.",
   "mobile.server.dashboard.changeFailed": "Nie zapisano zmiany na pulpicie.",
   "mobile.server.dashboard.tryAgain": "Spróbuj ponownie.",
+  "mobile.server.dashboard.dataTable": "Tabela danych",
+  "mobile.server.dashboard.pageStatic":
+    "Pokazano bez skryptów i treści zdalnych, bo treści zdalne są wyłączone na tym serwerze.",
+  "mobile.server.dashboard.quote": "Cytuj",
   "mobile.server.providers.updateAllFailedTitle": "Niektóre aktualizacje się nie rozpoczęły",
   "mobile.server.route.googleApps": "Aplikacje Google",
   "mobile.server.googleApps.unsupported":
@@ -2345,6 +2419,7 @@ export const messages = {
   "mobile.server.googleApps.balance": "Saldo",
   "mobile.server.googleApps.addCredits": "Dodaj kredyty",
   "mobile.server.googleApps.addCreditsHint": "Przenieś kredyty ze swojego konta na ten serwer.",
+  "mobile.server.googleApps.noBuyInApp": "W aplikacji nie można kupić kredytów.",
   "mobile.server.googleApps.limitSection": "Miesięczny limit kredytów",
   "mobile.server.googleApps.limit": "Miesięczny limit kredytów",
   "mobile.server.googleApps.limitAmount": "Limit",

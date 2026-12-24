@@ -3,9 +3,9 @@ import type { messages as source } from "../../en/error/skill";
 
 export const messages = {
   "error.skill.symlinks": "Fähigkeitspakete dürfen keine symbolischen Links enthalten.",
-  "error.skill.expandedTooLarge": "Die entpackte Fähigkeit muss unter 10 MB groß sein.",
+  "error.skill.expandedTooLarge": "Die entpackte Fähigkeit muss unter {limit} MB groß sein.",
   "error.skill.irregularEntry": "Fähigkeitspakete dürfen nur reguläre Dateien und Ordner enthalten.",
-  "error.skill.packageTooLarge": "Das Fähigkeitspaket muss unter 10 MB groß sein.",
+  "error.skill.packageTooLarge": "Das Fähigkeitspaket muss unter {limit} MB groß sein.",
   "error.skill.missingSkillFile": "Das Fähigkeitspaket muss SKILL.md in seinem Stammverzeichnis enthalten.",
   "error.skill.frontmatterMissing": "SKILL.md muss mit YAML-Frontmatter beginnen.",
   "error.skill.metadataInvalid": "Die Metadaten von SKILL.md sind ungültig.",
@@ -43,6 +43,8 @@ export const messages = {
   "error.skill.chooseLocalAgent": "Wähle zuerst einen lokalen Agenten.",
   "error.skill.localLibraryUnavailable": "Die lokale Fähigkeitsbibliothek ist nicht verfügbar.",
   "error.skill.lockInvalid": "Der Eintrag der installierten Fähigkeit ist ungültig. Er wurde unverändert belassen.",
+  "error.skill.recordDamaged":
+    "Der Installationseintrag dieser Fähigkeit ist beschädigt. Repariere die Fähigkeit oder entferne sie.",
   "error.skill.installPathSymlink": "Installationspfade für Fähigkeiten dürfen keine symbolischen Links enthalten.",
   "error.skill.duplicateSlug": "Zwei Fähigkeiten heißen „{slug}“. Benenne eine davon vor dem Veröffentlichen um.",
   "error.skill.publishNeedsRepair": "{name} hat lokale Änderungen oder muss vor dem Veröffentlichen repariert werden.",

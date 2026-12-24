@@ -84,7 +84,6 @@ export const messages = {
   "billing.lifecycle.resumeDescription": "该服务器将恢复自动续订。其助手、对话和文件会保留。",
   "billing.lifecycle.dataStays": "续订已关闭。套餐结束后，你的数据会保留。",
   "billing.lifecycle.deleteServer": "移除服务器…",
-  "billing.lifecycle.plansDescription": "分别管理每台服务器。取消续订会保留其数据。",
   "billing.lifecycle.actions": "{name}的操作",
   "billing.lifecycle.serverLabel": "服务器",
   "billing.lifecycle.renewalLabel": "下次续订",
@@ -105,8 +104,6 @@ export const messages = {
   "billing.lifecycle.deleteTitle": "要删除 {name} 吗？",
   "billing.lifecycle.saving": "保存中…",
   "billing.lifecycle.failed": "无法确认更改。请刷新账单后重试。",
-  "billing.lifecycle.label": "设计预览 · 操作均为模拟",
-  "billing.lifecycle.reset": "还原预览",
   "billing.license.title": "许可证",
   "billing.license.description": "适用于公司工作。不包含服务器。",
   "billing.license.loadFailed": "许可证加载失败。",
@@ -262,6 +259,13 @@ export const messages = {
   "billing.license.invite.title": "将一名用户添加到许可证？",
   "billing.license.invite.description": "此邀请会为你的许可证增加 1 个用户：每月多支付 {price}。",
   "billing.license.invite.confirm": "添加用户并发送邀请",
+  "billing.license.invite.linkDescription":
+    "要让新成员通过此链接加入，请为你的许可证增加 1 个用户：每月多支付 {price}。",
+  "billing.license.invite.linkOneUser":
+    "你的许可证只包含 1 位用户。要让新成员通过此链接加入，请将其改为 {users} 位用户的团队版：每月多 {price}。",
+  "billing.license.invite.linkNote":
+    "已在使用你服务器的人可以通过链接加入，无需额外费用。许可证已满时，新成员无法通过此链接加入。",
+  "billing.license.invite.linkOnly": "仅创建链接",
   "billing.license.invite.oneUser":
     "你的许可证只包含 1 位用户。该邀请会将其改为 {users} 位用户的团队版：每月多 {price}。",
   "billing.license.invite.confirmTeam": "改为团队版并邀请",
@@ -282,6 +286,8 @@ export const messages = {
   "billing.details.businessMissing": "请输入公司名称和地址。",
   "billing.details.countryMissing": "请选择账单国家/地区。",
   "billing.details.saveFailed": "无法保存账单信息",
+  "billing.countryPrompt.title": "付款前",
+  "billing.countryPrompt.description": "请选择账单国家/地区。OpenBot 需要它来计算此次付款的增值税。",
   "billing.credits.noTarget": "没有名为“{query}”的项目",
   "billing.credits.yours": "个人账户",
   "billing.credits.role.owner": "拥有者",

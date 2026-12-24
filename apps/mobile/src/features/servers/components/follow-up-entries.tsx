@@ -7,6 +7,7 @@ import {
   followUpCheckBack,
   followUpDateFormat,
   followUpMove,
+  followUpSnoozeText,
   followUpTopicTime,
   movedFollowUp,
   snoozeChoices,
@@ -49,7 +50,6 @@ export function FollowUpEntries({
   const [expanded, setExpanded] = useState<string | null>(null);
   const [lastMove, setLastMove] = useState<FollowUpMove | null>(null);
   const recent = movedFollowUp(groups, lastMove, view);
-  const date = (at: string) => format.date(new Date(at), followUpDateFormat(at, state.preferences.timezone));
   async function change(serverId: string, command: FollowUpChange) {
     if (!(await state.change(serverId, command))) return;
     const move = followUpMove(serverId, command);
@@ -63,7 +63,7 @@ export function FollowUpEntries({
           <SettingsRow
             supportingText={
               recent.item.snoozedUntil
-                ? t("followUps.snoozed", { time: date(recent.item.snoozedUntil) })
+                ? followUpSnoozeText(recent.item.snoozedUntil, state.preferences.timezone, t, format)
                 : t(recent.item.state === "done" ? "common.done" : "followUps.dismissed")
             }
             trailing={
@@ -113,11 +113,7 @@ function FollowUpEntry({ expanded, onToggle, ...props }: EntryProps & { expanded
   const { timezone } = snapshot.settings;
   const open = item.state === "open";
   const title = item.source === "github" ? sourceText(item.title) : item.title;
-  const snoozed = item.snoozedUntil
-    ? t("followUps.snoozed", {
-        time: format.date(new Date(item.snoozedUntil), followUpDateFormat(item.snoozedUntil, timezone)),
-      })
-    : null;
+  const snoozed = item.snoozedUntil ? followUpSnoozeText(item.snoozedUntil, timezone, t, format) : null;
   const details = [
     followUpCheckBack(item) ? t("followUps.checkBack") : null,
     open ? followUpTopicTime(props.row, t, format) : t(item.state === "done" ? "common.done" : "followUps.dismissed"),

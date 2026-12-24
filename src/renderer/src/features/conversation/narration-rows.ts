@@ -9,7 +9,9 @@ import {
   showsNarration,
 } from "@openbot/contracts/conversation-narration";
 import type { AgentMessage } from "@openbot/ui/data";
+import { placeFilesBelowAnswers } from "@openbot/ui/features/conversation/file-rows";
 import { formatMessageTime } from "../../app-message-projection";
+import { withoutWaitWakes } from "./routine-run-timeline";
 import { liftedVisualIds, sameList, type TurnAnswer, type TurnAnswerLookup, turnAnswers } from "./turn-steps";
 
 export type NarrationItemFilter = (
@@ -113,7 +115,7 @@ export function narrationRows(
   return rows;
 }
 
-function sameRow(left: AgentMessage, right: AgentMessage | undefined): boolean {
+export function sameRow(left: AgentMessage, right: AgentMessage | undefined): boolean {
   return (
     right !== undefined &&
     left.id === right.id &&
@@ -166,8 +168,11 @@ function freshNarrationRows(
   return rows;
 }
 
+const questionContextNote: NarrationItemFilter = (item, provider, _lifted, asidesWithLaterNote) =>
+  isNarrationItemId(item.id, provider) || asidesWithLaterNote.has(item.id);
+
 export function questionContextRows(thinking: AgentMessage, provider: AgentProviderRef | undefined): AgentMessage[] {
-  return narrationRows(thinking, provider, (item, itemProvider) => isNarrationItemId(item.id, itemProvider));
+  return narrationRows(thinking, provider, questionContextNote);
 }
 
 function threadRows(
@@ -191,15 +196,21 @@ export function naturalThreadRows(
   provider: AgentProviderRef | undefined,
   held: (message: AgentMessage) => boolean,
   showAcpNotes: boolean,
+  channel = false,
 ): AgentMessage[] {
-  return threadRows(messages, provider, agentChatUpdate(showAcpNotes)).filter((message) => !held(message));
+  const rows = threadRows(withoutWaitWakes(messages), provider, agentChatUpdate(showAcpNotes)).filter(
+    (message) => !held(message),
+  );
+  return channel ? rows : placeFilesBelowAnswers(rows);
 }
 
 export function classicThreadRows(
   messages: readonly AgentMessage[],
   provider: AgentProviderRef | undefined,
+  channel = false,
 ): AgentMessage[] {
-  return threadRows(messages, provider, visualUpdate);
+  const rows = threadRows(withoutWaitWakes(messages), provider, visualUpdate);
+  return channel ? rows : placeFilesBelowAnswers(rows);
 }
 
 export function placeTurnRowsByTime(rows: readonly AgentMessage[], turns: readonly AgentMessage[][]): AgentMessage[] {

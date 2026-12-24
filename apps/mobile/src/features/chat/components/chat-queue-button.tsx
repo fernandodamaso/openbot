@@ -10,6 +10,7 @@ import Animated, { cubicBezier } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useCSSVariable } from "uniwind";
 import { PLAN_LIMIT_RESET_FORMAT, planLimitResetDate } from "@/features/servers/model/plan-limits";
+import { useFontScale } from "@/shared/lib/font-scale";
 import { haptics } from "@/shared/lib/haptics";
 import { useReducedMotion } from "@/shared/lib/motion";
 import { showConfirmSheet } from "@/shared/lib/state-feedback";
@@ -18,12 +19,13 @@ import { lineDirectionStyle, MIRROR_IN_RTL } from "@/shared/lib/text-direction";
 import { ChevronUp, Clock, CornerDownRight, GitBranch, Pencil, Trash2 } from "@/shared/ui/icons";
 import type { QueuedUpload } from "../context/queued-messages-context";
 import { awaitingRepliesEnded } from "../model/awaiting-replies";
-import { queuedMessageLocks, queuedMessagePreview } from "../model/queued-message-view";
+import { queuedMessageLocks, queuedMessagePreview, queueWait } from "../model/queued-message-view";
 import { ChatGlassButton } from "./chat-glass-icon-button";
 import type { ChatQueueController } from "./use-chat-queue";
 
 const NEXT_HEIGHT = 44;
 const MORE_HEIGHT = 36;
+const TWO_LINE_MORE_HEIGHT = 44;
 const RADIUS = NEXT_HEIGHT / 2;
 const GROW_MS = 280;
 const EASE_OUT = cubicBezier(0.23, 1, 0.32, 1);
@@ -120,6 +122,7 @@ function ChatQueueCard({
   const { t } = text;
   const insets = useSafeAreaInsets();
   const reducedMotion = useReducedMotion();
+  const fontScale = useFontScale();
   const muted = String(useThemeColor("muted"));
   const foreground = String(useThemeColor("foreground"));
   const danger = String(useCSSVariable("--openbot-danger-text"));
@@ -136,8 +139,12 @@ function ChatQueueCard({
         : queue.usageLimit
           ? usageLimitLabel(queue.usageLimit, text)
           : null;
-  const more = rest > 0 || waitingLabel !== null || holdLabel !== null;
-  const moreLabel = holdLabel ?? (rest > 0 ? t("mobile.chat.queue.more", { count: rest }) : waitingLabel);
+  const wait = next && !locks?.heldForEdit ? queueWait(next, queue) : null;
+  const waitLabel = wait ? t(wait.label) : null;
+  const moreHeight = waitLabel && !holdLabel ? TWO_LINE_MORE_HEIGHT * Math.max(1, fontScale) : MORE_HEIGHT;
+  const moreLabel =
+    holdLabel ?? joinLabels(waitLabel, rest > 0 ? t("mobile.chat.queue.more", { count: rest }) : waitingLabel);
+  const more = moreLabel !== null;
   const [shownMoreLabel, setShownMoreLabel] = useState(moreLabel);
   if (moreLabel && moreLabel !== shownMoreLabel) setShownMoreLabel(moreLabel);
   const finish = (action: Promise<boolean>) => {
@@ -154,7 +161,7 @@ function ChatQueueCard({
           borderCurve: "continuous",
           borderRadius: RADIUS,
           overflow: "hidden",
-          height: NEXT_HEIGHT + (more ? MORE_HEIGHT : 0),
+          height: NEXT_HEIGHT + (more ? moreHeight : 0),
           transitionProperty: "height",
           ...transition,
         }}
@@ -255,19 +262,21 @@ function ChatQueueCard({
           accessibilityElementsHidden={!more}
           importantForAccessibility={more ? "auto" : "no-hide-descendants"}
           pointerEvents={more ? "auto" : "none"}
-          style={{ height: MORE_HEIGHT, opacity: more ? 1 : 0, transitionProperty: "opacity", ...transition }}
+          style={{ height: moreHeight, opacity: more ? 1 : 0, transitionProperty: "opacity", ...transition }}
         >
           <Pressable
             accessibilityRole="button"
             accessibilityLabel={
               holdLabel ??
-              (rest > 0 ? t("mobile.chat.queue.buttonLabel", { count: rest + 1 }) : (shownMoreLabel ?? undefined))
+              (rest > 0
+                ? (joinLabels(waitLabel, t("mobile.chat.queue.buttonLabel", { count: rest + 1 })) ?? undefined)
+                : (shownMoreLabel ?? undefined))
             }
             className="flex-1 flex-row items-center justify-center gap-1.5 border-separator border-t"
             style={({ pressed }) => ({ opacity: pressed ? 0.55 : 1 })}
             onPress={() => openSheet(queue.chatId)}
           >
-            <Typography.Paragraph type="body-xs" weight="semibold" className="text-muted">
+            <Typography.Paragraph type="body-xs" weight="semibold" className="shrink text-center text-muted">
               {shownMoreLabel}
             </Typography.Paragraph>
             <ChevronUp color={muted} size={14} />
@@ -276,6 +285,10 @@ function ChatQueueCard({
       </Animated.View>
     </View>
   );
+}
+
+function joinLabels(first: string | null, second: string | null): string | null {
+  return first && second ? `${first} · ${second}` : (first ?? second);
 }
 
 function usageLimitLabel(limit: { resetsAt: number | null }, { t, format }: MobileText): string {

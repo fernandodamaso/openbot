@@ -32,6 +32,7 @@ export const messages = {
   "server.connection.panelsFailed": "Nie udało się wczytać niektórych paneli obszaru roboczego. Spróbuj ponownie.",
   "server.connection.retry": "Ponów",
   "server.connection.manage": "Otwórz ustawienia",
+  "server.connection.switchAccount": "Zmień konto",
   "server.connection.restored": "Przywrócono połączenie z: {name}",
   "server.connection.details": "Szczegóły",
 
@@ -384,6 +385,10 @@ export const messages = {
   "server.settings.experimentalCrm": "CRM",
   "server.settings.experimentalCrmDescription":
     "Pokaż stronę CRM właścicielom i administratorom, pozwól agentom czytać CRM i synchronizuj Stripe. Po wyłączeniu dane zostają.",
+  "server.settings.appStudio": "App Studio",
+  "server.settings.appStudioDescription":
+    "Pokaż App Studio wszystkim członkom tego serwera. Mogą tam tworzyć aplikacje na czacie. Po wyłączeniu aplikacje zostają. Członkowie na innych komputerach zobaczą zmianę po ponownym połączeniu.",
+  "server.settings.appStudioLoadFailed": "Nie udało się wczytać ustawienia App Studio tego serwera.",
   "server.settings.backgroundCompaction": "Kompaktowanie w tle",
   "server.settings.backgroundCompactionDescription":
     "Agenci Claude i Pi przygotowują kompaktowanie podczas pracy, więc długi czat na nie nie czeka. Każde przygotowane kompaktowanie to jedno dodatkowe wywołanie modelu.",
@@ -506,6 +511,9 @@ export const messages = {
     other: "Co {count} tury",
   },
   "server.settings.memoryReviewLoadFailed": "Nie udało się wczytać ustawienia przeglądu wspomnień.",
+  "server.settings.skillLimit": "Umiejętności na agenta",
+  "server.settings.skillLimitDescription": "Ile umiejętności może mieć każdy agent na tym serwerze.",
+  "server.settings.skillLimitLoadFailed": "Nie udało się wczytać limitu umiejętności tego serwera.",
   "server.settings.skillLearning": "Uczenie się umiejętności",
   "server.settings.skillLearningDescription":
     "Czy agenci na tym serwerze zapisują to, czego się nauczą, jako umiejętności.",
@@ -538,6 +546,14 @@ export const messages = {
   "server.settings.hostKeyChanged": "Ostatnia zmiana",
   "server.settings.hostKeyChangedDescription": "{date}. Poprzedni i nowy klucz podpisały tę zmianę.",
   "server.settings.hostKeyOwnerOnly": "Tylko właściciel może zmienić klucz serwera.",
+  "server.settings.newServerTitle": "Utwórz z tego nowy serwer",
+  "server.settings.newServerDescription":
+    "Użyj tego, gdy ten komputer skopiowano z innego komputera, na przykład Asystentem migracji, i oba komputery nie widzą nawzajem swoich serwerów.",
+  "server.settings.newServerAction": "Nowy serwer",
+  "server.settings.newServerConfirmTitle": "Zrobić z tego komputera nowy serwer?",
+  "server.settings.newServerConfirmDescription":
+    "Ten komputer otrzyma nową tożsamość serwera. Jego agenci, czaty i pliki pozostaną tutaj. Stary serwer pozostanie na drugim komputerze wraz z członkami, zaproszeniami, kredytami, opublikowanymi witrynami, linkami webhooków, powiązaniami z innymi serwerami oraz połączeniami ze Slackiem, Discordem i Telegramem. Na nowym serwerze ponownie zaproś osoby, opublikuj witryny oraz połącz serwery i aplikacje czatu.",
+  "server.settings.newServerDone": "Ten komputer jest teraz nowym serwerem",
   "server.settings.removeTitle": "Usuń serwer",
   "server.settings.removeDescription":
     "Usuń ten serwer z usługi kont dla wszystkich członków. Użyj tej opcji, gdy jego komputer nie jest już dostępny.",
@@ -683,6 +699,22 @@ export const messages = {
     many: "Ten serwer ma maksymalną liczbę członków ({count}). Usuń członka, aby zaprosić nową osobę.",
     other: "Ten serwer ma maksymalną liczbę członków ({count}). Usuń członka, aby zaprosić nową osobę.",
   },
+  "server.invite.planFull": {
+    one: "Limit członków w planie tego serwera, razem z właścicielem: {count}. Aby zaprosić więcej osób, zmień plan w sekcji Rozliczenia.",
+    few: "Limit członków w planie tego serwera, razem z właścicielem: {count}. Aby zaprosić więcej osób, zmień plan w sekcji Rozliczenia.",
+    many: "Limit członków w planie tego serwera, razem z właścicielem: {count}. Aby zaprosić więcej osób, zmień plan w sekcji Rozliczenia.",
+    other:
+      "Limit członków w planie tego serwera, razem z właścicielem: {count}. Aby zaprosić więcej osób, zmień plan w sekcji Rozliczenia.",
+  },
+  "server.invite.planFullAskOwner": {
+    one: "Limit członków w planie tego serwera, razem z właścicielem: {count}. Aby zaprosić więcej osób, poproś właściciela o zmianę planu.",
+    few: "Limit członków w planie tego serwera, razem z właścicielem: {count}. Aby zaprosić więcej osób, poproś właściciela o zmianę planu.",
+    many: "Limit członków w planie tego serwera, razem z właścicielem: {count}. Aby zaprosić więcej osób, poproś właściciela o zmianę planu.",
+    other:
+      "Limit członków w planie tego serwera, razem z właścicielem: {count}. Aby zaprosić więcej osób, poproś właściciela o zmianę planu.",
+  },
+  "server.invite.planFullLicense":
+    "Twoja licencja nie ma wolnego użytkownika, więc nowa osoba doda też 1 użytkownika do twojej licencji.",
   "server.invite.qrLabel": "Kod QR zaproszenia",
   "server.invite.qrDescription": "Zeskanuj ten kod w OpenBot Mobile, aby dołączyć do tego serwera.",
   "server.invite.accepted": "Zaproszenie przyjęte",
@@ -829,6 +861,8 @@ export const messages = {
   "server.update.dialog.downloadPreparing": "Przygotowywanie pobierania…",
   "server.update.dialog.downloadRunning": "{progress} · Agenci pracują dalej.",
   "server.update.dialog.downloadDone": "Pobrano.",
+  "server.update.dialog.downloadFailed":
+    "Ostatnie pobieranie nie powiodło się. Jeśli znowu się nie uda, skontaktuj się z administratorem hosta.",
   "server.update.dialog.restartStep": "Uruchom ponownie {name}",
   "server.update.dialog.restartPending": "Członkowie stracą połączenie na około minutę.",
   "server.update.dialog.restartWaiting": "Restart czeka na: {reasons}.",

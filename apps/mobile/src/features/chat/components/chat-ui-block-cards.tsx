@@ -17,7 +17,7 @@ import {
   uiConfirmAnswersWithPreview,
   uiConfirmPreviewEditable,
 } from "@openbot/contracts/ui-blocks";
-import { localizeGmailSendCard } from "@openbot/i18n/source";
+import { localizeHostCard } from "@openbot/i18n/source";
 import { router } from "expo-router";
 import { Button, Typography } from "heroui-native";
 import { useThemeColor } from "heroui-native/hooks";
@@ -153,11 +153,13 @@ function ConfirmPreview({
   title,
   remoteContent = false,
   looseTables = false,
+  math = true,
 }: {
   markdown: string;
   title?: string;
   remoteContent?: boolean;
   looseTables?: boolean;
+  math?: boolean;
 }) {
   const { t } = useText();
   const [cutOff, setCutOff] = useState(() => knownCutOff.get(markdown) ?? false);
@@ -181,6 +183,7 @@ function ConfirmPreview({
             linkFavicons={false}
             remoteContent={remoteContent}
             looseTables={looseTables}
+            math={math}
           />
         </View>
       </View>
@@ -197,6 +200,7 @@ function ConfirmPreview({
                 title,
                 remoteContent,
                 looseTables,
+                math,
               });
               router.push({ pathname: "/code-preview/[previewId]", params: { previewId } });
             }}
@@ -290,7 +294,7 @@ export function ConfirmBody({
 }) {
   const { theme } = useUniwind();
   const { locale } = useText();
-  const spec = localizeGmailSendCard(sentSpec, locale);
+  const spec = localizeHostCard(sentSpec, locale);
   const fields = spec.fields ?? [];
   return (
     <View className="gap-2">
@@ -340,7 +344,7 @@ export function ConfirmBody({
         </View>
       ) : null}
       {previewEditor ??
-        (spec.preview && !compact ? <ConfirmPreview markdown={spec.preview} title={spec.title} /> : null)}
+        (spec.preview && !compact ? <ConfirmPreview markdown={spec.preview} title={spec.title} math={false} /> : null)}
     </View>
   );
 }
@@ -389,7 +393,7 @@ export function ChatConfirmPrompt({
   refusedActionIds?: readonly string[] | undefined;
 }) {
   const { t, locale } = useText();
-  const shownActions = localizeGmailSendCard(spec, locale).actions;
+  const shownActions = localizeHostCard(spec, locale).actions;
   const card = useChatCardSurface();
   const muted = useThemeColor("muted");
   const { disabled, submit } = controller;

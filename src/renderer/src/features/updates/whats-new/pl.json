@@ -1,5 +1,121 @@
 [
   {
+    "version": "0.96.2",
+    "date": "2026-12-24",
+    "notices": [
+      "Zaktualizuj dołączony serwer do wersji 0.96.2, aby korzystać z nowych funkcji serwera i poprawek.",
+      "Zaloguj się do Mistral jeszcze raz na każdym Macu, na którym działają agenci Mistral. Potem agenci z opcją „Tylko obszar roboczy” pozostaną zalogowani.",
+      "Foldery kanału działają teraz tylko w tym kanale. Jeśli agent potrzebuje takiego folderu także w swoich czatach, dodaj go w Ustawienia agenta › Foldery."
+    ],
+    "groups": [
+      {
+        "type": "added",
+        "items": [
+          "Zarchiwizuj naraz stare wątki agenta. Otwórz listę wątków i wybierz „Archiwizuj zakończone wątki”. Przycisk „Cofnij” otwiera je ponownie.",
+          "Dodaj umiejętność do każdego nowego agenta automatycznie. W Marketplace otwórz umiejętność, wybierz „Dodaj do agentów” i włącz „Dodaj też do nowych agentów”.",
+          "Ustaw język rozpoznawania mowy na dołączonym serwerze. Otwórz Ustawienia serwera › Ustawienia domyślne agentów › Rozpoznawanie mowy."
+        ]
+      },
+      {
+        "type": "changed",
+        "items": [
+          "Długie czaty reagują szybciej, gdy piszesz i gdy przychodzi wiadomość. Pierwsze uruchomienie po tej aktualizacji może trwać kilka sekund dłużej.",
+          "Agent może otwierać strony w Twoim Chrome, gdy poprosisz o to w aplikacji. Rozszerzenie OpenBot musi być połączone, a „Udostępniaj karty przeglądarki” musi być włączone."
+        ]
+      },
+      {
+        "type": "fixed",
+        "items": [
+          "Plik, który przekracza limit załączników, pojawia się teraz jako czerwona karta w polu wiadomości. Wcześniej OpenBot mógł wysłać wiadomość bez tego pliku.",
+          "Przycisk Zatrzymaj pokazuje się od razu, gdy agent znowu zaczyna pracę. Wcześniej mogło to trwać nawet 30 sekund.",
+          "Gdy zastąpisz klucz API lub hasło dla jednego agenta, nowa wartość zostaje. Wcześniej stara wartość mogła wrócić.",
+          "Agent ChatGPT działa dalej, gdy model odmówi obsługi zdjęcia.",
+          "OpenBot zachowuje Twoje ostatnie słowa, gdy kończysz rozmowę głosową.",
+          "„Odśwież użycie” pobiera od dostawcy nowe liczby. Wcześniej te same liczby mogły się pokazywać nawet przez 4 minuty.",
+          "Na Macu polecenie agenta może poprosić o dostęp do kamery. System pyta o to tylko raz."
+        ]
+      }
+    ]
+  },
+  {
+    "version": "0.96.1",
+    "date": "2026-12-24",
+    "notices": [],
+    "groups": [
+      {
+        "type": "added",
+        "items": [
+          "Używaj wątków w kanale. Wybierz „Nowy wątek” w menu kanału. Agenci mogą pracować w kilku wątkach naraz, a każdy wątek zachowuje swoje wiadomości.",
+          "Zobacz, co agenci zapisują w swoich tabelach. Otwórz Tabele z menu Więcej na lewym pasku, aby wyszukiwać, sortować i filtrować rekordy albo wyeksportować je do pliku CSV.",
+          "Wybierz model dla każdej rutyny agenta. Otwórz rutynę i użyj pola „Model”.",
+          "Rozpocznij rozmowę głosową w wątku. Przycisk głosowy znajduje się w polu wiadomości wątku po jego pierwszej wiadomości.",
+          "Uruchom krok agenta z przepływu pracy w osobnym wątku. Wybierz krok i kliknij „Uruchamiaj w osobnym wątku”. Potem możesz pisać do agenta w jego czacie głównym, gdy krok działa.",
+          "Usuń pobrane pliki dostawcy na połączonym serwerze, aby zwolnić miejsce na dysku. Wyłącz dostawcę w Ustawienia serwera › Dostawcy i wybierz „Usuń”."
+        ]
+      },
+      {
+        "type": "changed",
+        "items": [
+          "Długie czaty i ruchliwe kanały działają szybciej. OpenBot zużywa też mniej pamięci.",
+          "Muse nazywa się teraz Muse Code, pod nazwą, której używa Meta. Gdy go połączysz, OpenBot pokaże, jaki plan lub klucz Meta jest potrzebny.",
+          "Rozmowa głosowa z czatu głównego kończy się, gdy zamiast czatu głównego otworzysz wątek. Wcześniej OpenBot dalej wysyłał Twoje słowa do czatu głównego."
+        ]
+      },
+      {
+        "type": "fixed",
+        "items": [
+          "Okno OpenBot nie zatrzymuje się i nie ładuje ponownie raz po raz. Mogło się tak dziać od wersji 0.93.0.",
+          "Na Macu OpenBot nie przestaje odpowiadać, gdy agent wybiera opcję z listy na stronie internetowej.",
+          "Gdy wiadomość nie zostanie wysłana, przycisk X przenosi jej tekst i pliki z powrotem do pola wiadomości. Wcześniej były usuwane.",
+          "Agent znajduje też starsze fragmenty długiego czatu. Wcześniej mógł powiedzieć, że jakiś temat nigdy nie był poruszany.",
+          "Serwer łączy się ponownie około minutę po powrocie internetu. Wcześniej mogło to zająć 10 minut.",
+          "W rozmowie głosowej z Gemini na żywo pełną odpowiedź słychać, gdy agent kończy pracę. Wcześniej można było usłyszeć tylko niedokończoną odpowiedź.",
+          "Właściciel może wybrać, kto może sterować komputerem każdego serwera. Otwórz Ustawienia serwera › Zdalny pulpit."
+        ]
+      }
+    ]
+  },
+  {
+    "version": "0.96.0",
+    "date": "2026-12-24",
+    "notices": [],
+    "groups": [
+      {
+        "type": "added",
+        "items": [
+          "Zrób własną aplikację lub grę w App Studio. Powiedz, czego chcesz, od razu w to zagraj i udostępnij linkiem. App Studio jest eksperymentalne.",
+          "Ustaw limit na płatność i na dzień dla zapisanej karty w Ustawienia serwera › Sejf. Agenci będą wtedy płacić na zatwierdzonych stronach bez pytania, do tych limitów.",
+          "Pozwól Proaktywności sprawdzać kalendarz. Połącz Google Calendar lub Outlook Calendar w Aplikacjach, a potem włącz „Sprawdzaj spotkania w kalendarzu” w Ustawienia › Proaktywność › Źródła.",
+          "Wybierz, którzy agenci mogą używać GitHub. Otwórz Marketplace › Aplikacje › GitHub › Agenci.",
+          "Porządkuj stare dane automatycznie. Włącz „Automatyczne porządkowanie” w Ustawienia serwera › Pamięć dyskowa. Jest wyłączone, dopóki go nie włączysz.",
+          "Zakończ rozmowę głosową głosem. Powiedz „pa” albo „rozłącz się”."
+        ]
+      },
+      {
+        "type": "changed",
+        "items": [
+          "Zapisana karta bez limitu pyta Cię teraz przed każdą płatnością. Wcześniej agenci mogli jej ponownie użyć na zatwierdzonej stronie bez pytania.",
+          "Gdy usuniesz agenta, OpenBot usuwa też historię czatu, którą dla niego zachowują Claude, Pi i OpenCode.",
+          "OpenBot uruchamia się szybciej i ma nową animację startową. Animację możesz wyłączyć w Ustawienia › Wygląd.",
+          "Karty w czacie mają teraz jeden wygląd. Karta z udzieloną odpowiedzią staje się jednym krótkim wierszem z Twoją odpowiedzią.",
+          "Agenci mogą przesyłać na strony w przeglądarce pliki większe niż 100 MB, na przykład długie wideo."
+        ]
+      },
+      {
+        "type": "fixed",
+        "items": [
+          "Na Macu z małą ilością pamięci nowe wiadomości do agentów czekają teraz w kolejce. Wcześniej agenci mogli zużyć całą pamięć, aż Mac się zawieszał.",
+          "Przebieg rutyny nie przepada już, gdy baza danych OpenBot jest zajęta.",
+          "Czat OpenCode nie kończy się już błędem przy każdej wiadomości, gdy dostawca modelu odrzuci jedną z nich.",
+          "Jeden uszkodzony dostawca niestandardowy nie ukrywa już wszystkich Twoich pozostałych dostawców niestandardowych.",
+          "Gdy na karcie zatwierdzenia wybierzesz „Odrzuć”, agent nie uruchamia się już sam ponownie.",
+          "Możesz przesłać własne pliki na stronę w przeglądarce serwera.",
+          "Kod logowania z e-maila działa teraz przez 60 minut. Wcześniej przestawał działać po 10 minutach."
+        ]
+      }
+    ]
+  },
+  {
     "version": "0.95.0",
     "date": "2026-12-22",
     "notices": [

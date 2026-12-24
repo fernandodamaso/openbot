@@ -129,6 +129,7 @@ export const messages = {
     other: "דולגו יותר מ-{count} ריצות: OpenBot לא הפעיל אותן בזמן המתוכנן",
   },
   "routine.history.ranLate": "רצה באיחור ב-{time}",
+  "routine.history.nothingNew": "אין חדש",
   "routine.history.range": "{from} – {until}",
   "routine.history.activityFailed": "לא ניתן לטעון את בקשות ה-Webhook.",
 
@@ -386,6 +387,9 @@ export const messages = {
   "routine.settings.instructionPlaceholderAgent": "יש לתאר מה הסוכן הזה צריך לעשות.",
   "routine.settings.instructionPlaceholderChannel": "יש לתאר מה הערוץ הזה צריך לעשות.",
   "routine.settings.instructionNoUpdateHint": "כדי לשמור על שקט כשאין מה לדווח, יש לבקש מהסוכן לענות [[no-update]].",
+  "routine.settings.model.agent": "כמו הסוכן ({model}, {effort})",
+  "routine.settings.model.own": "מודל אחר",
+  "routine.settings.model.saveFailed": "השגרה נשמרה, אבל המודל שלה לא נשמר. יש לנסות שוב.",
   "routine.settings.limitPolicy": "אם החשבון הגיע למגבלה",
   "routine.settings.limitPolicy.wait": "להמתין ולהריץ אחרי האיפוס",
   "routine.settings.limitPolicy.skip": "לדלג על הריצה הזו",

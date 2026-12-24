@@ -1,4 +1,8 @@
-import { DASHBOARD_ARTIFACT_DESCRIPTION, isArtifactLabel } from "@openbot/contracts/artifact-links";
+import {
+  DASHBOARD_ARTIFACT_DESCRIPTION,
+  isArtifactLabel,
+  SHARED_GAME_DESCRIPTION,
+} from "@openbot/contracts/artifact-links";
 import {
   HOSTED_SITE_RELEASE_ON_FAILURE_HEADER,
   type HostedSiteRouteManifest,
@@ -50,6 +54,7 @@ import {
   liveUploadClaimsSql,
   resolveHostedSiteBucket,
   scopeServerId,
+  siteOnServerSql,
 } from "./hosted-site-server";
 
 export interface HostedSiteUploadSession {
@@ -104,17 +109,16 @@ export class HostedSiteService {
 
       const now = this.now();
       const serverId = scopeServerId(scope);
-      const serverFilter = scope.kind === "account" ? "" : "AND s.server_id IS ?";
-      const binds: unknown[] = scope.kind === "account" ? [scope.userId, now] : [scope.userId, now, serverId];
+      const onServer = scope.kind === "account" ? null : siteOnServerSql(serverId, "s");
       const rows = yield* siteCall(() =>
         database
           .prepare(
             `SELECT s.*, COALESCE(d.file_count, 0) AS file_count, COALESCE(d.total_bytes, 0) AS total_bytes
          FROM hosted_sites s LEFT JOIN site_deployments d ON d.id = s.current_deployment_id
-         WHERE s.user_id = ? AND s.status IN ('active', 'blocked') AND s.expires_at > ? ${serverFilter}
+         WHERE s.user_id = ? AND s.status IN ('active', 'blocked') AND s.expires_at > ? ${onServer ? `AND ${onServer.sql}` : ""}
          ORDER BY s.updated_at DESC`,
           )
-          .bind(...binds)
+          .bind(scope.userId, now, ...(onServer?.binds ?? []))
           .all<SiteRow & { file_count: number; total_bytes: number }>(),
       );
       const bucket = yield* resolveHostedSiteBucket(database, scope.userId, serverId, now, this.main, this.hosts);
@@ -160,6 +164,7 @@ export class HostedSiteService {
       if (request.siteId) {
         const site = yield* this.requireOwnedSiteEffect(userId, request.siteId);
         yield* siteDecode(() => requireSiteInBucket(site, serverId));
+        if (site.status !== "active") return yield* inactiveSiteError(site.status);
         if (!site.expires_at || site.expires_at <= now) return yield* inactiveSiteError("expired");
         const needed = uploads - HOSTED_SITE_LIMITS.concurrentUploads + 1;
         if (needed > 0 && (yield* this.abandonSupersededUploadsEffect(userId, site.id, now, needed)) < needed) {
@@ -220,7 +225,7 @@ export class HostedSiteService {
         }
         const insert = operation1.success;
         if (insert.results.length !== 1) {
-          const currentSite = yield* this.requireOwnedSiteEffect(userId, site.id, true);
+          const currentSite = yield* this.requireOwnedSiteEffect(userId, site.id);
           if (currentSite.status !== "active") return yield* inactiveSiteError(currentSite.status);
           if (!currentSite.expires_at || currentSite.expires_at <= now) return yield* inactiveSiteError("expired");
           if (currentSite.current_deployment_id !== site.current_deployment_id) {
@@ -243,7 +248,7 @@ export class HostedSiteService {
       const room = bucketHasRoomSql(bucket, userId, null, now);
       const siteId = crypto.randomUUID();
       const hostname = yield* this.uniqueHostnameEffect(
-        request.description === DASHBOARD_ARTIFACT_DESCRIPTION
+        request.description === DASHBOARD_ARTIFACT_DESCRIPTION || request.description === SHARED_GAME_DESCRIPTION
           ? request.title
           : `${request.title} ${request.description}`,
       );
@@ -561,7 +566,7 @@ export class HostedSiteService {
         () =>
           Effect.gen({ self: this }, function* () {
             const now = this.now();
-            const site = yield* this.requireOwnedSiteEffect(userId, deployment.site_id, true);
+            const site = yield* this.requireOwnedSiteEffect(userId, deployment.site_id);
             if (site.status !== "uploading" && site.status !== "active") {
               yield* this.abandonDeploymentEffect(deployment);
               return yield* inactiveSiteError(site.status);
@@ -659,7 +664,7 @@ export class HostedSiteService {
       const { database } = yield* HostedSiteStorage;
 
       const userId = scope.userId;
-      const site = yield* this.requireOwnedSiteEffect(userId, siteId, true);
+      const site = yield* this.requireOwnedSiteEffect(userId, siteId);
       if (scope.kind !== "account") yield* siteDecode(() => requireSiteInBucket(site, scopeServerId(scope)));
       if (site.status === "deleted" && (yield* this.completedDeletionEffect(userId, site.id))) return;
       return yield* this.runClaimedOperationEffect(
@@ -1117,7 +1122,7 @@ export class HostedSiteService {
         ]),
       );
       if ((yield* siteDecode(() => batchResult(results[3]))).results.length !== 1) {
-        const currentSite = yield* this.requireOwnedSiteEffect(userId, site.id, true);
+        const currentSite = yield* this.requireOwnedSiteEffect(userId, site.id);
         const currentDeployment = yield* this.requireDeploymentEffect(userId, deployment.id);
         const alreadyActive =
           currentSite.status === "active" &&
@@ -1482,11 +1487,7 @@ export class HostedSiteService {
 
   private readonly requireOwnedSiteEffect = Effect.fn("HostedSites.requireOwnedSite")(
     { self: this },
-    function* (
-      userId: string,
-      siteId: string,
-      allowInactive = false,
-    ): Effect.fn.Return<SiteRow, HostedSiteFailure, HostedSiteStorage> {
+    function* (userId: string, siteId: string): Effect.fn.Return<SiteRow, HostedSiteFailure, HostedSiteStorage> {
       const { database } = yield* HostedSiteStorage;
 
       const site = yield* siteCall(() =>
@@ -1495,7 +1496,7 @@ export class HostedSiteService {
           .bind(siteId, userId)
           .first<SiteRow>(),
       );
-      if (!site || (!allowInactive && site.status !== "active")) {
+      if (!site) {
         return yield* new HostedSiteInputError(409, "site_not_found", "The site was not found.");
       }
       return site;

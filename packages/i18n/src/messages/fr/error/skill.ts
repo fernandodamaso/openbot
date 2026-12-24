@@ -3,10 +3,10 @@ import type { messages as source } from "../../en/error/skill";
 
 export const messages = {
   "error.skill.symlinks": "Les paquets de compétences ne peuvent pas contenir de liens symboliques.",
-  "error.skill.expandedTooLarge": "La compétence décompressée doit faire moins de 10 Mo.",
+  "error.skill.expandedTooLarge": "La compétence décompressée doit faire moins de {limit} Mo.",
   "error.skill.irregularEntry":
     "Les paquets de compétences ne peuvent contenir que des fichiers et des dossiers ordinaires.",
-  "error.skill.packageTooLarge": "Le paquet de compétence doit faire moins de 10 Mo.",
+  "error.skill.packageTooLarge": "Le paquet de compétence doit faire moins de {limit} Mo.",
   "error.skill.missingSkillFile": "Le paquet de compétence doit contenir SKILL.md à sa racine.",
   "error.skill.frontmatterMissing": "SKILL.md doit commencer par un en-tête YAML.",
   "error.skill.metadataInvalid": "Les métadonnées de SKILL.md ne sont pas valides.",
@@ -43,6 +43,8 @@ export const messages = {
   "error.skill.chooseLocalAgent": "Choisissez d’abord un agent local.",
   "error.skill.localLibraryUnavailable": "La bibliothèque de compétences locales n’est pas disponible.",
   "error.skill.lockInvalid": "L’enregistrement de la compétence installée n’est pas valide. Il n’a pas été modifié.",
+  "error.skill.recordDamaged":
+    "L’enregistrement d’installation de cette compétence est endommagé. Réparez la compétence ou supprimez-la.",
   "error.skill.installPathSymlink":
     "Les chemins d’installation des compétences ne peuvent pas contenir de liens symboliques.",
   "error.skill.duplicateSlug": "Deux compétences s’appellent « {slug} ». Renommez l’une d’elles avant la publication.",

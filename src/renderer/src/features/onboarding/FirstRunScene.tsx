@@ -1,7 +1,7 @@
 import { AppLogo } from "@openbot/brand";
 import { avatarHeadColor } from "@openbot/ui/bloub-avatar";
 import { AgentAvatar } from "@openbot/ui/features/agents/AgentAvatar";
-import { createMemo, createUniqueId, For, Show } from "solid-js";
+import { createMemo, createUniqueId, For, onSettled, Show } from "solid-js";
 import type { FirstRunChatStep, OnboardingFocus } from "./first-run-profile";
 import type { FirstRunSpecialist } from "./first-run-specialists";
 
@@ -714,7 +714,17 @@ function Airship(props: { fabric: BalloonFabric; name: string; lift: number }) {
   );
 }
 
+function alignIdleMotion(scene: HTMLElement): void {
+  for (const animation of scene.getAnimations({ subtree: true })) {
+    if (animation.effect?.getTiming().iterations === Number.POSITIVE_INFINITY) animation.startTime = 0;
+  }
+}
+
 export function FirstRunScene(props: FirstRunSceneProps) {
+  let scene: HTMLDivElement | undefined;
+  onSettled(() => {
+    if (scene) alignIdleMotion(scene);
+  });
   const fabric = { envelope: svgResource(), silk: svgResource() };
   const position = createMemo(() => route[props.step]);
   const flame = createMemo((previous?: { stage: number; lift: number }) => {
@@ -725,6 +735,7 @@ export function FirstRunScene(props: FirstRunSceneProps) {
   const flagName = () => (position().stage <= route.name.stage ? "" : props.name);
   return (
     <div
+      ref={scene}
       class="scene-balloon"
       data-focus={props.focus}
       style={{

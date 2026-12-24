@@ -170,9 +170,49 @@ async function checkIsolation() {
   for (const session of directories) session.close();
 }
 
+async function unnamed(session: LocalMcpSession, caller?: string): Promise<boolean> {
+  return whoami(session, caller).then(
+    () => false,
+    (cause) => {
+      const reason = redactText(String(cause));
+      refusals.push(reason);
+      return reason.includes("did not name its session");
+    },
+  );
+}
+
+async function checkChildSessions() {
+  const path = "/agents/children";
+  const parent = "thread-parent";
+  const other = "thread-other-parent";
+  const first = await open(parent, path);
+  const second = await open(other, path);
+  const elsewhere = await open("thread-elsewhere", "/agents/elsewhere");
+  turns.set(parent, "turn-parent");
+  turns.set(other, "turn-other");
+  assert.ok(await unnamed(first), "A call with no session is refused while two chats are busy.");
+  assert.ok(await unnamed(first, "ses-child"), "An unknown session is refused while two chats are busy.");
+  first.linkChildSession("ses-child");
+  second.linkChildSession("ses-other-child");
+  assert.equal(await whoami(second, "ses-child"), parent, "A subagent's call goes to the chat that started it.");
+  assert.equal(await whoami(first, "ses-other-child"), other, "Each chat gets the calls of its own subagents.");
+  second.linkChildSession(parent);
+  assert.equal(await whoami(second, parent), parent, "A chat's own session wins over a subagent link.");
+  elsewhere.linkChildSession("ses-stray");
+  assert.ok(await unnamed(first, "ses-stray"), "A subagent of a chat in another folder is refused.");
+  for (let index = 0; index < 512; index += 1) second.linkChildSession(`ses-many-${index}`);
+  assert.ok(await unnamed(first, "ses-other-child"), "A chat forgets its oldest subagents after 512.");
+  first.close();
+  const reopened = await open(parent, path);
+  assert.ok(await unnamed(second, "ses-child"), "A closed chat's subagents are forgotten.");
+  for (const id of [parent, other]) turns.set(id, null);
+  for (const session of [reopened, second, elsewhere]) session.close();
+}
+
 try {
   await checkDirectory();
   await checkIsolation();
+  await checkChildSessions();
   const slow = await open("thread-slow", "/agents/slow");
   const firstToken = authorization(slow);
   assert.equal(slow.dropped(Date.now(), 30_000), false, "A session request that just left has not given up.");

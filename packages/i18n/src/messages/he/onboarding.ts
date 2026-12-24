@@ -53,6 +53,7 @@ export const messages = {
   "onboarding.provider.copilotAccount": "מודלים רבים עם תוכנית Copilot",
   "onboarding.provider.mistralAccount": "מודלים של Mistral עם חשבון Mistral",
   "onboarding.provider.hermesNous": "תוכנית Nous Portal או ההגדרה שלך ב-Hermes",
+  "onboarding.provider.museCodePlan": "תוכנית Muse Code או מפתח Meta API",
   "onboarding.provider.inceptionKey": "מודלים של Mercury עם מפתח API של Inception",
   "onboarding.provider.deepseekKey": "מודלים של DeepSeek עם מפתח API של DeepSeek",
   "onboarding.provider.openrouterKey": "מודלים רבים עם מפתח API של OpenRouter",
@@ -126,8 +127,9 @@ export const messages = {
   "onboarding.chat.placeholder": "שם (לא חובה)",
   "onboarding.chat.greet": "נעים להכיר, {name}!",
   "onboarding.history.privacy":
-    "אפשר להשתמש במינוי שלך. אבדוק גם את הצ׳אטים האחרונים שלך במחשב הזה כדי להציע עוזרי AI. הם נשארים כאן.",
+    "אפשר להשתמש במינוי שלך. ה-AI של המינוי קורא גם את הצ׳אטים האחרונים שלך מהמחשב הזה כדי ליצור לך עוזרי AI. אף אחד אחר לא מקבל אותם.",
   "onboarding.history.question": "את מי להוסיף לצוות שלך?",
+  "onboarding.history.preparing": "הצוות שלך בהכנה…",
   "onboarding.history.found": "בחרתי אותם לפי הצ׳אטים האחרונים שלך ב־{provider}. כל סוכן הוא עוזר AI לסוג עבודה אחד.",
   "onboarding.history.mixed": "בחרתי אותם לפי הצ׳אטים האחרונים שלך ב־{provider} והמטרה שלך.",
   "onboarding.history.empty": "בצ׳אטים האחרונים שלך ב־{provider} אין דפוס ברור, ולכן ההצעות האלה מתאימות למטרה שלך.",

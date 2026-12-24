@@ -14,6 +14,10 @@ export const messages = {
   "status.provider.retryUnreachableAgain": "{provider} tidak dapat terhubung ke servernya dan sedang mencoba lagi.",
   "status.provider.retryServerErrorAgain":
     "Server {provider} sedang sibuk atau mengalami kesalahan. {provider} mencoba lagi.",
+  "status.provider.retryNow": "Mencoba {provider} lagi…",
+  "status.provider.retryEmptyAnswer":
+    "Model mengirim balasan kosong ke {provider}. Percobaan ulang {attempt} dari {maxAttempts}.",
+  "status.provider.retryEmptyAnswerAgain": "Model mengirim balasan kosong ke {provider}. {provider} mencoba lagi.",
   "status.provider.modelRetryUnreachable":
     "{provider} tidak dapat terhubung ke penyedia model. Mencoba lagi untuk ke-{attempt} kalinya.",
   "status.provider.modelRetryServerError":
@@ -47,6 +51,8 @@ export const messages = {
     "Claude menjawab dengan kecepatan standar. Claude Code gagal menggunakan mode cepat untuk giliran ini.",
   "status.provider.claudeOwnApiKey":
     "Claude Code diatur untuk menggunakan kunci API Anthropic. Anthropic membebankan biaya setiap permintaan ke kredit API kunci itu, bukan ke paket Claude Anda. Untuk menggunakan paket Anda, hapus kunci dari pengaturan Claude Code atau variabel lingkungan, lalu mulai ulang OpenBot.",
+  "status.provider.codexAccountShared":
+    "Akun {provider} ini juga terhubung di baris lain ({account}), jadi kedua baris memakai batas paket yang sama. Untuk memakai akun lain di sini, pilih Putuskan koneksi, keluar dari chatgpt.com di browser Anda, lalu pilih Masuk lagi.",
   "status.provider.accountRemovesAfterTurn":
     "OpenBot akan menghapus akun ini saat giliran yang sedang berjalan berakhir. Agennya kemudian menggunakan akun lain.",
 } as const satisfies PartialTranslation<typeof source>;

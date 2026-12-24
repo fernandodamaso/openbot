@@ -97,6 +97,10 @@ export const messages = {
   "workflow.node.result.title": "Результат",
   "workflow.node.result.copy": "Копировать результат",
   "workflow.node.result.empty": "Нет вывода",
+  "workflow.node.startWait.retry": "{provider} не запустился. OpenBot попробует снова в {time}.",
+  "workflow.node.startWait.notReady":
+    "{provider} не готов. Этот шаг начнётся, когда {provider} будет готов. Чтобы проверить, откройте «Провайдеры» на компьютере, где работает OpenBot.",
+  "workflow.node.result.inputShortened": "Входные данные были слишком длинными. Этот шаг получил их не полностью.",
   "workflow.node.result.yes": "Да",
   "workflow.node.result.no": "Нет",
   "workflow.node.result.list": "Результаты",
@@ -129,6 +133,7 @@ export const messages = {
   "workflow.agent.run": "Запустить шаг",
   "workflow.agent.task": "Задача",
   "workflow.agent.taskPlaceholder": "Скажите агенту, что делать",
+  "workflow.agent.runInThread": "Запускать в отдельной ветке",
   "workflow.agent.pill": "Агент: {name}",
   "workflow.agent.choose": "Выберите агента",
   "workflow.agent.removed": "Агент удалён",
@@ -431,7 +436,7 @@ export const messages = {
   "workflow.github.event.issue.closed": "Задача закрыта",
   "workflow.github.event.issue.labeled": "Задача помечена",
   "workflow.github.event.pr.opened": "Пул-реквест открыт",
-  "workflow.github.event.pr.updated": "Новые коммиты",
+  "workflow.github.event.pr.updated": "Коммиты в пул-реквесте",
   "workflow.github.event.pr.reviewRequested": "Запрошено ревью",
   "workflow.github.event.pr.reviewSubmitted": "Ревью отправлено",
   "workflow.github.event.pr.checksFailed": "Проверки не прошли",
@@ -457,6 +462,8 @@ export const messages = {
   "workflow.github.alert.missing": "OpenBot не видит {repository} на GitHub.",
   "workflow.github.alert.readOnly": "OpenBot не может изменять задачи и пул-реквесты в {repository}.",
   "workflow.github.alert.eventsOff": "GitHub пока не присылает события из {repository}.",
+  "workflow.github.alert.notReceiving":
+    "OpenBot сейчас не получает события из {repository}. Новые события не запустят выполнение, пока соединение не восстановится.",
   "workflow.github.alert.noEvent": "Триггер не является событием GitHub. Выберите репозиторий и берите номер из входа.",
   "workflow.github.alert.pullRequestOnly":
     "«{action}» работает только с пул-реквестами. Триггер запускается на задачах.",

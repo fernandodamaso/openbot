@@ -90,7 +90,6 @@ export const messages = {
     "Automatyczne odnawianie zostanie wznowione dla tego serwera. Jego agenci, rozmowy i pliki zostaną.",
   "billing.lifecycle.dataStays": "Odnawianie jest wyłączone. Twoje dane zostaną po zakończeniu planu.",
   "billing.lifecycle.deleteServer": "Usuń serwer…",
-  "billing.lifecycle.plansDescription": "Zarządzaj każdym serwerem osobno. Anulowanie odnawiania zachowuje jego dane.",
   "billing.lifecycle.actions": "Działania: {name}",
   "billing.lifecycle.serverLabel": "Serwer",
   "billing.lifecycle.renewalLabel": "Następne odnowienie",
@@ -112,8 +111,6 @@ export const messages = {
   "billing.lifecycle.deleteTitle": "Usunąć serwer {name}?",
   "billing.lifecycle.saving": "Zapisywanie…",
   "billing.lifecycle.failed": "Nie udało się potwierdzić zmiany. Odśwież Rozliczenia i spróbuj ponownie.",
-  "billing.lifecycle.label": "Podgląd projektu · Tylko pozorowane działania",
-  "billing.lifecycle.reset": "Resetuj podgląd",
   "billing.license.title": "Licencja",
   "billing.license.description": "Do pracy w firmie. Nie obejmuje serwera.",
   "billing.license.loadFailed": "Nie udało się wczytać licencji.",
@@ -308,6 +305,13 @@ export const messages = {
   "billing.license.invite.description":
     "To zaproszenie dodaje 1 użytkownika do twojej licencji: {price} więcej miesięcznie.",
   "billing.license.invite.confirm": "Dodaj i zaproś",
+  "billing.license.invite.linkDescription":
+    "Aby nowa osoba mogła dołączyć przez ten link, dodaj 1 użytkownika do licencji: {price} więcej miesięcznie.",
+  "billing.license.invite.linkOneUser":
+    "Twoja licencja obejmuje 1 użytkownika. Aby nowa osoba mogła dołączyć przez ten link, zmień ją na Team dla {users} użytkowników: {price} więcej miesięcznie.",
+  "billing.license.invite.linkNote":
+    "Osoby, które już korzystają z twoich serwerów, mogą dołączyć przez link bez dodatkowych kosztów. Dopóki licencja jest pełna, nowa osoba nie może przez niego dołączyć.",
+  "billing.license.invite.linkOnly": "Tylko utwórz link",
   "billing.license.invite.oneUser":
     "Twoja licencja obejmuje 1 użytkownika. To zaproszenie zmienia ją na Team dla {users} użytkowników: {price} więcej miesięcznie.",
   "billing.license.invite.confirmTeam": "Zmień na Team i zaproś",
@@ -332,6 +336,9 @@ export const messages = {
   "billing.details.businessMissing": "Podaj nazwę firmy i adres.",
   "billing.details.countryMissing": "Wybierz kraj rozliczenia.",
   "billing.details.saveFailed": "Nie udało się zapisać danych rozliczeniowych",
+  "billing.countryPrompt.title": "Przed płatnością",
+  "billing.countryPrompt.description":
+    "Wybierz kraj rozliczenia. OpenBot potrzebuje go, aby obliczyć VAT od tej płatności.",
   "billing.credits.noTarget": "Brak wyników dla „{query}”",
   "billing.credits.yours": "Konto osobiste",
   "billing.credits.role.owner": "Właściciel",

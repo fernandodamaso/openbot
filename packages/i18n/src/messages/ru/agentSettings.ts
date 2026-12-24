@@ -108,8 +108,13 @@ export const messages = {
   "agentSettings.backupModels.intro":
     "Если {model} достигнет лимита использования до того, как {name} начнёт писать, {name} спросит вас, какую модель использовать.",
   "agentSettings.backupModels.introAutomatic":
-    "Если {model} достигнет лимита использования или расходов, {name} переключится на первую доступную модель по порядку. {name} также переключится, если {model} завершится с ошибкой провайдера до того, как {name} начнёт писать.",
+    "Если {model} достигнет лимита использования или расходов, {name} переключится на первую доступную модель по порядку. {name} также может переключиться, если {model} завершится с ошибкой провайдера.",
+  "agentSettings.backupModels.introLowUsage":
+    "Если у {model} останется не более {percent} лимита использования, {name} начнёт следующее сообщение на первой доступной модели по порядку. После обновления лимита {name} вернётся к {model}. {name} также может переключиться, если {model} завершится с ошибкой провайдера.",
   "agentSettings.backupModels.ask": "Спрашивать перед переключением",
+  "agentSettings.backupModels.switchAt": "Переключать",
+  "agentSettings.backupModels.switchAtLimit": "При лимите",
+  "agentSettings.backupModels.switchAtPercent": "Осталось {percent}",
   "agentSettings.backupModels.order": "Порядок",
   "agentSettings.backupModels.listLabel": "Резервные модели по порядку",
   "agentSettings.backupModels.position": "Резервная модель {position}",
@@ -214,8 +219,7 @@ export const messages = {
 
   "agentSettings.notificationLevel.title": "Уведомлять меня",
   "agentSettings.notificationLevel.server": "{level} (по умолчанию на сервере)",
-  "agentSettings.notificationLevel.note":
-    "Этот выбор действует только для вас и на всех ваших устройствах. Если уведомления сервера выключены или выбрано «Ничего», этот агент тоже молчит.",
+  "agentSettings.notificationLevel.note": "Этот выбор действует только для вас и на всех ваших устройствах.",
   "agentSettings.newChat.title": "Новый чат",
 
   "agentSettings.newChat.description":
@@ -252,7 +256,12 @@ export const messages = {
   "agentSettings.links.usage": "Расход",
 
   "agentSettings.links.apps": "Приложения",
-  "agentSettings.links.appsScope": "Все агенты",
+  "agentSettings.links.appsCount": {
+    one: "{used} из {count} приложения",
+    few: "{used} из {count} приложений",
+    many: "{used} из {count} приложений",
+    other: "{used} из {count} приложения",
+  },
   "agentSettings.links.memories": "Воспоминания",
   "agentSettings.links.memoriesCount": {
     one: "сохранено: {count}",
@@ -287,8 +296,10 @@ export const messages = {
   "agentSettings.checkIn.failed": "Не удалось изменить проверку. Повторите попытку.",
   "agentSettings.runtime.workspaceNote":
     "Режим «Рабочее пространство» ограничивает запись рабочим пространством агента, общей папкой и временными папками. Чтение и сеть остаются доступны.",
+  "agentSettings.runtime.workspaceNoteClaude":
+    "Режим «Только рабочее пространство» ограничивает запись рабочим пространством агента, общей папкой и временными папками. Чтение остаётся доступным, но команды не могут подключаться к другим компьютерам напрямую, например по ssh или к базе данных. Для таких подключений выберите «Полный доступ».",
   "agentSettings.runtime.workspaceEnforcedCommand":
-    "Если команде нужно записать данные за пределами рабочего пространства, сначала она спросит вас.",
+    "Если команде нужно записать данные за пределами рабочего пространства или нужен GPU на Mac, сначала она спросит вас. Если вы согласитесь, только эта команда выполнится вне песочницы.",
   "agentSettings.runtime.workspaceEnforcedClaude":
     "Изменение файла за пределами рабочего пространства сначала требует вашего подтверждения. Команда не может записывать за его пределами.",
   "agentSettings.runtime.workspaceUnlimited":

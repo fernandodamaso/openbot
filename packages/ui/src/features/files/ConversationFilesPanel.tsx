@@ -5,7 +5,11 @@ import type { JSX } from "@solidjs/web";
 import { createSignal, onSettled, Show } from "solid-js";
 import { createScrollFades } from "../../components/createScrollFades";
 import { AgentPicker, type AgentPickerAgent } from "../agents/AgentPicker";
+<<<<<<< HEAD
 import type { ThreadArtifact } from "./extract-thread-artifacts";
+=======
+import type { FileTransferProgress } from "../conversation/FileTransferTooltip";
+>>>>>>> v0.96.2
 import { FileList } from "./FileList";
 import { fileCountLabel, type StoredFileAction, type StoredFileRow } from "./files-view";
 import { ThreadArtifactsView } from "./ThreadArtifactsView";
@@ -24,6 +28,7 @@ export interface ConversationFilesPanelProps {
   onClose: () => void;
   onPreviewFile: (file: StoredFileRow) => void;
   onFileAction: (file: StoredFileRow, action: StoredFileAction) => void | Promise<void>;
+  fileTransfer?: ((file: StoredFileRow) => FileTransferProgress | undefined) | undefined;
   workspaceAgents?: readonly AgentPickerAgent[];
   onOpenWorkspace?: (agentId: string) => void;
   artifacts?: readonly ThreadArtifact[];
@@ -164,6 +169,28 @@ export function ConversationFilesPanel(props: ConversationFilesPanelProps) {
               loadImage={props.loadArtifactImage}
             />
           </Show>
+<<<<<<< HEAD
+=======
+          <FileList
+            label={t("files.conversation.label", { title: props.conversationTitle })}
+            files={props.files}
+            agents={props.agents}
+            showConversation={false}
+            compact
+            groupByDay
+            groupHeadingLevel={3}
+            loading={props.loading}
+            error={props.error}
+            onRetry={props.onRetry}
+            now={props.now}
+            canDelete={props.canDelete}
+            emptyTitle={t("files.conversation.emptyTitle")}
+            emptyDescription={t("files.conversation.emptyDescription")}
+            transfer={props.fileTransfer}
+            onPreview={props.onPreviewFile}
+            onAction={props.onFileAction}
+          />
+>>>>>>> v0.96.2
         </div>
       </div>
     </aside>

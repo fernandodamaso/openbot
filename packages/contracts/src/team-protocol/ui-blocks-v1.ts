@@ -17,6 +17,7 @@ function encodeV1Block(value: unknown): string {
     location: _location,
     health: _health,
     adminActionIds: _adminActionIds,
+    archiveThreads: _archiveThreads,
     ...v1Block
   } = normalized;
   return JSON.stringify({ ...v1Block, state: v1State(v1Block.state) });

@@ -247,6 +247,7 @@ function OtherChatActionMarker(props: ChatActionMarkerProps) {
                 number={sent().number}
                 url={sent().url}
                 withdrawn={sent().withdrawn}
+                outcome={sent().outcome}
                 onOpenLink={props.onOpenLink}
                 onWithdraw={
                   props.onWithdrawFeedback
@@ -644,7 +645,7 @@ function SingleChatActionMarker(
           <Show when={props.marker.kind === "agent-message" && props.marker}>
             {(marker) => <AgentTarget marker={marker()} agents={props.agents} onSelectAgent={props.onSelectAgent} />}
           </Show>
-          <Show when={senderThread(props.marker, props.threadTitle)}>
+          <Show when={senderThread(props.marker, props.threadTitle) ?? recipientThread(props.marker)}>
             {(thread) => (
               <ActionTarget
                 available
@@ -1116,6 +1117,12 @@ function senderThread(
   return title ? { agentId: marker.sourceAgentId, taskId: marker.senderTaskId, title } : undefined;
 }
 
+function recipientThread(marker: SingleChatActionMarkerModel) {
+  if (marker.kind !== "agent-message" || marker.direction !== "outgoing" || !marker.recipientThread) return undefined;
+  const agentId = marker.targetDeliveries[0]?.agentId;
+  return agentId === undefined ? undefined : { agentId, ...marker.recipientThread };
+}
+
 function instructionsChange(
   marker: SingleChatActionMarkerModel,
   calls: AgentInstructionsFileCalls | undefined,
@@ -1144,6 +1151,7 @@ function markerLabel(
   if (marker.kind === "context-reset") return t("chat.marker.contextReset");
   if (marker.kind === "marketplace-suggestion") return t("chat.marker.marketplaceSuggestion");
   if (marker.kind === "setting-link") return t("chat.marker.settingLink");
+  if (marker.kind === "usage-reading") return t("chat.marker.usageReading");
   if (marker.kind === "google-apps-stop")
     return marker.stop === "limit"
       ? t("chat.marker.googleAppsLimit", { app: GOOGLE_APP_NAMES[marker.app] })
@@ -1232,6 +1240,7 @@ function markerAccessibleLabel(
     marker.kind === "context-reset" ||
     marker.kind === "marketplace-suggestion" ||
     marker.kind === "setting-link" ||
+    marker.kind === "usage-reading" ||
     marker.kind === "google-apps-stop" ||
     marker.kind === "dashboard-page" ||
     marker.kind === "custom-widget" ||

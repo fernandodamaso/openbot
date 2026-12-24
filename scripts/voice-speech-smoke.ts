@@ -232,14 +232,26 @@ async function main(): Promise<void> {
       const audio = await Effect.runPromise(speech.speak(input));
       const synthesisMs = Date.now() - startedAt;
       const seconds = audio.pcm.byteLength / 2 / audio.sampleRate;
-      const { loudest, onsetMs } = levels(audio);
-      if (seconds < 1 || loudest < 0.05 || onsetMs === undefined)
+      const { loudest, onsetMs, tailMs } = levels(audio);
+      if (seconds < 0.5 || loudest < 0.05 || onsetMs === undefined || tailMs === undefined)
         throw new Error(`${sample.name} is silent or too short.`);
-      if (sample.startOfVoiceReply && (onsetMs < 20 || onsetMs > 80))
+      const [shortestOnsetMs, longestOnsetMs] = sample.startOfVoiceReply ? [20, 80] : [40, 150];
+      if (onsetMs < shortestOnsetMs || onsetMs > longestOnsetMs)
         throw new Error(`${sample.name} needs a short pause before speech. Got ${onsetMs}ms.`);
+      if (tailMs < 80 || tailMs > 250)
+        throw new Error(`${sample.name} needs a short pause after speech. Got ${tailMs}ms.`);
       const file = join(OUTPUT, `${sample.name}.wav`);
       await writeFile(file, wav(audio));
-      results.push({ ...sample, file, sampleRate: audio.sampleRate, seconds, peak: loudest, synthesisMs, onsetMs });
+      results.push({
+        ...sample,
+        file,
+        sampleRate: audio.sampleRate,
+        seconds,
+        peak: loudest,
+        synthesisMs,
+        onsetMs,
+        tailMs,
+      });
       logger.info(`${sample.name}: ${seconds.toFixed(1)}s of audio in ${synthesisMs}ms.`);
     }
     await writeFile(

@@ -4,17 +4,43 @@ import {
   type AgentPromptResolution,
   MCP_ELICITATION_DECISION_QUESTION_ID,
 } from "@openbot/contracts/ipc";
-import { Bubble, BubbleContent, Button, Kbd, Questionnaire, Spinner, X } from "@openbot/ui";
+import {
+  Bubble,
+  BubbleContent,
+  Button,
+  ChevronRight,
+  CopyButton,
+  MessageCircleQuestionMark,
+  Pencil,
+  Questionnaire,
+  Spinner,
+  toast,
+} from "@openbot/ui";
 import { useText } from "@openbot/ui/text";
 import { prefersReducedMotion } from "@openbot/ui/utils";
 import type { JSX } from "@solidjs/web";
-import { createEffect, createStore, For, onCleanup, onSettled, Show, untrack } from "solid-js";
+import {
+  createEffect,
+  createSignal,
+  createStore,
+  createUniqueId,
+  For,
+  onCleanup,
+  onSettled,
+  Show,
+  untrack,
+} from "solid-js";
+import { useCardAccent } from "../features/conversation/CardAgent";
 import {
   MarkdownInlineText,
   MarkdownMessageText,
   markdownPlainText,
 } from "../features/conversation/MarkdownMessageText";
 import { type SendShortcut, sendShortcutAriaKey, submitsOnEnter } from "../features/conversation/send-shortcut";
+import { type ClosedUiBlockStatus, StatusMark } from "../features/conversation/ui-blocks/card-status";
+import { OptionAnswers } from "../features/conversation/ui-blocks/OptionAnswers";
+import { OptionMark } from "../features/conversation/ui-blocks/OptionMark";
+import { optionIndexForKey } from "../features/conversation/ui-blocks/ui-block-support";
 
 export interface QuestionPromptComposerAnswer {
   available: () => boolean;
@@ -70,16 +96,7 @@ function acceptsComposerAnswer(question: AgentPromptQuestion): boolean {
   return !question.isSecret && question.id !== MCP_ELICITATION_DECISION_QUESTION_ID;
 }
 
-const optionLetter = (index: number) => String.fromCharCode(65 + index);
-
 const hasOptions = (question: AgentPromptQuestion) => (question.options?.length ?? 0) > 0;
-
-function answerLetter(question: AgentPromptQuestion, answer: string): string | null {
-  const options = question.options ?? [];
-  if (options.length === 0) return null;
-  const index = options.findIndex((option) => option.label === answer);
-  return optionLetter(index === -1 ? options.length : index);
-}
 
 function motionDuration(element: HTMLElement, property: string, fallback: number): number {
   if (prefersReducedMotion()) return 0;
@@ -111,6 +128,14 @@ function QuestionBody(props: { question: string; onOpenLink: (url: string) => vo
   );
 }
 
+function OptionIcon(props: { children: JSX.Element }) {
+  return (
+    <span class="question-prompt-icon" aria-hidden="true">
+      {props.children}
+    </span>
+  );
+}
+
 type PagePosition = "prev" | "current" | "next";
 
 interface PromptState {
@@ -119,12 +144,14 @@ interface PromptState {
   drafts: Record<string, string>;
   holding: boolean;
   submitting: boolean;
+  advancing: boolean;
   announced: string;
   sent: AgentPromptResolution | null;
 }
 
 export function QuestionPromptBubble(props: QuestionPromptBubbleProps) {
-  const { t, sourceText } = useText();
+  const { t, format, sourceText } = useText();
+  const cardAccent = useCardAccent();
   const optionText = (question: AgentPromptQuestion, text: string) =>
     question.id === MCP_ELICITATION_DECISION_QUESTION_ID ? sourceText(text) : text;
   const total = () => props.questions.length;
@@ -140,12 +167,14 @@ export function QuestionPromptBubble(props: QuestionPromptBubbleProps) {
     drafts: untrack(() => ({ ...props.drafts })),
     holding: false,
     submitting: false,
+    advancing: false,
     announced: "",
     sent: null,
   });
   const animateEntrance = untrack(() => !props.resolution);
   let stage: HTMLDivElement | undefined;
   let card: HTMLDivElement | undefined;
+  let otherInput: HTMLInputElement | undefined;
   let holdTimer: number | undefined;
   let presentTimer: number | undefined;
   let resolutionPresentationPending = false;
@@ -174,6 +203,15 @@ export function QuestionPromptBubble(props: QuestionPromptBubbleProps) {
     const question = currentQuestion();
     return Boolean(question && ((question.multiSelect && props.allowEmptySelection) || answerOf(question).length > 0));
   };
+
+  const showsNext = () => sending() || (canGoOn() && !state.advancing);
+
+  function stopAdvancing(): void {
+    window.clearTimeout(holdTimer);
+    setState((draft) => {
+      draft.advancing = false;
+    });
+  }
 
   onCleanup(() => {
     window.clearTimeout(holdTimer);
@@ -225,7 +263,7 @@ export function QuestionPromptBubble(props: QuestionPromptBubbleProps) {
   );
 
   function goTo(step: number): void {
-    window.clearTimeout(holdTimer);
+    stopAdvancing();
     const next = Math.max(0, Math.min(total(), step));
     const keepFocus = stage?.closest(".question-prompt-bubble")?.contains(document.activeElement) ?? false;
     const toOption = keepFocus && document.activeElement?.matches(":focus-visible") === true;
@@ -273,7 +311,7 @@ export function QuestionPromptBubble(props: QuestionPromptBubbleProps) {
 
   async function submit(result: Record<string, string[]>): Promise<void> {
     if (busy()) return;
-    window.clearTimeout(holdTimer);
+    stopAdvancing();
     setState((draft) => {
       draft.holding = false;
       draft.submitting = true;
@@ -287,6 +325,7 @@ export function QuestionPromptBubble(props: QuestionPromptBubbleProps) {
     const reset = completed && props.resetOnSubmit;
     setState((draft) => {
       draft.submitting = false;
+      draft.advancing = false;
       if (reset) {
         draft.picks = {};
         draft.drafts = {};
@@ -305,7 +344,7 @@ export function QuestionPromptBubble(props: QuestionPromptBubbleProps) {
   }
 
   function goOn(page: number, values?: string[]): void {
-    window.clearTimeout(holdTimer);
+    stopAdvancing();
     if (busy()) return;
     if (page < total() - 1) {
       goTo(page + 1);
@@ -336,6 +375,7 @@ export function QuestionPromptBubble(props: QuestionPromptBubbleProps) {
       draft.holding = true;
       draft.picks[question.id] = [label];
       draft.drafts[question.id] = "";
+      draft.advancing = true;
     });
     reportDrafts({ [question.id]: "" });
     window.clearTimeout(holdTimer);
@@ -343,7 +383,7 @@ export function QuestionPromptBubble(props: QuestionPromptBubbleProps) {
   }
 
   function type(question: AgentPromptQuestion, value: string): void {
-    window.clearTimeout(holdTimer);
+    stopAdvancing();
     setState((draft) => {
       draft.holding = false;
       draft.drafts[question.id] = value;
@@ -406,13 +446,13 @@ export function QuestionPromptBubble(props: QuestionPromptBubbleProps) {
       else if (canGoOn()) goOn(page);
       return;
     }
-    if (moveChoiceFocus(event)) return;
+    if (moveChoiceFocus(event, otherInput)) return;
     if (event.key.length !== 1) return;
     if (props.optionIcon) {
       if (allowsText(question) && event.key !== " ") customInput(event)?.focus();
       return;
     }
-    const optionIndex = event.key.toUpperCase().charCodeAt(0) - 65;
+    const optionIndex = optionIndexForKey(event.key);
     const option = options[optionIndex];
     if (option) {
       event.preventDefault();
@@ -423,9 +463,12 @@ export function QuestionPromptBubble(props: QuestionPromptBubbleProps) {
     }
   }
 
-  function customInput(event: KeyboardEvent): HTMLInputElement | null {
+  function customInput(event: KeyboardEvent): HTMLInputElement | null | undefined {
     const page = event.currentTarget;
-    return page instanceof HTMLElement ? page.querySelector<HTMLInputElement>(".question-prompt-custom-input") : null;
+    if (!props.optionIcon) return otherInput;
+    return page instanceof HTMLElement
+      ? page.querySelector<HTMLInputElement>(".question-prompt-custom-input")
+      : undefined;
   }
 
   function handleCustomKey(event: KeyboardEvent, question: AgentPromptQuestion, page: number): void {
@@ -449,6 +492,9 @@ export function QuestionPromptBubble(props: QuestionPromptBubbleProps) {
     return question.isSecret ? t("prompt.question.privateAnswer") : values.join(", ");
   }
 
+  const givenStatus = (question: AgentPromptQuestion): ClosedUiBlockStatus =>
+    answerOf(question).length > 0 ? "answered" : "closed";
+
   function QuestionText(textProps: { question: string }) {
     return (
       <Show when={!props.plainText} fallback={textProps.question}>
@@ -465,12 +511,8 @@ export function QuestionPromptBubble(props: QuestionPromptBubbleProps) {
   function QuestionPage(pageProps: { question: AgentPromptQuestion; page: number }) {
     const question = () => pageProps.question;
     const choices = () => hasOptions(question());
-    const placeholder = () => {
-      if (question().isSecret) return t("prompt.question.privatePlaceholder");
-      return choices()
-        ? (props.customPlaceholder ?? t("prompt.question.somethingElse"))
-        : t("prompt.question.typeAnswer");
-    };
+    const customInputId = createUniqueId();
+    const customRow = () => Boolean(props.optionIcon) && allowsText(question());
     return (
       <section
         class="question-prompt-page"
@@ -481,149 +523,303 @@ export function QuestionPromptBubble(props: QuestionPromptBubbleProps) {
         onKeyDown={(event) => handleShortcut(event, question(), pageProps.page)}
       >
         <Show when={pageProps.page > 0}>
-          <ul class="question-prompt-given">
+          <ul class="ui-block-answers question-prompt-given">
             <For each={props.questions.slice(0, pageProps.page)}>
               {(earlier) => (
-                <li class="question-prompt-given-answer">
-                  <span>{questionLabel(earlier.question)}</span>
-                  <span class="question-prompt-given-value">{givenAnswer(earlier)}</span>
+                <li class="ui-block-answer">
+                  <span class="ui-block-mark">
+                    <StatusMark status={givenStatus(earlier)} />
+                  </span>
+                  <span class="ui-block-option-text">
+                    {questionLabel(earlier.question)}{" "}
+                    <span class="question-prompt-given-value">{givenAnswer(earlier)}</span>
+                  </span>
                 </li>
               )}
             </For>
           </ul>
         </Show>
-        <header class="question-prompt-header">
-          <Show
-            when={!isBlockQuestion(question().question)}
-            fallback={<QuestionBody question={question().question} onOpenLink={props.onOpenLink} />}
-          >
-            <Questionnaire.Title class="question-prompt-title">
-              <QuestionText question={question().question} />
-            </Questionnaire.Title>
-          </Show>
-          <Show when={detail(question())}>
-            {(text) => <Questionnaire.Description class="question-prompt-detail">{text()}</Questionnaire.Description>}
-          </Show>
-        </header>
-        <Questionnaire.Choices
-          class="question-prompt-options"
-          role={choices() ? (question().multiSelect ? "group" : "radiogroup") : undefined}
-          aria-label={choices() ? questionLabel(question().question) : undefined}
-        >
-          <For each={question().options ?? []}>
-            {(option, optionIndex) => (
-              <Questionnaire.Choice
-                class="question-prompt-option"
-                title={props.optionHint?.(option.label)}
-                name={question().id}
-                value={option.label}
-                multiple={question().multiSelect === true}
-                showCheckbox={Boolean(props.optionIcon)}
-                data-avatar-hover={props.optionIcon ? "" : undefined}
-                checked={isPicked(question(), option.label)}
-                disabled={locked()}
-                onChange={(value) => choose(question(), pageProps.page, value)}
-              >
-                <Show
-                  when={props.optionIcon}
-                  fallback={
-                    <Kbd class="question-prompt-letter" aria-hidden="true">
-                      {optionLetter(optionIndex())}
-                    </Kbd>
-                  }
-                >
-                  {(icon) => (
-                    <span class="question-prompt-icon" aria-hidden="true">
-                      {icon()(option.label)}
-                    </span>
-                  )}
-                </Show>
-                <span class="question-prompt-option-text">
-                  <span class="question-prompt-option-label">{optionText(question(), option.label)}</span>
-                  <Show when={option.description}>
-                    <span class="question-prompt-option-description">{optionText(question(), option.description)}</span>
-                  </Show>
-                </span>
-              </Questionnaire.Choice>
-            )}
-          </For>
-          <Show when={allowsText(question())}>
-            <label
-              class={choices() ? "question-prompt-option question-prompt-custom" : "question-prompt-open"}
-              data-checked={choices() && state.drafts[question().id]?.trim() ? "" : undefined}
+        <header class="ui-block-header question-prompt-header">
+          <span class="ui-block-mark" aria-hidden="true">
+            <MessageCircleQuestionMark />
+          </span>
+          <div class="ui-block-heading">
+            <Show
+              when={!isBlockQuestion(question().question)}
+              fallback={<QuestionBody question={question().question} onOpenLink={props.onOpenLink} />}
             >
-              <Show when={choices()}>
-                <Show
-                  when={props.customIcon}
-                  fallback={
-                    <Kbd class="question-prompt-letter" aria-hidden="true">
-                      {optionLetter(question().options?.length ?? 0)}
-                    </Kbd>
-                  }
-                >
-                  {(icon) => (
-                    <span class="question-prompt-icon" aria-hidden="true">
-                      {icon()()}
-                    </span>
-                  )}
-                </Show>
-              </Show>
-              <Questionnaire.Input
-                class={choices() ? "question-prompt-custom-input" : undefined}
-                type={question().isSecret ? "password" : "text"}
-                value={state.drafts[question().id] ?? ""}
-                placeholder={placeholder()}
-                aria-label={t("prompt.question.customAnswerFor", { question: questionLabel(question().question) })}
-                aria-keyshortcuts={sendShortcutAriaKey(props.sendShortcut ?? "enter")}
-                maxlength={answerLimit()}
-                disabled={locked()}
-                onValueChange={(value) => type(question(), value)}
-                onKeyDown={(event) => handleCustomKey(event, question(), pageProps.page)}
+              <Questionnaire.Title class="ui-block-title question-prompt-title">
+                <QuestionText question={question().question} />
+              </Questionnaire.Title>
+            </Show>
+            <Show when={total() > 1}>
+              <span class="ui-block-aside question-prompt-position" aria-hidden="true">
+                {t("app.questionnaire.step", { current: pageProps.page + 1, total: total() })}
+              </span>
+            </Show>
+            <Show when={detail(question())}>
+              {(text) => (
+                <Questionnaire.Description class="ui-block-subtitle question-prompt-detail">
+                  {text()}
+                </Questionnaire.Description>
+              )}
+            </Show>
+          </div>
+        </header>
+        <Show
+          when={choices()}
+          fallback={
+            <div class="question-prompt-open">
+              <AnswerInput
+                question={question()}
+                page={pageProps.page}
+                placeholder={question().isSecret ? undefined : t("prompt.question.typeAnswer")}
               />
-            </label>
-          </Show>
-        </Questionnaire.Choices>
+            </div>
+          }
+        >
+          <Questionnaire.Choices
+            class="question-prompt-options"
+            role={question().multiSelect ? "group" : "radiogroup"}
+            aria-label={questionLabel(question().question)}
+          >
+            <For each={question().options ?? []}>
+              {(option, optionIndex) => (
+                <Questionnaire.Choice
+                  class={["question-prompt-option", { "ui-block-option": !props.optionIcon }]}
+                  title={props.optionHint?.(option.label)}
+                  name={question().id}
+                  value={option.label}
+                  multiple={question().multiSelect === true}
+                  showCheckbox={Boolean(props.optionIcon)}
+                  data-avatar-hover={props.optionIcon ? "" : undefined}
+                  checked={isPicked(question(), option.label)}
+                  disabled={locked()}
+                  onChange={(value) => choose(question(), pageProps.page, value)}
+                >
+                  <Show
+                    when={props.optionIcon}
+                    fallback={
+                      <OptionMark
+                        number={optionIndex() + 1}
+                        checked={isPicked(question(), option.label)}
+                        multiple={question().multiSelect === true}
+                      />
+                    }
+                  >
+                    {(icon) => <OptionIcon>{icon()(option.label)}</OptionIcon>}
+                  </Show>
+                  <span class="ui-block-option-text">
+                    <span class="ui-block-option-label question-prompt-option-label">
+                      {optionText(question(), option.label)}
+                    </span>
+                    <Show when={option.description}>
+                      <span class="ui-block-option-meta question-prompt-option-description">
+                        {optionText(question(), option.description)}
+                      </span>
+                    </Show>
+                  </span>
+                </Questionnaire.Choice>
+              )}
+            </For>
+            <Show when={customRow()}>
+              <label
+                for={customInputId}
+                class="question-prompt-option question-prompt-custom"
+                data-checked={state.drafts[question().id]?.trim() ? "" : undefined}
+              >
+                <OptionIcon>{customMark()}</OptionIcon>
+                <AnswerInput
+                  id={customInputId}
+                  class="question-prompt-custom-input"
+                  question={question()}
+                  page={pageProps.page}
+                  placeholder={otherPlaceholder(question())}
+                />
+              </label>
+            </Show>
+          </Questionnaire.Choices>
+        </Show>
       </section>
     );
   }
 
-  function summaryRows(question: AgentPromptQuestion): Array<{ letter: string | null; text: string }> | null {
+  function AnswerInput(inputProps: {
+    question: AgentPromptQuestion;
+    page: number;
+    placeholder?: string | undefined;
+    id?: string | undefined;
+    class?: string | undefined;
+    onElement?: ((element: HTMLInputElement) => void) | undefined;
+  }) {
+    const question = () => inputProps.question;
+    return (
+      <Questionnaire.Input
+        id={inputProps.id}
+        class={inputProps.class}
+        ref={(element: HTMLInputElement) => inputProps.onElement?.(element)}
+        type={question().isSecret ? "password" : "text"}
+        value={state.drafts[question().id] ?? ""}
+        placeholder={inputProps.placeholder ?? t("prompt.question.privatePlaceholder")}
+        aria-label={t("prompt.question.customAnswerFor", { question: questionLabel(question().question) })}
+        aria-keyshortcuts={sendShortcutAriaKey(props.sendShortcut ?? "enter")}
+        maxlength={answerLimit()}
+        disabled={locked()}
+        onValueChange={(value) => type(question(), value)}
+        onKeyDown={(event) => handleCustomKey(event, question(), inputProps.page)}
+      />
+    );
+  }
+
+  const customMark = () => props.customIcon?.() ?? <Pencil />;
+  const otherPlaceholder = (question: AgentPromptQuestion) =>
+    question.isSecret ? undefined : (props.customPlaceholder ?? t("prompt.question.somethingElse"));
+
+  function OtherAnswer() {
+    const inputId = createUniqueId();
+    const optionQuestion = () => {
+      const question = currentQuestion();
+      return question && hasOptions(question) && allowsText(question) && !props.optionIcon ? question : undefined;
+    };
+    return (
+      <Show when={optionQuestion()} keyed>
+        {(question) => (
+          <label class="ui-block-other" for={inputId}>
+            <span class="ui-block-mark" aria-hidden="true">
+              {customMark()}
+            </span>
+            <AnswerInput
+              id={inputId}
+              class="ui-block-other-input"
+              question={question}
+              page={props.questions.indexOf(question)}
+              placeholder={otherPlaceholder(question)}
+              onElement={(element) => {
+                otherInput = element;
+              }}
+            />
+          </label>
+        )}
+      </Show>
+    );
+  }
+
+  function answeredBy(): string | undefined {
+    const current = resolution();
+    return current?.status === "answered" ? current.answeredBy : undefined;
+  }
+
+  function givenText(question: AgentPromptQuestion): string | null {
     const current = resolution();
     if (current?.status !== "answered") return null;
     const response = current.responses[question.id];
     if (!response || response.status === "skipped") return null;
-    const custom = hasOptions(question) ? optionLetter(question.options?.length ?? 0) : null;
-    if (question.isSecret || !response.answers) return [{ letter: custom, text: t("prompt.question.privateAnswer") }];
+    if (question.isSecret || !response.answers) return t("prompt.question.privateAnswer");
     if (response.answers.length === 0) return null;
-    return response.answers.map((answer) => ({
-      letter: answerLetter(question, answer),
-      text: optionText(question, answer),
-    }));
+    return format.list(response.answers.map((answer) => optionText(question, answer)));
+  }
+
+  function unsentAnswer(question: AgentPromptQuestion): string {
+    const closed = props.resolution;
+    if (!closed || closed.status === "answered" || question.isSecret) return "";
+    return props.drafts?.[question.id]?.trim() ?? "";
   }
 
   const statusTitle = () => {
-    const status = resolution()?.status;
-    if (status === "cancelled") return t("prompt.question.cancelled");
-    if (status === "expired") return t("prompt.question.expired");
+    const closed = resolution();
+    if (closed?.status === "cancelled")
+      return t(closed.closedBy === "message" ? "status.agent.uiBlockClosedByMessage" : "prompt.question.cancelled");
+    if (closed?.status === "expired") return t("prompt.question.expired");
+    const name = answeredBy();
+    if (name) return t("status.agent.teammateAnswered", { name });
     return t("prompt.question.answersSent");
   };
 
-  function ClosedOptions(optionsProps: { question: AgentPromptQuestion }) {
+  function SummaryEntry(entryProps: { question: AgentPromptQuestion }) {
+    const question = () => entryProps.question;
+    const [expanded, setExpanded] = createSignal(false);
+    const titleId = createUniqueId();
+    const optionsId = createUniqueId();
+    const answered = () => resolution()?.status === "answered";
+    const status = (): ClosedUiBlockStatus => {
+      if (resolution()?.status === "expired") return "expired";
+      return givenText(question()) === null ? "closed" : "answered";
+    };
+    const outcome = () => {
+      if (answered()) return givenText(question()) ?? t("prompt.question.skipped");
+      const closed = resolution();
+      if (closed?.status === "expired") return t("uiBlock.outcome.expired");
+      return closed?.status === "cancelled" && closed.closedBy === "message"
+        ? t("status.agent.uiBlockClosedByMessage")
+        : t("uiBlock.outcome.closed");
+    };
+    const expandable = () => !answered() && hasOptions(question());
+    const optionRows = () =>
+      (question().options ?? []).map((option, index) => ({
+        number: index + 1,
+        text: optionText(question(), option.label),
+        meta: option.description ? optionText(question(), option.description) : undefined,
+      }));
     return (
-      <Show when={optionsProps.question.options?.length}>
-        <ul class="question-prompt-answers">
-          <For each={optionsProps.question.options}>
-            {(option, optionIndex) => (
-              <li class="question-prompt-answer question-prompt-answer-closed">
-                <Kbd class="question-prompt-letter" aria-hidden="true">
-                  {optionLetter(optionIndex())}
-                </Kbd>
-                {optionText(optionsProps.question, option.label)}
-              </li>
-            )}
-          </For>
-        </ul>
-      </Show>
+      <section class="question-prompt-section" aria-label={questionLabel(question().question)}>
+        <div class="ui-block-header">
+          <span class="ui-block-mark">
+            <StatusMark status={status()} />
+          </span>
+          <div class="ui-block-heading">
+            <Show
+              when={!isBlockQuestion(question().question)}
+              fallback={<QuestionBody question={question().question} onOpenLink={props.onOpenLink} />}
+            >
+              <h2 id={titleId} class="ui-block-title question-prompt-title">
+                <QuestionText question={question().question} />
+              </h2>
+            </Show>
+            <span class="ui-block-outcome" role={answered() ? undefined : "status"} data-status={status()}>
+              {outcome()}
+            </span>
+            <Show when={answeredBy() && props.questions.at(-1) === question()}>
+              <span class="ui-block-subtitle" aria-hidden="true">
+                {statusTitle()}
+              </span>
+            </Show>
+          </div>
+          <Show when={expandable()}>
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon-xs"
+              class="ui-block-open"
+              aria-label={t("update.provider.showDetails")}
+              aria-describedby={titleId}
+              aria-expanded={expanded() ? "true" : "false"}
+              aria-controls={expanded() ? optionsId : undefined}
+              onClick={() => setExpanded((open) => !open)}
+            >
+              <ChevronRight aria-hidden="true" />
+            </Button>
+          </Show>
+        </div>
+        <Show when={expandable() && expanded()}>
+          <div id={optionsId}>
+            <OptionAnswers rows={optionRows()} />
+          </div>
+        </Show>
+        <Show when={unsentAnswer(question())}>
+          {(text) => (
+            <div class="question-prompt-unsent">
+              <span>{text()}</span>
+              <CopyButton
+                iconOnly
+                value={text()}
+                label={t("prompt.question.copyUnsent")}
+                title={t("prompt.question.copyUnsent")}
+                onCopyError={() => toast.error(t("app.clipboard.copyFailed"))}
+              />
+            </div>
+          )}
+        </Show>
+      </section>
     );
   }
 
@@ -632,69 +828,17 @@ export function QuestionPromptBubble(props: QuestionPromptBubbleProps) {
       <section
         class="question-prompt-page question-prompt-summary"
         data-pos={position(total())}
+        data-status={resolution()?.status}
         inert={!resolved()}
         aria-label={resolved() ? statusTitle() : undefined}
       >
         <Show when={resolved()}>
-          <Show
-            when={resolution()?.status === "answered"}
-            fallback={
-              <p class="question-prompt-closed" role="status">
-                <X aria-hidden="true" />
-                {statusTitle()}
-              </p>
-            }
-          >
+          <Show when={resolution()?.status === "answered"}>
             <p class="sr-only" role="status">
               {statusTitle()}
             </p>
           </Show>
-          <For each={props.questions}>
-            {(question) => (
-              <section class="question-prompt-section" aria-label={questionLabel(question.question)}>
-                <Show
-                  when={!isBlockQuestion(question.question)}
-                  fallback={<QuestionBody question={question.question} onOpenLink={props.onOpenLink} />}
-                >
-                  <h2 class="question-prompt-title">
-                    <QuestionText question={question.question} />
-                  </h2>
-                </Show>
-                <Show when={resolution()?.status === "answered"} fallback={<ClosedOptions question={question} />}>
-                  <Show
-                    when={summaryRows(question)}
-                    fallback={
-                      <p class="question-prompt-answer question-prompt-answer-skipped">
-                        <Kbd class="question-prompt-letter" aria-hidden="true">
-                          –
-                        </Kbd>
-                        {t("prompt.question.skipped")}
-                      </p>
-                    }
-                  >
-                    {(rows) => (
-                      <ul class="question-prompt-answers">
-                        <For each={rows()}>
-                          {(row) => (
-                            <li class="question-prompt-answer" data-plain={row.letter ? undefined : ""}>
-                              <Show when={row.letter}>
-                                {(letter) => (
-                                  <Kbd class="question-prompt-letter" data-answered="" aria-hidden="true">
-                                    {letter()}
-                                  </Kbd>
-                                )}
-                              </Show>
-                              {row.text}
-                            </li>
-                          )}
-                        </For>
-                      </ul>
-                    )}
-                  </Show>
-                </Show>
-              </section>
-            )}
-          </For>
+          <For each={props.questions}>{(question) => <SummaryEntry question={question} />}</For>
         </Show>
       </section>
     );
@@ -704,7 +848,8 @@ export function QuestionPromptBubble(props: QuestionPromptBubbleProps) {
     <Bubble
       ref={card}
       variant="muted"
-      class="question-prompt-bubble"
+      class={["question-prompt-bubble", cardAccent.classes()]}
+      style={cardAccent.style()}
       data-state={resolved() ? "done" : locked() ? "pending" : "idle"}
       data-entrance={animateEntrance ? "" : undefined}
     >
@@ -726,19 +871,8 @@ export function QuestionPromptBubble(props: QuestionPromptBubbleProps) {
             aria-label={t("prompt.question.label")}
             onPrevious={() => goTo(index() - 1)}
             onSkip={() => skip(index())}
-            onCancel={() => void submit({})}
             onSubmit={(event) => event.preventDefault()}
           >
-            <Show when={!resolved()}>
-              <Questionnaire.Cancel
-                size="icon-xs"
-                class="question-prompt-cancel"
-                aria-label={t("prompt.question.cancel")}
-                title={t("prompt.question.cancel")}
-              >
-                <X aria-hidden="true" />
-              </Questionnaire.Cancel>
-            </Show>
             <p class="sr-only" aria-live="polite">
               {resolved() ? "" : state.announced}
             </p>
@@ -755,51 +889,46 @@ export function QuestionPromptBubble(props: QuestionPromptBubbleProps) {
               <div class="question-prompt-fold-inner">
                 <footer class="question-prompt-footer">
                   <Show when={total() > 1}>
-                    <Questionnaire.Progress class="question-prompt-progress">
-                      <For each={props.questions}>
-                        {(_question, dot) => (
-                          <span
-                            class="question-prompt-dot"
-                            data-state={dot() < index() ? "done" : dot() === index() ? "current" : "next"}
-                          />
-                        )}
-                      </For>
-                      <span class="question-prompt-position" aria-hidden="true">
-                        {t("app.questionnaire.step", { current: index() + 1, total: total() })}
-                      </span>
-                    </Questionnaire.Progress>
+                    <Questionnaire.Progress class="sr-only" />
                   </Show>
+                  <OtherAnswer />
                   <span class="question-prompt-actions">
                     <Show when={index() > 0}>
-                      <Questionnaire.Previous variant="secondary" size="sm" class="question-prompt-pill">
+                      <Questionnaire.Previous variant="ghost" size="sm">
                         {t("common.back")}
                       </Questionnaire.Previous>
                     </Show>
-                    <Questionnaire.Skip variant="secondary" size="sm" class="question-prompt-pill">
-                      {t("prompt.question.skip")}
-                    </Questionnaire.Skip>
-                    <Button
-                      type="button"
-                      size="sm"
-                      class="question-prompt-pill"
-                      disabled={locked() || !canGoOn()}
-                      onClick={() => goOn(index())}
+                    <Show
+                      when={showsNext()}
+                      fallback={
+                        <Questionnaire.Skip variant="ghost" size="sm" class="question-prompt-pill">
+                          {t("prompt.question.skip")}
+                        </Questionnaire.Skip>
+                      }
                     >
-                      <Show
-                        when={sending()}
-                        fallback={
-                          <>
-                            {index() === total() - 1
-                              ? (props.submitLabel ?? t("common.done"))
-                              : t("prompt.question.next")}
-                            {props.submitIcon?.()}
-                          </>
-                        }
+                      <Button
+                        type="button"
+                        size="sm"
+                        class="question-prompt-pill"
+                        disabled={locked()}
+                        onClick={() => goOn(index())}
                       >
-                        <Spinner size="sm" />
-                        {t("common.sending")}
-                      </Show>
-                    </Button>
+                        <Show
+                          when={sending()}
+                          fallback={
+                            <>
+                              {index() === total() - 1
+                                ? (props.submitLabel ?? t("common.done"))
+                                : t("prompt.question.next")}
+                              {props.submitIcon?.()}
+                            </>
+                          }
+                        >
+                          <Spinner size="sm" />
+                          {t("common.sending")}
+                        </Show>
+                      </Button>
+                    </Show>
                   </span>
                 </footer>
               </div>
@@ -820,14 +949,16 @@ function scrollingAncestor(element: HTMLElement): HTMLElement | undefined {
 
 const CHOICE_FOCUS_STEP: Record<string, number> = { ArrowDown: 1, ArrowRight: 1, ArrowUp: -1, ArrowLeft: -1 };
 
-function moveChoiceFocus(event: KeyboardEvent): boolean {
+function moveChoiceFocus(event: KeyboardEvent, last: HTMLInputElement | undefined): boolean {
   const step = CHOICE_FOCUS_STEP[event.key];
   const target = event.target;
   if (!step || !(event.currentTarget instanceof HTMLElement)) return false;
   const choices = [...event.currentTarget.querySelectorAll<HTMLInputElement>(".question-prompt-options input")];
   if (target !== event.currentTarget && !(target instanceof HTMLInputElement)) return false;
   const next =
-    target instanceof HTMLInputElement ? choices[choices.indexOf(target) + step] : choices.at(step > 0 ? 0 : -1);
+    target instanceof HTMLInputElement
+      ? [...choices, last][choices.indexOf(target) + step]
+      : choices.at(step > 0 ? 0 : -1);
   event.preventDefault();
   next?.focus();
   return true;

@@ -1,5 +1,121 @@
 [
   {
+    "version": "0.96.2",
+    "date": "2026-12-24",
+    "notices": [
+      "Yeni sunucu özelliklerini ve düzeltmelerini kullanmak için katıldığınız sunucuyu 0.96.2 sürümüne güncelleyin.",
+      "Mistral ajanlarını çalıştıran her Mac’te Mistral’da bir kez daha oturum açın. Bundan sonra “Sadece çalışma alanı” seçili ajanlar oturumda kalır.",
+      "Bir kanalın klasörleri artık yalnızca o kanalda geçerlidir. Bir ajanın kendi sohbetlerinde de böyle bir klasöre ihtiyacı varsa, bu klasörü ajanın ayarları › Klasörler bölümünden ekleyin."
+    ],
+    "groups": [
+      {
+        "type": "added",
+        "items": [
+          "Bir ajanın eski mesaj dizilerini tek adımda arşivleyin. Mesaj dizisi listesini açın ve “Biten dizileri arşivle” seçeneğini seçin. “Geri al” bu dizileri yeniden açar.",
+          "Her yeni ajana otomatik olarak bir beceri ekleyin. Pazar yeri’nde bir beceriyi açın, “Ajanlara ekle” seçeneğini seçin ve “Yeni ajanlara da ekle” seçeneğini açın.",
+          "Katıldığınız sunucuda konuşma tanımanın dilini ayarlayın. Sunucunun ayarları › Ajan varsayılanları › Konuşma tanıma bölümünü açın."
+        ]
+      },
+      {
+        "type": "changed",
+        "items": [
+          "Uzun sohbetler, yazdığınızda ve yeni bir mesaj geldiğinde daha hızlı tepki verir. Bu güncellemeden sonraki ilk başlatma birkaç saniye daha uzun sürebilir.",
+          "Ajan, uygulamada istediğinizde kendi Chrome’unuzda sayfa açabilir. OpenBot eklentisi bağlı olmalı ve “Tarayıcı sekmelerini paylaş” seçeneği açık olmalıdır."
+        ]
+      },
+      {
+        "type": "fixed",
+        "items": [
+          "Ek limitini aşan bir dosya, mesaj kutusunda artık kırmızı bir kart olarak görünür. Önceden OpenBot, mesajınızı dosya olmadan gönderebiliyordu.",
+          "Ajan yeniden çalışmaya başladığında Dur düğmesi hemen görünür. Önceden bu, 30 saniyeye kadar sürebiliyordu.",
+          "Bir ajan için API anahtarını veya şifreyi değiştirdiğinizde yeni değer kalır. Önceden eski değer geri gelebiliyordu.",
+          "Model bir resmi reddettikten sonra ChatGPT ajanı çalışmaya devam eder.",
+          "Sesli konuşmayı bitirdiğinizde OpenBot son sözlerinizi korur.",
+          "“Kullanım bilgisini yenile” sağlayıcıdan yeni sayılar alır. Önceden aynı sayılar 4 dakikaya kadar gösterilebiliyordu.",
+          "Bir Mac’te bir ajanın komutu kameraya erişim isteyebilir. Sistem sizden yalnızca bir kez onay ister."
+        ]
+      }
+    ]
+  },
+  {
+    "version": "0.96.1",
+    "date": "2026-12-24",
+    "notices": [],
+    "groups": [
+      {
+        "type": "added",
+        "items": [
+          "Bir kanalda mesaj dizileri kullanın. Kanal menüsünden “Yeni mesaj dizisi” seçeneğini seçin. Ajanlar aynı anda birkaç mesaj dizisinde çalışabilir ve her mesaj dizisi kendi mesajlarını tutar.",
+          "Ajanlarınızın tablolarında sakladıklarını görün. Kayıtları aramak, sıralamak ve filtrelemek ya da CSV dosyası olarak dışa aktarmak için sol gezinme çubuğunda “Daha fazla” bölümünden “Tablo listesi”ni açın.",
+          "Bir ajanın her rutini için model seçin. Rutini açın ve “Model” seçeneğini kullanın.",
+          "Bir mesaj dizisinde sesli konuşma başlatın. Ses düğmesi, mesaj dizisinin ilk mesajından sonra o dizinin mesaj kutusunda bulunur.",
+          "Bir iş akışı ajanının adımını kendi mesaj dizisinde çalıştırın. Adımı seçin ve “Ayrı bir dizide çalıştır” seçeneğine tıklayın. Adım çalışırken ajana ana sohbetinde yazabilirsiniz.",
+          "Disk alanı açmak için katıldığınız sunucuda bir sağlayıcının indirilen dosyalarını silin. Sunucunun ayarları › Model sağlayıcıları bölümünde sağlayıcıyı kapatın, sonra “Sil” seçeneğini seçin."
+        ]
+      },
+      {
+        "type": "changed",
+        "items": [
+          "Uzun sohbetler ve yoğun kanallar artık daha hızlı. OpenBot ayrıca daha az bellek kullanır.",
+          "Muse artık Muse Code adıyla anılır; Meta’nın kullandığı ad budur. Bağladığınızda OpenBot, ihtiyacınız olan Meta planını veya anahtarını gösterir.",
+          "Ana sohbetteki sesli konuşma, yerine bir mesaj dizisi açtığınızda sona erer. Önceden OpenBot, sözlerinizi ana sohbete göndermeye devam ediyordu."
+        ]
+      },
+      {
+        "type": "fixed",
+        "items": [
+          "OpenBot penceresi artık tekrar tekrar durup yeniden yüklenmiyor. Bu sorun 0.93.0 sürümünden beri oluşabiliyordu.",
+          "Bir Mac’te, bir ajan web sitesindeki bir listede seçenek seçtiğinde OpenBot artık yanıt vermeyi durdurmuyor.",
+          "Bir mesaj gönderilmediğinde X düğmesi metnini ve dosyalarını yeniden mesaj kutusuna taşır. Önceden bunlar silinirdi.",
+          "Ajan, uzun bir sohbetin daha eski bölümlerini de bulur. Önceden, bir konuyu hiç konuşmadığınızı söyleyebiliyordu.",
+          "Bir sunucu, interneti geri geldikten yaklaşık bir dakika sonra yeniden bağlanır. Önceden bu 10 dakika sürebiliyordu.",
+          "Gemini ile canlı sesli aramada, ajan işi bitirdiğinde tam yanıtı duyarsınız. Önceden yalnızca yarım kalmış bir yanıt duyabiliyordunuz.",
+          "Sahip, her sunucunun bilgisayarını kimlerin kontrol edebileceğini seçebilir. Sunucunun ayarları › Uzaktan masaüstü bölümünü açın."
+        ]
+      }
+    ]
+  },
+  {
+    "version": "0.96.0",
+    "date": "2026-12-24",
+    "notices": [],
+    "groups": [
+      {
+        "type": "added",
+        "items": [
+          "App Studio’da kendi uygulamanızı veya oyununuzu yapın. Ne istediğinizi söyleyin, hemen oynayın ve bir bağlantıyla paylaşın. App Studio deneysel aşamadadır.",
+          "Sunucunun ayarları › Vault bölümünde kayıtlı bir karta ödeme başına ve günlük limit belirleyin. Ajanlar, bu limitlere kadar, onaylı sitelerde sormadan ödeme yapar.",
+          "Proaktiflik’in takviminizi denetlemesine izin verin. Uygulama listesi ekranında Google Calendar veya Outlook Calendar’ı bağlayın, sonra Ayarlar › Proaktiflik › Kaynaklar bölümünde “Takvimdeki toplantıları denetle” seçeneğini açın.",
+          "Hangi ajanların GitHub’ı kullanabileceğini seçin. Pazar yeri › Uygulama listesi › GitHub › Ajanlar bölümünü açın.",
+          "Eski verileri otomatik olarak temizleyin. Sunucunun ayarları › Depolama alanı bölümünde “Otomatik temizlik” seçeneğini açın. Siz açana kadar kapalıdır.",
+          "Sesli konuşmayı sesinizle bitirin. Şunu deyin: “hoşça kal” veya “telefonu kapat”."
+        ]
+      },
+      {
+        "type": "changed",
+        "items": [
+          "Limiti olmayan kayıtlı bir kart artık her ödemeden önce size sorar. Önceden, ajanlar onaylı bir sitede bu kartı sormadan yeniden kullanabiliyordu.",
+          "Bir ajanı sildiğinizde OpenBot, Claude, Pi ve OpenCode’un o ajan için tuttuğu sohbet geçmişini de siler.",
+          "OpenBot daha hızlı açılır ve yeni bir açılış animasyonu vardır. Animasyonu Ayarlar › Görünüm bölümünden kapatabilirsiniz.",
+          "Sohbetteki kartların tek bir tasarımı var. Yanıtlanmış bir kart, yanıtınızla birlikte tek kısa bir satır olur.",
+          "Ajanlar tarayıcıdaki web sitelerine 100 MB’dan büyük dosyalar yükleyebilir, örneğin uzun bir video."
+        ]
+      },
+      {
+        "type": "fixed",
+        "items": [
+          "Belleği az kalan bir Mac’te, ajanlara gönderilen yeni mesajlar artık kuyrukta bekler. Önceden, ajanlar Mac donana kadar tüm belleği kullanabiliyordu.",
+          "OpenBot veritabanı meşgul olduğunda bir rutin çalıştırma artık kaybolmaz.",
+          "Model sağlayıcısı bir mesajı reddettikten sonra OpenCode sohbeti artık her mesajda başarısız olmaz.",
+          "Bozuk bir özel sağlayıcı artık diğer tüm özel sağlayıcılarınızı gizlemez.",
+          "Onay kartında “Geri çevir” seçeneğini seçtiğinizde ajan kendi kendine yeniden başlamaz.",
+          "Bir sunucunun tarayıcısında bir web sitesine kendi dosyalarınızı yükleyebilirsiniz.",
+          "E-postayla gelen oturum açma kodu artık 60 dakika geçerli. Önceden 10 dakika sonra geçersiz oluyordu."
+        ]
+      }
+    ]
+  },
+  {
     "version": "0.95.0",
     "date": "2026-12-22",
     "notices": [

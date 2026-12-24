@@ -77,8 +77,13 @@ export const messages = {
   "agentSettings.backupModels.intro":
     "Jika {model} mencapai batas penggunaan sebelum {name} mulai menulis, {name} akan menanyakan model yang akan digunakan.",
   "agentSettings.backupModels.introAutomatic":
-    "Jika {model} mencapai batas penggunaan atau pengeluaran, {name} beralih ke model pertama yang tersedia sesuai urutan. {name} juga beralih jika {model} gagal karena kesalahan penyedia sebelum {name} mulai menulis.",
+    "Jika {model} mencapai batas penggunaan atau pengeluaran, {name} beralih ke model pertama yang tersedia sesuai urutan. {name} juga dapat beralih jika {model} gagal karena kesalahan penyedia.",
+  "agentSettings.backupModels.introLowUsage":
+    "Jika sisa salah satu batas penggunaan {model} {percent} atau kurang, {name} memulai pesan berikutnya dengan model pertama yang tersedia sesuai urutan. {name} kembali ke {model} setelah batas direset. {name} juga dapat beralih jika {model} gagal karena kesalahan penyedia.",
   "agentSettings.backupModels.ask": "Tanya sebelum beralih",
+  "agentSettings.backupModels.switchAt": "Beralih saat",
+  "agentSettings.backupModels.switchAtLimit": "Batas tercapai",
+  "agentSettings.backupModels.switchAtPercent": "Sisa {percent}",
   "agentSettings.backupModels.order": "Urutan",
   "agentSettings.backupModels.listLabel": "Model cadangan sesuai urutan",
   "agentSettings.backupModels.position": "Model cadangan {position}",
@@ -179,8 +184,7 @@ export const messages = {
     "{provider} tidak dapat menerima arahan saat giliran berjalan. Pesan yang dikirim saat agen bekerja akan menunggu di antrean.",
   "agentSettings.notificationLevel.title": "Beri tahu saya",
   "agentSettings.notificationLevel.server": "Bawaan server ({level})",
-  "agentSettings.notificationLevel.note":
-    "Pilihan ini hanya untuk Anda dan berlaku di semua perangkat Anda. Jika server dibisukan atau diatur ke Tidak ada, agen ini juga senyap.",
+  "agentSettings.notificationLevel.note": "Pilihan ini hanya untuk Anda dan berlaku di semua perangkat Anda.",
   "agentSettings.newChat.title": "Obrolan baru",
   "agentSettings.newChat.description":
     "Agen mulai dari awal di obrolan utama dan masih dapat mencari pesan lama jika perlu. Utas samping dan konfigurasinya tetap sama.",
@@ -215,7 +219,7 @@ export const messages = {
   "agentSettings.fullAccess.askConfirm": "Gunakan Tanya dulu",
   "agentSettings.links.usage": "Penggunaan",
   "agentSettings.links.apps": "Aplikasi",
-  "agentSettings.links.appsScope": "Semua agen",
+  "agentSettings.links.appsCount": { other: "{used} dari {count} aplikasi" },
   "agentSettings.links.memories": "Memori",
   "agentSettings.links.memoriesCount": { other: "{count} disimpan" },
   "agentSettings.links.skills": "Keahlian",
@@ -230,8 +234,10 @@ export const messages = {
   "agentSettings.checkIn.failed": "Gagal mengubah pemeriksaan. Coba lagi.",
   "agentSettings.runtime.workspaceNote":
     "Hanya ruang kerja membatasi penulisan ke ruang kerja agen ini, folder bersama, dan folder sementara. Akses baca dan jaringan tetap tersedia.",
+  "agentSettings.runtime.workspaceNoteClaude":
+    "Hanya ruang kerja membatasi penulisan ke ruang kerja agen ini, folder bersama, dan folder sementara. Akses baca tetap tersedia, tetapi perintah tidak dapat terhubung langsung ke komputer lain, misalnya dengan ssh atau ke basis data. Untuk koneksi ini, pilih Akses penuh.",
   "agentSettings.runtime.workspaceEnforcedCommand":
-    "Perintah yang perlu menulis di luar area tersebut akan meminta izin terlebih dahulu.",
+    "Perintah yang perlu menulis di luar area tersebut, atau yang memerlukan GPU di Mac, akan meminta izin terlebih dahulu. Jika Anda setuju, hanya perintah itu yang berjalan di luar sandbox.",
   "agentSettings.runtime.workspaceEnforcedClaude":
     "Pengeditan file di luar area tersebut memerlukan izin Anda terlebih dahulu. Perintah tidak dapat menulis di luar area tersebut.",
   "agentSettings.runtime.workspaceUnlimited":

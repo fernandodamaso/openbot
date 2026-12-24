@@ -32,6 +32,7 @@ export const messages = {
   "server.connection.panelsFailed": "Sommige panelen van de werkruimte konden niet laden. Probeer het opnieuw.",
   "server.connection.retry": "Opnieuw",
   "server.connection.manage": "Open instellingen",
+  "server.connection.switchAccount": "Ander account",
   "server.connection.restored": "Verbinding met {name} hersteld",
   "server.connection.details": "Details",
 
@@ -388,6 +389,10 @@ export const messages = {
   "server.settings.experimentalCrm": "CRM",
   "server.settings.experimentalCrmDescription":
     "Toon de CRM-pagina aan eigenaren en beheerders, laat agents het CRM lezen en synchroniseer Stripe. Als je het uitzet, blijven de gegevens bewaard.",
+  "server.settings.appStudio": "App Studio",
+  "server.settings.appStudioDescription":
+    "Toon App Studio aan alle leden van deze server. Ze kunnen er via chat apps maken. Als je het uitzet, blijven de apps bewaard. Leden op andere computers zien de wijziging als ze opnieuw verbinden.",
+  "server.settings.appStudioLoadFailed": "Kan de App Studio-instelling van deze server niet laden.",
   "server.settings.backgroundCompaction": "Comprimeren op de achtergrond",
   "server.settings.backgroundCompactionDescription":
     "Claude- en Pi-agents bereiden een compressie voor terwijl ze werken, zodat een lange chat er niet op wacht. Elke voorbereide compressie is een extra modelaanroep.",
@@ -503,6 +508,9 @@ export const messages = {
   "server.settings.memoryReviewOff": "Uit",
   "server.settings.memoryReviewTurns": { one: "Elke {count} beurt", other: "Elke {count} beurten" },
   "server.settings.memoryReviewLoadFailed": "Kan de instelling voor geheugencontrole niet laden.",
+  "server.settings.skillLimit": "Vaardigheden per agent",
+  "server.settings.skillLimitDescription": "Hoeveel vaardigheden elke agent op deze server kan hebben.",
+  "server.settings.skillLimitLoadFailed": "Kan de vaardighedenlimiet van deze server niet laden.",
   "server.settings.skillLearning": "Vaardigheden leren",
   "server.settings.skillLearningDescription": "Of agents op deze server wat ze leren als vaardigheden opslaan.",
   "server.settings.skillLearningAutomatic": "Automatisch",
@@ -538,6 +546,14 @@ export const messages = {
   "server.settings.hostKeyChangedDescription":
     "{date}. De vorige en de nieuwe sleutel hebben deze wijziging ondertekend.",
   "server.settings.hostKeyOwnerOnly": "Alleen de eigenaar kan de serversleutel wijzigen.",
+  "server.settings.newServerTitle": "Maak hier een nieuwe server van",
+  "server.settings.newServerDescription":
+    "Gebruik dit als deze computer van een andere computer is gekopieerd, bijvoorbeeld met de Migratie-assistent, en de twee computers elkaars server niet zien.",
+  "server.settings.newServerAction": "Nieuwe server",
+  "server.settings.newServerConfirmTitle": "Deze computer een nieuwe server maken?",
+  "server.settings.newServerConfirmDescription":
+    "Deze computer krijgt een nieuwe serveridentiteit. Zijn agents, chats en bestanden blijven hier. De oude server blijft op de andere computer met zijn leden, uitnodigingen, credits, gepubliceerde sites, webhooklinks, koppelingen met andere servers en verbindingen met Slack, Discord en Telegram. Nodig op de nieuwe server mensen opnieuw uit, publiceer sites opnieuw en verbind servers en chatapps opnieuw.",
+  "server.settings.newServerDone": "Deze computer is nu een nieuwe server",
   "server.settings.removeTitle": "Server verwijderen",
   "server.settings.removeDescription":
     "Verwijder deze server uit de accountservice voor alle leden. Gebruik dit als de computer ervan niet meer beschikbaar is.",
@@ -678,6 +694,18 @@ export const messages = {
     one: "Deze server heeft het maximum van {count} lid. Verwijder een lid om een nieuwe persoon uit te nodigen.",
     other: "Deze server heeft het maximum van {count} leden. Verwijder een lid om een nieuwe persoon uit te nodigen.",
   },
+  "server.invite.planFull": {
+    one: "Het abonnement van deze server staat {count} lid toe, inclusief de eigenaar. Wijzig het abonnement bij Facturering om meer mensen uit te nodigen.",
+    other:
+      "Het abonnement van deze server staat {count} leden toe, inclusief de eigenaar. Wijzig het abonnement bij Facturering om meer mensen uit te nodigen.",
+  },
+  "server.invite.planFullAskOwner": {
+    one: "Het abonnement van deze server staat {count} lid toe, inclusief de eigenaar. Vraag de eigenaar het abonnement te wijzigen om meer mensen uit te nodigen.",
+    other:
+      "Het abonnement van deze server staat {count} leden toe, inclusief de eigenaar. Vraag de eigenaar het abonnement te wijzigen om meer mensen uit te nodigen.",
+  },
+  "server.invite.planFullLicense":
+    "Je licentie heeft geen vrije gebruiker, dus een nieuwe persoon voegt ook 1 gebruiker toe aan je licentie.",
   "server.invite.qrLabel": "QR-code van uitnodiging",
   "server.invite.qrDescription": "Scan deze code in OpenBot Mobile om lid te worden van deze server.",
   "server.invite.accepted": "Uitnodiging geaccepteerd",
@@ -821,6 +849,8 @@ export const messages = {
   "server.update.dialog.downloadPreparing": "Download voorbereiden…",
   "server.update.dialog.downloadRunning": "{progress} · Agents blijven werken.",
   "server.update.dialog.downloadDone": "Gedownload.",
+  "server.update.dialog.downloadFailed":
+    "De laatste download is mislukt. Neem contact op met de beheerder van de host als het weer mislukt.",
   "server.update.dialog.restartStep": "Herstart {name}",
   "server.update.dialog.restartPending": "Leden verliezen de verbinding ongeveer een minuut.",
   "server.update.dialog.restartWaiting": "Wacht tot {reasons} klaar is.",

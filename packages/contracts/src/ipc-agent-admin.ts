@@ -16,6 +16,7 @@ import {
   isAgentUsageLimitReturn,
   isAutomationRunsPerHour,
   isPlanStartAfterMs,
+  withAgentBackupSwitchPercent,
 } from "./ipc-agents";
 import { isBoundedString, isIdentifier } from "./ipc-bounded-values";
 import { type BusyMessageMode, isBusyMessageMode } from "./ipc-queue";
@@ -166,7 +167,10 @@ function copyBackupModelChoice(choice: AgentBackupModelChoice): AgentBackupModel
 function decodeBackupModels(value: unknown): AgentBackupModels | null {
   if (value === null) return null;
   if (!isAgentBackupModels(value)) throw new Error("Invalid backup models.");
-  return { automatic: value.automatic, order: value.order.map(copyBackupModelChoice) };
+  return withAgentBackupSwitchPercent(
+    { automatic: value.automatic, order: value.order.map(copyBackupModelChoice) },
+    value.switchAtPercentLeft,
+  );
 }
 
 export function decodeAgentBackupModelSettings(value: unknown): AgentBackupModelSettings {

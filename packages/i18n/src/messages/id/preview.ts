@@ -7,7 +7,7 @@ export const messages = {
   "preview.panel.copy": "Salin teks file",
   "preview.panel.openExternally": "Buka file di aplikasi lain",
   "preview.panel.download": "Unduh file",
-  "preview.panel.reveal": "Tampilkan file di Finder",
+  "preview.panel.reveal": "Tampilkan file di folder",
   "preview.panel.transfer.title": "Mengunduh dari server",
   "preview.panel.transfer.speed": "{size}/dtk",
   "preview.panel.transfer.timeLeft": "Tersisa {time}",

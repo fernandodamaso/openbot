@@ -18,7 +18,7 @@ import {
 import { isProviderTimeout } from "./provider-status";
 import { providerLabel } from "./thread-items";
 
-type ProviderModelCatalog = NonNullable<BuiltInProviderDriver["catalog"]>;
+export type ProviderModelCatalog = NonNullable<BuiltInProviderDriver["catalog"]>;
 
 const logger = createOpenBotLogger("provider-runtime");
 const MODEL_METADATA_FALLBACKS = [...FALLBACK_MODELS, ...OPENCODE_FREE_MODEL_FALLBACKS];
@@ -44,6 +44,11 @@ function copyModel(model: AgentModelOption): AgentModelOption {
     supportedReasoningEfforts: [...model.supportedReasoningEfforts],
     ...(model.inputs ? { inputs: [...model.inputs] } : {}),
   };
+}
+
+export interface ModelRefreshScope {
+  readonly provider: AgentProvider;
+  readonly firstReadMs: number;
 }
 
 export interface ModelCatalogOptions {
@@ -160,7 +165,10 @@ export class ModelCatalog {
           ? server.defaultReasoningEffort
           : (fallback?.defaultReasoningEffort ?? "medium"),
         supportedReasoningEfforts: efforts.length ? efforts : (fallback?.supportedReasoningEfforts ?? ["medium"]),
-        ...(server.reasoningEffortConfigurable === false ? { reasoningEffortConfigurable: false } : {}),
+        ...(server.reasoningEffortConfigurable === false ||
+        (catalog.emptyEffortsAreFixed && server.listsNoReasoningEffort)
+          ? { reasoningEffortConfigurable: false }
+          : {}),
         ...(isOlderListing(server, serverModels) ? { listing: "older" as const } : {}),
         ...(server.hearsAudio ? { hearsAudio: true } : {}),
         ...catalog.modelFields?.(server),
@@ -202,14 +210,17 @@ export class ModelCatalog {
     };
   });
 
-  readonly refresh = Effect.fn("ModelCatalog.refresh")(function* (this: ModelCatalog) {
+  readonly refresh = Effect.fn("ModelCatalog.refresh")(function* (this: ModelCatalog, scope?: ModelRefreshScope) {
     const timeouts = new Map<AgentProvider, unknown>();
+    const clients = new Map(BUILT_IN_PROVIDER_DRIVERS.map(({ id }) => [id, this.#options.client(id)]));
     const discovered = yield* Effect.forEach(
       BUILT_IN_PROVIDER_DRIVERS,
       ({ id: provider, catalog = {} }) =>
         Effect.gen({ self: this }, function* () {
           const previous = this.#models.filter((model) => model.provider === provider);
-          const client = this.#options.client(provider);
+          if (scope && scope.provider !== provider)
+            return { provider, models: previous, fresh: false, timedOut: false, failed: false };
+          const client = clients.get(provider);
           const signedOut = this.#options.isSignedOut(provider);
           if (catalog.hiddenWhenSignedOut && signedOut && !client)
             return { provider, models: [], fresh: false, timedOut: false, failed: false };
@@ -217,7 +228,7 @@ export class ModelCatalog {
           const startedAt = performance.now();
           return yield* Effect.gen({ self: this }, function* () {
             const [{ models: sorted, listed }, sourceChanged] = yield* Effect.all(
-              [this.read(client, catalog), this.#readSource(provider, client, catalog)],
+              [this.read(client, catalog, scope?.firstReadMs), this.#readSource(provider, client, catalog)],
               { concurrency: "unbounded" },
             );
             logger.info("A provider listed its models.", {
@@ -259,9 +270,22 @@ export class ModelCatalog {
         }),
       { concurrency: "unbounded" },
     );
-    this.#models = withPublicIds(discovered.flatMap((entry) => entry.models));
+    const replaced = (provider: AgentProvider) => {
+      const client = this.#options.client(provider);
+      return client !== undefined && client !== clients.get(provider);
+    };
+    const current = this.#models;
+    this.#models = withPublicIds(
+      discovered.flatMap((entry) =>
+        (scope && entry.provider !== scope.provider) || replaced(entry.provider)
+          ? current.filter((model) => model.provider === entry.provider)
+          : entry.models,
+      ),
+    );
     return {
-      fresh: new Set(discovered.filter((entry) => entry.fresh).map((entry) => entry.provider)),
+      fresh: new Set(
+        discovered.filter((entry) => entry.fresh && !replaced(entry.provider)).map((entry) => entry.provider),
+      ),
       timedOut: timeouts,
       failed: new Set(discovered.filter((entry) => entry.failed).map((entry) => entry.provider)),
       sourceChanged: discovered.some((entry) => "sourceChanged" in entry && entry.sourceChanged),

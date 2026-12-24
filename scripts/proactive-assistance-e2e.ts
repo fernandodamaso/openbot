@@ -10,13 +10,14 @@ import {
   decodeAssistanceResponse,
 } from "@openbot/contracts/team-protocol/proactive-assistance-v1";
 import { createFormat, TRANSLATED_LOCALES, type TranslatedLocale, translateFor } from "@openbot/i18n";
-import { followUpSourceStatus } from "@openbot/team-client/follow-ups";
+import { followUpSourceStatus, primaryAgentChoice, primaryAgentUndo } from "@openbot/team-client/follow-ups";
 import { Effect } from "effect";
+import { proactivityToolSchema, runProactivityTool } from "../src/backend/agent/proactivity-tools";
 import { sideSessionUsageObserver } from "../src/backend/agent/usage-collection";
 import { runCauseEffect } from "../src/backend/effect-boundary";
 import type { AssistanceRequest } from "../src/backend/follow-ups/assistance-review";
 import { DAY, HOUR, iso, MINUTE } from "../src/backend/follow-ups/policy";
-import { prompt } from "../src/backend/follow-ups/review";
+import { prompt, type ReviewResult } from "../src/backend/follow-ups/review";
 import { FollowUps, type FollowUpsOptions } from "../src/backend/follow-ups/service";
 import type { MailCheck } from "../src/backend/follow-ups/sources";
 import { OpenBotDatabase } from "../src/backend/openbot-database";
@@ -86,6 +87,7 @@ const sharedSessions: string[] = [];
 let duringReview: (() => Promise<void>) | undefined;
 let hook: (request: AssistanceRequest) => void = () => {};
 let reply: (request: AssistanceRequest) => unknown = () => none;
+let standardReply: ReviewResult = none;
 
 function usageReporter(sessionId: string, source = agent) {
   const observe = sideSessionUsageObserver(
@@ -185,7 +187,7 @@ function open() {
           }
         }
         legacy++;
-        return none;
+        return standardReply;
       }),
     compose: () => Effect.die("unexpected composition"),
     turn: () => Effect.die("unexpected full turn"),
@@ -3093,6 +3095,81 @@ try {
   assert.equal(service.list(guest).pending, 0);
   assert.equal((await snapshot(guest)).issue, null);
   pass("An incomplete cost report stops retries until the next cost period or until the owner removes the limit");
+
+  now += DAY;
+  const leeWork = "I will send the invoice for P-251.";
+  const adaWork = "I need a specification for project P-250.";
+  standardReply = {
+    items: [
+      {
+        source: 0,
+        topic: "commitment",
+        title: "Send the invoice",
+        reason: "The customer waits.",
+        evidence: leeWork,
+        due: null,
+        dateQuote: null,
+        draft: null,
+        replaces: null,
+      },
+    ],
+    resolved: [],
+  };
+  say(leeWork, owner, second);
+  await fire();
+  standardReply = none;
+  reply = () => nextStep(adaWork);
+  say(adaWork);
+  await fire();
+  reply = () => none;
+  const openWork = (evidence: string) => {
+    const item = service.list(owner).items.find((row) => row.evidence === evidence);
+    assert.ok(item);
+    return item;
+  };
+  const tool = (args: unknown, agentId = agent.id) =>
+    runProactivityTool(service, proactivityToolSchema.parse(args), {
+      memberId: owner,
+      agentId,
+      agentName: (id) => id,
+    });
+  const listedIds = (agentId: string) => {
+    const response = tool({ action: "list" }, agentId);
+    assert.ok(response.success);
+    const text = JSON.stringify(response.contentItems);
+    return [openWork(adaWork), openWork(leeWork)].map((item) => text.includes(item.id));
+  };
+  assert.deepEqual(listedIds(agent.id), [true, true]);
+  assert.deepEqual(listedIds(second.id), [false, true]);
+  assert.equal(tool({ action: "done", ids: [openWork(adaWork).id] }, second.id).success, false);
+  assert.equal(openWork(adaWork).state, "open");
+  sharing = true;
+  assert.equal(tool({ action: "done", ids: [openWork(leeWork).id] }).success, false);
+  assert.equal(openWork(leeWork).state, "open");
+  sharing = false;
+  assert.equal(tool({ action: "done", ids: [openWork(leeWork).id] }).success, true);
+  assert.equal(openWork(leeWork).state, "done");
+  pass(
+    "The primary agent lists and finishes the work of every agent in a private chat. Another agent gets only its own work",
+  );
+
+  const beforePrimary = await snapshot();
+  const primary = primaryAgentChoice(beforePrimary, second.id);
+  assert.ok(primary.kind === "change");
+  const chosen = await snapshot(owner, primary.change);
+  assert.equal(chosen.settings.agentId, second.id);
+  const reserve = beforePrimary.settings.reservePercent === 20 ? 30 : 20;
+  const adjusted = await snapshot(owner, {
+    kind: "settings",
+    revision: chosen.revision,
+    settings: { ...chosen.settings, reservePercent: reserve },
+  });
+  const undo = primaryAgentUndo(beforePrimary, adjusted, second.id);
+  assert.ok(undo);
+  const undone = await snapshot(owner, undo);
+  assert.deepEqual(undone.settings, { ...beforePrimary.settings, reservePercent: reserve });
+  assert.equal(primaryAgentUndo(beforePrimary, undone, second.id), null);
+  pass("Undo of the primary agent keeps a later settings change and does nothing after another agent change");
 
   writeFileSync(
     join(output, "report.json"),

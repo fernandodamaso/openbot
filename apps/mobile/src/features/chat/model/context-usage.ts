@@ -35,7 +35,7 @@ export function contextUsageView(state: AgentContextState | undefined): ContextU
   if (!state) return undefined;
   const { usage, compaction } = state;
   if (!usage)
-    return compaction === null || compaction.status === "running"
+    return compaction === null || compaction.status === "running" || compaction.beforeTokens !== undefined
       ? {
           usedTokens: 0,
           windowTokens: 0,
@@ -43,7 +43,7 @@ export function contextUsageView(state: AgentContextState | undefined): ContextU
           nativeManaged: false,
           estimated: false,
           sizeUnknown: true,
-          compacting: compaction !== null,
+          compacting: compaction?.status === "running",
           lastCompaction: null,
           lastCompactionFellShort: false,
           categories: [],

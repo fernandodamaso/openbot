@@ -10,7 +10,7 @@ export const messages = {
   "mcp.connect.useKey": "Gunakan kunci API sebagai gantinya",
   "mcp.connect.useSignIn": "Masuk sebagai gantinya",
   "mcp.connect.keyDescription":
-    "Tempel kredensial dari akun {name} Anda. OpenBot menggunakannya untuk terhubung dan menyimpannya di {host}.",
+    "Tempel kredensial untuk {name}. OpenBot menggunakannya untuk terhubung dan menyimpannya di {host}.",
   "mcp.connect.thisComputer": "komputer ini",
   "mcp.connect.noCredentialDescription":
     "{name} tidak meminta kredensial. OpenBot akan terhubung satu kali untuk melihat alat yang tersedia.",
@@ -30,6 +30,7 @@ export const messages = {
   "mcp.signIn.pageDescription": "Halaman ini terbuka di browser di {host}. Masuk di sini.",
   "mcp.signIn.copyHint": "Jika halaman tidak dimuat, salin tautan dan buka di browser lain.",
   "mcp.signIn.copyLink": "Salin tautan",
+  "mcp.signIn.otherDevice": "Masuk di perangkat lain?",
   "mcp.signIn.pasteHint":
     "Jika Anda masuk di perangkat lain, salin alamat yang ditampilkan browser setelah selesai, lalu tempel di sini.",
   "mcp.test.connected": { other: "Terhubung · {count} alat" },
@@ -49,7 +50,7 @@ export const messages = {
   "mcp.status.didNotStart": "Gagal dijalankan",
   "mcp.status.unreachable": "Tidak dapat dijangkau",
   "mcp.server.providerLimitNote":
-    "Hanya Claude dan Codex. Server yang menentukan direktori kerja tidak tersedia untuk penyedia lain.",
+    "Sebagian penyedia tidak mendapat server ini karena tidak dapat menjalankannya di direktori kerja.",
   "mcp.server.runtimeDownloading":
     "Mengunduh runtime untuk menjalankan server STDIO. Server mungkin belum dapat dijalankan hingga unduhan selesai.",
   "mcp.server.runtimeDownloadingProgress":
@@ -87,7 +88,7 @@ export const messages = {
   "mcp.panel.removePassthroughVariable": "Hapus variabel yang diteruskan {position}",
   "mcp.panel.workingDirectory": "Direktori kerja",
   "mcp.panel.workingDirectoryDescription":
-    "Agen Claude dan Codex serta uji koneksi menjalankan server di sini. Kosongkan agar semua penyedia dapat menggunakan server ini. Penyedia lain tidak dapat mengatur direktori sehingga melewati server yang menentukan direktori.",
+    "Agen dan uji koneksi menjalankan server di sini. Kosongkan agar semua penyedia dapat menggunakan server ini. Sebagian penyedia tidak dapat mengatur direktori sehingga melewati server yang menentukan direktori.",
   "mcp.panel.endpointTitle": "Endpoint",
   "mcp.panel.endpointDescription": "Semua penyedia dapat menggunakan server MCP HTTP.",
   "mcp.panel.serverUrl": "URL server",
@@ -105,16 +106,24 @@ export const messages = {
   "mcp.panel.notTested": "Belum diuji.",
   "mcp.panel.signIn": "Masuk",
   "mcp.panel.signOut": "Keluar",
+  "mcp.panel.alreadySignedIn": "OpenBot sudah masuk ke {name}. Untuk masuk lagi, pilih “Keluar”, lalu “Masuk”.",
   "mcp.panel.cancelSignIn": "Batalkan proses masuk",
   "mcp.panel.useAddress": "Gunakan alamat ini",
   "mcp.panel.signInTo": "Masuk ke {name}",
   "mcp.panel.noSignInNeeded": "Anda tidak perlu masuk untuk menggunakan {name}. Layanan sudah siap digunakan.",
+  "mcp.panel.signInAppNeeded":
+    "Server masuk tidak dapat mendaftarkan OpenBot sebagai aplikasi. Untuk masuk, tambahkan aplikasi di bagian Aplikasi untuk masuk.",
+  "mcp.panel.signInAppNeededTools": {
+    other:
+      "Server merespons dan memiliki {count} alat. Server masuk tidak dapat mendaftarkan OpenBot sebagai aplikasi. Untuk masuk, tambahkan aplikasi di bagian Aplikasi untuk masuk.",
+  },
   "mcp.panel.signInWaiting": {
     other: "Selesaikan proses masuk di browser Anda. OpenBot berhenti menunggu setelah {count} menit.",
   },
   "mcp.panel.signInWaitingOn": {
     other: "Membuka halaman masuk di {host}. OpenBot berhenti menunggu setelah {count} menit.",
   },
+  "mcp.panel.addSignInApp": "Tambahkan aplikasi untuk masuk",
   "mcp.panel.appTitle": "Aplikasi untuk masuk",
   "mcp.panel.appDescription":
     "Gunakan aplikasi OAuth yang Anda daftarkan ke penyedia server. OpenBot menggunakannya jika server tidak dapat mendaftarkan OpenBot secara otomatis. Kosongkan agar OpenBot dapat mendaftar sendiri.",

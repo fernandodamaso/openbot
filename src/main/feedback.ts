@@ -2,12 +2,12 @@ import {
   bugReportPlatform,
   FEEDBACK_QUESTIONS,
   type FeedbackFacts,
+  type FeedbackFollowUp,
   type FeedbackHost,
-  type SimilarFeedbackIssue,
+  parseFeedbackStatus,
 } from "@openbot/contracts/feedback";
 import { decodeRecord, requiredNumber, requiredString } from "@openbot/contracts/ipc-decoding";
-import { isDynamicRecord, isOneOf, isString } from "@openbot/contracts/runtime-values";
-import { createOpenBotLogger, toLogValue } from "@openbot/logging";
+import { isDynamicRecord, isOneOf } from "@openbot/contracts/runtime-values";
 import { Effect } from "effect";
 import { app } from "electron";
 import { version as developmentVersion } from "../../package.json";
@@ -15,8 +15,6 @@ import type { AgentFeedback, FeedbackSendResult, FeedbackWithdrawResult } from "
 import { type ToolOperationFailed, toToolOperationFailed } from "../backend/agent/tool-operation";
 import type { CentralAuthOperationError } from "./central-auth-effects";
 import { authApiErrorCode, authApiRateLimit } from "./central-auth-manager";
-
-const logger = createOpenBotLogger("feedback");
 
 export function feedbackFacts(host?: FeedbackHost): FeedbackFacts {
   const platform = bugReportPlatform(process.platform);
@@ -29,6 +27,18 @@ export function feedbackFacts(host?: FeedbackHost): FeedbackFacts {
   };
 }
 
+function feedbackFollowUp(value: unknown): FeedbackFollowUp | null {
+  if (
+    !isDynamicRecord(value) ||
+    !isOneOf(FEEDBACK_QUESTIONS, value.question) ||
+    typeof value.id !== "number" ||
+    !Number.isSafeInteger(value.id) ||
+    value.id < 1
+  )
+    return null;
+  return { id: value.id, question: value.question };
+}
+
 interface FeedbackAuth {
   signedIn(): boolean;
   requestAuthorized<T>(
@@ -36,23 +46,6 @@ interface FeedbackAuth {
     init: RequestInit,
     decoder: (value: unknown) => T,
   ): Effect.Effect<T, CentralAuthOperationError>;
-}
-
-function similarIssues(value: unknown): SimilarFeedbackIssue[] {
-  const answer = decodeRecord(value, "Similar issues");
-  if (!Array.isArray(answer.issues)) throw new Error("Missing issues.");
-  return answer.issues.flatMap((entry) => {
-    if (!isDynamicRecord(entry)) return [];
-    return [
-      {
-        ...(entry.closed === true ? { closed: true } : {}),
-        number: requiredNumber(entry, "number"),
-        title: requiredString(entry, "title"),
-        url: requiredString(entry, "url"),
-        summary: isString(entry.summary) ? entry.summary : "",
-      },
-    ];
-  });
 }
 
 export function feedbackSender(auth: FeedbackAuth): AgentFeedback {
@@ -68,40 +61,11 @@ export function feedbackSender(auth: FeedbackAuth): AgentFeedback {
             body: JSON.stringify({ number }),
           },
           (value) => {
-            const { followUp } = decodeRecord(value, "Feedback follow-up");
-            if (
-              !isDynamicRecord(followUp) ||
-              !isOneOf(FEEDBACK_QUESTIONS, followUp.question) ||
-              typeof followUp.id !== "number" ||
-              !Number.isSafeInteger(followUp.id) ||
-              followUp.id < 1
-            )
-              return null;
-            return { id: followUp.id, question: followUp.question };
+            const { followUp, status } = decodeRecord(value, "Feedback follow-up");
+            return { followUp: feedbackFollowUp(followUp), status: parseFeedbackStatus(status) };
           },
         )
         .pipe(Effect.catch(() => Effect.succeed("unavailable" as const))),
-    similar: (title) =>
-      !auth.signedIn()
-        ? Effect.succeed([])
-        : auth
-            .requestAuthorized(
-              "/v1/feedback/similar",
-              {
-                method: "POST",
-                headers: { "Content-Type": "application/json" },
-                body: JSON.stringify({ title, includeClosed: true }),
-              },
-              similarIssues,
-            )
-            .pipe(
-              Effect.catch((error) =>
-                Effect.sync(() => {
-                  logger.warn("Similar issues could not be found.", { error: toLogValue(error) });
-                  return null;
-                }),
-              ),
-            ),
     send: (feedback) =>
       Effect.suspend((): Effect.Effect<FeedbackSendResult, ToolOperationFailed> => {
         if (!auth.signedIn()) return Effect.succeed({ status: "signedOut" } as const);

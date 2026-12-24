@@ -1,7 +1,5 @@
 import { TEAM_API_ROUTES } from "../team-api-routes";
 import { decodeAgentCreateOperation } from "./agent-create-operation-v1";
-import { decodeAgentQuietStart } from "./agent-quiet-start-v1";
-import { decodeApprovalAnswerScope } from "./approval-request-scope-v1";
 import { isAgentCreateRoute } from "./current";
 import { withQueueResponseWelcome } from "./queue-welcome-v1";
 import { teamRoutePathname } from "./route-pathname";
@@ -55,6 +53,7 @@ import {
 } from "./v8-adapter";
 import { decodeTeamProtocolSupportV9, TEAM_PROTOCOL_V9 } from "./v9";
 import { decodeTeamProtocolSupportV10, TEAM_PROTOCOL_V10 } from "./v10";
+import { requestFieldsV10 } from "./v10-request-fields";
 
 export interface TeamHttpCodecOptions {
   preserveSemanticTags?: boolean;
@@ -68,6 +67,7 @@ export interface TeamHttpCodecOptions {
   usageGroups?: boolean;
   usageReadFailed?: boolean;
   usageReadFailedReason?: boolean;
+  usageMoney?: boolean;
   agentPendingRuntime?: boolean;
   agentSetupGuide?: boolean;
   memoryChanges?: boolean;
@@ -167,14 +167,13 @@ const V9_CODEC: TeamHttpCodec = {
 const V10_CODEC: TeamHttpCodec = {
   ...V9_CODEC,
   encodeRequest: (method, path, value, options) => {
-    const added = { ...decodeApprovalAnswerScope(method, path, value), ...decodeAgentQuietStart(method, path, value) };
+    const fields = requestFieldsV10(method, path, value);
     const encoded = V9_CODEC.encodeRequest(method, path, value, options);
-    return Object.keys(added).length ? JSON.stringify({ ...JSON.parse(encoded), ...added }) : encoded;
+    return fields ? JSON.stringify({ ...JSON.parse(encoded), ...fields }) : encoded;
   },
   decodeRequest: (method, path, value, options) => ({
     ...V9_CODEC.decodeRequest(method, path, value, options),
-    ...decodeApprovalAnswerScope(method, path, value),
-    ...decodeAgentQuietStart(method, path, value),
+    ...requestFieldsV10(method, path, value),
   }),
   encodeResponse: (method, path, status, value, options) =>
     isCompatibilityRead(method, path, status)

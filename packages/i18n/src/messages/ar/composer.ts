@@ -35,6 +35,8 @@ export const messages = {
   "composer.usageLimit.creditsResets":
     "استخدمت كل حدّ خطتك في {provider}. يستخدم وكلاؤك رصيدك حتى إعادة تعيينه {reset}.",
   "composer.usageLimit.creditsTitle": "استخدام الرصيد",
+  "composer.usageLimit.groupResets": "استخدمت كل حدّك في {provider} لـ {group}. تتم إعادة تعيينه {reset}.",
+  "composer.usageLimit.groupSelectModel": "استخدمت كل حدّك في {provider} لـ {group}. اختر نموذجًا آخر للمتابعة.",
   "composer.usageLimit.resets": "استخدمت كل حدّك في {provider}. تتم إعادة تعيينه {reset}.",
   "composer.usageLimit.selectModel": "استخدمت كل حدّك في {provider}. اختر نموذجًا آخر للمتابعة.",
   "composer.usageLimit.title": "تم بلوغ حد الاستخدام",
@@ -106,6 +108,7 @@ export const messages = {
   "composer.upload.cancel": "إلغاء الرفع",
   "composer.upload.uploading": "جارٍ رفع {name}",
   "composer.upload.progress": "{sent} من {total}",
+  "composer.upload.stalled": "لا يوجد تقدّم. تحقّق من الاتصال.",
   "composer.upload.failed": "فشل الرفع",
   "composer.upload.retry": "إعادة محاولة {name}",
   "composer.voice.progress": "جارٍ تنزيل النموذج الصوتي {progress}%",
@@ -134,6 +137,7 @@ export const messages = {
   "composer.error.editEnded": "انتهى تعديل قائمة الانتظار.",
   "composer.error.keepAttachments": "تعذّر الاحتفاظ بهذه المرفقات مع التعديل.",
   "composer.error.attachmentLimit": "يمكنك إرفاق {limit} ملفات كحد أقصى.",
+  "composer.error.folderNotAttached": "لا يمكن إرفاق المجلدات: {name}. أرفق الملفات الموجودة في المجلد.",
   "composer.error.queuedUnavailable": "هذه الرسالة في قائمة الانتظار لم تعد متاحة.",
   "composer.error.holdQueued": "تعذّر تعليق الرسالة في قائمة الانتظار لتعديلها.",
   "composer.error.cancelEdit": "تعذّر إلغاء تعديل قائمة الانتظار. حاول مرة أخرى.",
@@ -146,6 +150,8 @@ export const messages = {
   "composer.voice.prepareFailed": "تعذّر تجهيز النموذج الصوتي. حاول مرة أخرى.",
   "composer.voice.noSpeechRecorded": "لم يتم تسجيل أي كلام.",
   "composer.voice.noSpeechDetected": "لم يتم اكتشاف أي كلام.",
+  "composer.voice.otherLanguageOffer":
+    "يعرف الإملاء الصوتي 25 لغة أوروبية مثل الإنجليزية. إذا تحدثت بلغة أخرى، فاخترها. يستخدم الإملاء بعد ذلك نموذجًا أكبر ({size}).",
   "composer.voice.transcriptTooShort": "تم تحويل جزء صغير فقط من هذا التسجيل إلى نص.",
   "composer.voice.silentMicrophone": "لم يرسل الميكروفون “{microphone}” أي صوت.",
   "composer.voice.silentMicrophoneUnnamed": "لم يرسل الميكروفون أي صوت.",

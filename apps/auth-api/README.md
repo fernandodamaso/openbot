@@ -415,7 +415,7 @@ before remote changes. Test deployments do not send account analytics.
 PKCS #1 key; convert it with `openssl pkcs8 -topk8 -nocrypt -in <key>.pem`. With the key, the
 Worker gives the desktop installation tokens, so GitHub shows `openbotgit[bot]` as the author of an
 agent's work. The key also lets `POST /v1/feedback` open an approved bug report or feature idea from the app as
-an issue in `openbot-hub/openbot`, for any signed-in account, three times a minute (`FEEDBACK_RATE_LIMITER`) and 10 times a UTC day (`feedback_daily_counts` in D1). The Worker does not store or log the text. With `sameAs`, the report is a comment on that open app issue. Before the card, `POST /v1/feedback/similar` finds open app issues with a similar title, three times a minute for each account (the same limiter, with its own key); the title is in the body, so request logs do not keep it. Each report ends with a hidden owner mark
+an issue in `openbot-hub/openbot`, for any signed-in account, three times a minute (`FEEDBACK_RATE_LIMITER`) and 10 times a UTC day (`feedback_daily_counts` in D1). The Worker does not store or log the text. Each report opens a new issue, and [Xardas](../../docs/feedback.md#duplicates) finds the duplicates. With `sameAs`, the text is a comment on that open issue, only for the account that sent it. `POST /v1/feedback/similar` always gives an empty list, so an older app that still asks for similar issues opens a new one. Each report ends with a hidden owner mark
 (`feedback-owner.ts`): a random value and an HMAC of it and the account ID, with a key that HKDF derives
 from the app key. `POST /v1/feedback/withdraw` takes `{ number }` and, for the account whose mark ends
 the text, deletes its comments on that issue or moves its issue to `FEEDBACK_WITHDRAWN_REPOSITORY`, a
@@ -552,6 +552,11 @@ to `LANDING`. The more specific Cloudflare routes serve static files directly. T
 route takes precedence over `/app*`. A query string on `/app` stays in the browser. The browser
 continues to use the same origin for its session cookie and `/api/browser/*` requests.
 
+Cloudflare applies the one-year cache rule in `_headers` to each path under `/app-assets/assets/`, also
+to a 404. During a deployment, a location can serve the new page before its new files. Thus
+`apps/web/worker.ts` answers each request that has no file with a 404 and `no-store`, so a browser
+does not keep the failure. Requests for files that exist do not run this Worker.
+
 The production account build uses `@openbot/i18n/source-english` for API messages. It excludes
 the browser translation loader from the server router. The landing site and browser app keep
 the translated catalogs. The combined development server keeps its normal language settings.
@@ -573,6 +578,11 @@ password. Use it to check the signed-out screen. Use the local development serve
 CI checks the files in each commit since the last deployment of each Worker. It includes reverted
 changes so that a late job cannot publish them again. If the deployment is older than the 64 commits
 in the checkout, CI publishes that Worker. It skips newer deployments.
+A change of a file in `packages/`, `patches/` or `vendor/` publishes all Workers. The exception is
+the source that the account, objects, email relay and site router Workers never load. The list is in
+`scripts/cloudflare-api-packages.ts`. The account build and `scripts/cloudflare-objects-e2e.ts` fail
+when one of these Workers starts to load a file on the list.
+
 The first deployment needs the existing account Worker. CI publishes the
 site first, then the static app, then the account Worker with its new site binding. Keep the
 site and app routes in place when you roll back an individual deployment. To roll back the first
@@ -598,13 +608,39 @@ previous code files for 24 hours so an open tab can still load them. Each deploy
 own list at `/asset-history.json` or `/app-assets/asset-history.json`. If a file is missing,
 the browser can reload the page to get the new code.
 
+### Hold a Worker after a rollback
+
+CI cannot see that you rolled back a Worker. Without a hold, the next push to `main` can deploy the
+bad code again. The GitHub repository variable `CLOUDFLARE_DEPLOY_HOLD` stops this. Its value is a
+list of Worker names with a space or a comma between them. With no variable, or an empty one, CI
+deploys as usual.
+
+1. Set the hold: `gh variable set CLOUDFLARE_DEPLOY_HOLD --body "openbot-auth-api"`.
+2. Wait until the `Deploy Cloudflare production` job that runs now is complete. It does not read the new value.
+3. Roll back the Worker.
+4. Make sure that the next deploy job shows the warning `Cloudflare deploy hold`.
+5. When the fix is ready, clear the hold: `gh variable delete CLOUDFLARE_DEPLOY_HOLD`. Then merge the
+   fix. That push deploys all changes since the version that you rolled back to. If the fix is already
+   on `main`, the next push deploys it.
+
+| Name in the variable | CI skips |
+| --- | --- |
+| `openbot-auth-api`, `openbot-auth-api-objects`, `openbot-email-relay` or `openbot-site-router` | All four Workers and the D1 migrations. They share one build and one set of migrations |
+| `openbot-landing` | The public site |
+| `openbot-web` | The browser app |
+
+The public site and the browser app call the account Worker. If new pages need a method that the
+older account Worker does not have, hold all three: `openbot-auth-api openbot-landing openbot-web`. An
+unknown name stops the deploy job with an error, and CI deploys nothing. The hold applies only to CI:
+`bun run api:deploy` and `wrangler deploy` do not read it.
+
 ## Hosted sites
 
 `/v1/sites` takes two optional headers: `OpenBot-Host-Id` and `OpenBot-Host-Token`, the machine token
 of a registered server. With them, a request sees only that server's sites, and a new site counts
 against the server's limit: a `server_site_limits` row, else its plan's limit, else the account's shared
-pool (3 sites for each license user, else 1), within an account cap of 300. A wrong token gets 401
-`host_unauthorized`. Without them, a new site goes into the account's unlinked bucket of one site;
+pool (3 sites for each license user, else 3), within an account cap of 300. A wrong token gets 401
+`host_unauthorized`. Without them, a new site goes into the account's unlinked bucket of 3 sites;
 `GET /v1/sites?scope=unlinked` lists only that bucket. `GET /v1/sites` returns `{ sites, limit, used }`, plus an optional `limitReason`: `shared` for a
 server in the shared pool, `account` when the account cap is full.
 
@@ -613,7 +649,7 @@ server in the shared pool, `account` when the account cap is full.
 The production Worker runs once each 5 minutes. Each run delivers pending remote
 authorization events and cleans up hosted sites. Both are retry paths: a request
 schedules its own first attempt, so a run only repeats what failed. The midnight UTC run also deletes
-expired or consumed email challenges, expired or revoked sessions, expired or
+email challenges one day after they expire, expired or revoked sessions, expired or
 consumed team authentication tickets, and expired rate-limit records. A successful
 retention run logs only aggregate deletion counts.
 

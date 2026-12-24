@@ -1,7 +1,7 @@
 import { execFile } from "node:child_process";
 import { createHash, randomBytes } from "node:crypto";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 import { promisify } from "node:util";
 import { Effect } from "effect";
 import { assertSafeArchive, extractArchive, listArchive, tarExecutable } from "../src/main/provider-runtime-archive";
@@ -21,9 +21,17 @@ export interface ArchiveRun {
   pathArgumentError: string | null;
 }
 
+export interface MissingTarRun {
+  tarError: string;
+  names: string[];
+  sameBytes: boolean;
+  wrongRootRefused: boolean;
+}
+
 export interface ArchiveReport {
   plain: ArchiveRun;
   nonAscii: ArchiveRun;
+  missingTar: MissingTarRun | null;
 }
 
 function sha256(bytes: Uint8Array): string {
@@ -67,9 +75,35 @@ async function runArchive(folder: string): Promise<ArchiveRun> {
   };
 }
 
+async function runMissingTar(folder: string): Promise<MissingTarRun> {
+  const archive = join(folder, "codex.partial");
+  const destination = join(folder, "staging-without-tar");
+  await mkdir(destination, { recursive: true });
+  const systemRoot = process.env.SystemRoot;
+  process.env.SystemRoot = resolve(folder, "no-windows");
+  try {
+    const listing = await Effect.runPromise(listArchive(archive));
+    await Effect.runPromise(assertSafeArchive(archive, ["bin"], WRONG_ROOT));
+    await Effect.runPromise(extractArchive(archive, destination));
+    return {
+      tarError: await execFileAsync(tarExecutable(), ["--version"]).then(() => "started", String),
+      names: listing.split(/\r?\n/u).filter(Boolean).sort(),
+      sameBytes:
+        sha256(await readFile(join(destination, "bin", "codex.exe"))) ===
+        sha256(await readFile(join(folder, "source", "bin", "codex.exe"))),
+      wrongRootRefused: (await failureText(assertSafeArchive(archive, ["other"], WRONG_ROOT))).includes(WRONG_ROOT),
+    };
+  } finally {
+    if (systemRoot === undefined) delete process.env.SystemRoot;
+    else process.env.SystemRoot = systemRoot;
+  }
+}
+
 export async function runRuntimeArchives(workDir: string): Promise<ArchiveReport> {
+  const nonAsciiFolder = join(workDir, ARCHIVE_FOLDERS.nonAscii);
   return {
     plain: await runArchive(join(workDir, ARCHIVE_FOLDERS.plain)),
-    nonAscii: await runArchive(join(workDir, ARCHIVE_FOLDERS.nonAscii)),
+    nonAscii: await runArchive(nonAsciiFolder),
+    missingTar: process.platform === "win32" ? await runMissingTar(nonAsciiFolder) : null,
   };
 }

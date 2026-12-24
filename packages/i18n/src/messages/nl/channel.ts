@@ -5,6 +5,7 @@ export const messages = {
   "channel.retry.backupModel": "Reservemodel",
   "channel.parallel.label": "Agents tegelijk",
   "channel.parallel.default": "{count} (standaard)",
+  "channel.handoffs.label": "Overdrachten per verzoek",
   "channel.retry.when": "Geen antwoord van de agent",
   "channel.retry.wait": "Op mij wachten",
   "channel.retry.backup": "Opnieuw proberen, dan reservemodel gebruiken",
@@ -34,10 +35,13 @@ export const messages = {
   "channel.stoppedTask.label": "Gestopte taak van {name}",
   "channel.stoppedTask.reassignLabel": "Gestopte taak van {name} opnieuw toewijzen",
   "channel.stoppedTask.cancel": "Taak annuleren",
-  "channel.stoppedTask.assignmentLoop":
-    "{names} gaven deze taak te vaak aan elkaar door. De taak is gestopt om een lus te voorkomen.",
-  "channel.stoppedTask.assignmentLoopMembers":
-    "De leden gaven deze taak te vaak aan elkaar door. De taak is gestopt om een lus te voorkomen.",
+  "channel.stoppedTask.handoffs": { one: "Gestopt na {count} overdracht", other: "Gestopt na {count} overdrachten" },
+  "channel.stoppedTask.continueLonger": "Langer doorgaan",
+  "channel.stoppedTask.handoffMenu": "Overdrachten voordat dit kanaal stopt",
+  "channel.stoppedTask.handoffsNow": {
+    one: "Dit kanaal stopt nu na {count} overdracht.",
+    other: "Dit kanaal stopt nu na {count} overdrachten.",
+  },
   "channel.conversation.noMembers": "Voeg agents toe in de kanaalinstellingen om te beginnen.",
   "channel.conversation.waitFull": "Wachten - {name} begint als een lopende taak klaar is",
   "channel.conversation.waitPlace": "Wachten - {name} begint als er een plek vrij is. Nu bezig: {working}",
@@ -100,6 +104,8 @@ export const messages = {
   "channel.settings.compact.description":
     "De leden houden een korte samenvatting van hun kanaalsessie en gebruiken minder tokens.",
   "channel.settings.compact.failed": "Kan de kanaalcontext niet comprimeren.",
+  "channel.settings.compact.started":
+    "Het comprimeren is begonnen. De leden maken de kanaalcontext op de achtergrond korter.",
   "channel.settings.deleteHistory.title": "Geschiedenis wissen",
   "channel.settings.deleteHistory.description":
     "De berichten worden gewist en de leden vergeten ze. De kanaalinstellingen blijven.",

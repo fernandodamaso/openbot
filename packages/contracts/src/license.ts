@@ -26,8 +26,6 @@ export const LICENSE_PLANS: readonly LicensePlan[] = LICENSE_TIERS.flatMap((tier
   BILLING_INTERVALS.flatMap((interval) => [false, true].map((bundle) => ({ tier, interval, bundle }))),
 );
 
-export const LICENSE_LOOKUP_KEY = "openbot_license_month";
-
 export function licenseLookupKey(plan: LicensePlan): string {
   const bundle = plan.bundle ? "bundle_" : "";
   return plan.tier === "team"
@@ -143,10 +141,6 @@ export const LICENSE_PLAN_PRICES: Readonly<Record<LicensePlanKey, Readonly<Recor
 
 export function licenseIncludedUsers(tier: LicenseTier) {
   return tier === "team" ? LICENSE_INCLUDED_USERS : 1;
-}
-
-export function licenseMaxUsers(tier: LicenseTier) {
-  return tier === "team" ? LICENSE_MAX_USERS : 1;
 }
 
 export const LICENSE_MONTHLY_CREDITS: Readonly<Record<LicenseTier, { base: number; extraUser: number }>> = {

@@ -2,6 +2,7 @@ import {
   type AgentPromptQuestion,
   type AgentProviderId,
   SETUP_HISTORY_PROVIDERS,
+  type SetupAgentSuggestions,
   type SetupHistoryProvider,
   type SetupHistorySummary,
 } from "@openbot/contracts/ipc";
@@ -11,20 +12,25 @@ import { AgentAvatar } from "@openbot/ui/features/agents/AgentAvatar";
 import { useText } from "@openbot/ui/text";
 import { createEffect, createMemo, createStore, onCleanup } from "solid-js";
 import { firstRunQuestion, type OnboardingFocus } from "./first-run-profile";
-import { type SpecialistRole, suggestedSpecialists } from "./first-run-specialists";
+import { suggestedSpecialists } from "./first-run-specialists";
 import { onboardingPort } from "./onboarding-port";
 
 const sourceNames = { claude: "Claude Code", codex: "Codex", antigravity: "Gemini" } as const;
 
+const GENERATION_WAIT_MS = 60_000;
+
 interface SuggestionState {
   summary: SetupHistorySummary | null | undefined;
-  choices: SpecialistRole[];
+  generated: SetupAgentSuggestions | null;
+  generating: boolean;
+  choices: string[];
 }
 
 export function createFirstRunSuggestions(
   providerId: () => AgentProviderId | null,
   focuses: () => readonly OnboardingFocus[],
   visible: () => boolean,
+  generationAllowed: () => boolean,
 ) {
   const { t, format } = useText();
   const provider = createMemo(() => {
@@ -33,21 +39,27 @@ export function createFirstRunSuggestions(
   });
   const [state, setState] = createStore<SuggestionState>({
     summary: undefined,
+    generated: null,
+    generating: false,
     choices: [],
   });
   const source = () => {
     const id = provider();
     return id ? sourceNames[id] : "";
   };
-  const candidates = createMemo(() => suggestedSpecialists(state.summary ?? null, focuses(), t, format));
-  const selected = createMemo(() => candidates().filter((item) => state.choices.includes(item.role)));
+  const candidates = createMemo(() =>
+    suggestedSpecialists(state.summary ?? null, state.generated?.agents ?? [], focuses(), t, format),
+  );
+  const selected = createMemo(() => candidates().filter((item) => state.choices.includes(item.specialist.name)));
   const crew = createMemo(() => candidates().map(({ specialist }) => specialist));
   const joined = (seed: string) => selected().some((item) => item.specialist.avatarSeed === seed);
   const title = () => t("onboarding.history.question");
   const detail = () => {
-    if (state.summary === undefined) return t("onboarding.history.goal");
-    if (state.summary === null) return t("onboarding.history.failed");
-    if (!state.summary.requests) return t("onboarding.history.goal");
+    if (!state.generated) {
+      if (state.summary === undefined) return t("onboarding.history.goal");
+      if (state.summary === null) return t("onboarding.history.failed");
+      if (!state.summary.requests) return t("onboarding.history.goal");
+    }
     const shown = candidates();
     if (!shown.some((item) => item.count)) return t("onboarding.history.empty", { provider: source() });
     if (shown.some((item) => !item.count)) return t("onboarding.history.mixed", { provider: source() });
@@ -60,14 +72,75 @@ export function createFirstRunSuggestions(
   function discardPendingResult() {
     revision++;
   }
-  onCleanup(discardPendingResult);
-  createEffect(visible, (shown) => {
-    if (shown) discardPendingResult();
+  let generation = 0;
+  const generations = new Map<SetupHistoryProvider, Promise<SetupAgentSuggestions | null>>();
+  function discardGeneration() {
+    generation++;
+    const id = provider();
+    if (id) generations.set(id, Promise.resolve(null));
+    setState((draft) => {
+      draft.generating = false;
+    });
+  }
+  onCleanup(() => {
+    revision++;
+    generation++;
   });
+  createEffect(
+    () => ({ shown: visible(), generating: state.generating }),
+    ({ shown, generating }) => {
+      if (!shown) return;
+      if (!generating) {
+        discardPendingResult();
+        return;
+      }
+      const timer = setTimeout(discardGeneration, GENERATION_WAIT_MS);
+      return () => clearTimeout(timer);
+    },
+  );
 
   createEffect(provider, (id) => {
     void load(id);
   });
+  createEffect(
+    () => (generationAllowed() ? provider() : undefined),
+    (id) => {
+      void generate(id);
+    },
+  );
+
+  function requestAgents(id: SetupHistoryProvider) {
+    const earlier = generations.get(id);
+    if (earlier) return earlier;
+    const result = onboardingPort()
+      .generateSetupAgents(id)
+      .then((suggestions) => (suggestions?.agents.length ? suggestions : null))
+      .catch(() => null);
+    generations.set(id, result);
+    return result;
+  }
+
+  async function generate(id: SetupHistoryProvider | undefined) {
+    const request = ++generation;
+    setState((draft) => {
+      draft.generated = null;
+      draft.generating = id !== undefined;
+    });
+    if (!id) return;
+    const result = await requestAgents(id);
+    if (request !== generation) return;
+    setState((draft) => {
+      draft.generated = result;
+      draft.generating = false;
+    });
+  }
+
+  function retry() {
+    const id = provider();
+    if (id) generations.delete(id);
+    void load(id);
+    void generate(generationAllowed() ? id : undefined);
+  }
 
   async function load(id: SetupHistoryProvider | undefined) {
     const request = ++revision;
@@ -89,7 +162,7 @@ export function createFirstRunSuggestions(
     discardPendingResult();
     const choices = candidates()
       .filter((item) => labels.includes(item.label))
-      .map((item) => item.role);
+      .map((item) => item.specialist.name);
     setState((draft) => {
       draft.choices = choices;
     });
@@ -111,17 +184,19 @@ export function createFirstRunSuggestions(
   };
   const hint = (label: string) => {
     const count = find(label)?.count;
-    return count && state.summary
+    const read = state.generated ?? state.summary;
+    return count && read
       ? t("onboarding.history.evidence", {
           provider: source(),
           matches: format.number(count),
-          total: format.number(state.summary.requests),
+          total: format.number(read.requests),
         })
       : undefined;
   };
 
   return {
-    retry: () => load(provider()),
+    retry,
+    preparing: () => state.generating,
     selected,
     crew,
     joined,
@@ -129,6 +204,6 @@ export function createFirstRunSuggestions(
     choose,
     icon,
     hint,
-    failed: () => state.summary === null,
+    failed: () => state.summary === null && !state.generated && !state.generating,
   };
 }

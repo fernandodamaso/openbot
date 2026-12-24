@@ -140,7 +140,7 @@ export const messages = {
     "{name} draait je eigen endpoints. Hun modellen staan op het tabblad Eigen.",
   "provider.picker.showCustomModels": "Modellen tonen",
   "provider.picker.museNoModels":
-    "Muse heeft geen modellen voor dit account gestuurd. Muse is mogelijk niet beschikbaar in het land waar deze agent draait. Kies een model van een andere provider.",
+    "Muse Code heeft geen modellen voor dit account gestuurd. Muse Code is mogelijk niet beschikbaar in het land waar deze agent draait. Kies een model van een andere provider.",
   "provider.picker.customEmpty":
     "Voeg een OpenAI-compatibel endpoint toe: een modelserver op deze computer, of een dienst met een basis-URL en een sleutel.",
   "provider.picker.customPending":
@@ -153,6 +153,7 @@ export const messages = {
   "provider.picker.usageLimitResets": "{limit} · Reset op {time}",
   "provider.picker.usageLimitLabel": "{name}, gebruikslimiet bereikt",
   "provider.picker.usageLimitResetsLabel": "{name}, gebruikslimiet bereikt, reset op {time}",
+  "provider.picker.thinking": "Denken",
   "provider.picker.effort": "Denkniveau",
   "provider.picker.effortLabel": "Redeneerniveau van de agent",
   "provider.picker.effortFixed": "{effort}, vastgezet door {provider}",
@@ -182,8 +183,8 @@ export const messages = {
   "provider.effort.max": "Max",
   "provider.effort.ultra": "Ultra",
   "provider.effort.persistent": "Doorlopend",
-  "provider.museKey.title": "Meta-API-sleutel voor Muse",
-  "provider.museKey.description": "Sla een Meta-API-sleutel op de host op, of log in met de Muse CLI.",
+  "provider.museKey.title": "Meta-API-sleutel voor Muse Code",
+  "provider.museKey.description": "Sla een Meta-API-sleutel op de host op, of log in met de Muse Code CLI.",
   "provider.museKey.label": "Meta-API-sleutel",
   "provider.geminiKey.title": "Gemini-API-sleutel",
   "provider.geminiKey.description":
@@ -305,6 +306,9 @@ export const messages = {
   "provider.settings.noMatch": "Geen aanbieder komt overeen met “{query}”.",
   "provider.settings.noConnectedMatch": "Geen verbonden aanbieder komt overeen met “{query}”.",
   "provider.settings.defaultHint": "Nieuwe agents starten met deze aanbieder.",
+  "provider.settings.defaultModel": "Standaardmodel",
+  "provider.settings.defaultModelHint": "Nieuwe agents starten met dit model.",
+  "provider.settings.useRecommended": "Aanbevolen gebruiken",
   "provider.settings.accountsWaiting": {
     one: "{accounts} · {count} moet inloggen",
     other: "{accounts} · {count} moeten inloggen",
@@ -349,7 +353,7 @@ export const messages = {
     "Of gebruik een Anthropic-API-sleutel. Die werkt zonder Claude-abonnement. Anthropic rekent elke aanvraag af op de sleutel.",
   "provider.settings.claudePlanHint": "Voor aanmelden bij Claude is een Claude-abonnement met Claude Code nodig.",
   "provider.settings.museKeyInUse":
-    "Muse gebruikt deze sleutel, niet je login. Verwijder de sleutel om je login te gebruiken.",
+    "Muse Code gebruikt deze sleutel, niet je login. Verwijder de sleutel om je login te gebruiken.",
   "provider.settings.addKey": "Sleutel toevoegen",
   "provider.settings.changeKey": "Sleutel wijzigen",
   "provider.settings.runtime": "Runtime",
@@ -451,7 +455,7 @@ export const messages = {
   "provider.settings.deleteOn":
     "Zet {name} uit en verwijdert de CLI die OpenBot heeft gedownload. Accounts, aanmeldingen en agents blijven.",
   "provider.settings.deleteOff":
-    "Verwijdert de CLI die OpenBot voor {name} heeft gedownload ({size}). Accounts, aanmeldingen en agents blijven.",
+    "Verwijdert de CLI die OpenBot heeft gedownload ({size}). Accounts, aanmeldingen en agents blijven.",
   "provider.settings.endpoints": "Endpoints",
   "provider.settings.noEndpoints": "Geen endpoints.",
   "provider.settings.endpointModels": { one: "{url} · 1 model", other: "{url} · {count} modellen" },

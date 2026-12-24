@@ -86,8 +86,13 @@ export const messages = {
   "agentSettings.backupModels.intro":
     "Cuando {model} alcanza su límite de uso antes de que {name} empiece a escribir, {name} te pregunta qué modelo usar.",
   "agentSettings.backupModels.introAutomatic":
-    "Cuando {model} alcanza su límite de uso o de gasto, {name} cambia al primer modelo disponible del orden. {name} también cambia cuando {model} falla con un error del proveedor antes de que {name} empiece a escribir.",
+    "Cuando {model} alcanza su límite de uso o de gasto, {name} cambia al primer modelo disponible del orden. {name} también puede cambiar cuando {model} falla con un error del proveedor.",
+  "agentSettings.backupModels.introLowUsage":
+    "Cuando a {model} le queda {percent} o menos de un límite de uso, {name} empieza el siguiente mensaje con el primer modelo disponible del orden. Vuelve a {model} después del restablecimiento. {name} también puede cambiar cuando {model} falla con un error del proveedor.",
   "agentSettings.backupModels.ask": "Preguntar antes de cambiar",
+  "agentSettings.backupModels.switchAt": "Cambiar con",
+  "agentSettings.backupModels.switchAtLimit": "En el límite",
+  "agentSettings.backupModels.switchAtPercent": "{percent} restante",
   "agentSettings.backupModels.order": "Orden",
   "agentSettings.backupModels.listLabel": "Modelos de respaldo, en orden",
   "agentSettings.backupModels.position": "Modelo de respaldo {position}",
@@ -187,8 +192,7 @@ export const messages = {
     "{provider} no puede orientar un turno en curso. Los mensajes enviados mientras trabaja esperan en la cola.",
   "agentSettings.notificationLevel.title": "Avisarme",
   "agentSettings.notificationLevel.server": "Predeterminado del servidor ({level})",
-  "agentSettings.notificationLevel.note":
-    "Esta opción es solo para ti y se aplica en todos tus dispositivos. Si el servidor está silenciado o en «Nada», este agente también queda en silencio.",
+  "agentSettings.notificationLevel.note": "Esta opción es solo para ti y se aplica en todos tus dispositivos.",
   "agentSettings.newChat.title": "Nuevo chat",
   "agentSettings.newChat.description":
     "El agente empieza de cero en el chat principal y puede consultar los mensajes anteriores cuando lo necesite. Se conservan los hilos secundarios y su configuración.",
@@ -223,7 +227,7 @@ export const messages = {
   "agentSettings.fullAccess.askConfirm": "Usar Preguntar antes",
   "agentSettings.links.usage": "Uso",
   "agentSettings.links.apps": "Apps",
-  "agentSettings.links.appsScope": "Todos los agentes",
+  "agentSettings.links.appsCount": { one: "{used} de {count} app", other: "{used} de {count} apps" },
   "agentSettings.links.memories": "Recuerdos",
   "agentSettings.links.memoriesCount": {
     one: "{count} guardado",
@@ -250,7 +254,10 @@ export const messages = {
   "agentSettings.checkIn.failed": "No se pudo cambiar la revisión. Inténtalo de nuevo.",
   "agentSettings.runtime.workspaceNote":
     "Solo espacio de trabajo limita la escritura al espacio de trabajo de este agente, la carpeta compartida y las carpetas temporales. La lectura y la red siguen disponibles.",
-  "agentSettings.runtime.workspaceEnforcedCommand": "Un comando que necesite escribir fuera te pedirá permiso primero.",
+  "agentSettings.runtime.workspaceNoteClaude":
+    "Solo espacio de trabajo limita la escritura al espacio de trabajo de este agente, la carpeta compartida y las carpetas temporales. La lectura sigue disponible, pero los comandos no pueden conectarse directamente a otros ordenadores, por ejemplo con ssh o a una base de datos. Para estas conexiones, elige Acceso completo.",
+  "agentSettings.runtime.workspaceEnforcedCommand":
+    "Un comando que necesite escribir fuera, o usar la GPU en un Mac, te pedirá permiso primero. Si aceptas, solo ese comando se ejecuta fuera del entorno aislado.",
   "agentSettings.runtime.workspaceEnforcedClaude":
     "Una edición de archivo fuera te pedirá permiso primero. Un comando no puede escribir fuera.",
   "agentSettings.runtime.workspaceUnlimited":

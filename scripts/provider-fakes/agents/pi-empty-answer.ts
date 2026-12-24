@@ -1,4 +1,4 @@
-import { appendFileSync, existsSync, rmSync, writeFileSync } from "node:fs";
+import { appendFileSync, existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { createInterface } from "node:readline";
 import { isDynamicRecord, type DynamicRecord as RpcRecord } from "@openbot/contracts/runtime-values";
@@ -8,7 +8,11 @@ if (process.argv.includes("--version")) {
   process.exit(0);
 }
 
-let sessionFile = join(process.env.FAKE_DIR ?? process.cwd(), `pi-${process.pid}.jsonl`);
+const sessionArgument = process.argv.indexOf("--session");
+let sessionFile =
+  (sessionArgument < 0 ? undefined : process.argv[sessionArgument + 1]) ??
+  join(process.env.FAKE_DIR ?? process.cwd(), `pi-${process.pid}.jsonl`);
+let model = "fake/empty";
 const usage = { input: 1, output: 1, cacheRead: 0, cacheWrite: 0 };
 
 function log(entry: RpcRecord): void {
@@ -39,6 +43,59 @@ function refuseUnreadBodyOnce(): boolean {
   writeFileSync(unreadBodyMarker, sessionFile);
   assistant([], "error", "hiwork: failed to read request body (HTTP 400)");
   return true;
+}
+
+const TOO_LONG = "prompt is too long: 1204511 tokens > 1000000 maximum";
+const tooLongMarker = join(process.env.FAKE_DIR ?? process.cwd(), "too-long-refused");
+
+function refuseTooLong(text: string): boolean {
+  const repeats = text.includes("TOO-LONG-AGAIN");
+  if (!repeats && existsSync(tooLongMarker)) return false;
+  if (!repeats) writeFileSync(tooLongMarker, sessionFile);
+  if (!text.includes("Continue the unfinished task below.")) toolStep();
+  assistant([], "error", TOO_LONG);
+  return true;
+}
+
+const CUT_SUMMARY = "Summarization failed: generation hit the token cap and the summary is incomplete";
+
+function failCompaction(reason: "overflow" | "threshold", errorMessage: string): void {
+  write({ type: "compaction_start", reason });
+  write({ type: "compaction_end", reason, aborted: false, willRetry: false, errorMessage });
+}
+
+function fullSession(name: string): void {
+  const marker = join(process.env.FAKE_DIR ?? process.cwd(), `full-${name}`);
+  if (name !== "AGAIN" && existsSync(marker)) {
+    done();
+    return;
+  }
+  writeFileSync(marker, sessionFile);
+  if (name === "ANSWERED") done();
+  else {
+    if (name.startsWith("STEP")) toolStep();
+    assistant([], name.endsWith("STOPPED") ? "stop" : "length");
+  }
+  if (name === "BUSY")
+    failCompaction("overflow", "Context overflow recovery failed: Summarization failed: 429 Provider returned error");
+  else if (name === "RETRIED")
+    failCompaction(
+      "overflow",
+      "Context overflow recovery failed after one compact-and-retry attempt. Try reducing context or switching to a larger-context model.",
+    );
+  else if (["STOPPED", "STEPSTOPPED", "ANSWERED"].includes(name))
+    failCompaction("threshold", `Auto-compaction failed: ${CUT_SUMMARY}`);
+  else failCompaction("overflow", `Context overflow recovery failed: ${CUT_SUMMARY}`);
+}
+
+const guardrailMarker = join(process.env.FAKE_DIR ?? process.cwd(), "guardrail-sessions");
+
+function guardrailError(text: string): string | null {
+  const sessions = existsSync(guardrailMarker) ? readFileSync(guardrailMarker, "utf8").split("\n") : [];
+  if (text.includes("GUARDRAIL-TRIGGER")) appendFileSync(guardrailMarker, `${sessionFile}\n`);
+  else if (!sessions.includes(sessionFile)) return null;
+  const body = { code: 403, message: "Request blocked: prompt injection patterns detected" };
+  return `403: ${JSON.stringify(text.includes("NO-PATTERNS") ? body : { ...body, metadata: { patterns: ["role_tag_injection"] } })}`;
 }
 
 const reactionSavedMarker = join(process.env.FAKE_DIR ?? process.cwd(), "reaction-saved");
@@ -77,7 +134,16 @@ function toolStep(toolName = "read", args: RpcRecord = { path: "notes.txt" }, no
 function turn(text: string): void {
   const reactionTool = /REACT-WITH (\S+)/u.exec(text)?.[1];
   const answeredTool = /ANSWER-AFTER (\S+)/u.exec(text)?.[1];
-  if (text.includes("UNREAD-BODY")) {
+  const blocked = guardrailError(text);
+  const full = [...text.matchAll(/FULL-SESSION-([A-Z]+)/gu)].at(-1)?.[1];
+  if (full) fullSession(full);
+  else if (blocked) assistant([], "error", blocked);
+  else if (text.includes("TOO-LONG")) {
+    if (!refuseTooLong(text)) done();
+  } else if (text.includes("OTHER-REFUSAL") && model !== "fake/backup")
+    assistant([], "error", '403: {"code":403,"message":"This model is not available in your region"}');
+  else if (text.includes("CONTENT-BLOCK") && model !== "fake/backup") assistant([], "error", "400 content-blocked");
+  else if (text.includes("UNREAD-BODY")) {
     if (!refuseUnreadBodyOnce()) done();
   } else if (text.includes("EMPTY-TURN")) assistant([]);
   else if (text.includes("KEY-CAP"))
@@ -121,7 +187,7 @@ const handlers: Record<string, (command: RpcRecord) => void> = {
   get_session_stats: (command) => answer(command, { tokens: { ...usage } }),
   prompt: (command) => {
     const text = String(command.message ?? "");
-    log({ event: "prompt", text, sessionFile });
+    log({ event: "prompt", text, sessionFile, model });
     if (text.startsWith("/")) {
       answer(command, { disposition: "handled" });
       return;
@@ -133,8 +199,16 @@ const handlers: Record<string, (command: RpcRecord) => void> = {
   clear_queue: (command) => answer(command, { steering: [], followUp: [] }),
   get_messages: (command) => answer(command, { messages: [] }),
   get_available_models: (command) =>
-    answer(command, { models: [{ provider: "openrouter", id: "fake/empty", name: "Fake empty", reasoning: true }] }),
-  set_model: (command) => answer(command, { provider: "openrouter", id: "fake/empty" }),
+    answer(command, {
+      models: [
+        { provider: "openrouter", id: "fake/empty", name: "Fake empty", reasoning: true },
+        { provider: "openrouter", id: "fake/backup", name: "Fake backup", reasoning: true },
+      ],
+    }),
+  set_model: (command) => {
+    model = String(command.modelId);
+    answer(command, { provider: "openrouter", id: model });
+  },
   set_thinking_level: (command) => answer(command),
 };
 

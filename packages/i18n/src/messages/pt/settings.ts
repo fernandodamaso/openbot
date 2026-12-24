@@ -160,6 +160,8 @@ export const messages = {
   "settings.externalLinks.useCommand": "Usar",
   "settings.externalLinks.fallback.title": "Não foi possível abrir {name}",
   "settings.externalLinks.fallback.description": "O link abriu no navegador padrão.",
+  "settings.linkSource.title": "Informar aos sites que você veio do OpenBot",
+  "settings.linkSource.description": "Adiciona utm_source=openbot aos links da web que você abre em um chat.",
   "settings.sendShortcut.title": "Atalho de envio",
   "settings.sendShortcut.description": "Escolha as teclas que enviam uma mensagem neste dispositivo e navegador.",
   "settings.chatOrder.description":
@@ -178,7 +180,7 @@ export const messages = {
     "Mostra Reagir, Responder e Mais ao lado de uma mensagem, e a hora entre as mensagens. Desativado, todas as ações e a hora aparecem abaixo de cada mensagem.",
   "settings.busyMessage.title": "Orientar agentes enquanto trabalham",
   "settings.busyMessage.description":
-    "Novas mensagens entram no trabalho atual do agente, não na fila. Com agentes que não suportam isso, elas esperam na fila.",
+    "Novas mensagens entram no trabalho atual do agente, não na fila. Com agentes que não suportam isso, elas esperam na fila. Enquanto o agente trabalha na solicitação de outro agente, sua mensagem espera na fila.",
   "settings.agentDefaults.title": "Padrões",
   "settings.agentDefaults.description": "Os agentes seguem estes padrões, a menos que você os altere para um agente.",
   "settings.agentDefaults.value": "Padrão: {value}",
@@ -218,6 +220,12 @@ export const messages = {
     other: "Alterar {count} agentes",
   },
   "settings.agentModels.newModel": "Novo modelo",
+  "settings.agentModels.keepEffort": "Manter o atual",
+  "settings.agentModels.effortReplaced": {
+    one: "{count} agente passa para {effort}, porque {model} não tem o esforço atual dele.",
+    many: "{count} agentes passam para {effort}, porque {model} não tem o esforço atual deles.",
+    other: "{count} agentes passam para {effort}, porque {model} não tem o esforço atual deles.",
+  },
   "settings.agentModels.alreadyUse": {
     one: "{count} agente já o usa.",
     many: "{count} agentes já o usam.",
@@ -413,11 +421,14 @@ export const messages = {
   "settings.notch.xwayland.title": "Reinício necessário",
   "settings.notch.xwayland.description":
     "No Wayland, o OpenBot precisa usar o XWayland para mostrar a Dynamic Island acima de outros apps. Até lá, a ilha não aparece.",
+  "settings.notch.xwayland.unsupportedTitle": "Não aparece nesta área de trabalho",
   "settings.notch.xwayland.unsupported":
     "Nesta área de trabalho Wayland, a Dynamic Island não pode aparecer acima de outros apps.",
   "settings.notch.xwayland.restart": "Reiniciar",
   "settings.notch.idle.title": "Mostrar a ilha ociosa",
   "settings.notch.idle.description": "Mostre o logotipo do OpenBot e a saudação quando nenhum status estiver ativo.",
+  "settings.notch.idle.descriptionNotch":
+    "Mostre o logotipo do OpenBot e a saudação quando nenhum status estiver ativo. Em uma tela com entalhe, leve o ponteiro até o entalhe para vê-los.",
   "settings.notch.displays.title": "Exibir em outras telas",
   "settings.notch.displays.description": "Mostrar a Dynamic Island em telas externas conectadas.",
   "settings.notch.haptics.title": "Resposta háptica",
@@ -929,7 +940,7 @@ export const messages = {
   "settings.voice.language.automatic": "Automático",
   "settings.voice.pause.title": "Pausa antes de enviar",
   "settings.voice.pause.description":
-    "Em uma conversa por voz, o OpenBot envia suas palavras quando você para de falar por esse tempo. Escolha uma pausa maior se você fala devagar ou para para pensar. A voz ao vivo do Codex encontra o fim sozinha.",
+    "Em uma conversa por voz, o OpenBot envia suas palavras quando você para de falar por esse tempo. Escolha uma pausa maior se você fala devagar ou para para pensar. As vozes ao vivo do Codex e do Gemini encontram o fim sozinhas.",
   "settings.voice.pause.seconds": "{seconds} s",
   "settings.voice.pause.custom": "Personalizada",
   "settings.voice.pause.range": "Insira um valor de {min} a {max} segundos.",
@@ -982,8 +993,20 @@ export const messages = {
   "settings.voice.talkKey.recording": "Aperte as teclas",
   "settings.voice.talkKey.refused": "Inclua mais uma tecla",
   "settings.voice.talkKey.reset": "Redefinir",
+  "settings.voice.talkKey.typesNote":
+    "Esta tecla digita texto. Ela não começa a falar enquanto o cursor está em uma caixa de texto. Inclua mais uma tecla, como Ctrl, ou redefina-a.",
+  "settings.voice.talkKey.pressesNote":
+    "Esta tecla digita texto e pressiona botões. Ela não começa a falar enquanto o cursor está em uma caixa de texto ou em um botão. Inclua mais uma tecla, como Ctrl, ou redefina-a.",
   "settings.tab.keyboard.title": "Teclado",
   "settings.tab.keyboard.description": "Altere os atalhos de teclado neste dispositivo.",
+  "settings.tab.readAloud.title": "Ler em voz alta",
+  "settings.tab.readAloud.description": "Ouça o texto que você selecionar em qualquer aplicativo neste computador.",
+  "settings.readAloud.voice.title": "Voz de leitura",
+  "settings.readAloud.cloudNotice":
+    "O OpenBot envia ao {provider} o texto que você ouve. Antes, ele remove as senhas e chaves de API que reconhece.",
+  "settings.readAloud.checkKey": "Verifique a chave de API do {provider} em Configurações > Ler em voz alta.",
+  "settings.readAloud.keepLoaded.title": "Manter o modelo carregado",
+  "settings.readAloud.keepLoaded.description": "A leitura começa mais rápido, mas o OpenBot usa mais memória.",
   "settings.shortcuts.section": "Atalhos",
   "settings.shortcuts.fixed.section": "Atalhos fixos",
   "settings.shortcuts.command.readSelection": "Ler o texto selecionado em voz alta",
@@ -1028,6 +1051,10 @@ export const messages = {
   "settings.voice.live.accountAutomatic": "Automática",
   "settings.voice.live.accountDescription":
     "A conta ChatGPT que a voz ao vivo usa. Escolha uma conta cujo plano inclua voz.",
+  "settings.voice.live.model": "Modelo",
+  "settings.voice.live.modelAutomatic": "Automático",
+  "settings.voice.live.modelDescription":
+    "Vale para sua próxima conversa por voz. Automático mantém o modelo padrão. Um servidor com uma versão mais antiga do OpenBot também usa o modelo padrão.",
   "settings.voice.recognition.title": "Reconhecimento de voz",
   "settings.voice.recognition.changeLabel": "Alterar o modelo de reconhecimento de voz",
   "settings.voice.replyVoice.title": "Voz das respostas",
@@ -1076,7 +1103,7 @@ export const messages = {
     "O Lomasub-open reconhece só tailandês. Para definir um idioma, use o Whisper, o Cohere ou o ElevenLabs.",
   "settings.voice.languages.title": "Idiomas preferidos",
   "settings.voice.languages.description":
-    "Os modelos que conhecem bem esses idiomas aparecem primeiro, como sugeridos.",
+    "Os modelos que conhecem bem esses idiomas aparecem primeiro, como sugeridos. A voz ao vivo do Codex também espera ouvir esses idiomas.",
   "settings.voice.languages.edit": "Editar idiomas preferidos",
   "settings.voice.languages.dialogDescription": "O OpenBot sugere os modelos de voz que melhor conhecem esses idiomas.",
   "settings.voice.languages.search": "Pesquisar idiomas",
@@ -1200,6 +1227,12 @@ export const messages = {
     "{server} já tem agentes com estes nomes: {names}. A cópia adiciona um segundo agente para cada um. Cada cópia é um agente separado com seus próprios chats, arquivos e memórias.",
   "settings.transfer.copy.duplicatesConfirm": "Copiar duplicados",
   "settings.transfer.copy.copying": "Copiando…",
+  "settings.transfer.copy.preparing": "Preparando os agentes em {server}…",
+  "settings.transfer.copy.downloading": "Recebendo os agentes de {server}…",
+  "settings.transfer.copy.uploading": "Enviando os agentes para {server}…",
+  "settings.transfer.copy.installing": "Adicionando os agentes a {server}…",
+  "settings.transfer.copy.stalled":
+    "Nenhum dado chegou em 30 segundos. O OpenBot tenta de novo. Se o servidor não responder, a cópia para e mostra um erro.",
   "settings.transfer.copy.done": {
     one: "{count} agente copiado para {server}.",
     other: "{count} agentes copiados para {server}.",

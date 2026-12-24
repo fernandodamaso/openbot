@@ -61,6 +61,8 @@ export const messages = {
   "mobile.agent.menu.actionFailed": "Le serveur n’a pas pu terminer cette action. Veuillez réessayer.",
   "mobile.agent.menu.deleteTitle": "Supprimer {name} ?",
   "mobile.agent.menu.deleteBody": "Cette action supprime l’agent de ce serveur.",
+  "mobile.agent.menu.deleteBodyWithProviderHistory":
+    "Cette action retire l’agent et sa conversation OpenBot de l’application. Sa file d’attente, ses souvenirs, ses routines et son espace de travail sont supprimés. L’historique de ses discussions conservé par le fournisseur CLI connecté est aussi supprimé. Codex archive seulement ses discussions, et une partie de l’historique du fournisseur peut rester.",
   "mobile.agent.menu.markRead": "Marquer comme lu",
   "mobile.agent.menu.markUnread": "Marquer comme non lu",
   "mobile.agent.menu.mute": "Mettre en sourdine",
@@ -194,6 +196,8 @@ export const messages = {
   "mobile.agent.record.saveFailed": "Impossible d’enregistrer les modifications. Réessayez.",
   "mobile.agent.record.testFailed": "Impossible de lancer l’exécution de test.",
   "mobile.agent.record.memory": "Souvenir",
+  "mobile.agent.record.memoryTooLong":
+    "Raccourcissez le souvenir à {limit} caractères ou divisez-le en plusieurs souvenirs. Un souvenir plus long n’est pas enregistré.",
   "mobile.agent.record.deleteMemoryTitle": "Supprimer le souvenir ?",
   "mobile.agent.record.deleteMemoryBody": "Ce souvenir sera supprimé.",
   "mobile.agent.record.deleteMemory": "Supprimer le souvenir",
@@ -365,6 +369,8 @@ export const messages = {
   "mobile.agent.runtime.accountApiKey": "Clé API",
   "mobile.agent.runtime.accountUnsupported":
     "Cet hôte ne permet pas de modifier le compte de l’agent depuis un appareil distant.",
+  "mobile.agent.record.model.agent": "Comme l’agent ({model}, {effort})",
+  "mobile.agent.record.model.own": "Autre modèle",
   "mobile.agent.runtime.model": "Modèle",
   "mobile.agent.runtime.reasoning": "Raisonnement",
   "mobile.agent.runtime.effort.none": "Aucun",
@@ -376,6 +382,7 @@ export const messages = {
   "mobile.agent.runtime.effort.max": "Maximum",
   "mobile.agent.runtime.effort.ultra": "Ultra",
   "mobile.agent.runtime.effort.persistent": "Persistant",
+  "mobile.agent.runtime.effortFixed": "{effort}, fixé par {provider}",
   "mobile.agent.runtime.loadingModels": "Chargement des modèles…",
   "mobile.agent.runtime.noModels": "Aucun modèle disponible pour ce fournisseur.",
   "mobile.agent.runtime.searchModels": "Rechercher des modèles",
@@ -426,8 +433,13 @@ export const messages = {
   "mobile.agent.backupModels.intro":
     "Quand {model} atteint sa limite d’utilisation avant que {name} commence à écrire, {name} vous demande quel modèle utiliser.",
   "mobile.agent.backupModels.introAutomatic":
-    "Quand {model} atteint sa limite d’utilisation ou de dépenses, {name} passe au premier modèle disponible dans l’ordre. {name} change aussi de modèle quand {model} échoue sur une erreur du fournisseur avant que {name} commence à écrire.",
+    "Quand {model} atteint sa limite d’utilisation ou de dépenses, {name} passe au premier modèle disponible dans l’ordre. {name} peut aussi changer de modèle quand {model} échoue sur une erreur du fournisseur.",
+  "mobile.agent.backupModels.introLowUsage":
+    "Quand il reste {percent} ou moins d’une limite d’utilisation de {model}, {name} commence le message suivant avec le premier modèle disponible dans l’ordre. {name} revient à {model} après la réinitialisation. {name} peut aussi changer de modèle quand {model} échoue sur une erreur du fournisseur.",
   "mobile.agent.backupModels.ask": "Demander avant de changer",
+  "mobile.agent.backupModels.switchAt": "Changer à",
+  "mobile.agent.backupModels.switchAtLimit": "À la limite",
+  "mobile.agent.backupModels.switchAtPercent": "{percent} restants",
   "mobile.agent.backupModels.order": "Ordre",
   "mobile.agent.backupModels.empty": "Aucun ordre défini. {name} propose chaque modèle disponible.",
   "mobile.agent.backupModels.add": "Ajouter un modèle de secours",
@@ -445,7 +457,7 @@ export const messages = {
     "Si une limite d’utilisation arrête {name} après le début du travail, {name} poursuit le même travail avec le premier modèle disponible dans l’ordre. Il revient à {model} quand la limite prend fin, ou 10 minutes après une erreur du fournisseur.",
   "mobile.agent.busyMessage.label": "Pendant le travail",
   "mobile.agent.busyMessage.footer":
-    "Ce que devient un message de vous ou d’un autre agent qui arrive pendant que l’agent travaille. « File d’attente » le garde jusqu’à la fin du tour. « Orienter » le donne à l’agent pendant le tour.",
+    "Ce que devient un message de vous ou d’un autre agent qui arrive pendant que l’agent travaille. « File d’attente » le garde jusqu’à la fin du tour. « Orienter » le donne à l’agent pendant le tour. Pendant que l’agent traite la demande d’un autre agent, votre message attend dans la file.",
   "mobile.agent.busyMessage.queue": "File d’attente",
   "mobile.agent.busyMessage.steer": "Orienter",
   "mobile.agent.busyMessage.hostDefaultQueue": "Par défaut de l’hôte (File d’attente)",

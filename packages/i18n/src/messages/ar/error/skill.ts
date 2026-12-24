@@ -3,9 +3,9 @@ import type { messages as source } from "../../en/error/skill";
 
 export const messages = {
   "error.skill.symlinks": "لا يمكن أن تحتوي حزم المهارات على روابط رمزية.",
-  "error.skill.expandedTooLarge": "يجب أن يكون حجم المهارة بعد فك الضغط أقل من 10 MB.",
+  "error.skill.expandedTooLarge": "يجب أن يكون حجم المهارة بعد فك الضغط أقل من {limit} MB.",
   "error.skill.irregularEntry": "يمكن أن تحتوي حزم المهارات على ملفات ومجلدات عادية فقط.",
-  "error.skill.packageTooLarge": "يجب أن يكون حجم حزمة المهارة أقل من 10 MB.",
+  "error.skill.packageTooLarge": "يجب أن يكون حجم حزمة المهارة أقل من {limit} MB.",
   "error.skill.missingSkillFile": "يجب أن تحتوي حزمة المهارة على SKILL.md في جذرها.",
   "error.skill.frontmatterMissing": "يجب أن يبدأ SKILL.md بترويسة YAML (frontmatter).",
   "error.skill.metadataInvalid": "بيانات SKILL.md الوصفية غير صالحة.",
@@ -38,6 +38,7 @@ export const messages = {
   "error.skill.chooseLocalAgent": "اختر وكيلًا محليًا أولًا.",
   "error.skill.localLibraryUnavailable": "مكتبة المهارات المحلية غير متاحة.",
   "error.skill.lockInvalid": "سجل المهارة المثبّتة غير صالح. تُرك دون تغيير.",
+  "error.skill.recordDamaged": "سجل تثبيت هذه المهارة تالف. أصلح المهارة أو أزلها.",
   "error.skill.installPathSymlink": "لا يمكن أن تحتوي مسارات تثبيت المهارات على روابط رمزية.",
   "error.skill.duplicateSlug": "توجد مهارتان باسم «{slug}». أعد تسمية إحداهما قبل النشر.",
   "error.skill.publishNeedsRepair": "توجد تغييرات محلية في {name} أو يحتاج إلى إصلاح قبل النشر.",

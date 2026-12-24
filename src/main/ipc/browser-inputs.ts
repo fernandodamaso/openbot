@@ -7,6 +7,8 @@ import {
   type BrowserBounds,
   type BrowserControlSession,
   type BrowserHttpSignInInput,
+  type BrowserLiveViewFilesInput,
+  type BrowserLiveViewStart,
   type BrowserLocalSignInFinish,
   type BrowserLocalSignInInput,
   type BrowserNavigateInput,
@@ -26,8 +28,13 @@ import {
   BROWSER_HTTP_SIGN_IN_PASSWORD_LIMIT,
   BROWSER_HTTP_SIGN_IN_USERNAME_LIMIT,
 } from "@openbot/contracts/team-protocol/browser-http-sign-in-v1";
+import {
+  BROWSER_VIEW_VIEWPORT_LIMITS,
+  type BrowserViewViewport,
+} from "@openbot/contracts/team-protocol/browser-view-v1";
 import { sourceText } from "@openbot/i18n/source";
 import { decodeBrowserTabs } from "../remote-device-decoding";
+import { parseAttachmentData } from "./agent-inputs";
 import { isObject, requireString } from "./validation";
 
 export function parseBrowserOpen(value: unknown): BrowserOpenInput {
@@ -88,6 +95,27 @@ export function parseVisibility(value: unknown): BrowserVisibilityInput {
   };
 }
 
+export function parseLiveViewStart(value: unknown): BrowserLiveViewStart {
+  if (!isObject(value)) throw new Error("Invalid live view request.");
+  const tabId = requireString(value.tabId, "tabId");
+  return value.viewport === undefined ? { tabId } : { tabId, viewport: parseLiveViewViewport(value.viewport) };
+}
+
+function parseLiveViewViewport(value: unknown): BrowserViewViewport {
+  const limits = BROWSER_VIEW_VIEWPORT_LIMITS;
+  if (
+    !isObject(value) ||
+    !isWholeNumberWithin(value.width, limits.minWidth, limits.maxWidth) ||
+    !isWholeNumberWithin(value.height, limits.minHeight, limits.maxHeight)
+  )
+    throw new Error("Invalid live view page size.");
+  return { width: value.width, height: value.height };
+}
+
+function isWholeNumberWithin(value: unknown, min: number, max: number): value is number {
+  return isNumber(value) && Number.isInteger(value) && value >= min && value <= max;
+}
+
 export function parseBrowserBounds(value: unknown): BrowserBounds {
   return parseBounds(value);
 }
@@ -119,6 +147,11 @@ export function parseLocalSignIn(value: unknown): BrowserLocalSignInInput {
   const url = requireString(value.url, "url", INPUT_LIMITS.browserUrl);
   if (!/^https?:\/\//i.test(url)) throw new Error(sourceText("error.backend.browserUrlProtocol"));
   return { tabId: requireString(value.tabId, "tabId"), url };
+}
+
+export function parseBrowserLiveViewFiles(value: unknown): BrowserLiveViewFilesInput {
+  if (!isObject(value)) throw new Error("Invalid browser live view files.");
+  return { id: requireString(value.id, "file chooser id"), files: parseAttachmentData(value.files) };
 }
 
 export function parseLocalSignInFinish(value: unknown): BrowserLocalSignInFinish {

@@ -4,6 +4,7 @@ import type { messages as source } from "../../en/status/agent";
 export const messages = {
   "status.agent.followUpsFailedTitle": "แก้การตรวจสอบของ {pull}",
   "status.agent.followUpsFailedReason": "การตรวจสอบ GitHub สำหรับคอมมิตล่าสุดล้มเหลว",
+  "status.agent.followUpsMeetingReason": "กับ {people}",
   "status.agent.mcpSignInPage": "{name} ขอให้คุณลงชื่อเข้าใช้ที่ `{address}` [ลงชื่อเข้าใช้]({url}) แล้วเลือก “ดำเนินการต่อ”",
   "status.agent.mcpSignInPageDoneDetail": "เอเจนต์จะลองส่งคำขออีกครั้ง",
   "status.agent.mcpSignInPageDecline": "ไม่ลงชื่อเข้าใช้",
@@ -28,6 +29,8 @@ export const messages = {
   "status.agent.modelSwitchedForLimit": "ถึงขีดจำกัดการใช้งานแล้ว สลับไปใช้ {model}",
   "status.agent.modelSwitchedForLimitStartedWork":
     "ถึงขีดจำกัดการใช้งานหลังจากเริ่มงานแล้ว จึงทำงานต่อด้วย {model} ซึ่งเป็นโมเดลแรกที่ใช้ได้ในลำดับโมเดลสำรอง",
+  "status.agent.modelSwitchedForLowUsage": "{previous} เหลือการใช้งาน {percent}% หรือน้อยกว่า สลับไปใช้ {model}",
+  "status.agent.modelReturnedWithoutBackup": "ไม่มีโมเดลสำรองที่พร้อมใช้ สลับกลับไปใช้ {model}",
   "status.agent.modelReturnedAfterLimit": "ขีดจำกัดการใช้งานสิ้นสุดแล้ว สลับกลับไปใช้ {model}",
   "status.agent.modelTriedAfterLimit": "สลับกลับไปใช้ {model} เพื่อลองอีกครั้ง ผู้ให้บริการไม่ได้แสดงว่าขีดจำกัดการใช้งานสิ้นสุดแล้วหรือไม่",
   "status.agent.routineSkippedRunOpen": "ข้าม: การรันครั้งก่อนยังไม่เสร็จ",
@@ -38,7 +41,9 @@ export const messages = {
   "status.agent.routineSkippedRunWaitsComputer": "ข้าม: การรันครั้งก่อนรอทรัพยากรว่างบนคอมพิวเตอร์ที่รัน OpenBot",
   "status.agent.routineSkippedRunWaitsProvider": "ข้าม: การรันครั้งก่อนรอให้ผู้ให้บริการเริ่มทำงาน",
   "status.agent.routineSkippedUsageLimit": "ข้าม: ถึงขีดจำกัดการใช้งานแล้ว",
+  "status.agent.routineSkippedNotRunning": "ข้าม: OpenBot ไม่ได้ทำงานอยู่",
   "status.agent.modelSwitchedForError": "ผู้ให้บริการเกิดข้อผิดพลาด สลับไปใช้ {model}",
+  "status.agent.modelSwitchedForNoAnswer": "{previous} จบรอบโดยไม่มีคำตอบ สลับไปใช้ {model}",
   "status.agent.modelSwitchedForSpentBalance":
     "{previous} ไม่มีเครดิตเหลือ สลับไปใช้ {model} หากต้องการใช้อีกครั้ง ให้เติมเครดิตแล้วเลือกโมเดลนั้น",
   "status.agent.modelSwitchedForNoLicense":
@@ -70,8 +75,11 @@ export const messages = {
   "status.agent.screenCaptureDisplay": "จับภาพจอแสดงผล {name} และส่งภาพไปยังโมเดลของเอเจนต์",
   "status.agent.screenCaptureWindow": "จับภาพหน้าต่าง {name} และส่งภาพไปยังโมเดลของเอเจนต์",
   "status.agent.screenCaptureRegion": "จับภาพพื้นที่หน้าจอที่ {x}, {y} ขนาด {width} × {height} จุด และส่งภาพไปยังโมเดลของเอเจนต์",
-  "status.agent.vaultCardFill":
-    "กรอกบัตรที่บันทึกไว้ {card} บน {site} หลังจากคุณอนุมัติ เอเจนต์จะกรอกบัตรนี้บนเว็บไซต์นี้ได้โดยไม่ต้องขออนุมัติ นำเว็บไซต์ออกได้ที่ การตั้งค่าเซิร์ฟเวอร์ > ห้องนิรภัย",
+  "status.agent.vaultCardPayment":
+    "จ่าย {amount} ให้ {site} ด้วยบัตรที่บันทึกไว้ {card}: {item} หลังจากคุณอนุมัติ เอเจนต์จะใช้บัตรนี้บนเว็บไซต์นี้ได้ภายในขีดจำกัดของบัตร นำเว็บไซต์ออกได้ที่ การตั้งค่าเซิร์ฟเวอร์ > ห้องนิรภัย",
+  "status.agent.vaultCardFillNoAmount":
+    "กรอกบัตรที่บันทึกไว้ {card} บน {site} หน้านี้ไม่แสดงจำนวนเงิน หลังจากคุณอนุมัติ เอเจนต์จะใช้บัตรนี้บนเว็บไซต์นี้ได้ภายในขีดจำกัดของบัตร นำเว็บไซต์ออกได้ที่ การตั้งค่าเซิร์ฟเวอร์ > ห้องนิรภัย",
+  "status.agent.vaultCardUsed": "กรอกบัตร {card} บน {site} สำหรับ {amount} แล้ว: {item}",
   "status.agent.solveSecurityCheck":
     "อนุญาตให้เอเจนต์นี้แก้การตรวจสอบความปลอดภัย (CAPTCHA) ของ {site} เมื่อคุณอนุมัติแล้ว เอเจนต์จะทำเช่นนี้ในงานและงานประจำครั้งต่อไปด้วย หากต้องการหยุด ให้ลบความจำของ {site} ในการตั้งค่าเอเจนต์ ปฏิเสธเพื่อแก้การตรวจสอบนี้ด้วยตัวเอง",
   "status.agent.reportProblem": "รายงานนี้จะกลายเป็น GitHub issue สาธารณะ พร้อมเวอร์ชันแอปและข้อมูลระบบของคุณ โดยไม่แสดงชื่อของคุณ",
@@ -80,6 +88,10 @@ export const messages = {
   "status.agent.sendIdea": "ไอเดียนี้จะกลายเป็น GitHub issue สาธารณะ โดยไม่แสดงชื่อของคุณ",
   "status.agent.feedbackRecentErrors": "ข้อผิดพลาดล่าสุดในแชท:",
   "status.agent.feedbackSameAs": "เพิ่มลงใน issue #{issue}",
+  "status.agent.feedbackKnown": "ส่งถึงทีม OpenBot แล้ว: {title}\nมีการรายงานแล้ว",
+  "status.agent.feedbackKnownIssue": "ส่งถึงทีม OpenBot แล้ว: {title}\nติดตามอยู่แล้วในปัญหา #{issue}",
+  "status.agent.feedbackDone": "ส่งถึงทีม OpenBot แล้ว: {title}\nเสร็จแล้ว",
+  "status.agent.feedbackDoneVersion": "ส่งถึงทีม OpenBot แล้ว: {title}\nเสร็จแล้วใน OpenBot {version}",
   "status.agent.feedbackSent": "ส่งถึงทีม OpenBot แล้ว: {title}",
   "status.agent.feedbackWithdrawn": "นำออกจาก GitHub แล้ว: {title}",
   "status.agent.feedbackWithdrawCommand": "นำรายงาน #{issue} ออกจาก GitHub",
@@ -103,6 +115,10 @@ export const messages = {
   "status.agent.feedbackSending": "กำลังส่งความคิดเห็นของคุณถึงทีม OpenBot…",
   "status.agent.workflowDelete": "ลบเวิร์กโฟลว์ {title} พร้อมการรันและเวอร์ชันทั้งหมด ขั้นตอนที่เปิดอยู่จะหยุด",
   "status.agent.deleteAgents": "ลบ {agents} พร้อมแชทและไฟล์ทั้งหมด ย้อนกลับไม่ได้",
+  "status.agent.deleteAgentsWithProviderHistory":
+    "ลบ {agents} พร้อมแชท ไฟล์ และประวัติของผู้ให้บริการ Codex จะเก็บแชทไว้ในคลังเท่านั้น และประวัติบางส่วนของผู้ให้บริการอาจยังอยู่ ย้อนกลับไม่ได้",
+  "status.agent.skillReplaceEdits": "แทนที่สกิล {skill} ด้วย v{version} ไหม การแก้ไขของคุณใน {files} จะหายไป",
+  "status.agent.skillRemoveEdits": "นำสกิล {skill} ออกไหม การแก้ไขของคุณใน {files} จะหายไป",
   "status.agent.vaultCardFillFrames": "ช่องข้อมูลบัตรอยู่ในเฟรมจาก {origins}",
   "status.agent.linkCardFill":
     "กรอกบัตร Link แบบใช้ครั้งเดียว {card} บน {site} คุณอนุมัติการชำระเงินนี้ใน Link สำหรับ {merchant} แล้ว",
@@ -124,6 +140,19 @@ export const messages = {
   "status.agent.nearSummaryUnfreeze": "เอเจนต์ชำระเงินจากกระเป๋าเงินนี้ได้อีกครั้ง ภายใต้กฎของคุณ",
   "status.agent.screenCaptureProgress": "กำลังขอจับภาพหน้าจอ…",
   "status.agent.screenCaptureReviewing": "กำลังตรวจสอบภาพหน้าจอ…",
+  "status.agent.meetSearchNotConnected":
+    "ค้นหาเว็บไม่ได้ การค้นหาเว็บระหว่างการโทรต้องใช้ ChatGPT เชื่อมต่อหรือเปิดใช้ใน การตั้งค่าเซิร์ฟเวอร์ → ผู้ให้บริการ",
+  "status.agent.meetSearchUsageLimit": "ค้นหาเว็บไม่ได้ บัญชี ChatGPT ถึงขีดจำกัดการใช้งานแล้ว ขออีกครั้งหลังจากขีดจำกัดรีเซ็ต",
+  "status.agent.meetSearchBusy": "ค้นหาเว็บไม่ได้ มีการค้นหาทำงานอยู่มากเกินไป ขออีกครั้งในอีกหนึ่งนาที",
+  "status.agent.meetSearchFailed":
+    "การค้นหาเว็บไม่เสร็จสิ้น ขออีกครั้ง หากยังไม่สำเร็จ ให้ตรวจสอบ ChatGPT ใน การตั้งค่าเซิร์ฟเวอร์ → ผู้ให้บริการ",
+  "status.agent.meetStepCamera": "กำลังเตรียมกล้องอวตาร",
+  "status.agent.meetStepOpen": "กำลังเปิดการประชุม",
+  "status.agent.meetStepName": "กำลังป้อนชื่อผู้เข้าร่วม {guest}",
+  "status.agent.meetStepRequest": "กำลังขอเข้าร่วม Google Meet ในชื่อ {guest}",
+  "status.agent.meetNotStarted": "การโทร Google Meet ไม่ได้เริ่มต้น ลองอีกครั้งในอีกไม่กี่นาที",
+  "status.agent.meetStoppedAt": "Google Meet หยุดที่ขั้นตอนนี้: {detail}",
+  "status.agent.meetStoppedWaiting": "Google Meet หยุดขณะที่ {guest} รอเข้าร่วม",
   "status.agent.browserOpening": "กำลังเปิดหน้าเว็บ…",
   "status.agent.browserReading": "กำลังอ่านหน้าเว็บ…",
   "status.agent.browserClicking": "กำลังคลิกบนหน้าเว็บ…",
@@ -138,6 +167,7 @@ export const messages = {
   "status.agent.skillUsing": "กำลังใช้สกิล {name}…",
   "status.agent.backdropSetting": "กำลังเปลี่ยนพื้นหลัง…",
   "status.agent.dashboardUpdating": "กำลังอัปเดตแดชบอร์ด…",
+  "status.agent.followUpsUpdating": "กำลังตรวจสอบโหมดเชิงรุก…",
   "status.agent.widgetUpdating": "กำลังอัปเดตวิดเจ็ตหน้าจอโฮม…",
   "status.agent.skillReading": "กำลังอ่านสกิล…",
   "status.agent.toolStepFailed": "ขั้นตอนของเครื่องมือล้มเหลว กำลังตรวจสอบผลลัพธ์และตัดสินใจว่าจะลองอะไรต่อ…",
@@ -180,7 +210,9 @@ export const messages = {
   "status.agent.mcpServerRemove": "นำเซิร์ฟเวอร์ MCP {name} และการลงชื่อเข้าใช้ออกจากเอเจนต์ทุกตัวบนเซิร์ฟเวอร์นี้",
   "status.agent.mcpToolCall": "รันเครื่องมือ {tool} ของเซิร์ฟเวอร์ MCP {name}",
   "status.agent.mcpSignInRequested": "เซิร์ฟเวอร์ MCP {name} ต้องลงชื่อเข้าใช้ ลงชื่อเข้าใช้ได้ที่ มาร์เก็ตเพลส, แอป, {name}",
+  "status.agent.teammateAnswered": "{name} ตอบคำถามนี้แล้ว",
   "status.agent.uiBlockClosedByMessage": "ปิดเนื่องจากมีข้อความใหม่",
+  "status.agent.emailClosedByMessage": "ยังไม่ได้ส่งอีเมล ปิดเนื่องจากมีข้อความใหม่",
   "status.agent.vaultAdded": "บันทึกในห้องนิรภัยแล้ว: {name}",
   "status.agent.vaultUpdated": "เปลี่ยนในห้องนิรภัยแล้ว: {name}",
   "status.agent.vaultDeleted": "ลบออกจากห้องนิรภัยแล้ว: {name}",
@@ -226,6 +258,9 @@ export const messages = {
   "status.agent.compactionContinues": "การเชื่อมต่อหยุดระหว่างที่เอเจนต์บีบอัดบริบท เอเจนต์กำลังทำต่อ",
   "status.agent.providerExitContinues": "เอเจนต์หยุดก่อนตอบเสร็จ เอเจนต์กำลังทำต่อ",
   "status.agent.branchTitle": "แชทที่แยกสาขา",
+  "status.agent.archiveThreads.title": { other: "เก็บถาวรเธรดที่เสร็จแล้ว {count} เธรดไหม" },
+  "status.agent.archiveThreads.archive": "เก็บถาวร",
+  "status.agent.archiveThreads.stillOpen": "ยังเปิดอยู่เพราะกำลังถูกใช้งานอีกครั้ง: {threads}",
   "status.agent.gmailSend.title": "ส่งอีเมลนี้หรือไม่",
   "status.agent.gmailSend.from": "จาก",
   "status.agent.gmailSend.to": "ถึง",

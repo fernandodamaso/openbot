@@ -90,8 +90,6 @@ export const messages = {
     "Le renouvellement automatique reprendra pour ce serveur. Ses agents, conversations et fichiers sont conservés.",
   "billing.lifecycle.dataStays": "Le renouvellement est désactivé. Vos données sont conservées à la fin de l’offre.",
   "billing.lifecycle.deleteServer": "Supprimer le serveur…",
-  "billing.lifecycle.plansDescription":
-    "Gérez chaque serveur séparément. Annuler le renouvellement conserve ses données.",
   "billing.lifecycle.actions": "Actions pour {name}",
   "billing.lifecycle.serverLabel": "Serveur",
   "billing.lifecycle.renewalLabel": "Prochain renouvellement",
@@ -114,8 +112,6 @@ export const messages = {
   "billing.lifecycle.deleteTitle": "Supprimer {name} ?",
   "billing.lifecycle.saving": "Enregistrement…",
   "billing.lifecycle.failed": "La modification n’a pas pu être confirmée. Actualisez la facturation et réessayez.",
-  "billing.lifecycle.label": "Aperçu de conception · Actions fictives uniquement",
-  "billing.lifecycle.reset": "Réinitialiser l’aperçu",
   "billing.license.title": "Licence",
   "billing.license.description": "Pour le travail en entreprise. Elle n’inclut pas de serveur.",
   "billing.license.loadFailed": "Impossible de charger la licence.",
@@ -287,6 +283,13 @@ export const messages = {
   "billing.license.invite.description":
     "Cette invitation ajoute 1 utilisateur à votre licence : {price} de plus par mois.",
   "billing.license.invite.confirm": "Ajouter et inviter",
+  "billing.license.invite.linkDescription":
+    "Pour qu'une nouvelle personne rejoigne avec ce lien, ajoutez 1 utilisateur à votre licence : {price} de plus par mois.",
+  "billing.license.invite.linkOneUser":
+    "Votre licence est prévue pour 1 utilisateur. Pour qu'une nouvelle personne rejoigne avec ce lien, passez à Team pour {users} utilisateurs : {price} de plus par mois.",
+  "billing.license.invite.linkNote":
+    "Les personnes qui utilisent déjà vos serveurs peuvent rejoindre avec le lien sans frais en plus. Tant que votre licence est pleine, une nouvelle personne ne peut pas rejoindre avec.",
+  "billing.license.invite.linkOnly": "Créer le lien seul",
   "billing.license.invite.oneUser":
     "Votre licence est prévue pour 1 utilisateur. Cette invitation la fait passer à Team pour {users} utilisateurs : {price} de plus par mois.",
   "billing.license.invite.confirmTeam": "Passer à Team et inviter",
@@ -309,6 +312,9 @@ export const messages = {
   "billing.details.businessMissing": "Saisissez le nom de l’entreprise et l’adresse.",
   "billing.details.countryMissing": "Choisissez votre pays de facturation.",
   "billing.details.saveFailed": "Impossible d’enregistrer les informations de facturation",
+  "billing.countryPrompt.title": "Avant de payer",
+  "billing.countryPrompt.description":
+    "Sélectionnez votre pays de facturation. OpenBot en a besoin pour calculer la TVA de ce paiement.",
   "billing.credits.noTarget": "Aucun résultat pour « {query} »",
   "billing.credits.yours": "Compte personnel",
   "billing.credits.role.owner": "Propriétaire",

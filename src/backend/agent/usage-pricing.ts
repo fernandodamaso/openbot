@@ -168,6 +168,24 @@ function priceOf(provider: string, model: string): Price | undefined {
   return PRICES[`${provider}:${ANTIGRAVITY_PRICED_AS[base] ?? base}`];
 }
 
+const DEEPSEEK_PEAK_WEEKDAYS: readonly number[] = [1, 2, 3, 4, 5];
+const DEEPSEEK_PEAK_UTC_HOURS = [
+  { from: 1, to: 4 },
+  { from: 6, to: 10 },
+];
+const DEEPSEEK_OFF_PEAK_SHARE = 0.5;
+
+export function billedShareOfReportedCost(provider: string, occurredAt: string) {
+  if (provider !== "deepseek") return 1;
+  const at = new Date(occurredAt);
+  if (Number.isNaN(at.getTime())) return 1;
+  const hour = at.getUTCHours();
+  const peak =
+    DEEPSEEK_PEAK_WEEKDAYS.includes(at.getUTCDay()) &&
+    DEEPSEEK_PEAK_UTC_HOURS.some(({ from, to }) => hour >= from && hour < to);
+  return peak ? 1 : DEEPSEEK_OFF_PEAK_SHARE;
+}
+
 export function inputPrice(provider: string, model: string): number | null {
   return priceOf(provider, model)?.short.input ?? null;
 }

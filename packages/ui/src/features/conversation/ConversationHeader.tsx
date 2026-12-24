@@ -1,5 +1,9 @@
+<<<<<<< HEAD
 import type { AvatarMood } from "@openbot/brand/bloub-avatar-motion";
 import { Badge, Button, badgeVariants, Clock3, Lock, Popover } from "@openbot/ui";
+=======
+import { Badge, Button, badgeVariants, Clock3, Lock, Popover, Spinner } from "@openbot/ui";
+>>>>>>> v0.96.2
 import { ProviderModelPicker } from "@openbot/ui/components/ProviderModelPicker";
 import type { AgentProfile } from "@openbot/ui/data";
 import { AgentAvatar } from "@openbot/ui/features/agents/AgentAvatar";
@@ -18,6 +22,7 @@ export interface ConversationHeaderProps {
   title?: JSX.Element | undefined;
   modelPicker: ComponentProps<typeof ProviderModelPicker>;
   pendingModel?: ConversationHeaderPendingModel | undefined;
+  switchingModel?: boolean | undefined;
   onSettingsIntent: () => void;
   onOpenSettings: () => void;
   onOpenChat?: (() => void) | undefined;
@@ -203,6 +208,12 @@ export function ConversationHeader(props: ConversationHeaderProps) {
         {props.threads}
       </div>
       <div class="conversation-header-actions no-drag">
+        <Show when={props.agent && props.switchingModel}>
+          <Badge variant="info-light" class="conversation-model-pending" role="status">
+            <Spinner size="sm" />
+            {t("conversation.header.modelSwitching")}
+          </Badge>
+        </Show>
         <Show when={props.agent && props.pendingModel}>
           {(change) => (
             <Show when={change().waitsForThreads} fallback={<PendingModelBadge change={change()} />}>
@@ -234,7 +245,7 @@ export function ConversationHeader(props: ConversationHeaderProps) {
         </Show>
         <Show when={props.pinnedMessages}>{(pins) => <PinnedMessages {...pins()} />}</Show>
       </div>
-      <Show when={props.agent && titleTab() !== undefined}>
+      <Show when={(props.agent || props.title) && titleTab() !== undefined}>
         <TabShape
           selected='.conversation-title[data-tab][data-selected], .agent-threads-tab[aria-selected="true"], .agent-threads-switcher'
           sized=".conversation-title, .agent-threads-tabs, .agent-threads-tab, .agent-threads-switcher"

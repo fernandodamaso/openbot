@@ -2,7 +2,6 @@ import type { PartialTranslation } from "../../../message";
 import type { messages as source } from "../../en/mobile/app";
 
 export const messages = {
-  "mobile.app.route.scanQrCode": "QR 코드 스캔",
   "mobile.app.route.actionsNeeded": "필요한 작업",
   "mobile.app.route.newChannel": "새 채널",
   "mobile.app.route.createAgent": "에이전트 만들기",

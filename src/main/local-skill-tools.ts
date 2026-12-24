@@ -91,6 +91,7 @@ export function localSkillTools(skills: SkillMarketplaceService): LocalSkillTool
         toToolOperationFailed,
         explainLostSkill(input.callerId, input.agentId, input.skillId),
       ),
+    edits: (input) => skills.localEdits(input).pipe(toToolOperationFailed),
     listInstalled: (agentId) =>
       skills.listInstalled(agentId).pipe(Effect.tap(keepSkillIdsReadable), toToolOperationFailed),
     setEnabled: (input) =>

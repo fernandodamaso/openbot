@@ -2,12 +2,9 @@ import type { PartialTranslation } from "../../message";
 import type { messages as source } from "../en/dialog";
 
 export const messages = {
-  "dialog.chooseSiteDirectory": "Pilih direktori situs statis",
   "dialog.chooseAgentFolder": "Pilih folder untuk {agent}",
   "dialog.chooseChannelFolder": "Pilih folder untuk {channel}",
   "dialog.chooseAgentExclusion": "Pilih folder yang tidak boleh diubah {agent}",
-  "dialog.chooseSkill": "Pilih folder keahlian atau ZIP",
-  "dialog.filter.skillPackages": "Paket keahlian",
   "dialog.filter.images": "Gambar",
   "dialog.filter.supportedFiles": "File yang didukung",
   "dialog.filter.attachment": "Lampiran",

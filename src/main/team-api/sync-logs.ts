@@ -85,30 +85,16 @@ export function teamSyncLogs(sources: TeamSyncLogSources): SyncHostLog<TeamSyncV
 export function channelWaitsMark(sources: TeamSyncLogSources, channelId: string): string | null {
   const database = sources.database();
   if (!database) return null;
-  const hash = createHash("sha256");
+  const channels = sources.channels();
+  const revision = channels?.store.workRevision(channelId) ?? null;
+  if (revision === null) return null;
   const channel = databaseRow(
     cachedStatement(
       database.connection,
       "SELECT json_extract(channel_json, '$.name') AS name FROM projection_channels WHERE channel_id = ?",
     ).get(channelId),
   );
-  hash.update((channel && optionalStringColumn(channel, "name")) ?? "").update("\0");
-  for (const row of databaseRows(
-    cachedStatement(
-      database.connection,
-      "SELECT task_json FROM projection_channel_tasks WHERE channel_id = ? ORDER BY rowid",
-    ).all(channelId),
-  ))
-    hash.update(requiredStringColumn(row, "task_json")).update("\n");
-  hash.update("\0");
-  for (const row of databaseRows(
-    cachedStatement(
-      database.connection,
-      "SELECT assignment_json FROM projection_channel_assignments WHERE channel_id = ? ORDER BY rowid",
-    ).all(channelId),
-  ))
-    hash.update(requiredStringColumn(row, "assignment_json")).update("\n");
-  return hash.digest("hex");
+  return `${revision}:${(channel && optionalStringColumn(channel, "name")) ?? ""}`;
 }
 
 export function teamSyncPageMetas(sources: TeamSyncLogSources): SyncHostCollection<TeamSyncViewer>[] {
@@ -364,12 +350,12 @@ function channelMessagesLog(sources: TeamSyncLogSources): SyncHostLog<TeamSyncVi
     before: number | undefined,
     limit: number,
   ): SyncLogPage => {
-    const page = channels.store.pageWithoutExtent(channelId, before, Math.min(limit, CHANNEL_PAGE_LIMIT));
+    const page = channels.store.pageWithoutTasks(channelId, before, Math.min(limit, CHANNEL_PAGE_LIMIT));
     const messages = page.messages.filter((item) =>
       shownChannelMessage(item, viewer.hiddenAgentIds, viewer.capabilities),
     );
     return {
-      rows: channelRows(sources, viewer, { ...page, channel: peerChannel(page.channel), messages }),
+      rows: channelRows(sources, viewer, { ...page, tasks: [], channel: peerChannel(page.channel), messages }),
       olderCursor: page.olderCursor === null ? null : String(page.olderCursor),
     };
   };

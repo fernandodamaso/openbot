@@ -30,6 +30,7 @@ export const messages = {
   "server.connection.panelsFailed": "تعذّر تحميل بعض لوحات مساحة العمل. أعد المحاولة.",
   "server.connection.retry": "إعادة المحاولة",
   "server.connection.manage": "فتح الإعدادات",
+  "server.connection.switchAccount": "تبديل الحساب",
   "server.connection.restored": "تمت استعادة الاتصال بـ {name}",
   "server.connection.details": "التفاصيل",
 
@@ -406,6 +407,10 @@ export const messages = {
   "server.settings.experimentalCrm": "CRM",
   "server.settings.experimentalCrmDescription":
     "اعرض صفحة CRM للمالكين والمسؤولين، واسمح للوكلاء بقراءة CRM، وزامن Stripe. عند إيقافه تبقى البيانات.",
+  "server.settings.appStudio": "App Studio",
+  "server.settings.appStudioDescription":
+    "اعرض App Studio لجميع أعضاء هذا الخادم. يمكنهم صنع التطبيقات عبر الدردشة. عند إيقافه تبقى التطبيقات. يرى الأعضاء على أجهزة الكمبيوتر الأخرى التغيير عندما يتصلون مرة أخرى.",
+  "server.settings.appStudioLoadFailed": "تعذر تحميل إعداد App Studio لهذا الخادم.",
   "server.settings.backgroundCompaction": "الضغط في الخلفية",
   "server.settings.backgroundCompactionDescription":
     "يُعِدّ وكلاء Claude وPi الضغط أثناء عملهم، فلا تنتظره المحادثة الطويلة. كل ضغط مُعَدّ هو استدعاء إضافي للنموذج.",
@@ -568,6 +573,9 @@ export const messages = {
     other: "كل {count} دور",
   },
   "server.settings.memoryReviewLoadFailed": "تعذّر تحميل إعداد مراجعة الذاكرة.",
+  "server.settings.skillLimit": "المهارات لكل وكيل",
+  "server.settings.skillLimitDescription": "عدد المهارات التي يمكن أن يمتلكها كل وكيل على هذا الخادم.",
+  "server.settings.skillLimitLoadFailed": "تعذّر تحميل حد المهارات لهذا الخادم.",
   "server.settings.skillLearning": "تعلّم المهارات",
   "server.settings.skillLearningDescription": "هل يحفظ الوكلاء على هذا الخادم ما يتعلمونه كمهارات.",
   "server.settings.skillLearningAutomatic": "تلقائي",
@@ -602,6 +610,14 @@ export const messages = {
   "server.settings.hostKeyChanged": "آخر تغيير",
   "server.settings.hostKeyChangedDescription": "{date}. وقّع المفتاح السابق والمفتاح الجديد كلاهما على هذا التغيير.",
   "server.settings.hostKeyOwnerOnly": "يمكن للمالك فقط تغيير مفتاح الخادم.",
+  "server.settings.newServerTitle": "اجعل هذا خادمًا جديدًا",
+  "server.settings.newServerDescription":
+    "استخدم هذا عندما يكون هذا الحاسوب منسوخًا من حاسوب آخر، مثلًا باستخدام مساعد الترحيل، ولا يرى كل من الحاسوبين خادم الآخر.",
+  "server.settings.newServerAction": "خادم جديد",
+  "server.settings.newServerConfirmTitle": "هل تريد جعل هذا الحاسوب خادمًا جديدًا؟",
+  "server.settings.newServerConfirmDescription":
+    "يحصل هذا الحاسوب على هوية خادم جديدة. يبقى وكلاؤه ودردشاته وملفاته هنا. يبقى الخادم القديم على الحاسوب الآخر مع أعضائه ودعواته ورصيده ومواقعه المنشورة وروابط webhook وروابطه مع الخوادم الأخرى واتصالاته بـ Slack وDiscord وTelegram. على الخادم الجديد، ادعُ الأشخاص وانشر المواقع واربط الخوادم وتطبيقات الدردشة مرة أخرى.",
+  "server.settings.newServerDone": "أصبح هذا الحاسوب خادمًا جديدًا",
   "server.settings.removeTitle": "إزالة الخادم",
   "server.settings.removeDescription":
     "أزل هذا الخادم من خدمة الحساب لكل الأعضاء. استخدم هذا عندما لا يعود حاسوبه متاحًا.",
@@ -792,6 +808,23 @@ export const messages = {
     many: "بلغ هذا الخادم الحد الأقصى وهو {count} عضوًا. أزل عضوًا لدعوة شخص جديد.",
     other: "بلغ هذا الخادم الحد الأقصى وهو {count} عضو. أزل عضوًا لدعوة شخص جديد.",
   },
+  "server.invite.planFull": {
+    zero: "خطة هذا الخادم لا تسمح بأي أعضاء. لدعوة مزيد من الأشخاص، غيّر الخطة في الفوترة.",
+    one: "تسمح خطة هذا الخادم بعضو واحد، بمن في ذلك المالك. لدعوة مزيد من الأشخاص، غيّر الخطة في الفوترة.",
+    two: "تسمح خطة هذا الخادم بعضوين، بمن في ذلك المالك. لدعوة مزيد من الأشخاص، غيّر الخطة في الفوترة.",
+    few: "تسمح خطة هذا الخادم بـ {count} أعضاء، بمن في ذلك المالك. لدعوة مزيد من الأشخاص، غيّر الخطة في الفوترة.",
+    many: "تسمح خطة هذا الخادم بـ {count} عضوًا، بمن في ذلك المالك. لدعوة مزيد من الأشخاص، غيّر الخطة في الفوترة.",
+    other: "تسمح خطة هذا الخادم بـ {count} عضو، بمن في ذلك المالك. لدعوة مزيد من الأشخاص، غيّر الخطة في الفوترة.",
+  },
+  "server.invite.planFullAskOwner": {
+    zero: "خطة هذا الخادم لا تسمح بأي أعضاء. لدعوة مزيد من الأشخاص، اطلب من المالك تغيير الخطة.",
+    one: "تسمح خطة هذا الخادم بعضو واحد، بمن في ذلك المالك. لدعوة مزيد من الأشخاص، اطلب من المالك تغيير الخطة.",
+    two: "تسمح خطة هذا الخادم بعضوين، بمن في ذلك المالك. لدعوة مزيد من الأشخاص، اطلب من المالك تغيير الخطة.",
+    few: "تسمح خطة هذا الخادم بـ {count} أعضاء، بمن في ذلك المالك. لدعوة مزيد من الأشخاص، اطلب من المالك تغيير الخطة.",
+    many: "تسمح خطة هذا الخادم بـ {count} عضوًا، بمن في ذلك المالك. لدعوة مزيد من الأشخاص، اطلب من المالك تغيير الخطة.",
+    other: "تسمح خطة هذا الخادم بـ {count} عضو، بمن في ذلك المالك. لدعوة مزيد من الأشخاص، اطلب من المالك تغيير الخطة.",
+  },
+  "server.invite.planFullLicense": "لا يوجد مستخدم متاح في ترخيصك، لذا يضيف كل شخص جديد مستخدمًا واحدًا إلى ترخيصك أيضًا.",
   "server.invite.qrLabel": "رمز QR للدعوة",
   "server.invite.qrDescription": "امسح هذا الرمز في OpenBot Mobile للانضمام إلى هذا الخادم.",
   "server.invite.accepted": "تم قبول الدعوة",
@@ -935,6 +968,7 @@ export const messages = {
   "server.update.dialog.downloadPreparing": "جارٍ التحضير للتنزيل…",
   "server.update.dialog.downloadRunning": "{progress} · يواصل الوكلاء العمل.",
   "server.update.dialog.downloadDone": "تم التنزيل.",
+  "server.update.dialog.downloadFailed": "فشل التنزيل الأخير. إذا فشل مرة أخرى، فتواصل مع مسؤول المضيف.",
   "server.update.dialog.restartStep": "إعادة تشغيل {name}",
   "server.update.dialog.restartPending": "يفقد الأعضاء الاتصال لمدة دقيقة تقريبًا.",
   "server.update.dialog.restartWaiting": "بانتظار انتهاء {reasons}.",

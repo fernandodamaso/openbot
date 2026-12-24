@@ -80,6 +80,10 @@ export const messages = {
   "workflow.node.result.title": "Resultado",
   "workflow.node.result.copy": "Copiar resultado",
   "workflow.node.result.empty": "Sem saída",
+  "workflow.node.startWait.retry": "{provider} não iniciou. O OpenBot tentará de novo às {time}.",
+  "workflow.node.startWait.notReady":
+    "{provider} não está pronto. Esta etapa começa quando {provider} estiver pronto. Para verificar, abra Provedores no computador que executa o OpenBot.",
+  "workflow.node.result.inputShortened": "A entrada era longa demais. Esta etapa não a recebeu inteira.",
   "workflow.node.result.yes": "Sim",
   "workflow.node.result.no": "Não",
   "workflow.node.result.list": "Resultados",
@@ -112,6 +116,7 @@ export const messages = {
   "workflow.agent.run": "Executar etapa",
   "workflow.agent.task": "Tarefa",
   "workflow.agent.taskPlaceholder": "Diga ao agente o que fazer",
+  "workflow.agent.runInThread": "Executar em um tópico separado",
   "workflow.agent.pill": "Agente: {name}",
   "workflow.agent.choose": "Escolher agente",
   "workflow.agent.removed": "Agente removido",
@@ -399,7 +404,7 @@ export const messages = {
   "workflow.github.event.issue.closed": "Issue fechada",
   "workflow.github.event.issue.labeled": "Issue rotulada",
   "workflow.github.event.pr.opened": "Pull request aberto",
-  "workflow.github.event.pr.updated": "Novos commits",
+  "workflow.github.event.pr.updated": "Commits no pull request",
   "workflow.github.event.pr.reviewRequested": "Revisão solicitada",
   "workflow.github.event.pr.reviewSubmitted": "Revisão enviada",
   "workflow.github.event.pr.checksFailed": "Checks falharam",
@@ -425,6 +430,8 @@ export const messages = {
   "workflow.github.alert.missing": "O OpenBot não consegue ver {repository} no GitHub.",
   "workflow.github.alert.readOnly": "O OpenBot não pode alterar issues e pull requests em {repository}.",
   "workflow.github.alert.eventsOff": "O GitHub ainda não envia eventos de {repository}.",
+  "workflow.github.alert.notReceiving":
+    "O OpenBot não está recebendo eventos de {repository} agora. Novos eventos não iniciam execuções até ele se conectar de novo.",
   "workflow.github.alert.noEvent":
     "O gatilho não é um evento do GitHub. Escolha um repositório e use o número da entrada.",
   "workflow.github.alert.pullRequestOnly": "{action} funciona apenas em pull requests. O gatilho começa em issues.",

@@ -5,6 +5,9 @@ export const messages = {
   "mobile.channel.parallel.label": "Агентов одновременно",
   "mobile.channel.parallel.hint": "Сколько участников могут работать одновременно.",
   "mobile.channel.parallel.default": "{count} (по умолчанию)",
+  "mobile.channel.handoffs.label": "Передач на запрос",
+  "mobile.channel.handoffs.hint":
+    "Сколько раз участники могут передать работу друг другу, прежде чем задача остановится.",
   "mobile.channel.retry.when": "Агент не ответил",
   "mobile.channel.retry.wait": "Ждать меня",
   "mobile.channel.retry.backup": "Повторить до 3 раз, затем использовать резервную модель",

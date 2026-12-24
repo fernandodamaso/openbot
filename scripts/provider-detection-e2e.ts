@@ -3,8 +3,9 @@ import { chmod, mkdir, mkdtemp, readFile, rm, stat, utimes, writeFile } from "no
 import { createServer, type IncomingMessage, type Server } from "node:http";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import { isDiscoverModelsResult } from "@openbot/contracts/ipc";
+import { type AgentModelOption, isDiscoverModelsResult } from "@openbot/contracts/ipc";
 import { Effect } from "effect";
+import { creationModel, startingModel } from "../src/backend/agent/model-choice";
 import { runCauseEffect } from "../src/backend/effect-boundary";
 import { type CustomProviderCipher, CustomProviderStore } from "../src/main/custom-provider-store";
 import { probeModels } from "../src/main/model-server-probe";
@@ -31,12 +32,13 @@ interface FakeServer {
 interface ListedModel {
   id: string;
   object?: string;
-  modalities?: { input?: string[] | string };
+  modalities?: { input?: string[] | string; output?: string[] };
   limit?: { context?: number; output?: number };
   context_length?: number;
-  architecture?: { input_modalities: string[] };
+  architecture?: { input_modalities: string[]; output_modalities?: string[] };
   top_provider?: { max_completion_tokens: number };
   max_model_len?: number;
+  supports_image_input?: boolean | string;
 }
 
 async function fakeServer(models: (string | ListedModel)[], redirectTo?: string): Promise<FakeServer> {
@@ -65,8 +67,62 @@ async function fakeServer(models: (string | ListedModel)[], redirectTo?: string)
   };
 }
 
+async function fakeOllama(
+  listed: ListedModel[],
+  capabilities: Record<string, string[] | null>,
+  hangingModels: readonly string[] = [],
+): Promise<FakeServer> {
+  const seen: Seen[] = [];
+  const server: Server = createServer((request: IncomingMessage, response) => {
+    seen.push({ path: request.url ?? "", authorization: request.headers.authorization ?? null, team: null });
+    if (request.url === "/v1/models") {
+      response.writeHead(200, { "content-type": "application/json" });
+      response.end(JSON.stringify({ object: "list", data: listed }));
+      return;
+    }
+    if (request.url === "/api/version") {
+      response.writeHead(200, { "content-type": "application/json" });
+      response.end(JSON.stringify({ version: "0.12.0" }));
+      return;
+    }
+    if (request.url === "/api/show" && request.method === "POST") {
+      let body = "";
+      request.on("data", (chunk: Buffer) => {
+        body += chunk.toString("utf8");
+      });
+      request.on("end", () => {
+        const asked = String(JSON.parse(body).model);
+        if (hangingModels.includes(asked)) return;
+        const found = Object.hasOwn(capabilities, asked) ? capabilities[asked] : undefined;
+        if (found === undefined) {
+          response.writeHead(404, { "content-type": "application/json" }).end('{"error":"model not found"}');
+          return;
+        }
+        response.writeHead(200, { "content-type": "application/json" });
+        response.end(JSON.stringify(found === null ? { modelfile: "" } : { capabilities: found }));
+      });
+      return;
+    }
+    response.writeHead(404).end();
+  });
+  await new Promise<void>((done) => server.listen(0, "127.0.0.1", done));
+  const address = server.address();
+  assert.ok(address && typeof address === "object", "The fake Ollama server listens on a port.");
+  return {
+    baseUrl: `http://127.0.0.1:${address.port}/v1`,
+    seen,
+    close: () =>
+      new Promise((done) => {
+        server.closeAllConnections();
+        server.close(() => done());
+      }),
+  };
+}
+
 interface Report {
   passed: boolean;
+  ollamaInputs?: unknown;
+  ollamaShowHangMs?: number;
   scan?: {
     servers: { id: string; baseUrl: string; models: number }[];
     redirectFollowed: boolean;
@@ -86,6 +142,7 @@ interface Report {
   headers?: Record<string, boolean>;
   disabled?: { requestsSent: number; savedAcrossRestart: boolean };
   catalog?: unknown[];
+  firstModels?: Record<string, string | undefined>;
 }
 
 const cipher: CustomProviderCipher = {
@@ -104,6 +161,8 @@ try {
   const other = await fakeServer(["other-model"]);
   const redirecting = await fakeServer([], primary.baseUrl);
   const catalog = await fakeServer([
+    { id: "gateway-speaker", modalities: { output: ["audio"] } },
+    { id: "router-vectors", architecture: { input_modalities: ["text"], output_modalities: ["embeddings"] } },
     {
       id: "gateway-vision",
       modalities: { input: ["text", "image", "pdf"] },
@@ -125,6 +184,11 @@ try {
     { id: "vllm-model", object: "model", max_model_len: 32_768 },
     { id: "text-only", modalities: { input: ["text"] } },
     { id: "odd-model", context_length: 12, limit: { output: 4_096 }, modalities: { input: "image" } },
+    { id: "flag-vision", context_length: 262_144, supports_image_input: true },
+    { id: "flag-text", context_length: 131_072, supports_image_input: false },
+    { id: "flag-under-list", modalities: { input: ["text", "pdf"] }, supports_image_input: true },
+    { id: "flag-over-odd-list", modalities: { input: "text" }, supports_image_input: true },
+    { id: "odd-flag", supports_image_input: "true" },
     "bare-model",
   ]);
   servers.push(primary, other, redirecting, catalog);
@@ -164,8 +228,15 @@ try {
     ["llama-3.1-8b", "qwen2.5-coder"],
   );
   assert.ok(!found.some((server) => server.baseUrl === redirecting.baseUrl), "A redirect is not a server.");
-  assert.equal(primary.seen.length, 1, "The redirect target gets only the direct request.");
-  assert.equal(primary.seen[0]?.authorization, null, "A scan sends no key.");
+  assert.deepEqual(
+    primary.seen.map((entry) => entry.path),
+    ["/v1/models", "/api/version"],
+    "The redirect target gets only the direct requests.",
+  );
+  assert.ok(
+    primary.seen.every((entry) => entry.authorization === null),
+    "A scan sends no key.",
+  );
   const agents = await Effect.runPromise(detection.scanAgents());
   const goose = agents.find((agent) => agent.command === join(agentFolder, "goose"));
   assert.ok(goose, "The agent in the listed folder is found.");
@@ -318,8 +389,42 @@ try {
     { id: "vllm-model", contextWindow: 32_768 },
     { id: "text-only", inputs: [] },
     { id: "odd-model" },
+    { id: "flag-vision", inputs: ["image"], contextWindow: 262_144 },
+    { id: "flag-text", inputs: [], contextWindow: 131_072 },
+    { id: "flag-under-list", inputs: ["pdf"] },
+    { id: "flag-over-odd-list", inputs: ["image"] },
+    { id: "odd-flag" },
     { id: "bare-model" },
+    { id: "gateway-speaker" },
+    { id: "router-vectors", inputs: [] },
   ]);
+
+  const option = (id: string): AgentModelOption => ({
+    provider: "opencode",
+    id,
+    name: id,
+    description: "",
+    defaultReasoningEffort: "medium",
+    supportedReasoningEfforts: ["medium"],
+  });
+  const relayModels = ["speech-relay/byteplus-asr", "speech-relay/openai/whisper-1", "speech-relay/gpt-6-astra"].map(
+    option,
+  );
+  const speechOnly = relayModels.slice(0, 2);
+  const automatic = { provider: "opencode", model: null } as const;
+  report.firstModels = {
+    automatic: startingModel("opencode", relayModels, automatic)?.id,
+    providerOnly: creationModel({ provider: "opencode" }, relayModels)?.model.id,
+    savedByHand: startingModel("opencode", relayModels, { provider: "opencode", model: "speech-relay/byteplus-asr" })
+      ?.id,
+    speechOnly: startingModel("opencode", speechOnly, automatic)?.id,
+  };
+  assert.deepEqual(report.firstModels, {
+    automatic: "speech-relay/gpt-6-astra",
+    providerOnly: "speech-relay/gpt-6-astra",
+    savedByHand: "speech-relay/byteplus-asr",
+    speechOnly: "speech-relay/byteplus-asr",
+  });
 
   const cache = join(root, "cache");
   const copy = join(cache, "opencode", "models.json");
@@ -382,6 +487,58 @@ try {
     { id: "unknown-model" },
     { id: "local/big-model", contextWindow: 32_768 },
   ]);
+
+  const ollama = await fakeOllama(
+    [
+      { id: "gpt-oss:latest", object: "model" },
+      { id: "llava:latest", object: "model" },
+      { id: "old-model:latest", object: "model" },
+      { id: "missing:latest", object: "model" },
+      { id: "listed-text:latest", modalities: { input: ["text"] } },
+    ],
+    {
+      "gpt-oss:latest": ["completion", "tools", "thinking"],
+      "llava:latest": ["completion", "vision"],
+      "old-model:latest": null,
+      "listed-text:latest": ["completion", "vision"],
+    },
+  );
+  const hanging = await fakeOllama(
+    [
+      { id: "gpt-oss:latest", object: "model" },
+      { id: "slow:latest", object: "model" },
+    ],
+    { "gpt-oss:latest": ["completion"], "slow:latest": ["completion", "vision"] },
+    ["slow:latest"],
+  );
+  servers.push(ollama, hanging);
+  const ollamaModels = await Effect.runPromise(
+    detection.discoverModels({ baseUrl: ollama.baseUrl, apiKey: null, headers: [] }),
+  );
+  report.ollamaInputs = ollamaModels.models;
+  assert.ok(isDiscoverModelsResult(ollamaModels), "The preload decoder accepts the Ollama list.");
+  assert.deepEqual(ollamaModels.models, [
+    { id: "gpt-oss:latest", inputs: [] },
+    { id: "llava:latest", inputs: ["image"] },
+    { id: "old-model:latest" },
+    { id: "missing:latest" },
+    { id: "listed-text:latest", inputs: [] },
+  ]);
+  assert.ok(
+    !ollama.seen.some((entry) => entry.path === "/api/show" && entry.authorization !== null),
+    "A discovery with no key sends no key to /api/show.",
+  );
+  const hangStarted = Date.now();
+  const hangingModels = await Effect.runPromise(
+    probeModels({ baseUrl: hanging.baseUrl, apiKey: null, headers: [] }, 1_000),
+  );
+  report.ollamaShowHangMs = Date.now() - hangStarted;
+  assert.deepEqual(
+    hangingModels,
+    [{ id: "gpt-oss:latest", inputs: [] }, { id: "slow:latest" }],
+    "A slow /api/show keeps the model list and the answers that came in time.",
+  );
+  assert.ok(report.ollamaShowHangMs < 1_500, "A slow /api/show ends at the discovery timeout.");
 
   const before = primary.seen.length;
   await runCauseEffect(settings.set({ ...settings.get(), enabled: false }));

@@ -7,8 +7,8 @@ export const VOICE_AUDIO_LIMITS = {
   bitsPerSample: 16,
   maximumSeconds: 600,
   maximumWavBytes: 19_200_044,
-  maximumRecordingBytes: 1_048_576,
-  maximumVoiceMessageWavBytes: 3_840_044,
+  maximumRecordingBytes: 4_194_304,
+  maximumVoiceMessageWavBytes: 14_942_208,
 } as const;
 
 export interface VoiceAudioSetting {
@@ -224,11 +224,8 @@ export const VOICE_MODELS: readonly VoiceModelInfo[] = [
   },
 ];
 
-export function whisperModelBytes(): number {
-  return (
-    VOICE_MODELS.flatMap((model) => (model.kind === "local" && model.id === "whisper-turbo" ? [model.bytes] : []))[0] ??
-    0
-  );
+export function localVoiceModelBytes(modelId: LocalVoiceModelId): number {
+  return VOICE_MODELS.flatMap((model) => (model.kind === "local" && model.id === modelId ? [model.bytes] : []))[0] ?? 0;
 }
 
 export const AUTOMATIC_VOICE_LANGUAGE = "automatic";
@@ -359,12 +356,23 @@ const PARAKEET_TDT_LANGUAGES = [
 ] as const satisfies readonly WhisperLanguage[];
 
 const WHISPER_LANGUAGE_ALIASES: Readonly<Record<string, WhisperLanguage>> = { nb: "no", nn: "no", iw: "he", jv: "jw" };
+const QWEN3_ASR_FIRST_LANGUAGES = ["zh", "yue"] as const satisfies readonly WhisperLanguage[];
+
+export function multilingualVoiceModelId(languages: readonly string[]): LocalVoiceModelId {
+  return languages.some((language) => isOneOf(QWEN3_ASR_FIRST_LANGUAGES, language))
+    ? "qwen3-asr-0.6b"
+    : "whisper-turbo";
+}
 
 export function defaultVoiceSettings(locale: string): VoiceSettings {
   const code = locale.toLowerCase().split(/[-_]/u)[0] ?? "";
   const language = WHISPER_LANGUAGE_ALIASES[code] ?? code;
   if (!isOneOf(WHISPER_LANGUAGES, language) || isOneOf(PARAKEET_TDT_LANGUAGES, language)) return DEFAULT_VOICE_SETTINGS;
-  return { modelId: "whisper-turbo", language: AUTOMATIC_VOICE_LANGUAGE, preferredLanguages: null };
+  return {
+    modelId: multilingualVoiceModelId([language]),
+    language: AUTOMATIC_VOICE_LANGUAGE,
+    preferredLanguages: null,
+  };
 }
 
 export type VoiceModelPhase = "missing" | "downloading" | "ready" | "error";
@@ -490,9 +498,14 @@ export interface HostVoiceModelChange {
   modelId: LocalVoiceModelId;
 }
 
+export interface HostVoiceLanguageInput {
+  language: VoiceLanguage;
+}
+
 export interface HostVoiceModel {
   modelId: VoiceModelId | null;
   models: VoiceModelStatus[];
+  language?: VoiceLanguage;
 }
 
 const VOICE_MODEL_PHASES = ["missing", "downloading", "ready", "error"] as const;
@@ -505,6 +518,11 @@ export function parseHostVoiceModelChange(value: unknown): HostVoiceModelChange 
   )
     throw new Error("Invalid server voice model change.");
   return { action: value.action, modelId: value.modelId };
+}
+
+export function parseHostVoiceLanguageInput(value: unknown): HostVoiceLanguageInput {
+  if (!isDynamicRecord(value) || !isVoiceLanguage(value.language)) throw new Error("Invalid server voice language.");
+  return { language: value.language };
 }
 
 function hostVoiceModelStatus(value: unknown): VoiceModelStatus | null {
@@ -524,6 +542,7 @@ export function decodeHostVoiceModel(value: unknown): HostVoiceModel {
   return {
     modelId: isVoiceModelId(value.modelId) ? value.modelId : null,
     models: value.models.map(hostVoiceModelStatus).filter((status) => status !== null),
+    ...(isVoiceLanguage(value.language) ? { language: value.language } : {}),
   };
 }
 
@@ -598,6 +617,14 @@ export const CLOUD_SPEECH_MODELS: readonly CloudSpeechModelInfo[] = [
 
 export function cloudSpeechModel(id: SpeechModelId): CloudSpeechModelInfo | undefined {
   return CLOUD_SPEECH_MODELS.find((model) => model.id === id);
+}
+
+export function chosenSpeechVoice(
+  settings: Pick<SpeechSettings, "modelId" | "voice" | "elevenLabsVoice" | "xaiVoice">,
+): SpeechVoice | ElevenLabsSpeechVoice | XaiSpeechVoice {
+  const provider = cloudSpeechModel(settings.modelId)?.provider;
+  if (provider === "elevenlabs") return settings.elevenLabsVoice;
+  return provider === "xai" ? settings.xaiVoice : settings.voice;
 }
 
 export const ELEVENLABS_SPEECH_VOICES = ["alice", "chris", "eric", "george", "jessica", "sarah"] as const;
@@ -676,6 +703,7 @@ export interface SpeechSettings {
   speed: SpeechSpeed;
   codexLive: boolean;
   codexLiveVoice: CodexLiveVoice | null;
+  codexLiveModel: CodexLiveModel | null;
   geminiLive: boolean;
   turnPauseMs: VoiceTurnPause;
 }
@@ -689,6 +717,7 @@ export const DEFAULT_SPEECH_SETTINGS: SpeechSettings = {
   speed: 1,
   codexLive: false,
   codexLiveVoice: null,
+  codexLiveModel: null,
   geminiLive: false,
   turnPauseMs: 1_500,
 };
@@ -722,8 +751,17 @@ export const CODEX_LIVE_VOICES = [
 ] as const;
 export type CodexLiveVoice = (typeof CODEX_LIVE_VOICES)[number];
 
+export const CODEX_LIVE_MODELS = ["gpt-live-1.2"] as const;
+export type CodexLiveModel = (typeof CODEX_LIVE_MODELS)[number];
+
+export const CODEX_LIVE_MODEL_NAMES = {
+  "gpt-live-1.2": "GPT-Live-1.2",
+} as const satisfies Record<CodexLiveModel, string>;
+
 export interface VoiceLiveStart {
   agentId: string;
+  taskId?: string;
+  languages?: string[];
   sdp: string;
 }
 
@@ -756,6 +794,7 @@ export interface GeminiLiveKeyInput {
 
 export interface GeminiLiveStart {
   agentId: string;
+  taskId?: string;
 }
 
 export interface GeminiLiveSession {
@@ -779,6 +818,8 @@ export interface GeminiLiveAsk {
 export interface GeminiLiveStop {
   sessionId: string;
 }
+
+export const GEMINI_LIVE_ANSWERED_MARK = "[answered in another call]";
 
 export type GeminiLiveEvent =
   | { type: "answer"; sessionId: string; callId: string; success: boolean; text: string }
@@ -834,6 +875,10 @@ export function isCodexLiveVoice(value: unknown): value is CodexLiveVoice {
   return isOneOf(CODEX_LIVE_VOICES, value);
 }
 
+export function isCodexLiveModel(value: unknown): value is CodexLiveModel {
+  return isOneOf(CODEX_LIVE_MODELS, value);
+}
+
 export function isSpeechSpeed(value: unknown): value is SpeechSpeed {
   return isOneOf(SPEECH_SPEEDS, value);
 }
@@ -885,6 +930,7 @@ export interface VoiceServerSave {
 export interface VoiceServerModels {
   transcription: string[];
   speech: string[];
+  other: string[];
   voices: string[];
 }
 
@@ -942,6 +988,7 @@ export function isVoiceServerProbe(value: unknown): value is VoiceServerProbe {
     isDynamicRecord(models) &&
     isNameList(models.transcription) &&
     isNameList(models.speech) &&
+    isNameList(models.other) &&
     isNameList(models.voices)
   );
 }

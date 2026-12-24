@@ -56,6 +56,10 @@ const STEP_LIST_STATUSES: ReadonlyMap<unknown, ConversationPlanStepStatus> = new
   ["failed", "completed"],
 ]);
 
+export function isStepListTool(name: unknown): boolean {
+  return isString(name) && /^(?:Run(?:ning)? )?update_steps$/u.test(name);
+}
+
 export function stepListPlan(rawInput: unknown): PlanUpdateStep[] | null {
   if (!isRecord(rawInput) || !Array.isArray(rawInput.steps)) return null;
   const steps: PlanUpdateStep[] = [];

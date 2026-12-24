@@ -9,10 +9,13 @@ import {
 } from "@openbot/contracts/ipc";
 import { type DynamicRecord, isDynamicRecord, isString } from "@openbot/contracts/runtime-values";
 import { sourceText } from "@openbot/i18n/source";
-import { Context, Effect, Layer, Schema } from "effect";
+import { Clock, Context, Effect, Layer, Schema } from "effect";
 import { readLimitedBody } from "../backend/limited-body";
+import { ollamaCapabilities, ollamaHeaders, ollamaRoot } from "./ollama-capabilities";
 
 const MODEL_LIST_BODY_LIMIT = 1024 * 1024;
+
+const OLLAMA_SHOW_MARGIN_MS = 100;
 
 interface ModelServerTarget {
   baseUrl: string;
@@ -66,6 +69,7 @@ const ModelListEnvelope = Schema.Struct({ data: Schema.Array(Schema.Unknown) });
 export const probeModels = Effect.fn("ModelServerProbe.probe")(function* (
   target: ModelServerTarget,
   timeoutMs: number,
+  wanted?: ReadonlySet<string>,
 ): Effect.fn.Return<DetectedModel[], ProbeError> {
   const host = hostOf(target.baseUrl);
   const url = yield* Effect.try({
@@ -77,7 +81,8 @@ export const probeModels = Effect.fn("ModelServerProbe.probe")(function* (
   if (target.apiKey) headers.set("Authorization", `Bearer ${target.apiKey}`);
   const unavailable = () =>
     new ModelServerUnavailable({ message: sourceText("error.provider.discoveryUnreachable", { host }) });
-  return yield* Effect.acquireUseRelease(
+  const startedAt = yield* Clock.currentTimeMillis;
+  const models = yield* Effect.acquireUseRelease(
     Effect.sync(() => new AbortController()),
     (controller) =>
       Effect.gen(function* () {
@@ -106,7 +111,7 @@ export const probeModels = Effect.fn("ModelServerProbe.probe")(function* (
             () => new InvalidModelList({ message: sourceText("error.provider.discoveryInvalid", { host }) }),
           ),
         );
-        return parseModelList(envelope.data);
+        return parseModelList(envelope.data, wanted);
       }).pipe(
         Effect.timeoutOrElse({
           duration: timeoutMs,
@@ -116,6 +121,31 @@ export const probeModels = Effect.fn("ModelServerProbe.probe")(function* (
       ),
     (controller) => Effect.sync(() => controller.abort()),
   );
+  return wanted ? models : yield* withOllamaInputs(target, models, startedAt + timeoutMs);
+});
+
+function ollamaInputs(capabilities: readonly string[]): CustomProviderInputKind[] {
+  return capabilities.includes("vision") ? ["image"] : [];
+}
+
+const withOllamaInputs = Effect.fn("ModelServerProbe.ollamaInputs")(function* (
+  target: ModelServerTarget,
+  models: DetectedModel[],
+  deadline: number,
+) {
+  const unknown = models.filter((model) => model.inputs === undefined).map(({ id }) => id);
+  const left = deadline - (yield* Clock.currentTimeMillis);
+  const root = ollamaRoot(target.baseUrl);
+  if (root === null || unknown.length === 0 || left <= OLLAMA_SHOW_MARGIN_MS) return models;
+  const found = yield* ollamaCapabilities(root, ollamaHeaders(target), unknown, deadline - OLLAMA_SHOW_MARGIN_MS).pipe(
+    Effect.timeoutOrElse({ duration: left, orElse: () => Effect.succeed(null) }),
+    Effect.orElseSucceed(() => null),
+  );
+  if (found === null) return models;
+  return models.map((model) => {
+    const capabilities = found.get(model.id);
+    return model.inputs === undefined && capabilities ? { ...model, inputs: ollamaInputs(capabilities) } : model;
+  });
 });
 
 export class ModelServerProbe extends Context.Service<
@@ -136,18 +166,30 @@ const readLimited = Effect.fn("ModelServerProbe.readLimited")(function* (respons
   return body.toString("utf8");
 });
 
-function parseModelList(entries: readonly unknown[]): DetectedModel[] {
+function parseModelList(entries: readonly unknown[], wanted: ReadonlySet<string> | undefined): DetectedModel[] {
   const seen = new Set<string>();
-  const models: DetectedModel[] = [];
+  const answeringWithText: DetectedModel[] = [];
+  const others: DetectedModel[] = [];
   for (const entry of entries) {
-    if (models.length >= PROVIDER_DETECTION_LIMITS.models) break;
     if (!isDynamicRecord(entry) || !isString(entry.id)) continue;
     const id = entry.id.trim();
-    if (!id || id.length > INPUT_LIMITS.identifier || seen.has(id)) continue;
+    if (!id || id.length > INPUT_LIMITS.identifier || seen.has(id) || wanted?.has(id) === false) continue;
     seen.add(id);
-    models.push({ id, ...modelDetails(entry) });
+    (answersWithText(entry) ? answeringWithText : others).push({ id, ...modelDetails(entry) });
   }
-  return models;
+  return [...answeringWithText, ...others].slice(0, PROVIDER_DETECTION_LIMITS.models);
+}
+
+function answersWithText(entry: DynamicRecord): boolean {
+  const listed = [
+    isDynamicRecord(entry.modalities) ? entry.modalities.output : undefined,
+    isDynamicRecord(entry.architecture) ? entry.architecture.output_modalities : undefined,
+  ].find(Array.isArray);
+  return (
+    !Array.isArray(listed) ||
+    listed.length === 0 ||
+    listed.some((kind) => isString(kind) && kind.toLowerCase() === "text")
+  );
 }
 
 const LISTED_INPUT_KINDS: ReadonlyMap<string, CustomProviderInputKind> = new Map([
@@ -156,20 +198,27 @@ const LISTED_INPUT_KINDS: ReadonlyMap<string, CustomProviderInputKind> = new Map
   ["file", "pdf"],
 ]);
 
+function listedInputs(entry: DynamicRecord): CustomProviderInputKind[] | undefined {
+  const listed = [
+    isDynamicRecord(entry.modalities) ? entry.modalities.input : undefined,
+    isDynamicRecord(entry.architecture) ? entry.architecture.input_modalities : undefined,
+  ].find(Array.isArray);
+  if (Array.isArray(listed)) {
+    return CUSTOM_PROVIDER_INPUT_KINDS.filter((kind) =>
+      listed.some((name) => isString(name) && LISTED_INPUT_KINDS.get(name) === kind),
+    );
+  }
+  if (entry.supports_image_input === true) return ["image"];
+  if (entry.supports_image_input === false) return [];
+  return undefined;
+}
+
 function modelDetails(entry: DynamicRecord): Omit<DetectedModel, "id"> {
   const limit = isDynamicRecord(entry.limit) ? entry.limit : {};
   const topProvider = isDynamicRecord(entry.top_provider) ? entry.top_provider : {};
   const contextWindow = [limit.context, entry.context_length, entry.max_model_len].find(isCustomProviderContextWindow);
   const maxOutput = [limit.output, topProvider.max_completion_tokens].find(isCustomProviderMaxOutput);
-  const listed = [
-    isDynamicRecord(entry.modalities) ? entry.modalities.input : undefined,
-    isDynamicRecord(entry.architecture) ? entry.architecture.input_modalities : undefined,
-  ].find(Array.isArray);
-  const inputs = Array.isArray(listed)
-    ? CUSTOM_PROVIDER_INPUT_KINDS.filter((kind) =>
-        listed.some((name) => isString(name) && LISTED_INPUT_KINDS.get(name) === kind),
-      )
-    : undefined;
+  const inputs = listedInputs(entry);
   const reasoning = isDynamicRecord(entry.reasoning) ? entry.reasoning : {};
   const listedEfforts = [reasoning.supported_efforts, entry.reasoning_efforts].find(Array.isArray);
   const reasoningEfforts = Array.isArray(listedEfforts)

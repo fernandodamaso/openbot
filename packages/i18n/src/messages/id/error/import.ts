@@ -18,6 +18,8 @@ export const messages = {
   "error.import.memoriesSkipped":
     "{name}: {skipped} memori dilewati karena kosong atau lebih panjang dari {limit} karakter.",
   "error.import.memoryLimit": "{name}: hanya {limit} memori pertama yang diimpor.",
+  "error.import.memoryInclusionReset":
+    "{name}: OpenBot tidak dapat memulihkan memori mana yang digunakan di setiap obrolan, jadi OpenBot memilihnya lagi.",
   "error.import.manifestMissing": "Ekspor harus memuat {manifest}.",
   "error.import.skillFolderMissing": "{name}: tidak ada SKILL.md di folder keahlian {skill}.",
   "error.import.avatarSkipped":
@@ -44,6 +46,17 @@ export const messages = {
   "error.import.entryDamaged": "File dalam ekspor rusak.",
   "error.import.foldersSkipped":
     "Sebanyak {number} file di folder .git dan node_modules tidak disertakan. Alat dapat membuatnya kembali.",
+  "error.import.fullPathsSkipped": {
+    other: "Sebanyak {count} file tidak disertakan karena namanya berupa path lengkap komputer.",
+  },
+  "error.import.fullPathSkillsSkipped": {
+    other: "{name}: {count} keahlian tidak disertakan karena nama foldernya berupa path lengkap komputer.",
+  },
+  "error.import.onlyFullPaths":
+    "Semua nama file dalam ekspor berupa path lengkap komputer sehingga tidak ada yang dapat diimpor. Buat ekspor lagi dengan agen ekspor OpenBot.",
+  "error.import.transferChannelThreadsLeftOut": "Utas {name} tidak dipindahkan, hanya obrolan utamanya.",
+  "error.import.transferFoldersLeftOut":
+    "Folder seperti node_modules, .venv, dan .git tidak disertakan dalam file ruang kerja.",
   "error.import.empty": "Ekspor kosong.",
   "error.import.remoteZipTooLarge":
     "Untuk mengimpor ke server yang Anda ikuti, gunakan file ekspor .zip berukuran kurang dari 100 MB.",
@@ -86,6 +99,8 @@ export const messages = {
   "error.import.transferChannelInstructionsCut":
     "{name}: hanya {limit} karakter pertama instruksi saluran yang ada dalam file karena saluran baru dapat memuat {limit} karakter.",
   "error.import.transferSettingSkipped": "{name} tidak diimpor. {reason}",
+  "error.import.transferRoutineModelMissing":
+    "{name}: model “{model}” untuk rutinitas “{routine}” belum tersedia di sini, jadi rutinitas memakai model agen.",
   "error.import.transferRunsSkipped": "{name}: riwayat pelaksanaan rutinitas “{routine}” tidak diimpor.",
   "error.import.transferSharedSkillsSkipped": "Keahlian bersama gagal dibaca sehingga tidak disertakan dalam file.",
   "error.import.transferSharedSkillsNotAdded": "Gagal menambahkan keahlian bersama dalam file ke server ini.",
@@ -98,6 +113,8 @@ export const messages = {
   "error.import.transferRoutineFlowSkipped": "Satu alur rutinitas tidak disertakan dalam impor. {reason}",
   "error.import.transferCustomAgentCommand":
     "{name}: agen khusus tidak diimpor karena menjalankan perintah. Periksa perintah “{command}” dan tambahkan kembali agen di Pengaturan.",
+  "error.import.transferOlderSkillLimit":
+    "Versi OpenBot yang lebih lama hanya mengimpor {limit} keahlian pertama dari setiap agen.",
   "error.import.transferSkillLimit":
     "{name}: hanya {limit} keahlian pertama dari {total} keahlian yang disertakan dalam file karena satu agen dapat memiliki {limit} keahlian.",
   "error.import.transferFilesGone":

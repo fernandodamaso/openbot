@@ -24,6 +24,7 @@ const draftSchema: z.ZodType<FirstRunDraft> = z.object({
   }),
   name: z.string(),
   connectedPhone: z.string(),
+  historyNotice: z.boolean().optional(),
 });
 
 const targetShape = {

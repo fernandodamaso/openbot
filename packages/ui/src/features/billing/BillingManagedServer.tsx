@@ -9,9 +9,8 @@ import { BillingServerLifecycle, type BillingServerLifecycleAction } from "./Bil
 import { BillingStorageDialog } from "./BillingStorageDialog";
 import type { BillingStore } from "./billing-store";
 import { configuredServerDescription } from "./custom-server";
-import { canChangePlan, PlanChangeDialog, type PlanMoveProgress } from "./PlanChangeDialog";
-
-const MOVE_REFRESH_INTERVAL_MS = 5_000;
+import { canChangePlan, PlanChangeDialog } from "./PlanChangeDialog";
+import { createPlanMoveProgress } from "./plan-move-progress";
 
 function dialogStart(open: "plans" | "move" | "moving") {
   return open === "plans" ? {} : { start: open };
@@ -33,37 +32,13 @@ export function BillingManagedServer(props: {
   }>({ action: null, name: "", pending: false, error: null });
   const [addingStorage, setAddingStorage] = createSignal(false);
   const [changingPlan, setChangingPlan] = createSignal<"plans" | "move" | "moving" | null>(null);
-  const [moveSeen, setMoveSeen] = createSignal(false);
-  createEffect(
-    () => Boolean(props.server.movingTo),
-    (moving) => {
-      if (moving) setMoveSeen(true);
-    },
-  );
-  createEffect(
-    () => props.plan.move === "pending",
-    (pending) => {
-      if (pending) setMoveSeen(false);
-    },
-  );
-  const moveProgress = (): PlanMoveProgress => {
-    if (props.server.movingTo) return props.server.restoring ? "copy" : "save";
-    return moveSeen() && props.server.state === "running" ? "done" : "waiting";
-  };
-  createEffect(
-    () => changingPlan() !== null && props.plan.move === "requested" && moveProgress() !== "done",
-    (watching) => {
-      if (!watching) return;
-      const timer = window.setInterval(() => void props.hosting.load(), MOVE_REFRESH_INTERVAL_MS);
-      return () => window.clearInterval(timer);
-    },
-  );
-  createEffect(
-    () => moveProgress() === "done",
-    (done) => {
-      if (done) void props.billing.load();
-    },
-  );
+  const moveProgress = createPlanMoveProgress({
+    server: () => props.server,
+    plan: () => props.plan,
+    dialogOpen: () => changingPlan() !== null,
+    loadServers: () => props.hosting.load(),
+    loadBilling: () => props.billing.load(),
+  });
   createEffect(
     () => ({
       requested: props.hosting.state.pendingDelete?.serverId === props.server.serverId,

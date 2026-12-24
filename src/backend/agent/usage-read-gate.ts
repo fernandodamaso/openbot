@@ -1,6 +1,8 @@
 import { Effect, Semaphore } from "effect";
+import type { ModelAccountUsage } from "./account-usage";
 
 const USAGE_READ_INTERVAL_MS = 4 * 60_000;
+const USAGE_ASKED_READ_INTERVAL_MS = 60_000;
 const USAGE_RETRY_MS = 5 * 60_000;
 const USAGE_RETRY_MAX_MS = 60 * 60_000;
 const USAGE_SOON_RETRY_MS = 60_000;
@@ -10,6 +12,7 @@ export class UsageReadGate {
   #nextReadAt = 0;
   #readAt = 0;
   #observedAt = 0;
+  #askedAt = 0;
   #failures = 0;
   #generation = 0;
   #failureGeneration = 0;
@@ -17,6 +20,10 @@ export class UsageReadGate {
 
   get readAt(): number {
     return this.#readAt;
+  }
+
+  get waitsAfterFailure(): boolean {
+    return this.#failures > 0 && Date.now() < this.#nextReadAt;
   }
 
   recordReading(): void {
@@ -33,11 +40,16 @@ export class UsageReadGate {
     kept: () => A;
     stale?: (readAt: number) => boolean;
     retriesSoon?: (error: E) => boolean;
+    asked?: boolean;
   }): Effect.Effect<A, E, R> {
     return this.#lock.withPermit(
       Effect.suspend(() => {
-        const due = Date.now() >= this.#nextReadAt || (this.#failures === 0 && options.stale?.(this.#readAt) === true);
+        const due =
+          Date.now() >= this.#nextReadAt ||
+          (this.#failures === 0 &&
+            (options.stale?.(this.#readAt) === true || (options.asked === true && this.#askedReadIsDue())));
         if (!due) return Effect.succeed(options.kept());
+        if (options.asked) this.#askedAt = Date.now();
         const generation = this.#generation;
         const failureGeneration = this.#failureGeneration;
         const startedAt = Date.now();
@@ -84,6 +96,10 @@ export class UsageReadGate {
     this.#nextReadAt = 0;
   }
 
+  #askedReadIsDue(): boolean {
+    return Date.now() - Math.max(this.#observedAt, this.#askedAt) >= USAGE_ASKED_READ_INTERVAL_MS;
+  }
+
   #failed(generation: number, failureGeneration: number, soon: boolean): void {
     if (generation !== this.#generation || failureGeneration !== this.#failureGeneration) return;
     this.#failures += 1;
@@ -102,6 +118,37 @@ export class UsageReadGate {
     this.#failures = 0;
     this.#readAt = 0;
     this.#observedAt = 0;
+    this.#askedAt = 0;
     this.#nextReadAt = 0;
+  }
+}
+
+export class PacedUsageReads {
+  readonly #reads = new Map<string, { gate: UsageReadGate; usage: ModelAccountUsage }>();
+
+  run<E, R>(key: string, read: Effect.Effect<ModelAccountUsage, E, R>): Effect.Effect<ModelAccountUsage, E, R> {
+    return Effect.suspend(() => {
+      const paced = this.#reads.get(key) ?? { gate: new UsageReadGate(), usage: { limits: [] } };
+      this.#reads.set(key, paced);
+      return paced.gate.run({
+        read: read.pipe(
+          Effect.tap((usage) =>
+            Effect.sync(() => {
+              paced.usage = usage;
+            }),
+          ),
+          Effect.tapError(() =>
+            Effect.sync(() => {
+              paced.usage = { limits: [] };
+            }),
+          ),
+        ),
+        kept: () => structuredClone(paced.usage),
+      });
+    });
+  }
+
+  forget(prefix: string): void {
+    for (const key of [...this.#reads.keys()]) if (key.startsWith(prefix)) this.#reads.delete(key);
   }
 }

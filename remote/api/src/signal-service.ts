@@ -67,7 +67,7 @@ import {
   type WebhookRoute,
   type WebhookSignatureFormat,
 } from "@openbot/contracts/signal-protocol/webhook-route";
-import { sourceText } from "@openbot/i18n/source";
+import { sourceText } from "@openbot/i18n/source-english";
 import { Context, Deferred, Effect, Fiber, Layer, Result, Schema } from "effect";
 import {
   type HandedOverQueue,
@@ -200,9 +200,9 @@ interface AuthenticatedPeer {
   multiplex: boolean;
   teamRelay: boolean;
   peerClients: boolean;
-  slackTeams: string[];
-  telegramChats: string[];
-  discordGuilds: string[];
+  slackTeams: Map<string, number>;
+  telegramChats: Map<string, number>;
+  discordGuilds: Map<string, number>;
   discordSession: string | null;
   webhookRoutes: Map<string, number>;
   webhookFormats: ReadonlySet<string>;
@@ -1141,12 +1141,32 @@ export class SignalService {
         }
       }
       if (peer.peer === "ingress") {
-        for (const route of peer.slackTeams) {
-          if (this.#slackTeams.get(route) === socket.id) this.#slackTeams.delete(route);
-        }
-        for (const route of peer.telegramChats) {
-          if (this.#telegramChats.get(route) === socket.id) this.#telegramChats.delete(route);
-        }
+        const heirs = new Set<AuthenticatedPeer>();
+        const passRoutes = (
+          owners: Map<string, string>,
+          routes: Map<string, number>,
+          heirOf: (route: string) => AuthenticatedPeer | null,
+        ) => {
+          for (const route of routes.keys()) {
+            if (owners.get(route) !== socket.id) continue;
+            const heir = heirOf(route);
+            if (heir) {
+              owners.set(route, heir.socket.id);
+              heirs.add(heir);
+            } else owners.delete(route);
+          }
+        };
+        const { hostId } = peer.claims;
+        passRoutes(this.#slackTeams, peer.slackTeams, (route) =>
+          this.#chatRouteHeir(hostId, this.#slackRouteFloor.get(route), (copy) => copy.slackTeams.get(route)),
+        );
+        passRoutes(this.#telegramChats, peer.telegramChats, (route) =>
+          this.#chatRouteHeir(hostId, this.#telegramRouteFloor.get(route), (copy) => copy.telegramChats.get(route)),
+        );
+        passRoutes(this.#discordGuilds, peer.discordGuilds, (guildId) =>
+          this.#chatRouteHeir(hostId, this.#discordRouteFloor.get(guildId), (copy) => copy.discordGuilds.get(guildId)),
+        );
+        passRoutes(this.#webhookRoutes, peer.webhookRoutes, (route) => this.#webhookRouteHeir(peer, route));
         const calls = this.#telegramCalls.get(socket.id);
         this.#telegramCalls.delete(socket.id);
         if (calls) yield* Fiber.interruptAll([...calls]);
@@ -1166,15 +1186,6 @@ export class SignalService {
               this.#watchRelays.set(peer.claims.hostId, other.socket.id);
           }
         }
-        const heirs = new Set<AuthenticatedPeer>();
-        for (const route of peer.webhookRoutes.keys()) {
-          if (this.#webhookRoutes.get(route) !== socket.id) continue;
-          const heir = this.#webhookRouteHeir(peer, route);
-          if (heir) {
-            this.#webhookRoutes.set(route, heir.socket.id);
-            heirs.add(heir);
-          } else this.#webhookRoutes.delete(route);
-        }
         for (const route of peer.githubRepositories) {
           const hosts = this.#githubRepositories.get(route);
           if (hosts?.get(peer.claims.hostId) !== socket.id) continue;
@@ -1186,9 +1197,6 @@ export class SignalService {
           }
           hosts.delete(peer.claims.hostId);
           if (hosts.size === 0) this.#githubRepositories.delete(route);
-        }
-        for (const guildId of peer.discordGuilds) {
-          if (this.#discordGuilds.get(guildId) === socket.id) this.#discordGuilds.delete(guildId);
         }
         if (peer.discordSession) this.#discordSessions.delete(peer.discordSession);
         for (const heir of heirs) yield* this.#sendIngressResume(heir);
@@ -1421,10 +1429,9 @@ export class SignalService {
     this.#revokedSessions.set(sessionId, expiresAt);
     this.#rememberEndedHostSession(hostId, sessionId, expiresAt);
     this.#tokens.revokeSession?.(sessionId);
-    for (const connection of [...this.#connections.values()]) {
-      if (connection.sessionId === sessionId) this.#dropConnection(connection.id, connection.client.id);
-    }
-    for (const peer of [...this.#peers.values()]) {
+    for (const connection of this.#indexedConnections(this.#connectionsBySession, hostSessionKey(hostId, sessionId)))
+      this.#dropConnection(connection.id, connection.client.id);
+    for (const peer of this.#hostPeers(hostId)) {
       if (peer.peer === "client" && peer.claims.sessionId === sessionId) {
         if (peer.connectionId) this.#dropConnection(peer.connectionId, peer.socket.id);
         this.#fail(peer.socket, "session_revoked", "The remote session ended.", 1008);
@@ -1980,7 +1987,7 @@ export class SignalService {
       for (const peer of this.#hostPeers(link.hostId)) if (peer.peer === "ingress") ingress = peer;
       if (ingress) {
         this.#telegramChats.set(route, ingress.socket.id);
-        ingress.telegramChats.push(route);
+        ingress.telegramChats.set(route, link.linkedAt);
         ingress.ingressResume?.telegram?.set(route, { id: chatId, botId, linkedAt: link.linkedAt });
         yield* this.#sendIngressResume(ingress);
       } else this.#telegramChats.delete(route);
@@ -2217,11 +2224,11 @@ export class SignalService {
   #flushQueue(peer: AuthenticatedPeer): void {
     const socketId = peer.socket.id;
     const held = new Set<string>();
-    for (const key of peer.slackTeams)
+    for (const key of peer.slackTeams.keys())
       if (this.#slackTeams.get(key) === socketId) held.add(queueRouteKey("slack", key));
-    for (const key of peer.telegramChats)
+    for (const key of peer.telegramChats.keys())
       if (this.#telegramChats.get(key) === socketId) held.add(queueRouteKey("telegram", key));
-    for (const key of peer.discordGuilds)
+    for (const key of peer.discordGuilds.keys())
       if (this.#discordGuilds.get(key) === socketId) held.add(queueRouteKey("discord", key));
     for (const frame of this.#queue.take(peer.claims.hostId, socketId, (route) => held.has(route))) {
       if (frame.telegramCallback)
@@ -2480,9 +2487,9 @@ export class SignalService {
           multiplex: message.peer === "host" && message.multiplex === true,
           teamRelay: message.peer !== "ingress" && message.teamRelay === true,
           peerClients: message.peer === "host" && message.peerClients === true,
-          slackTeams: slackRoute.teams.map((team) => slackRouteKey(team.appId, team.id)),
-          telegramChats: [],
-          discordGuilds: discordRoute.guilds.map((guild) => guild.id),
+          slackTeams: new Map(),
+          telegramChats: new Map(),
+          discordGuilds: new Map(),
           discordSession: null,
           webhookRoutes: new Map(webhookRoute.routes.map((route) => [route.id, route.linkedAt])),
           webhookFormats: new Set(message.peer === "ingress" ? (message.webhookFormats ?? []) : []),
@@ -2510,6 +2517,7 @@ export class SignalService {
             if (team.linkedAt < (this.#slackRouteFloor.get(route) ?? 0)) continue;
             this.#slackRouteFloor.set(route, team.linkedAt);
             this.#slackTeams.set(route, socket.id);
+            peer.slackTeams.set(route, team.linkedAt);
             peer.ingressResume?.slack?.set(route, team);
           }
           for (const chat of telegramRoute.chats) {
@@ -2517,11 +2525,10 @@ export class SignalService {
             if (chat.linkedAt < (this.#telegramRouteFloor.get(route) ?? 0)) continue;
             this.#telegramRouteFloor.set(route, chat.linkedAt);
             this.#telegramChats.set(route, socket.id);
-            peer.telegramChats.push(route);
+            peer.telegramChats.set(route, chat.linkedAt);
             peer.ingressResume?.telegram?.set(route, chat);
           }
           if (routeKinds.has("telegram") && this.#telegram) this.#holdTelegramLinks(peer);
-          const heldGuilds: string[] = [];
           for (const guild of discordRoute.guilds) {
             if (guild.linkedAt < (this.#discordRouteFloor.get(guild.id) ?? 0)) continue;
             if (
@@ -2533,7 +2540,7 @@ export class SignalService {
             }
             this.#discordRouteFloor.set(guild.id, guild.linkedAt);
             this.#discordGuilds.set(guild.id, socket.id);
-            heldGuilds.push(guild.id);
+            peer.discordGuilds.set(guild.id, guild.linkedAt);
             peer.ingressResume?.discord?.set(guild.id, guild);
           }
           for (const route of webhookRoute.routes) {
@@ -2566,7 +2573,7 @@ export class SignalService {
             const token = randomBytes(DISCORD_SESSION_TOKEN_BYTES).toString("base64url");
             peer.discordSession = discordSessionKey(token);
             this.#discordSessions.set(peer.discordSession, socket.id);
-            this.#send(socket, { type: "discord-session", version: 1, token, guilds: heldGuilds });
+            this.#send(socket, { type: "discord-session", version: 1, token, guilds: [...peer.discordGuilds.keys()] });
           }
           const queueKey = message.queueKey && isIngressQueueKey(message.queueKey) ? message.queueKey : null;
           this.#queue.rememberKey(claims.hostId, queueKey);
@@ -2755,7 +2762,7 @@ export class SignalService {
           if (chat.linkedAt < (this.#telegramRouteFloor.get(route) ?? 0)) continue;
           this.#telegramRouteFloor.set(route, chat.linkedAt);
           this.#telegramChats.set(route, socket.id);
-          if (!peer.telegramChats.includes(route)) peer.telegramChats.push(route);
+          peer.telegramChats.set(route, chat.linkedAt);
           resume?.telegram?.set(route, chat);
         }
         if (message.telegramRoute && this.#telegram) this.#holdTelegramLinks(peer);
@@ -2774,10 +2781,10 @@ export class SignalService {
   #holdTelegramLinks(peer: AuthenticatedPeer): void {
     const now = Date.now();
     for (const [route, link] of this.#telegramLinks) {
-      if (link.hostId !== peer.claims.hostId || link.expiresAt <= now || peer.telegramChats.includes(route)) continue;
+      if (link.hostId !== peer.claims.hostId || link.expiresAt <= now || peer.telegramChats.has(route)) continue;
       if (link.linkedAt < (this.#telegramRouteFloor.get(route) ?? 0)) continue;
       this.#telegramChats.set(route, peer.socket.id);
-      peer.telegramChats.push(route);
+      peer.telegramChats.set(route, link.linkedAt);
       peer.ingressResume?.telegram?.set(route, { id: link.chatId, botId: link.botId, linkedAt: link.linkedAt });
     }
   }
@@ -2894,7 +2901,6 @@ export class SignalService {
   #addSocket(socket: SignalSocket): void {
     this.#sockets.set(socket.id, socket);
     this.#socketsPerIp.set(socket.ip, this.#socketIpCount(socket.ip) + 1);
-    this.#metrics.activeSockets = this.#sockets.size;
   }
 
   #removeSocket(socketId: string): void {
@@ -2904,7 +2910,6 @@ export class SignalService {
     const remaining = this.#socketIpCount(socket.ip) - 1;
     if (remaining > 0) this.#socketsPerIp.set(socket.ip, remaining);
     else this.#socketsPerIp.delete(socket.ip);
-    this.#metrics.activeSockets = this.#sockets.size;
   }
 
   #addPeer(peer: AuthenticatedPeer): void {
@@ -2934,7 +2939,6 @@ export class SignalService {
     addToIndex(this.#connectionsBySession, hostSessionKey(connection.hostId, connection.sessionId), connection.id);
     addToIndex(this.#connectionsBySocket, connection.client.id, connection.id);
     addToIndex(this.#connectionsBySocket, connection.host.id, connection.id);
-    this.#metrics.activePeerConnections = this.#connections.size;
   }
 
   #removeConnection(connectionId: string): void {
@@ -2946,7 +2950,6 @@ export class SignalService {
     removeFromIndex(this.#connectionsBySession, hostSessionKey(connection.hostId, connection.sessionId), connectionId);
     removeFromIndex(this.#connectionsBySocket, connection.client.id, connectionId);
     removeFromIndex(this.#connectionsBySocket, connection.host.id, connectionId);
-    this.#metrics.activePeerConnections = this.#connections.size;
   }
 
   #indexedPeers(index: Map<string, Set<string>>, key: string): AuthenticatedPeer[] {
@@ -2979,6 +2982,18 @@ export class SignalService {
     const now = Date.now();
     return this.#hostPeers(hostId).filter(
       (peer) => peer.peer === "ingress" && peer.claims.sessionExpiresAt * 1_000 > now && !this.#isRevoked(peer.claims),
+    );
+  }
+
+  #chatRouteHeir(
+    hostId: string,
+    floor: number | undefined,
+    linkedAt: (copy: AuthenticatedPeer) => number | undefined,
+  ): AuthenticatedPeer | null {
+    return (
+      this.#liveIngressCopies(hostId).findLast(
+        (copy) => (linkedAt(copy) ?? Number.NEGATIVE_INFINITY) >= (floor ?? 0),
+      ) ?? null
     );
   }
 

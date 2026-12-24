@@ -1,5 +1,6 @@
 import {
   type AgentProviderId,
+  type AgentStatus,
   agentProviderName,
   INSTALLER_PROVIDERS,
   isInstallerProvider,
@@ -18,7 +19,7 @@ import {
   providerUpdatesToAnnounce,
 } from "@openbot/ui/features/provider-updates/provider-update";
 import { currentText } from "@openbot/ui/text";
-import { createEffect, createSignal, flush, onSettled } from "solid-js";
+import { createEffect, createMemo, createSignal, flush, onSettled, untrack } from "solid-js";
 import { desktopAnalytics } from "../../analytics";
 import { FALLBACK_PROVIDER_RUNTIMES } from "../../app-defaults";
 import {
@@ -81,6 +82,7 @@ export interface ProviderCliOwners {
   isLocalServer?: () => boolean;
   managesRuntimes?: () => boolean;
   hostConnection?: () => number | undefined;
+  hostProviders?: () => AgentStatus["providers"] | undefined;
 }
 
 export function createProviderRuntimeStore(
@@ -407,6 +409,21 @@ export function createProviderRuntimeStore(
       hostReconnected = true;
       refreshProviderRuntimes(source);
     },
+  );
+
+  const hostProviderStates = createMemo(() => {
+    const providers = owners.hostProviders?.();
+    return providers?.map((row) => `${row.id}:${row.state}:${row.off === true}:${row.version ?? ""}`).join("|");
+  });
+  createEffect(
+    () => {
+      if (hostProviderStates() === undefined) return undefined;
+      return untrack(() => (Object.values(providerRuntimeSnapshot().providers).some(downloadRuns) ? undefined : api()));
+    },
+    (source) => {
+      refreshProviderRuntimes(source);
+    },
+    { defer: true },
   );
 
   onSettled(() => {

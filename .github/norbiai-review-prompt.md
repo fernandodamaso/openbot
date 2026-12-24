@@ -37,5 +37,5 @@ Keep each open finding under its original `id` and severity until you can show w
 
 Submit only the review with `StructuredOutput`. Use `{"findings":[],"withdrawn":[]}` when clear. If the runner requests a section code, add `receipt` with that code even when clear.
 
-- Up to 10 findings, blockers first. Use a short kebab-case `id`, `severity`, `category` (`bug`, `security`, `data`, `contract`, `pattern` or `delete`), `file`, one-based `line`, `issue` and `fix`.
+- Up to 25 findings, blockers first. Use a short kebab-case `id`, `severity`, `category` (`bug`, `security`, `data`, `contract`, `pattern` or `delete`), `file`, one-based `line`, `issue` and `fix`.
 - Report only new fixes and withdrawals. Give `id`, `file`, `line` and `reason` for each. Use each ID once. Omit `fixed` when empty. Keep each text field to one or two short sentences.

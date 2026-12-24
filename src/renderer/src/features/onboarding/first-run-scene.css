@@ -290,6 +290,12 @@
   transform-origin: top left;
   transform: translate(var(--flight-x), var(--flight-y)) scale(var(--flight-scale));
 }
+.sign-in[data-step="email"] .scene-balloon > .flight-ascent {
+  translate: 0 22cqh;
+}
+.sign-in:is([data-step="code"], [data-step="company"]) .scene-balloon > .flight-ascent {
+  translate: 0 10cqh;
+}
 .setup-scene .flight-pennant {
   --flag-type: clamp(var(--openbot-text-xs), calc(0.048 * var(--balloon-width)), var(--openbot-text-2xl));
   --basket-offset: 12.5%;
@@ -397,6 +403,9 @@
   }
   .setup-scene .scene-balloon > .flight-ascent {
     transition: transform var(--flight-rise);
+  }
+  .sign-in .scene-balloon > .flight-ascent {
+    transition: translate var(--sign-in-rise-duration) cubic-bezier(0.22, 0.08, 0.12, 1);
   }
   .setup-scene .flight-chart polyline {
     transition: stroke-dashoffset 2200ms var(--openbot-ease-out);

@@ -5,8 +5,8 @@ import type { VoiceSpeechFailure, VoiceSpeechRequest, VoiceSpeechResponse } from
 const DENOISING_STEPS = 8;
 const FAST_DENOISING_STEPS = 5;
 const VOICE_LEAD_SECONDS = 0.04;
-const SELECTION_LEAD_SECONDS = 0.08;
-const SELECTION_TAIL_SECONDS = 0.16;
+const PART_LEAD_SECONDS = 0.08;
+const PART_TAIL_SECONDS = 0.16;
 const VOICE_ONSET_PEAK = 0.005;
 const VIETNAMESE_MODEL_SPEED = 1.4;
 const MAXIMUM_THREADS = 64;
@@ -150,28 +150,21 @@ function replyGain(samples: Float32Array): number {
   return Math.max(1, Math.min(REPLY_GAIN_LIMIT, REPLY_PEAK_LIMIT / peak));
 }
 
-function voiceStart(samples: Float32Array, sampleRate: number, gain: number): number {
-  const onset = samples.subarray(0, sampleRate / 2).findIndex((sample) => Math.abs(sample * gain) >= VOICE_ONSET_PEAK);
-  return Math.max(0, onset - Math.round(sampleRate * VOICE_LEAD_SECONDS));
-}
-
-function trimSilence(samples: Float32Array, sampleRate: number, gain: number): Float32Array {
+function trimSilence(samples: Float32Array, sampleRate: number, gain: number, leadSeconds: number): Float32Array {
   const audible = (sample: number) => Math.abs(sample * gain) >= VOICE_ONSET_PEAK;
   const first = samples.subarray(0, sampleRate).findIndex(audible);
   const tail = samples.subarray(-sampleRate);
   const last = tail.findLastIndex(audible);
-  const start = first < 0 ? 0 : Math.max(0, first - Math.round(sampleRate * SELECTION_LEAD_SECONDS));
+  const start = first < 0 ? 0 : Math.max(0, first - Math.round(sampleRate * leadSeconds));
   const end =
-    last < 0
-      ? samples.length
-      : samples.length - tail.length + last + 1 + Math.round(sampleRate * SELECTION_TAIL_SECONDS);
+    last < 0 ? samples.length : samples.length - tail.length + last + 1 + Math.round(sampleRate * PART_TAIL_SECONDS);
   return samples.subarray(start, end);
 }
 
 function toPcm(samples: Float32Array, sampleRate: number, request: VoiceSpeechRequest): Uint8Array {
   const gain = replyGain(samples);
-  const start = request.startOfVoiceReply ? voiceStart(samples, sampleRate, gain) : 0;
-  const audio = request.selectionSpeed === undefined ? samples.subarray(start) : trimSilence(samples, sampleRate, gain);
+  const lead = request.startOfVoiceReply ? VOICE_LEAD_SECONDS : PART_LEAD_SECONDS;
+  const audio = trimSilence(samples, sampleRate, gain, lead);
   const pcm = new Int16Array(audio.length);
   for (let index = 0; index < pcm.length; index += 1) {
     const sample = Math.max(-1, Math.min(1, (audio[index] ?? 0) * gain));

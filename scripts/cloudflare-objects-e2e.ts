@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { join, resolve } from "node:path";
-import type { Metafile } from "esbuild";
+import { dirname, join, resolve } from "node:path";
+import { build, type Metafile } from "esbuild";
 import type { Unstable_RawConfig } from "wrangler";
 import {
   bindBuiltMainToObjects,
@@ -13,6 +14,7 @@ import {
   objectsWrangler,
   type WranglerRun,
 } from "./auth-api-objects-worker";
+import { assertApiFiles } from "./cloudflare-api-packages";
 
 const root = resolve(import.meta.dirname, "..");
 const output = join(root, ".openbot-build/cloudflare-objects-e2e");
@@ -82,16 +84,50 @@ function writeWorker(status: number) {
   );
 }
 
+async function readImports(worker: string, configPath: string, workerEntry: string): Promise<Metafile> {
+  const metadata = join(api, `${worker}-metadata.json`);
+  await bundle(
+    ["deploy", "--dry-run", "--config", configPath, "--outdir", join(api, `${worker}-bundle`), "--metafile", metadata],
+    `Read the imports of ${worker}`,
+  );
+  const metafile: Metafile = JSON.parse(readFileSync(metadata, "utf8"));
+  const files = Object.keys(metafile.inputs).map((name) => resolve(dirname(configPath), name));
+  assert.ok(files.includes(join(root, workerEntry)), `${worker} has no ${workerEntry}`);
+  assertApiFiles(worker, files);
+  return metafile;
+}
+
+async function checkBuildConfigImports() {
+  const config = "apps/auth-api/vite.config.ts";
+  const { metafile } = await build({
+    absWorkingDir: root,
+    entryPoints: [config],
+    bundle: true,
+    format: "esm",
+    metafile: true,
+    platform: "node",
+    write: false,
+    plugins: [
+      {
+        name: "external-packages",
+        setup({ onResolve }) {
+          onResolve({ filter: /^[^./]/ }, ({ kind, path }) =>
+            kind === "entry-point" || path.startsWith("@openbot/") ? undefined : { external: true },
+          );
+        },
+      },
+    ],
+  });
+  const files = Object.keys(metafile.inputs);
+  assert.ok(files.includes(config));
+  assertApiFiles("The account build configuration", files);
+}
+
 async function checkObjectImports() {
   const worker = objectsWorkerConfig({ ...built, compatibility_flags: ["nodejs_compat"] }, join(root, "apps/auth-api"));
   const path = join(api, "objects.json");
-  const metadata = join(api, "metadata.json");
   writeFileSync(path, JSON.stringify(worker));
-  await bundle(
-    ["deploy", "--dry-run", "--config", path, "--outdir", join(api, "bundle"), "--metafile", metadata],
-    "Check the objects Worker imports",
-  );
-  const { outputs }: Metafile = JSON.parse(readFileSync(metadata, "utf8"));
+  const { outputs } = await readImports("objects", path, "apps/auth-api/src/objects-entry.ts");
   const inputs = Object.values(outputs).flatMap((output) =>
     Object.entries(output.inputs).flatMap(([name, data]) => (data.bytesInOutput ? [name.replaceAll("\\", "/")] : [])),
   );
@@ -108,10 +144,43 @@ async function checkObjectImports() {
   return { inputs: inputs.length, excluded: unrelated };
 }
 
+function selectDeployments(hold: string) {
+  const { status, stdout } = spawnSync("bun", [join(root, "scripts/cloudflare-deploy-targets.ts")], {
+    cwd: root,
+    encoding: "utf8",
+    env: { ...process.env, CLOUDFLARE_DEPLOY_HOLD: hold },
+  });
+  return { status, selected: stdout.trim().split("\n") };
+}
+
+function checkDeployHold() {
+  const deployAll = { status: 0, selected: ["api=true", "landing=true", "web=true"] };
+  const holds = [
+    { hold: "", expected: deployAll },
+    { hold: "openbot-auth-api", expected: { status: 0, selected: ["api=false", "landing=true", "web=true"] } },
+    { hold: "openbot-auth-api-objects", expected: { status: 0, selected: ["api=false", "landing=true", "web=true"] } },
+    {
+      hold: "openbot-landing, openbot-web",
+      expected: { status: 0, selected: ["api=true", "landing=false", "web=false"] },
+    },
+    { hold: "openbot-unknown", expected: { status: 1, selected: [""] } },
+  ];
+  for (const { hold, expected } of holds) assert.deepEqual(selectDeployments(hold), expected, hold);
+  return holds;
+}
+
 try {
+  const holds = checkDeployHold();
   mkdirSync(join(api, "dist/server"), { recursive: true });
   mkdirSync(join(api, "src"));
+  await checkBuildConfigImports();
   const imports = await checkObjectImports();
+  await readImports(
+    "email-relay",
+    join(root, "apps/auth-api/wrangler.email-relay.jsonc"),
+    "apps/auth-api/src/email-relay-entry.ts",
+  );
+  await readImports("site-router", join(root, "apps/site-router/wrangler.jsonc"), "apps/site-router/src/index.ts");
   writeWorker(404);
   await check("First deployment without a tag", true);
   await check("Same bundle with a different commit", false);
@@ -130,7 +199,7 @@ try {
   await check("Return to standard options", true, "rotated-test-secret");
   versions = [];
   await check("Deployment status unavailable", true, "rotated-test-secret");
-  writeFileSync(join(output, "report.json"), `${JSON.stringify({ checks, deployments, imports }, null, 2)}\n`);
+  writeFileSync(join(output, "report.json"), `${JSON.stringify({ checks, deployments, imports, holds }, null, 2)}\n`);
   process.stdout.write("Objects Worker deployment checks passed.\n");
 } finally {
   rmSync(api, { recursive: true, force: true });

@@ -253,16 +253,19 @@ export function ruleOf(overview: EmailOverview | null, accountId: string, addres
   return overview?.rules.find((rule) => rule.accountId === accountId && rule.address.toLowerCase() === lower);
 }
 
+function rankOf(order: readonly string[]): ReadonlyMap<string, number> {
+  return new Map(order.map((id, index) => [id, index]));
+}
+
 function inOrder<T>(
   items: readonly T[],
-  order: readonly string[],
+  rank: ReadonlyMap<string, number>,
   key: (item: T) => string,
   name: (item: T) => string,
 ) {
-  const rank = new Map(order.map((id, index) => [id, index]));
   return [...items].sort((left, right) => {
-    const leftRank = rank.get(key(left)) ?? order.length;
-    const rightRank = rank.get(key(right)) ?? order.length;
+    const leftRank = rank.get(key(left)) ?? Number.MAX_SAFE_INTEGER;
+    const rightRank = rank.get(key(right)) ?? Number.MAX_SAFE_INTEGER;
     return leftRank === rightRank ? name(left).localeCompare(name(right)) : leftRank - rightRank;
   });
 }
@@ -270,7 +273,7 @@ function inOrder<T>(
 export function sortedTags(overview: EmailOverview | null): EmailTag[] {
   return inOrder(
     overview?.tags ?? [],
-    overview?.order?.tags ?? [],
+    rankOf(overview?.order?.tags ?? []),
     (tag) => tag.id,
     (tag) => tag.name,
   );
@@ -322,16 +325,16 @@ export function folderTree(overview: EmailOverview | null, accountId: string, wi
     if (children) children.push(folder);
     else childrenByParent.set(parent, [folder]);
   }
-  const order = (overview?.order?.folders ?? [])
-    .filter((place) => place.accountId === accountId)
-    .map((place) => place.path);
+  const rank = rankOf(
+    (overview?.order?.folders ?? []).filter((place) => place.accountId === accountId).map((place) => place.path),
+  );
   const list: EmailFolderEntry[] = [];
   const walk = (parent: string | null, depth: number) => {
     const entries = childrenByParent.get(parent);
     if (!entries) return;
     const children = inOrder(
       entries,
-      order,
+      rank,
       (folder) => folder.path,
       (folder) => folder.name,
     );

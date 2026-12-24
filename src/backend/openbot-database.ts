@@ -24,12 +24,14 @@ import {
 } from "./database/conversation-queries";
 import { ConversationWriter } from "./database/conversation-writer";
 import { DatabaseCore, type DatabaseCoreOptions, type OrchestrationEventInput } from "./database/database-core";
+import { type DeletedEventCursor, scrubDeletedEventBatch } from "./database/deleted-event-scrub";
 import { deletedThreadMessageIds, threadMessageIds } from "./database/deleted-thread-messages";
 import {
   type ActiveHostedSiteConversationEvent,
   HostedSiteEventLog,
   type PendingHostedSiteTerminalEvent,
 } from "./database/hosted-site-event-log";
+import { type FindDamagedIndexes, IndexRepair } from "./database/index-repair";
 import {
   MailboxProjection,
   type MailboxProjectionChanges,
@@ -124,12 +126,15 @@ export class OpenBotDatabase {
   readonly #providerHistory: ProviderHistoryStore;
   readonly #summaries: ThreadSummaries;
   readonly #threadEvents: ThreadEventCompaction;
+  readonly #indexRepair: IndexRepair;
 
   constructor(
     readonly userDataPath: string,
     checkIntegrity?: DatabaseCoreOptions["checkIntegrity"],
+    findDamagedIndexes?: FindDamagedIndexes,
   ) {
     this.#core = new DatabaseCore({ userDataPath, checkIntegrity });
+    this.#indexRepair = new IndexRepair({ core: this.#core, findDamagedIndexes });
     this.usage = new AgentUsage(this.#core);
     this.#conversations = new ConversationQueries({ core: this.#core });
     this.#roster = new AgentRoster({ core: this.#core });
@@ -156,6 +161,10 @@ export class OpenBotDatabase {
     this.#core.close();
   }
 
+  repairIndexesOnce() {
+    return this.#indexRepair.repairOnce();
+  }
+
   get connection(): DatabaseSync {
     return this.#core.connection;
   }
@@ -166,6 +175,10 @@ export class OpenBotDatabase {
     project: (db: DatabaseSync, sequences: number[]) => T,
   ): T {
     return this.#core.dispatch(commandId, events, project);
+  }
+
+  deleteEventsAndReceipt(commandId: string): void {
+    this.#core.deleteEventsAndReceipt(commandId);
   }
 
   commandResult(commandId: string): unknown | undefined {
@@ -248,6 +261,10 @@ export class OpenBotDatabase {
     return this.#conversations.readActiveTurnId(agentId, threadId);
   }
 
+  readLastSessionTurnId(providerSessionId: string): string | null {
+    return this.#conversations.readLastSessionTurnId(providerSessionId);
+  }
+
   readLatestMessageTimes(notAfter: string): Map<string, number> {
     return this.#conversations.readLatestMessageTimes(notAfter);
   }
@@ -293,6 +310,14 @@ export class OpenBotDatabase {
     return this.#agentHistory.turnTrace(threadId, turnId);
   }
 
+  readHiddenTraceForPrompt(threadId: string, turnId: string, promptId: string) {
+    return this.#agentHistory.hiddenTraceForPrompt(threadId, turnId, promptId);
+  }
+
+  readTurnProgressNotes(threadId: string, turnId: string) {
+    return this.#agentHistory.turnProgressNotes(threadId, turnId);
+  }
+
   findLastConversationMessage(
     agentId: string,
     threadId: string | null,
@@ -315,6 +340,10 @@ export class OpenBotDatabase {
 
   readConversationMessagesOfItemType(agentId: string, threadId: string, itemType: string): ConversationMessage[] {
     return this.#conversations.readConversationMessagesOfItemType(agentId, threadId, itemType);
+  }
+
+  readLatestSkillSuggestions(agentId: string, limit: number): ConversationMessage[] {
+    return this.#conversations.readLatestSkillSuggestions(agentId, limit);
   }
 
   readConversationRecoveryMessages(agentId: string, threadId: string | null): ConversationMessage[] {
@@ -471,6 +500,7 @@ export class OpenBotDatabase {
     detail?: unknown;
     commandId?: string;
     deletedMessageIds?: readonly string[];
+    scrubEvents?: boolean;
   }): number {
     return this.#conversationWrites.persistConversationChanges(input);
   }
@@ -662,6 +692,10 @@ export class OpenBotDatabase {
     return this.#sessions.listExternalSessionIds();
   }
 
+  agentOwnedProviderSessions(agentId: string): Array<Pick<ProviderSession, "provider" | "externalSessionId">> {
+    return this.#sessions.agentOwnedProviderSessions(agentId);
+  }
+
   activeProviderSessionThreads(agentId: string): string[] {
     return this.#sessions.activeProviderSessionThreads(agentId);
   }
@@ -776,9 +810,8 @@ export class OpenBotDatabase {
     state: MailboxProjectionState,
     eventType: string,
     fileDeletions: string[] = [],
-    rebaseHistory = false,
   ): boolean {
-    return this.#mailbox.replaceMailboxState(commandId, state, eventType, fileDeletions, rebaseHistory);
+    return this.#mailbox.replaceMailboxState(commandId, state, eventType, fileDeletions);
   }
 
   applyMailboxChanges(
@@ -813,6 +846,10 @@ export class OpenBotDatabase {
 
   pruneRetentionBatch(cursor: RetentionPruneCursor): RetentionPruneBatch {
     return pruneDatabaseRetentionBatch(this.#core, cursor);
+  }
+
+  scrubDeletedEvents(cursor: DeletedEventCursor): DeletedEventCursor | null {
+    return scrubDeletedEventBatch(this.#core, cursor);
   }
 
   backfillMessageSearchBatch(batchSize?: number): number {

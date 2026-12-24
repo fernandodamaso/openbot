@@ -183,6 +183,30 @@ try {
   restarted.push(minutesSince(start));
   assert.deepEqual(restarted, [15, 15], "A completed turn starts the waits again at 15 minutes.");
   report.cases.push({ name: "a completed turn starts the waits again", details: { minutes: restarted }, passed: true });
+
+  Object.assign(agent, { provider: "grok", model: "grok-4.7" });
+  const spentGrok = (creditsAvailable: boolean): AccountUsage => ({
+    limits: weekly(100).limits.map((limit) => ({ ...limit, id: "grok", creditsAvailable })),
+  });
+  usage = spentGrok(true);
+  const onCredits: number[] = [];
+  for (let step = 0; step < 3; step += 1) {
+    await refused();
+    start = now;
+    await advanceUntil(() => !held(), 2 * 24 * 60 * MINUTE);
+    assert.equal(held(), false, "Grok credits end the hold before the weekly reset.");
+    onCredits.push(minutesSince(start));
+  }
+  assert.deepEqual(onCredits, [15, 15, 30], "Grok that refuses on credits is tried again at longer waits.");
+  usage = spentGrok(false);
+  await refused();
+  await advanceUntil(() => !held(), 2 * 24 * 60 * MINUTE);
+  assert.equal(held(), true, "A spent Grok plan with no credits stays held until its reset.");
+  report.cases.push({
+    name: "a spent Grok plan is held only while it has no credits",
+    details: { minutesOnCredits: onCredits },
+    passed: true,
+  });
   report.passed = true;
 } catch (error) {
   report.error = error instanceof Error ? (error.stack ?? error.message) : String(error);

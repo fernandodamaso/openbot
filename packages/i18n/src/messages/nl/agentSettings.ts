@@ -87,8 +87,13 @@ export const messages = {
   "agentSettings.backupModels.intro":
     "Als {model} de gebruikslimiet bereikt voordat {name} begint te schrijven, vraagt {name} je welk model het moet gebruiken.",
   "agentSettings.backupModels.introAutomatic":
-    "Als {model} de gebruiks- of uitgavenlimiet bereikt, schakelt {name} over op het eerste beschikbare model in de volgorde. {name} schakelt ook over als {model} een fout van de aanbieder geeft voordat {name} begint te schrijven.",
+    "Als {model} de gebruiks- of uitgavenlimiet bereikt, schakelt {name} over op het eerste beschikbare model in de volgorde. {name} kan ook overschakelen als {model} een fout van de aanbieder geeft.",
+  "agentSettings.backupModels.introLowUsage":
+    "Als {model} nog {percent} of minder van een gebruikslimiet over heeft, begint {name} het volgende bericht met het eerste beschikbare model in de volgorde. Na de reset gaat {name} terug naar {model}. {name} kan ook overschakelen als {model} een fout van de aanbieder geeft.",
   "agentSettings.backupModels.ask": "Vragen voor overschakelen",
+  "agentSettings.backupModels.switchAt": "Overschakelen bij",
+  "agentSettings.backupModels.switchAtLimit": "Bij de limiet",
+  "agentSettings.backupModels.switchAtPercent": "{percent} over",
   "agentSettings.backupModels.order": "Volgorde",
   "agentSettings.backupModels.listLabel": "Reservemodellen, op volgorde",
   "agentSettings.backupModels.position": "Reservemodel {position}",
@@ -188,8 +193,7 @@ export const messages = {
     "{provider} kan een lopende beurt niet bijsturen. Berichten die je stuurt terwijl hij werkt, wachten in de wachtrij.",
   "agentSettings.notificationLevel.title": "Meld mij",
   "agentSettings.notificationLevel.server": "Serverstandaard ({level})",
-  "agentSettings.notificationLevel.note":
-    "Deze keuze geldt alleen voor jou, op al je apparaten. Is de server gedempt of op ‘Niets’ gezet, dan blijft ook deze agent stil.",
+  "agentSettings.notificationLevel.note": "Deze keuze geldt alleen voor jou, op al je apparaten.",
   "agentSettings.newChat.title": "Nieuwe chat",
   "agentSettings.newChat.description":
     "De agent begint opnieuw in de hoofdchat en kan de oude berichten nog doorzoeken als dat nodig is. Zijthreads en de instellingen blijven.",
@@ -223,7 +227,7 @@ export const messages = {
   "agentSettings.fullAccess.askConfirm": "Eerst vragen gebruiken",
   "agentSettings.links.usage": "Gebruik",
   "agentSettings.links.apps": "Apps",
-  "agentSettings.links.appsScope": "Alle agents",
+  "agentSettings.links.appsCount": { one: "{used} van {count} app", other: "{used} van {count} apps" },
   "agentSettings.links.memories": "Herinneringen",
   "agentSettings.links.memoriesCount": { one: "{count} opgeslagen", other: "{count} opgeslagen" },
   "agentSettings.links.skills": "Vaardigheden",
@@ -238,7 +242,10 @@ export const messages = {
   "agentSettings.checkIn.failed": "Kan de check-in niet wijzigen. Probeer het opnieuw.",
   "agentSettings.runtime.workspaceNote":
     "Alleen werkruimte beperkt schrijven tot de werkruimte van deze agent, de gedeelde map en de tijdelijke mappen. Lezen en netwerk blijven beschikbaar.",
-  "agentSettings.runtime.workspaceEnforcedCommand": "Een opdracht die buiten moet schrijven, vraagt het je eerst.",
+  "agentSettings.runtime.workspaceNoteClaude":
+    "Alleen werkruimte beperkt schrijven tot de werkruimte van deze agent, de gedeelde map en de tijdelijke mappen. Lezen blijft beschikbaar, maar opdrachten kunnen niet direct verbinden met andere computers, bijvoorbeeld met ssh of met een database. Kies voor deze verbindingen Volledige toegang.",
+  "agentSettings.runtime.workspaceEnforcedCommand":
+    "Een opdracht die buiten moet schrijven, of op een Mac de GPU nodig heeft, vraagt het je eerst. Als je akkoord gaat, draait alleen die opdracht buiten de sandbox.",
   "agentSettings.runtime.workspaceEnforcedClaude":
     "Een bestandswijziging buiten vraagt het je eerst. Een opdracht kan niet buiten schrijven.",
   "agentSettings.runtime.workspaceUnlimited":

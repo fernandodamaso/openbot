@@ -53,6 +53,7 @@ export const messages = {
   "onboarding.provider.copilotAccount": "Copilot 요금제로 쓰는 다양한 모델",
   "onboarding.provider.mistralAccount": "Mistral 계정으로 쓰는 Mistral 모델",
   "onboarding.provider.hermesNous": "Nous Portal 요금제 또는 내 Hermes 설정",
+  "onboarding.provider.museCodePlan": "Muse Code 요금제 또는 Meta API 키",
   "onboarding.provider.inceptionKey": "Inception API 키로 쓰는 Mercury 모델",
   "onboarding.provider.deepseekKey": "DeepSeek API 키로 쓰는 DeepSeek 모델",
   "onboarding.provider.openrouterKey": "OpenRouter API 키로 쓰는 다양한 모델",
@@ -127,8 +128,9 @@ export const messages = {
   "onboarding.chat.placeholder": "이름(선택 사항)",
   "onboarding.chat.greet": "{name}님, 반가워요!",
   "onboarding.history.privacy":
-    "구독 중인 서비스를 사용할 수 있어요. AI 도우미를 추천하기 위해 이 컴퓨터의 최근 채팅도 살펴봐요. 내용은 밖으로 전송되지 않아요.",
+    "구독 중인 서비스를 사용할 수 있어요. 그 서비스의 AI가 이 컴퓨터의 최근 채팅도 읽고 맞춤 AI 도우미를 만들어요. 다른 곳에는 전송되지 않아요.",
   "onboarding.history.question": "팀에 누구를 추가할까요?",
+  "onboarding.history.preparing": "팀을 준비하고 있어요…",
   "onboarding.history.found": "{provider}의 최근 채팅을 바탕으로 골랐어요. 에이전트는 한 가지 일을 맡는 AI 도우미예요.",
   "onboarding.history.mixed": "{provider}의 최근 채팅과 목표를 바탕으로 골랐어요.",
   "onboarding.history.empty": "{provider}의 최근 채팅에서 뚜렷한 패턴을 찾지 못해 목표에 맞춰 골랐어요.",

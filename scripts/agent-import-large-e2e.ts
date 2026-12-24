@@ -36,6 +36,8 @@ interface Report {
   damagedEntry?: { imported: boolean; warnings: string[] };
   wrongCount?: { endRecordCount: number; written: number };
   brokenDeflate?: string[];
+  fullPaths?: { previewWarnings: string[]; skillCount: number; written: string[]; onlyFullPaths: string };
+  skillFolderNames?: { skillCounts: number[]; warnings: string[]; published: boolean; refused: Record<string, string> };
   reason?: string;
 }
 const report: Report = { status: "running" };
@@ -395,6 +397,111 @@ with open(sys.argv[1], "r+b") as f:
     }),
   ]);
   assert.equal(await readFile(join(importedFolder(brokenResult.agents[0]?.id), "ok.txt"), "utf8"), "ok\n");
+
+  const fullPaths = join(root, "export-full-paths.zip");
+  const fullPathsManifest = JSON.parse(manifest("paths"));
+  fullPathsManifest.agents[0].skills.push(
+    "agents/paths/skills/C:/Users/someone/plan",
+    "agents/paths/skills/C:\\Users\\someone\\review",
+    "agents/paths/skills\\outline",
+  );
+  python(
+    `import sys, zipfile
+with zipfile.ZipFile(sys.argv[1], "w", zipfile.ZIP_DEFLATED) as z:
+    z.writestr("openbot-import.json", sys.argv[2])
+    z.writestr("agents/paths/files/ok.txt", "ok\\n")
+    z.writestr("C:\\\\Users\\\\someone\\\\Desktop\\\\notes.txt", "notes\\n")
+    z.writestr("agents/paths/files/C:\\\\Users\\\\someone\\\\plan.md", "plan\\n")
+    z.writestr("agents/paths/skills/C:/Users/someone/plan/SKILL.md", "plan\\n")
+    z.writestr("agents\\\\paths\\\\skills\\\\outline\\\\SKILL.md", "---\\nname: outline\\ndescription: Writes outlines.\\n---\\n\\nWrite an outline.\\n")
+`,
+    fullPaths,
+    JSON.stringify(fullPathsManifest),
+  );
+  const fullPathsPreview = await run(local.stage(fullPaths));
+  const fullPathsResult = await run(local.apply({ token: fullPathsPreview.token, keys: ["paths"], channelKeys: [] }));
+  report.fullPaths = {
+    previewWarnings: fullPathsPreview.warnings,
+    skillCount: fullPathsPreview.agents[0]?.skillCount ?? -1,
+    written: [...(await tree(importedFolder(fullPathsResult.agents[0]?.id))).keys()],
+    onlyFullPaths: "",
+  };
+  assert.deepEqual(report.fullPaths.previewWarnings, [
+    sourceText("error.import.fullPathsSkipped", { count: 3 }),
+    sourceText("error.import.fullPathSkillsSkipped", { name: "Agent paths", count: 2 }),
+  ]);
+  assert.equal(report.fullPaths.skillCount, 1);
+  assert.deepEqual(report.fullPaths.written, ["ok.txt"]);
+  assert.deepEqual(fullPathsResult.warnings, []);
+
+  const onlyFullPaths = join(root, "export-only-full-paths.zip");
+  python(
+    `import sys, zipfile
+with zipfile.ZipFile(sys.argv[1], "w", zipfile.ZIP_DEFLATED) as z:
+    z.writestr("C:\\\\Users\\\\someone\\\\export\\\\openbot-import.json", "{}")
+    z.writestr("C:\\\\Users\\\\someone\\\\export\\\\notes.md", "notes\\n")
+`,
+    onlyFullPaths,
+  );
+  const onlyFullPathsError = await run(Effect.flip(local.stage(onlyFullPaths)));
+  report.fullPaths.onlyFullPaths =
+    onlyFullPathsError.cause instanceof Error ? onlyFullPathsError.cause.message : "No message.";
+  assert.equal(report.fullPaths.onlyFullPaths, sourceText("error.import.onlyFullPaths"));
+
+  const skillNamesExport = (name: string, bareSkill: string): string => {
+    const path = join(root, `export-skill-names-${name}.zip`);
+    const full = JSON.parse(manifest("full"));
+    const bare = JSON.parse(manifest("bare"));
+    full.agents[0].skills = ["agents/full/skills/full-notes"];
+    bare.agents[0].skills = [bareSkill];
+    python(
+      `import sys, zipfile
+with zipfile.ZipFile(sys.argv[1], "w", zipfile.ZIP_DEFLATED) as z:
+    z.writestr("openbot-import.json", sys.argv[2])
+    for key in ("full", "bare"):
+        z.writestr(f"agents/{key}/files/ok.txt", "ok\\n")
+        z.writestr(f"agents/{key}/skills/{key}-notes/SKILL.md", f"---\\nname: {key}-notes\\ndescription: Keep notes.\\n---\\nKeep {key} notes.\\n")
+`,
+      path,
+      JSON.stringify({ ...full, agents: [...full.agents, ...bare.agents] }),
+    );
+    return path;
+  };
+  const skillNamesPreview = await run(local.stage(skillNamesExport("found", "bare-notes")));
+  const skillNamesResult = await run(
+    local.apply({ token: skillNamesPreview.token, keys: ["full", "bare"], channelKeys: [] }),
+  );
+  const refused: Record<string, string> = {};
+  for (const [name, skill] of [
+    ["missing", "no-such-skill"],
+    ["parent", ".."],
+    ["empty", ""],
+    ["otherAgent", "agents/full/skills/full-notes"],
+  ] as const) {
+    const error = await run(Effect.flip(local.stage(skillNamesExport(name, skill))));
+    refused[name] = error.cause instanceof Error ? error.cause.message : "No message.";
+  }
+  report.skillFolderNames = {
+    skillCounts: skillNamesPreview.agents.map((agent) => agent.skillCount),
+    warnings: [...skillNamesPreview.warnings, ...skillNamesResult.warnings],
+    published: (await run(library.list())).some((candidate) => candidate.slug === "bare-notes"),
+    refused,
+  };
+  const invalidSkillPath = 'Agent "bare" has an invalid skill path.';
+  assert.deepEqual(report.skillFolderNames, {
+    skillCounts: [1, 1],
+    warnings: [],
+    published: true,
+    refused: {
+      missing: sourceText("error.import.skillFolderMissing", {
+        name: "Agent bare",
+        skill: "agents/bare/skills/no-such-skill",
+      }),
+      parent: invalidSkillPath,
+      empty: invalidSkillPath,
+      otherAgent: invalidSkillPath,
+    },
+  });
 
   report.status = "pass";
 } catch (error) {

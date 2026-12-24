@@ -112,6 +112,8 @@ export const messages = {
   "marketplace.app.reconnect": "חיבור מחדש",
   "marketplace.app.connectNamed": "חיבור {name}",
   "marketplace.app.reconnectNamed": "חיבור מחדש של {name}",
+  "marketplace.app.addAgent": "הוספת סוכן",
+  "marketplace.app.addAgentNamed": "הוספת סוכן ל-{name}",
   "marketplace.app.connected": "מחובר",
   "marketplace.app.attention": "דורש תשומת לב",
   "marketplace.app.partialTitle": "{name} אינו שלם",
@@ -465,7 +467,8 @@ export const messages = {
   "marketplace.plugin.obsidian.prompt.recall": "מה ההערות שלי אומרות על ההחלטות בפרויקט הזה?",
   "marketplace.plugin.obsidian.prompt.save": "שמור את ההחלטה הזו כהערה חדשה בכספת שלי.",
   "marketplace.plugin.obsidian.prompt.log": "הוסף סיכום של עבודת היום להערה Work log שלי.",
-  "marketplace.plugin.obsidian.hint.apiKey": "ב-Obsidian, יש לפתוח Settings > Local REST API ולהעתיק את מפתח ה-API.",
+  "marketplace.plugin.obsidian.hint.apiKey":
+    'ב-Obsidian, יש לפתוח הגדרות > תוספים קהילתיים > עיון, ואז להתקין ולהפעיל את "Local REST API with MCP" מאת Adam Coddington. יש להעתיק את מפתח ה-API מהגדרות התוסף.',
   "marketplace.plugin.resend.tagline": "אימייל טרנזקציוני",
   "marketplace.plugin.resend.description":
     "Resend מאפשר לסוכנים לשלוח אימייל טרנזקציוני ולבדוק מסירה דרך API אחד. מפתח API מלוח הבקרה של Resend מועבר לשרת המקומי כמשתנה סביבה אחד.",
@@ -697,6 +700,7 @@ export const messages = {
   "marketplace.skills.github.openName": "פתיחת {repository} ב-GitHub",
   "marketplace.skills.status.notAdded": "לא נוספה",
   "marketplace.skills.status.on": "פעילה אצל {agents}",
+  "marketplace.skills.status.newAgents": "אצל סוכנים חדשים",
   "marketplace.skills.agentCount": { one: "סוכן אחד", two: "שני סוכנים", other: "{count} סוכנים" },
   "marketplace.skills.allAgents": "כל הסוכנים",
   "marketplace.skills.agentsTitle": "סוכנים · {total}",
@@ -717,6 +721,11 @@ export const messages = {
   "marketplace.skills.addToAgents": "הוספה לסוכנים",
   "marketplace.skills.onOf": "פעילה ב-{have} מתוך {total}",
   "marketplace.skills.chooseAgents": "{name} פעילה אצל {agents}. בחירת סוכנים",
+  "marketplace.skills.newAgents.choice": "הוספה גם לסוכנים חדשים",
+  "marketplace.skills.newAgents.title": "סוכנים חדשים",
+  "marketplace.skills.newAgents.description": "סוכנים שייווצרו בהמשך יקבלו את המיומנות הזו",
+  "marketplace.skills.newAgents.inline": "סוכנים חדשים",
+  "marketplace.skills.newAgents.removeName": "הסרת {name} מסוכנים חדשים",
   "marketplace.skills.dialog.list": "סוכנים עם {name}",
   "marketplace.skills.dialog.search": {
     one: "חיפוש בסוכן אחד",
@@ -777,6 +786,8 @@ export const messages = {
     two: "{name} הוסרה משני סוכנים.",
     other: "{name} הוסרה מ-{count} סוכנים.",
   },
+  "marketplace.notice.newAgentsOn": "{name} נוספת לכל סוכן חדש.",
+  "marketplace.notice.newAgentsOff": "{name} כבר לא נוספת לסוכנים חדשים.",
   "marketplace.error.skillPartial": "{name} לא השתנתה אצל הסוכנים האלה: {agents}. {reason}",
 
   "marketplace.error.openLink": "לא ניתן לפתוח את הקישור.",

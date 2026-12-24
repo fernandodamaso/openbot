@@ -282,7 +282,7 @@ function workflowRuns(
   assert.equal(runs.startRun(input).created, false);
   assert.equal(runs.handoffSource(run.id), "github");
   assert(runs.openRuns().some((entry) => entry.id === run.id));
-  assert(!runs.unreadableOpenRunIds().has(run.id));
+  assert(!runs.readOpenRuns().unreadableIds.has(run.id));
   const runId = run.id;
   const request = {
     workflowId,

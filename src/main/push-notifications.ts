@@ -93,6 +93,7 @@ export interface TaskReportSource {
   on(event: "taskReportShown", listener: (report: ShownTaskReport) => void): unknown;
   off(event: "taskReportShown", listener: (report: ShownTaskReport) => void): unknown;
   taskReportShownInMainChat(taskId: string, turnId: string): boolean;
+  startedByTeammate(taskId: string): boolean;
 }
 
 interface TaskReportPushNotice {
@@ -375,7 +376,8 @@ export class PushNotificationService {
     if (received.type === "usage-limit-reached") return yield* this.#deliverUsageLimit(received, only);
     if (
       received.type === "thread-turn-completed" &&
-      this.#options.taskReports?.taskReportShownInMainChat(received.taskId, received.turn.turnId)
+      (this.#options.taskReports?.taskReportShownInMainChat(received.taskId, received.turn.turnId) ||
+        (teammateTurnCompleted(received.turn) && this.#options.taskReports?.startedByTeammate(received.taskId)))
     )
       return;
     const shown = received.type === "task-report-shown" ? received : null;

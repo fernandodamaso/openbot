@@ -21,8 +21,6 @@ import {
 } from "@openbot/contracts/ipc";
 import { sourceText } from "@openbot/i18n/source";
 import { Deferred, Effect, Exit, Result } from "effect";
-import { zipSync } from "fflate";
-import { parseDocument } from "yaml";
 import type { AgentService } from "../backend/agent-service";
 import type { ChannelService } from "../backend/channel-service";
 import { runCauseEffect } from "../backend/effect-boundary";
@@ -32,6 +30,7 @@ import {
   type ArchiveFile,
   type ArchiveLimits,
   avatarImage,
+  hasDrivePart,
   MANIFEST_MAX_BYTES,
   readArchiveEffect,
   readEntriesEffect,
@@ -49,7 +48,7 @@ import { validTimezone } from "./agent-marketplace-service";
 import { type ArchiveOperationError, archiveCall, archiveFailure, archiveSync } from "./archive-effects";
 import type { LocalSkillLibrary } from "./local-skill-library";
 import type { SkillMarketplaceFailure } from "./skill-marketplace-service";
-import { inspectArchive, SKILL_FRONTMATTER } from "./skill-package";
+import { renameSkill } from "./skill-package";
 
 const SKILL_STAGING = ".openbot/import-skills";
 const IMPORTED_FILES = "imported";
@@ -57,6 +56,7 @@ const IMPORT_ARCHIVE: ArchiveLimits = {
   files: AGENT_IMPORT_LIMITS.files,
   expandedTooLarge: sourceText("error.import.tooManyFiles", { limit: AGENT_IMPORT_LIMITS.files }),
   invalid: sourceText("error.import.zipInvalid"),
+  skipDriveLetterPaths: true,
 };
 const REMOTE_IMPORT_FILES = 5_000;
 const REMOTE_IMPORT_ARCHIVE: ArchiveLimits = {
@@ -64,6 +64,7 @@ const REMOTE_IMPORT_ARCHIVE: ArchiveLimits = {
   bytes: { limit: 500 * 1024 * 1024, tooLarge: sourceText("error.import.remoteZipTooLarge") },
   expandedTooLarge: sourceText("error.import.remoteExpandedTooLarge", { limit: REMOTE_IMPORT_FILES }),
   invalid: sourceText("error.import.zipInvalid"),
+  skipDriveLetterPaths: true,
 };
 
 export interface AgentImportAgents {
@@ -99,6 +100,7 @@ export interface AgentImportSkills {
     agentId: string;
     skillId: string;
     revision: number;
+    pastLimit: true;
   }): Effect.Effect<unknown, SkillMarketplaceFailure>;
 }
 
@@ -417,12 +419,19 @@ export class AgentImportService {
       decodeImportManifest(manifestBytes, this.agents.memoryLimit()),
     );
     if (archive.skipped) warnings.push(sourceText("error.import.foldersSkipped", { number: archive.skipped }));
+    if (archive.driveLetterPathsSkipped)
+      warnings.push(sourceText("error.import.fullPathsSkipped", { count: archive.driveLetterPathsSkipped }));
 
     const avatarPaths = new Set(manifest.agents.flatMap((agent) => (agent.avatar ? [wrapper + agent.avatar] : [])));
     const avatarBytes = yield* readEntriesEffect(archive, avatarPaths, AVATAR_IMAGE_LIMITS.sourceBytes);
     const avatars = new Map<string, AvatarImageInput>();
     const existing = new Set(this.agents.listAgents().map((agent) => agent.name.toLowerCase()));
     for (const agent of manifest.agents) {
+      const fullPathSkills = agent.skills.filter(hasDrivePart).length;
+      if (fullPathSkills) {
+        agent.skills = agent.skills.filter((skill) => !hasDrivePart(skill));
+        warnings.push(sourceText("error.import.fullPathSkillsSkipped", { name: agent.name, count: fullPathSkills }));
+      }
       for (const skill of agent.skills)
         if (!inner.has(`${skill}/SKILL.md`))
           return yield* archiveFailure(
@@ -699,7 +708,13 @@ export class AgentImportService {
         .list()
         .pipe(Effect.mapError((error) => archiveFailure(error.cause)));
       const names = new Map(library.map((candidate) => [candidate.slug, candidate.name]));
-      const renamed = yield* archiveSync(() => renameSkill(skill.files, planned, names));
+      const renamed = yield* archiveSync(() =>
+        renameSkill(
+          skill.files,
+          (slug, name) => planned.has(slug) || (names.get(slug) ?? name) !== name,
+          planned.size + names.size + 2,
+        ),
+      );
       warnings.push(
         sourceText("error.import.skillRenamed", { name: source.name, skill: renamed.from, renamed: renamed.name }),
       );
@@ -756,7 +771,7 @@ export class AgentImportService {
               if (current && !context.reviseSkills) {
                 warnings.push(sourceText("error.import.skillKept", { name: source.name, skill: skill.slug }));
                 yield* this.skills
-                  .installLocal({ agentId: agent.id, skillId: current.id, revision: current.version })
+                  .installLocal({ agentId: agent.id, skillId: current.id, revision: current.version, pastLimit: true })
                   .pipe(Effect.mapError((error) => archiveFailure(error.cause)))
                   .pipe(Effect.uninterruptible);
                 continue;
@@ -782,6 +797,7 @@ export class AgentImportService {
                         agentId: agent.id,
                         skillId: revision.id,
                         revision: revision.version,
+                        pastLimit: true,
                       })
                       .pipe(Effect.mapError((error) => archiveFailure(error.cause)))
                       .pipe(Effect.uninterruptible);
@@ -850,34 +866,6 @@ function skillDigest(files: ReadonlyArray<readonly [string, Uint8Array]>): strin
   for (const [name, data] of [...files].sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)))
     hash.update(`${name}\0${data.byteLength}\0`).update(data);
   return hash.digest("hex");
-}
-
-function renameSkill(
-  files: ReadonlyArray<readonly [string, Uint8Array]>,
-  planned: ReadonlyMap<string, string>,
-  library: ReadonlyMap<string, string>,
-) {
-  const index = files.findIndex(([name]) => name === "SKILL.md");
-  const text = new TextDecoder("utf-8", { fatal: true }).decode(files[index]?.[1]);
-  const match = text.match(SKILL_FRONTMATTER);
-  const frontmatter = parseDocument(match?.[1] ?? "");
-  const from = String(frontmatter.get("name")).trim();
-  const base = from.slice(0, 56).trimEnd();
-  for (let number = 2; number <= planned.size + library.size + 2; number++) {
-    const name = `${base} ${number}`;
-    frontmatter.set("name", name);
-    const head = `---\n${frontmatter.toString({ lineWidth: 0 })}---\n`;
-    const skillFile = new TextEncoder().encode(head + text.slice(match?.[0].length ?? 0));
-    const { slug } = inspectArchive(zipSync({ "SKILL.md": skillFile }));
-    if (!planned.has(slug) && (library.get(slug) ?? name) === name)
-      return {
-        files: files.map((file, at) => (at === index ? (["SKILL.md", skillFile] as const) : file)),
-        slug,
-        from,
-        name,
-      };
-  }
-  throw new Error(sourceText("error.skill.localNameTaken"));
 }
 
 function wrapperFolder(names: string[]): string {
