@@ -100,6 +100,7 @@ export interface InboundMessage {
   files: InboundFile[];
   authorRoleIds?: readonly string[] | null;
   replyTo?: InboundQuote | null;
+  quotedMessageId?: string;
 }
 
 interface InboundQuote {
@@ -109,6 +110,7 @@ interface InboundQuote {
   sentAt: string;
   messageId?: string;
   files?: InboundFile[];
+  ownPost?: boolean;
 }
 
 interface InboundActionBase {
@@ -337,6 +339,10 @@ export class TelegramCallError extends Error {
     return this.message === TELEGRAM_NO_TOPIC ? "no_topic" : null;
   }
 }
+
+export const WhatsAppSentIds = Context.Reference<string[] | null>("openbot/WhatsAppSentIds", {
+  defaultValue: () => null,
+});
 
 export const WhatsAppPostNeedsConfirmation = Context.Reference<boolean>("openbot/WhatsAppPostNeedsConfirmation", {
   defaultValue: () => false,

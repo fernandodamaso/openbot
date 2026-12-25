@@ -103,6 +103,7 @@ export const messages = {
   "composer.suggestion.description": "رسالة مقترحة: {text}. اضغط Tab لاستخدامها، أو Esc لإزالتها.",
   "composer.add.label": "إضافة إلى الطلب",
   "composer.add.files": "إرفاق ملفات",
+  "composer.add.tooltip": "إرفاق ملفات والمزيد",
   "composer.add.teach": "تعليم مهمة",
   "composer.add.skill": "استخدام مهارة",
   "composer.upload.cancel": "إلغاء الرفع",

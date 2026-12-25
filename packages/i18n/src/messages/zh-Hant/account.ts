@@ -99,6 +99,7 @@ export const messages = {
   "account.login.spamHint": "沒有收到驗證碼？請檢視垃圾郵件資料夾。",
   "account.login.checkingDelivery": "正在檢查投遞情況…",
   "account.login.sendingCode": "驗證碼傳送中…",
+  "account.login.inviteCorner": "邀請碼",
   "account.login.localData": "你的對話和檔案儲存在執行 OpenBot 的電腦上。",
   "account.login.sendFailed": "傳送驗證碼時出錯。請重試。",
   "account.login.codeIncomplete": "請填寫完整的 8 位驗證碼。",

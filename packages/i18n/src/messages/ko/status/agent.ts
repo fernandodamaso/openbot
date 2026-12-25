@@ -10,6 +10,8 @@ export const messages = {
   "status.agent.mcpConsentAllowOnceDetail": "이 {name} 요청을 허용해요.",
   "status.agent.mcpConsentAllowAlways": "항상 허용",
   "status.agent.mcpConsentAllowAlwaysDetail": "앞으로의 {name} 요청에도 이 액세스를 기억해요.",
+  "status.agent.mcpConsentAllowAlwaysToolDetail":
+    "이 도구는 다시 묻지 않아요. 다른 {name} 도구는 계속 물어볼 수 있어요.",
   "status.agent.mcpConsentDecline": "허용 안 함",
   "status.agent.mcpConsentDeclineDetail": "액세스는 계속 차단돼요.",
   "status.agent.claudeWriteOutside": "에이전트의 워크스페이스, 공유 폴더, 임시 폴더 밖에 있는 {path}에 써요.",

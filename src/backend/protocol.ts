@@ -74,6 +74,7 @@ export interface AppServerRequest {
   detachAfterMs?: number;
   subagent?: true;
   answerBeforeMs?: number;
+  timedOut?: AbortSignal;
 }
 
 export const PROVIDER_STOPPED_WAITING = "provider-stopped-waiting";

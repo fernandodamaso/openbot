@@ -63,7 +63,7 @@ import { PageHeader, type PageHeaderFrame } from "../window/PageHeader";
 import { CreditEmblem, CreditIcon } from "./CreditIcon";
 import { type CreditTarget, CreditTargetSelect, creditTargets } from "./CreditTargetSelect";
 import { creditColorStep } from "./credit-color";
-import { type CreditsStore, creditMoveDirection, creditsServer } from "./credits-store";
+import { type CreditServerPictures, type CreditsStore, creditMoveDirection, creditsServer } from "./credits-store";
 import { MoveCreditsDialog } from "./MoveCreditsDialog";
 import { type CreditConsent, PayCreditsDialog } from "./PayCreditsDialog";
 import { RedeemCreditsDialog } from "./RedeemCreditsDialog";
@@ -77,6 +77,7 @@ const TIER_LABEL = {
 export interface BuyCreditsPageProps {
   store: CreditsStore;
   initialServerId?: string | null | undefined;
+  serverPictures?: CreditServerPictures | undefined;
   headerFrame?: PageHeaderFrame | undefined;
   billingDetails?: BillingDetailsCalls | undefined;
   models?: readonly CreditMediaModel[] | undefined;
@@ -484,7 +485,7 @@ export function BuyCreditsPage(props: BuyCreditsPageProps): JSX.Element {
   const estimates = createMemo(() =>
     props.models && props.models.length > 0 ? creditEstimatesLive(props.models) : creditEstimates(),
   );
-  const targets = createMemo(() => creditTargets(credits(), t("billing.credits.yours")));
+  const targets = createMemo(() => creditTargets(credits(), t("billing.credits.yours"), props.serverPictures));
   const target = createMemo(() => targets().find((item) => item.serverId === serverId()));
   const transfer = () => {
     const wallet = creditsServer(credits(), target()?.serverId ?? null);
@@ -667,6 +668,7 @@ export function BuyCreditsPage(props: BuyCreditsPageProps): JSX.Element {
             store={props.store}
             server={request().wallet}
             direction={request().direction}
+            serverPictures={props.serverPictures}
             onClose={() => setMoving(false)}
           />
         )}

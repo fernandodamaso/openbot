@@ -8,8 +8,11 @@ import { fileURLToPath } from "node:url";
 import type { AgentSummary } from "@openbot/contracts/ipc";
 import { sourceText } from "@openbot/i18n/source";
 import { Effect } from "effect";
+import { strFromU8, strToU8, zipSync } from "fflate";
+import { parse as parseYaml } from "yaml";
 import { type AgentImportAgents, AgentImportService } from "../src/main/agent-import-service";
 import { LocalSkillLibrary } from "../src/main/local-skill-library";
+import { normalizedFiles, SKILL_FRONTMATTER } from "../src/main/skill-package";
 
 const run = Effect.runPromise;
 const root = await mkdtemp(join(tmpdir(), "openbot-import-large-"));
@@ -37,6 +40,13 @@ interface Report {
   wrongCount?: { endRecordCount: number; written: number };
   brokenDeflate?: string[];
   fullPaths?: { previewWarnings: string[]; skillCount: number; written: string[]; onlyFullPaths: string };
+  unquotedColon?: {
+    imported: string[];
+    skipped: string[];
+    warnings: string[];
+    descriptions: Record<string, string>;
+    savedFrontmatter: string[];
+  };
   skillFolderNames?: { skillCounts: number[]; warnings: string[]; published: boolean; refused: Record<string, string> };
   reason?: string;
 }
@@ -501,6 +511,55 @@ with zipfile.ZipFile(sys.argv[1], "w", zipfile.ZIP_DEFLATED) as z:
       empty: invalidSkillPath,
       otherAgent: invalidSkillPath,
     },
+  });
+
+  const colonSkills = {
+    colon:
+      "name: Web brief\ndescription: Write briefs: short, cited, and in EUR.\nexample-prompt: Brief me: competitors",
+    clash: "name: Web brief\ndescription: Compare sources: news and filings.",
+    unclosed: 'name: Broken brief\ndescription: "Never closed',
+  };
+  const colonKeys = Object.keys(colonSkills);
+  const colon = join(root, "export-colon.zip");
+  const colonManifests = colonKeys.map((key) => JSON.parse(manifest(key, { skill: true })));
+  await writeFile(
+    colon,
+    zipSync({
+      "openbot-import.json": strToU8(
+        JSON.stringify({ ...colonManifests[0], agents: colonManifests.flatMap(({ agents: [agent] }) => agent) }),
+      ),
+      ...Object.fromEntries(
+        Object.entries(colonSkills).flatMap(([key, frontmatter]) => [
+          [`agents/${key}/files/ok.txt`, strToU8("ok\n")],
+          [`agents/${key}/skills/notes/SKILL.md`, strToU8(`---\n${frontmatter}\n---\nWrite a brief.\n`)],
+        ]),
+      ),
+    }),
+  );
+  const colonPreview = await run(local.stage(colon));
+  const colonResult = await run(local.apply({ token: colonPreview.token, keys: colonKeys, channelKeys: [] }));
+  const colonSaved = (await run(library.list())).filter(({ slug }) => slug.startsWith("web-brief"));
+  report.unquotedColon = {
+    imported: colonResult.agents.map((agent) => agent.name),
+    skipped: colonResult.skipped.map(({ key }) => key),
+    warnings: colonResult.warnings,
+    descriptions: Object.fromEntries(colonSaved.map(({ name, description }) => [name, description])),
+    savedFrontmatter: [],
+  };
+  for (const { id, version } of colonSaved) {
+    const saved = strFromU8(normalizedFiles(await run(library.bundle(id, version)))["SKILL.md"] ?? new Uint8Array());
+    const frontmatter = SKILL_FRONTMATTER.exec(saved)?.[1] ?? "";
+    assert.doesNotThrow(() => parseYaml(frontmatter), "The saved frontmatter is valid YAML.");
+    report.unquotedColon.savedFrontmatter.push(frontmatter);
+  }
+  assert.deepEqual(report.unquotedColon.imported, ["Agent colon", "Agent clash"]);
+  assert.deepEqual(report.unquotedColon.skipped, ["unclosed"], "Quotes cannot repair this frontmatter.");
+  assert.deepEqual(report.unquotedColon.warnings, [
+    sourceText("error.import.skillRenamed", { name: "Agent clash", skill: "Web brief", renamed: "Web brief 2" }),
+  ]);
+  assert.deepEqual(report.unquotedColon.descriptions, {
+    "Web brief": "Write briefs: short, cited, and in EUR.",
+    "Web brief 2": "Compare sources: news and filings.",
   });
 
   report.status = "pass";

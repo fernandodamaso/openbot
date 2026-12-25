@@ -1,5 +1,6 @@
 import { TRANSLATED_LOCALES } from "@openbot/i18n/locale";
-import { localizeSourceText, sourceText } from "@openbot/i18n/source";
+import { sourceText } from "@openbot/i18n/source";
+import { localizeSourceText } from "@openbot/i18n/source-languages";
 import { describe, expect, it } from "vitest";
 import { chatFailureReason } from "./messaging-types";
 import { isOtherOpenBotPost } from "./whatsapp/whatsapp-loop-guard";

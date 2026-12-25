@@ -77,13 +77,13 @@ export async function transcribeScribeRecording(
     redirect: "manual",
     signal,
   }).catch((error) => {
-    if (!signal.aborted) logger.warn("Could not reach ElevenLabs for a voice conversation turn.");
+    if (!signal.aborted) logger.warn("Could not reach ElevenLabs to transcribe a recording.");
     throw error;
   });
   const answer = await readScribeAnswer(response);
   if (!response.ok) {
     const category = answer.refusal ?? `http-${response.status}`;
-    logger.warn("ElevenLabs refused a voice conversation turn.", { category });
+    logger.warn("ElevenLabs refused to transcribe a recording.", { category });
     throw failureFor(category);
   }
   if (answer.text === null) throw new VoiceStreamFailure(sourceText("error.voice.transcriptionFailed"));

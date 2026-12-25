@@ -1,9 +1,11 @@
 import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { AGENT_PROVIDERS, type AgentEvent, DEFAULT_PROVIDER_ACCOUNT_ID } from "@openbot/contracts/ipc";
+import { sourceText } from "@openbot/i18n/source";
 import { Effect } from "effect";
 import type { AgentBrowserHost } from "../src/backend/agent/turn-lifecycle";
 import { completeLines } from "./complete-lines";
@@ -16,6 +18,7 @@ const accountsRoot = join(root, "provider-accounts");
 const fakeCodex = join(root, "codex");
 const turnLog = join(root, "codex-turns.jsonl");
 const emptyAccountFile = join(root, "empty-account");
+const releaseFile = join(root, "release-held-turn");
 const usedPercentFile = join(root, "used-percent.json");
 const RESETS_AT = Math.floor(Date.now() / 1000) + 5 * 24 * 60 * 60;
 
@@ -38,10 +41,26 @@ Date.now = () => systemNow() + clockOffsetMs;
 
 const MARK = "CREDITS-OUT";
 const CREDITS_TEXT = "Your workspace is out of credits. Add credits to continue.";
-const CATALOG = [{ model: "gpt-6-luna", displayName: "GPT-6 Luna" }];
+const SHOWN_CREDITS_TEXT = sourceText("error.provider.codexWorkspaceNoCredit");
+const MEMBER_CREDITS_TEXT =
+  "Your workspace is out of credits. Ask your workspace owner to refill in order to continue.";
+const SHOWN_MEMBER_CREDITS_TEXT = sourceText("error.provider.codexWorkspaceMemberNoCredit");
+const BACKED_MODEL = "gpt-6-sol";
+const MEMBER_MODEL = "gpt-6-terra";
+const HELD_MODEL = "gpt-6-nova";
+const ROUTED_MODEL = "gpt-6-vega";
+const BACKUP_MODEL = "gpt-6-astra";
+const CATALOG = [
+  { model: "gpt-6-luna", displayName: "GPT-6 Luna" },
+  { model: BACKED_MODEL, displayName: "GPT-6 Sol" },
+  { model: MEMBER_MODEL, displayName: "GPT-6 Terra" },
+  { model: HELD_MODEL, displayName: "GPT-6 Nova" },
+  { model: ROUTED_MODEL, displayName: "GPT-6 Vega" },
+  { model: BACKUP_MODEL, displayName: "GPT-6 Astra" },
+];
 
 const FAKE_CODEX = `#!/usr/bin/env node
-const { appendFileSync, readFileSync } = require("node:fs");
+const { appendFileSync, existsSync, readFileSync } = require("node:fs");
 if (process.argv.includes("--version")) {
   process.stdout.write("codex-cli 0.172.0\\n");
   process.exit(0);
@@ -91,15 +110,25 @@ const answer = (message) => {
       const turnId = "turn-" + account + "-" + process.pid + "-" + (++turns);
       const text = (params.input || []).map((item) => item.text || "").join("\\n");
       const marked = text.includes(${JSON.stringify(MARK)});
-      const empty = marked && emptyAccount() === account;
+      const empty = marked && emptyAccount() === account && params.model !== ${JSON.stringify(BACKUP_MODEL)};
       appendFileSync(${JSON.stringify(turnLog)}, JSON.stringify({ account, turnId, marked, empty }) + "\\n");
       write({ id: message.id, result: { turn: { id: turnId, status: "inProgress", items: [] } } });
       write({ method: "turn/started", params: { threadId: params.threadId, turn: { id: turnId } } });
       return setTimeout(() => {
         if (empty) {
-          const error = { message: ${JSON.stringify(CREDITS_TEXT)}, codexErrorInfo: "usageLimitExceeded" };
+          const error = params.model === ${JSON.stringify(MEMBER_MODEL)}
+            ? { message: ${JSON.stringify(MEMBER_CREDITS_TEXT)} }
+            : { message: ${JSON.stringify(CREDITS_TEXT)}, codexErrorInfo: "usageLimitExceeded" };
           write({ method: "error", params: { threadId: params.threadId, turnId, error, willRetry: false } });
-          return write({ method: "turn/completed", params: { threadId: params.threadId, turn: { id: turnId, status: "failed", error } } });
+          const fail = () => write({ method: "turn/completed", params: { threadId: params.threadId, turn: { id: turnId, status: "failed", error } } });
+          if (params.model !== ${JSON.stringify(HELD_MODEL)}) return fail();
+          write({ method: "turn/plan/updated", params: { threadId: params.threadId, turnId, plan: [{ step: "Check the build", status: "pending" }] } });
+          const released = setInterval(() => {
+            if (!existsSync(${JSON.stringify(releaseFile)})) return;
+            clearInterval(released);
+            fail();
+          }, 20);
+          return;
         }
         const item = { type: "agentMessage", id: "message-" + turnId, text: "Done.", phase: "final_answer" };
         write({ method: "item/completed", params: { threadId: params.threadId, turnId, item } });
@@ -144,6 +173,8 @@ interface CaseResult {
   status: string;
   deliveryError: string | null;
   shownErrors: string[];
+  switchErrors: string[];
+  chatNotes: string[];
   markedTurns: TurnLog[];
 }
 
@@ -230,7 +261,7 @@ const idle = (agentId: string) =>
     .listQueue(agentId)
     .deliveries.every((delivery) => !["queued", "starting", "running"].includes(delivery.status));
 
-async function create(name: string) {
+async function create(name: string, model?: string) {
   const agent = await runCauseEffect(
     agents.createAgent({
       name,
@@ -238,13 +269,20 @@ async function create(name: string) {
       avatarSeed: name.toLowerCase(),
       avatarHue: null,
       initialMessage: "Hello.",
+      ...(model ? { provider: "codex" as const, model } : {}),
     }),
   );
   await waitFor(`${name}'s first turn to end`, () => idle(agent.id));
   return agent.id;
 }
 
-async function runEmptyWorkspaceTurn(name: string, agentId: string): Promise<CaseResult> {
+const messagesOf = async (agentId: string) => (await runCauseEffect(agents.readConversation(agentId))).messages;
+
+async function runEmptyWorkspaceTurn(
+  name: string,
+  agentId: string,
+  whileHeld?: () => Promise<void>,
+): Promise<CaseResult> {
   const startAccount = accountOf(agentId);
   writeFileSync(emptyAccountFile, fakeAccount(startAccount));
   const since = events.length;
@@ -252,6 +290,7 @@ async function runEmptyWorkspaceTurn(name: string, agentId: string): Promise<Cas
   const receipt = await runCauseEffect(agents.sendMessage({ agentId, text: `${MARK} Please check the build.` }));
   const deliveryId = receipt.deliveries[0]?.id;
   assert.ok(deliveryId, `${name}: no delivery`);
+  await whileHeld?.();
   const status = await waitFor(`${name} to end`, () => {
     const value = mailbox.getDelivery(deliveryId)?.delivery.status;
     return value === "completed" || value === "failed" ? value : null;
@@ -266,6 +305,10 @@ async function runEmptyWorkspaceTurn(name: string, agentId: string): Promise<Cas
     shownErrors: events
       .slice(since)
       .flatMap((event) => (event.type === "error" && event.agentId === agentId ? [event.message] : [])),
+    switchErrors: events
+      .slice(since)
+      .flatMap((event) => (event.type === "model-switch-error" && event.agentId === agentId ? [event.reason] : [])),
+    chatNotes: (await messagesOf(agentId)).flatMap(({ id, text }) => (id.endsWith(":turn-failure") ? [text] : [])),
     markedTurns: turnLogs()
       .slice(before)
       .filter((turn) => turn.marked),
@@ -275,7 +318,11 @@ async function runEmptyWorkspaceTurn(name: string, agentId: string): Promise<Cas
 }
 
 const showsCreditsText = (result: CaseResult) =>
-  result.shownErrors.some((text) => text.includes(CREDITS_TEXT)) || (result.deliveryError ?? "").includes(CREDITS_TEXT);
+  result.shownErrors.some((text) => text.includes(SHOWN_CREDITS_TEXT)) ||
+  (result.deliveryError ?? "").includes(SHOWN_CREDITS_TEXT);
+const namesChatGptOnly = (result: CaseResult) =>
+  result.deliveryError === SHOWN_CREDITS_TEXT &&
+  ![...result.shownErrors, result.deliveryError].some((text) => text.includes(CREDITS_TEXT));
 
 try {
   await runCauseEffect(agents.initialize());
@@ -360,6 +407,74 @@ try {
     aloneResult,
   );
 
+  const backupModels = { automatic: true, order: [{ provider: "codex" as const, model: BACKUP_MODEL }] };
+  const backed = await create("Backed", BACKED_MODEL);
+  await runCauseEffect(agents.updateAgent({ agentId: backed, backupModels }));
+  const backedResult = await runEmptyWorkspaceTurn("Backup model", backed);
+  pass(
+    "The switch to the backup model names the ChatGPT workspace in place of the raw provider text",
+    backedResult.status === "completed" &&
+      backedResult.switchErrors.length > 0 &&
+      backedResult.switchErrors.every((text) => text === SHOWN_CREDITS_TEXT),
+    backedResult,
+  );
+
+  const member = await create("Member", MEMBER_MODEL);
+  await runCauseEffect(agents.updateAgent({ agentId: member, backupModels }));
+  const memberResult = await runEmptyWorkspaceTurn("Member with a backup model", member);
+  pass(
+    "The switch to the backup model tells a workspace member to ask the workspace owner",
+    memberResult.status === "completed" &&
+      memberResult.switchErrors.length > 0 &&
+      memberResult.switchErrors.every((text) => text === SHOWN_MEMBER_CREDITS_TEXT),
+    memberResult,
+  );
+
+  const held = await create("Held", HELD_MODEL);
+  await runCauseEffect(agents.updateAgent({ agentId: held, backupModels }));
+  const heldResult = await runEmptyWorkspaceTurn("Backup removed while the error is held", held, async () => {
+    await waitFor("the plan after the held error", async () =>
+      (await messagesOf(held)).some(({ id }) => id.endsWith(":plan")),
+    );
+    await runCauseEffect(agents.updateAgent({ agentId: held, backupModels: { ...backupModels, automatic: false } }));
+    writeFileSync(releaseFile, "");
+  });
+  pass(
+    "A held error that no backup takes names the ChatGPT workspace in the chat note",
+    heldResult.status === "failed" &&
+      heldResult.chatNotes.length === 1 &&
+      heldResult.chatNotes.every((text) => text === SHOWN_CREDITS_TEXT),
+    heldResult,
+  );
+
+  const lead = await create("Lead", ROUTED_MODEL);
+  await runCauseEffect(agents.updateAgent({ agentId: lead, backupModels }));
+  const channelId = randomUUID();
+  const author = { id: "local", name: "Alex" };
+  const operation = () => ({ channelId, operationId: randomUUID() });
+  const draft = {
+    name: "Build",
+    title: "",
+    instructions: "Answer.",
+    leadAgentId: lead,
+    members: [{ agentId: lead }, { agentId: alone }],
+  };
+  await runCauseEffect(agents.channels.command({ ...operation(), type: "save", draft }, author));
+  const target = { recipientAgentId: null, replyToMessageId: null, attachmentDraftIds: [] };
+  const text = `${MARK} Who checks the build?`;
+  await runCauseEffect(agents.channels.command({ ...operation(), type: "send", text, ...target }, author));
+  const routingSwitches = () =>
+    events.flatMap((event) => (event.type === "model-switch-error" && event.agentId === lead ? [event.reason] : []));
+  await waitFor("the refused routing to move the lead", () => routingSwitches().length > 0);
+  await waitFor("the channel work to end", () =>
+    agents.channels.store.tasks(channelId).every((task) => !["queued", "running"].includes(task.state)),
+  );
+  pass(
+    "A channel lead whose routing meets an empty workspace names the ChatGPT workspace in the switch",
+    store.get(lead)?.model === BACKUP_MODEL && routingSwitches().every((reason) => reason === SHOWN_CREDITS_TEXT),
+    { model: store.get(lead)?.model, reasons: routingSwitches() },
+  );
+
   await runCauseEffect(accounts.setPool("codex", { leftOut: [] }));
 
   const pinned = await create("Pinned");
@@ -372,6 +487,11 @@ try {
       showsCreditsText(pinnedResult) &&
       pinnedResult.markedTurns.length === 1,
     pinnedResult,
+  );
+  pass(
+    "The chat and the failed request name the ChatGPT workspace in place of the raw provider text",
+    namesChatGptOnly(aloneResult) && namesChatGptOnly(pinnedResult),
+    { aloneResult, pinnedResult },
   );
 
   const pooled = await create("Pooled");

@@ -93,6 +93,10 @@ export const messages = defineMessages("error.backend", {
     "Compacting this chat timed out, so OpenBot stopped it. The chat did not change. Messages that wait go to the agent now.",
   "error.backend.providerModelAtCapacity":
     "The model is at capacity. The provider tries again in a few minutes. To continue now, stop the turn and choose a different model.",
+  "error.backend.providerModelRerouted":
+    "OpenAI answered with {toModel}, not {fromModel}. Your agent settings did not change.",
+  "error.backend.providerModelReroutedCyber":
+    "OpenAI answered with {toModel}, not {fromModel}, because it flagged this account for possible high-risk cyber activity. To use the selected model again, verify the account with OpenAI.",
   "error.backend.providerRetrying":
     "The provider failed this request {attempts} times and tries again. If the agent does not continue, stop the turn.",
   "error.backend.providerRetryingNetwork":
@@ -669,6 +673,11 @@ export const messages = defineMessages("error.backend", {
     "The field is hidden, so nothing was typed. Click the control that shows it, such as the row or button around it, take a fresh snapshot, then type again.",
   "error.backend.browserTypingTargetNotFocusable":
     "The field cannot take focus now, so nothing was typed. It can be disabled or behind an open dialog. Take a fresh snapshot.",
+  "error.backend.browserTypingValueRefused":
+    "The field did not accept the text and kept its value. Use the format {format}.",
+  "error.backend.browserTypingReadOnly": "The field is read-only and kept its value.",
+  "error.backend.browserTypingValueChanged":
+    "The page changed the value after it was entered. Read the value of the field before you continue.",
   "error.backend.browserTargetNoMatch":
     "No element matches {target}. If the element is hidden, click the control that shows it first.",
   "error.backend.mcpServerHttpCredentials": "The server answered {status}. Check the API key or other credentials.",

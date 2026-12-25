@@ -38,6 +38,14 @@ const RECOVERED = sourceText("status.provider.retryRecovered", { provider: PROVI
 const COMMAND_RUNS = sourceText("status.agent.commandRunning", { program: "npm" });
 const REVIEWING = sourceText("status.agent.toolResultReviewing");
 const UNREACHABLE_AGAIN = sourceText("status.provider.retryUnreachableAgain", { provider: PROVIDER });
+const CYBER_WARNING =
+  "Your account was flagged for potentially high-risk cyber activity and this request was routed to gpt-5.2 as a fallback. To regain access to gpt-5.3-codex, apply for trusted access: https://chatgpt.com/cyber or learn more: https://developers.openai.com/codex/concepts/cyber-safety";
+const ROUTE = { fromModel: "gpt-5.5", toModel: "gpt-5.2" };
+const CYBER_REROUTE = {
+  message: sourceText("error.backend.providerModelReroutedCyber", ROUTE),
+  link: "https://chatgpt.com/cyber",
+};
+const OTHER_REROUTE = { message: sourceText("error.backend.providerModelRerouted", ROUTE), link: null };
 const STATUS_KINDS: Record<string, string> = {
   network: "unreachable",
   timeout: "server error",
@@ -140,11 +148,15 @@ const answer = (message) => {
     case "thread/items/list": return write({ id: message.id, result: { data: [], nextCursor: null } });
     case "thread/read": return write({ id: message.id, result: { thread: { id: params.threadId, turns: [] } } });
     case "turn/start": {
-      const { retries } = control();
+      const { retries, reroute } = control();
       const turnId = "turn-" + (++turns);
       const threadId = params.threadId;
       write({ id: message.id, result: { turn: { id: turnId, status: "inProgress", items: [] } } });
       write({ method: "turn/started", params: { threadId, turn: { id: turnId } } });
+      if (reroute) {
+        write({ method: "model/rerouted", params: { threadId, turnId, ...reroute } });
+        write({ method: "warning", params: { threadId, message: ${JSON.stringify(CYBER_WARNING)} } });
+      }
       for (const [index, retry] of retries.entries()) {
         if (retry === "output") {
           write({ method: "item/agentMessage/delta", params: { threadId, turnId, itemId: "message-" + turnId, delta: "Done." } });
@@ -232,9 +244,25 @@ interface CaseReport {
   passed: boolean;
 }
 
-const report: { notice: string; cases: CaseReport[]; passed: boolean; error?: string } = {
+interface RerouteReport {
+  name: string;
+  reasons: (string | null)[];
+  finalStatuses: string[];
+  notices: { message: string; link: string | null }[];
+  model: string | undefined;
+  passed: boolean;
+}
+
+const report: {
+  notice: string;
+  cases: CaseReport[];
+  reroutes: RerouteReport[];
+  passed: boolean;
+  error?: string;
+} = {
   notice: NOTICE,
   cases: [],
+  reroutes: [],
   passed: false,
 };
 
@@ -294,7 +322,7 @@ const agents = new AgentService({
   preferredProvider: "codex",
   offProviders: AGENT_PROVIDERS.filter((provider) => provider !== "codex"),
 });
-const errorEvents: { agentId: string | null; code: string; message: string }[] = [];
+const errorEvents: { agentId: string | null; code: string; message: string; link: string | null }[] = [];
 const outputAndNotices: { agentId: string; entry: string }[] = [];
 const activityProgress: { agentId: string; entry: string }[] = [];
 const retryStarts = new Map<string, number>();
@@ -322,7 +350,12 @@ agents.on("event", (event) => {
     activityProgress.push({ agentId: event.agentId, entry });
   }
   if (event.type === "error") {
-    errorEvents.push({ agentId: event.agentId ?? null, code: event.code, message: event.message });
+    errorEvents.push({
+      agentId: event.agentId ?? null,
+      code: event.code,
+      message: event.message,
+      link: event.link ?? null,
+    });
     if (event.agentId) outputAndNotices.push({ agentId: event.agentId, entry: event.message });
   }
   if (event.type === "conversation-delta") outputAndNotices.push({ agentId: event.agentId, entry: "output" });
@@ -561,6 +594,60 @@ try {
     );
     if (entry.order)
       assert.deepEqual(result.outputAndNotices, entry.order, `${entry.name}: the output came after the notice`);
+    result.passed = true;
+  }
+
+  const cyber = "highRiskCyberActivity";
+  const reroutes = [
+    { name: "other reroute on two turns", reasons: ["other", "other"], notices: [OTHER_REROUTE, OTHER_REROUTE] },
+    {
+      name: "cyber reroute, normal turn, cyber reroute",
+      reasons: [cyber, null, cyber],
+      notices: [CYBER_REROUTE, CYBER_REROUTE],
+    },
+  ];
+  for (const [index, entry] of reroutes.entries()) {
+    const setReason = (reason: string | null | undefined) =>
+      writeFile(
+        controlPath,
+        JSON.stringify({ retries: [], release: true, reroute: reason ? { ...ROUTE, reason } : null }),
+      );
+    await setReason(entry.reasons[0]);
+    const agent = await runCauseEffect(
+      agents.createAgent({
+        name: `Reroute ${index + 1}`,
+        description: "Checks the Codex reroute notice.",
+        avatarSeed: `reroute-${index}`,
+        avatarHue: null,
+        initialMessage: "Message 1.",
+      }),
+    );
+    const statuses = () => agents.listQueue(agent.id).deliveries.map((item) => item.status);
+    const ended = (count: number) =>
+      statuses().filter((status) => status === "completed" || status === "failed").length === count;
+    await waitFor("message 1 to end", () => ended(1));
+    for (const [next, reason] of entry.reasons.slice(1).entries()) {
+      await setReason(reason);
+      await runCauseEffect(agents.sendMessage({ agentId: agent.id, text: `Message ${next + 2}.` }));
+      await waitFor(`message ${next + 2} to end`, () => ended(next + 2));
+    }
+    const result: RerouteReport = {
+      name: entry.name,
+      reasons: entry.reasons,
+      finalStatuses: statuses(),
+      notices: errorEvents
+        .filter((event) => event.agentId === agent.id)
+        .map(({ message, link }) => ({ message, link })),
+      model: store.get(agent.id)?.model,
+      passed: false,
+    };
+    report.reroutes.push(result);
+    assert.ok(
+      result.finalStatuses.every((status) => status === "completed"),
+      `${entry.name}: a turn did not complete`,
+    );
+    assert.deepEqual(result.notices, entry.notices, `${entry.name}: the wrong notices showed`);
+    assert.equal(result.model, ROUTE.fromModel, `${entry.name}: the selected model changed`);
     result.passed = true;
   }
   report.passed = true;

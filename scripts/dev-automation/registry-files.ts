@@ -212,3 +212,16 @@ export function isProcessGroupAlive(pid: number, platform: NodeJS.Platform = pro
     return error instanceof Error && "code" in error && error.code === "EPERM";
   }
 }
+
+function processExists(pid: number): boolean {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch (error) {
+    return error instanceof Error && "code" in error && error.code === "EPERM";
+  }
+}
+
+export function outlivedProcessGroup(pid: number, platform: NodeJS.Platform = process.platform): boolean {
+  return (platform === "win32" || !processExists(pid)) && isProcessGroupAlive(pid, platform);
+}

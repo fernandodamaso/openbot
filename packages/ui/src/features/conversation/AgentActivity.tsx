@@ -1,3 +1,4 @@
+import type { AgentProviderRef } from "@openbot/contracts/agent-providers";
 import { isProgressBubbleItemId } from "@openbot/contracts/conversation-narration";
 import type { AgentStepActivity, TurnRetryWait } from "@openbot/contracts/ipc";
 import { markdownPreviewSource, markdownPreviewText } from "@openbot/contracts/markdown-preview-text";
@@ -75,6 +76,7 @@ export function AgentActivityIndicator(props: {
   thinkingAfterStep?: boolean | undefined;
   retry?: TurnRetryWait | undefined;
   providerName?: string | undefined;
+  stepProvider?: AgentProviderRef | undefined;
   onStopBackgroundWork?: (() => void) | undefined;
 }) {
   const { t, format } = useText();
@@ -110,7 +112,8 @@ export function AgentActivityIndicator(props: {
       return null;
     if (props.latestStepInChat) return null;
     const step = props.steps?.at(-1);
-    if (step?.kind !== "thinking" || isProgressBubbleItemId(step.id, props.agent?.provider)) return null;
+    if (step?.kind !== "thinking" || isProgressBubbleItemId(step.id, props.stepProvider ?? props.agent?.provider))
+      return null;
     return markdownPreviewText(markdownPreviewSource(step.text, THINKING_PREVIEW_LIMIT)) || null;
   });
   const label = () => {

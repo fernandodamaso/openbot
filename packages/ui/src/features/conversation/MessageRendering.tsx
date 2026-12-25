@@ -279,6 +279,7 @@ function fileImage(file: MessageImageFile, url: string): AttachmentSummary {
 
 export function MessageBody(props: {
   animate?: boolean | undefined;
+  arriving?: boolean | undefined;
   message: AgentMessage;
   referencedMessage?: AgentMessage | undefined;
   referencedAuthorName?: string | undefined;
@@ -347,8 +348,12 @@ export function MessageBody(props: {
     if (props.open === true) expandedLongMessages.add(props.message.id);
     return expandedLongMessages.has(props.message.id);
   });
+  const [arriving, setArriving] = createSignal(
+    untrack(() => props.arriving === true && props.message.author === "agent"),
+  );
   const toggleExpanded = () => {
     const next = !expanded();
+    if (!next) setArriving(false);
     if (next) expandedLongMessages.add(props.message.id);
     else expandedLongMessages.delete(props.message.id);
     setExpanded(next);
@@ -781,6 +786,7 @@ export function MessageBody(props: {
                   onOpenTag={props.onOpenTag}
                   pages={props.pages}
                   streaming={streamingBody.revealing()}
+                  arriving={arriving()}
                   streamingTailAfter={streamingTailAfter()}
                   remoteContent={props.remoteContent}
                 />

@@ -72,6 +72,11 @@ const SPENDING_LIMIT_ERROR = "API error (status 402 Payment Required): personal-
 const SPEND_CAP_AT_PLAN_LIMIT =
   "You've hit your individual spend limit \u00b7 run /usage-credits to raise it, or visit https://claude.ai/admin-settings/usage \u00b7 your Fable limit resets 9am (UTC) \u00b7 Switch to another model to continue.";
 const SPEND_CAP_WITH_RESET_FRAME = "You've hit your individual spend limit \u00b7 run /usage-credits to raise it";
+const MEMBER_SPEND_CAP =
+  "You've hit your individual spend limit \u00b7 run /usage-credits to ask your admin for a higher limit";
+const ADMIN_SPEND_CAP =
+  "You've hit your individual spend limit \u00b7 run /usage-credits to raise it, or visit https://claude.ai/admin-settings/usage";
+const OWN_SPEND_CAP = "You've hit your monthly spend limit \u00b7 /usage-credits to raise it";
 const CREDITS_OUT = "You're out of usage credits. Run /usage-credits to keep using Claude Code.";
 const FORBIDDEN_REQUEST =
   'API Error: 403 {"type":"error","error":{"type":"forbidden","message":"Your client does not have permission to get URL /v1beta/models/e2e from this server."}}';
@@ -290,6 +295,9 @@ const turn = (message) => {
   if (input.includes("capped-") && process.env.CLAUDE_CONFIG_DIR === ${JSON.stringify(defaultClaudeConfig)}) {
     const event = input.includes("capped-event");
     const said = input.includes("capped-credits-out") ? ${JSON.stringify(CREDITS_OUT)}
+      : input.includes("capped-text-member") ? ${JSON.stringify(MEMBER_SPEND_CAP)}
+      : input.includes("capped-text-admin") ? ${JSON.stringify(ADMIN_SPEND_CAP)}
+      : input.includes("capped-text-own") ? ${JSON.stringify(OWN_SPEND_CAP)}
       : input.includes("capped-frame") || event ? ${JSON.stringify(SPEND_CAP_WITH_RESET_FRAME)} : ${JSON.stringify(SPEND_CAP_AT_PLAN_LIMIT)};
     const rejected = { status: "rejected", rateLimitType: "seven_day", resetsAt: Math.floor(clock() / 1000) + 3600 };
     const refusal = input.includes("capped-text") || event ? {} : { api_error: "usage_limit_reached", api_error_params: { rate_limit_info: rejected } };
@@ -4036,6 +4044,26 @@ try {
     assert.deepEqual(usageLimitNotices(agent.id, since), [], "No usage limit holds the agent.");
     return { shown };
   });
+
+  for (const [reader, name, message, expected] of [
+    ["a member", "MemberCap", "capped-text-member", sourceText("error.provider.claudeSpendLimitReached")],
+    ["an organization admin", "AdminCap", "capped-text-admin", ADMIN_SPEND_CAP],
+    ["a person with an own limit", "OwnCap", "capped-text-own", OWN_SPEND_CAP],
+  ] as const) {
+    await check(`a spend cap with no reset tells ${reader} who can raise it`, async () => {
+      const agent = await create(name);
+      await waitFor(`the first turn of ${name} to end`, () =>
+        service.listQueue(agent.id).deliveries.every((delivery) => delivery.status === "completed"),
+      );
+      const since = events.length;
+      const outcome = await send(agent.id, `${message} work`);
+      assert.equal(outcome.status, "failed", "The message fails.");
+      const shown = errorsFor(agent.id, since).map((event) => (event.type === "error" ? event.message : ""));
+      assert.deepEqual(shown, [expected], "The chat shows the text for this person once.");
+      assert.deepEqual(usageLimitNotices(agent.id, since), [], "No usage limit holds the agent.");
+      return { shown };
+    });
+  }
 
   const OWN_LIMIT_MINUTES = 60;
   const switchNotes = async (agentId: string) => {

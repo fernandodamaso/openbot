@@ -569,10 +569,16 @@ export const messages = {
     "Klucz API Anthropic nie ma środków API. Plan Claude nie płaci za zapytania z kluczem API. Doładuj środki w Anthropic Console albo zaloguj się do Claude w Ustawieniach i wybierz konto Claude w menu modeli agenta.",
   "error.provider.claudeAccountNoCredit":
     "Saldo środków na koncie Claude jest za niskie. Niektóre zapytania, na przykład w trybie szybkim, korzystają ze środków na użycie, także gdy plan Claude ma jeszcze limit. Doładuj środki na użycie na koncie Claude albo wybierz inny model w menu modeli agenta.",
+  "error.provider.claudeSpendLimitReached":
+    "Twoja organizacja Claude ustawiła limit wydatków dla twojego konta Claude i ten limit został osiągnięty. Poproś administratora organizacji Claude o podniesienie limitu. Aby kontynuować teraz, możesz wybrać w menu modeli agenta model innego dostawcy lub innego konta Claude.",
   "error.provider.claudeEnvTokenRefused":
     "Claude odrzucił token logowania w CLAUDE_CODE_OAUTH_TOKEN. Ponowne logowanie go nie zastępuje. Usuń lub zmień zmienną w środowisku albo w ustawieniach Claude Code komputera, na którym działa OpenBot, i uruchom ponownie OpenBot.",
   "error.provider.claudeEnvTokenRefusedSetting":
     "Claude odrzucił token logowania w CLAUDE_CODE_OAUTH_TOKEN, w sekcji Środowisko ustawień Claude. Ponowne logowanie go nie zastępuje. Usuń lub zmień tam zmienną i wyślij wiadomość ponownie.",
+  "error.provider.codexWorkspaceNoCredit":
+    "W Twoim obszarze roboczym ChatGPT skończyły się kredyty. To kredyty ChatGPT, nie kredyty OpenBot. Dodaj kredyty do obszaru roboczego na swoim koncie ChatGPT albo wybierz inny model w menu modeli agenta.",
+  "error.provider.codexWorkspaceMemberNoCredit":
+    "W Twoim obszarze roboczym ChatGPT skończyły się kredyty. To kredyty ChatGPT, nie kredyty OpenBot. Poproś właściciela obszaru roboczego ChatGPT o dodanie kredytów albo wybierz inny model w menu modeli agenta.",
   "error.provider.claudeExternalApiKeyRefused":
     "Claude Code używa nieprawidłowego klucza API Anthropic zamiast Twojego planu Claude. Usuń klucz z ustawień Claude Code lub ze zmiennych środowiskowych, a następnie uruchom ponownie OpenBot.",
   "error.provider.claudeCustomEndpointBilling":

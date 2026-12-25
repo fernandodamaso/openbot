@@ -703,19 +703,31 @@ try {
     agentId: worker.id,
     fallbackModels: [MODEL],
   });
+  const tokenField = `ghp_${"a1".repeat(18)}`;
+  const secretToolField = await callTool("secret-shaped update_profile field", coordinator.id, "update_profile", {
+    agentId: worker.id,
+    fallbackModels: [MODEL],
+    [tokenField]: true,
+  });
   const entryFields = "Each backupModels.order entry takes only: provider, model, providerAccountId, reasoningEffort.";
   pass(
-    "A field that update_profile does not take is refused with the fields that its object takes",
+    "A field that update_profile does not take is refused with the fields that its object takes and the refused field name, not its value",
     refused(
       extraBackupField,
       `Remove unsupported profile fields. backupModels takes only: automatic, order, switchAtPercentLeft. ${entryFields}`,
     ) &&
       refused(extraEntryField, `Remove unsupported profile fields. ${entryFields}`) &&
       refused(extraToolField, "Remove unsupported profile fields. update_profile takes only: agentId, name,") &&
-      [extraBackupField, extraEntryField, extraToolField].every(
-        (call) => !call.text.includes("effortLevel") && !call.text.includes("fallbackModels"),
-      ),
+      refused(extraBackupField, "Refused fields: models.") &&
+      refused(extraEntryField, "Refused fields: effortLevel.") &&
+      refused(extraToolField, "Refused fields: fallbackModels.") &&
+      [extraBackupField, extraEntryField, extraToolField].every((call) => !call.text.includes(MODEL)),
     [extraBackupField, extraEntryField, extraToolField].map((call) => call.text).join("\n"),
+  );
+  pass(
+    "A refused field name that looks like a secret is only counted",
+    refused(secretToolField, "Refused fields: fallbackModels and 1 more.") && !secretToolField.text.includes("ghp_"),
+    secretToolField.text,
   );
   const hueChoices =
     "avatarHue: Invalid avatar hue. Use the nearest of 0 red, 30 orange, 55 yellow, 100 lime, 150 green, 185 cyan, 215 blue, 245 indigo, 280 violet, 320 magenta, or null for automatic. Correct the arguments and retry.";

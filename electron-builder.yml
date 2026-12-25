@@ -24,6 +24,7 @@ publish:
   repo: openbot
 files:
   - out/**/*
+  - "!out/THIRD-PARTY-LICENSES.txt"
   - package.json
   - LICENSE
   - NOTICE
@@ -31,10 +32,6 @@ files:
   - "!node_modules/@anthropic-ai/claude-agent-sdk-linux-*/**/*"
   - "!node_modules/@anthropic-ai/claude-agent-sdk-win32-*/**/*"
   - "!node_modules/effect/src/**/*"
-  - "!node_modules/tinyld/playground/**/*"
-  - "!node_modules/tinyld/tests-integration/**/*"
-  - "!node_modules/tinyld/dist/tinyld.{heavy,light}.*"
-  - "!node_modules/tinyld/dist/tinyld.normal.browser.*"
   - "!node_modules/**/*.map"
   - "!node_modules/**/*.{ts,mts,cts}"
 asarUnpack:
@@ -71,6 +68,8 @@ extraResources:
     to: licenses/Electron-LICENSE
   - from: node_modules/electron/dist/LICENSES.chromium.html
     to: licenses/LICENSES.chromium.html
+  - from: out/THIRD-PARTY-LICENSES.txt
+    to: licenses/THIRD-PARTY-LICENSES.txt
   - from: build/licenses/sherpa-onnx-LICENSE
     to: licenses/sherpa-onnx-LICENSE
   - from: build/licenses/onnxruntime-LICENSE

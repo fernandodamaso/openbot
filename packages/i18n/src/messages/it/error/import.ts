@@ -94,6 +94,8 @@ export const messages = {
   "error.import.transferRunsSkipped":
     "{name}: la cronologia delle esecuzioni della routine «{routine}» non viene importata.",
   "error.import.transferSharedSkillsSkipped": "Impossibile leggere le skill condivise, quindi non sono nel file.",
+  "error.import.transferThreadModelMissing":
+    "{name}: il modello «{model}» del thread «{thread}» non è ancora disponibile qui, quindi il thread usa il modello dell’agente.",
   "error.import.transferSharedSkillsNotAdded": "Impossibile aggiungere a questo server le skill condivise del file.",
   "error.import.transferMemberPreferencesSkipped": {
     one: "Impossibile salvare le scelte di {count} membro.",

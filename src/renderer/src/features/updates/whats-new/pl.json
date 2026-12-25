@@ -1,5 +1,25 @@
 [
   {
+    "version": "0.96.3",
+    "date": "2026-12-24",
+    "notices": ["Zaktualizuj dołączony serwer do wersji 0.96.3, aby korzystać z nowych funkcji serwera i poprawek."],
+    "groups": [
+      {
+        "type": "changed",
+        "items": ["Pliki, które agent dołącza do odpowiedzi, są teraz pod tekstem. Wcześniej były nad nim."]
+      },
+      {
+        "type": "fixed",
+        "items": [
+          "Obrazy w czatach, obrazy agentów i logo serwerów znów są widoczne po uruchomieniu OpenBot. Wcześniej mogło ich brakować do ponownego wczytania okna.",
+          "Wiadomość wysłana w chwili, gdy agent Claude kończy pracę, dostaje teraz odpowiedź. Wcześniej mogła być oznaczona jako dostarczona i zostać bez odpowiedzi.",
+          "Agenci znów mogą czytać Kalendarz Apple na Macu z wieloma kalendarzami. macOS zapyta raz, czy OpenBot może używać Twoich kalendarzy: zezwól na pełny dostęp.",
+          "Agenci wpisują poprawną wartość w polach daty, godziny i koloru na stronach internetowych. Wcześniej agent mógł wpisać złą datę i kontynuować."
+        ]
+      }
+    ]
+  },
+  {
     "version": "0.96.2",
     "date": "2026-12-24",
     "notices": [

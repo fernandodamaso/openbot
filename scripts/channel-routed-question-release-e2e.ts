@@ -6,6 +6,7 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import type { AgentPromptResolution, AgentSummary, ChannelMessage } from "@openbot/contracts/ipc";
 import { Effect } from "effect";
+import { mcpTaskSenderId } from "../src/backend/agent/mcp-task-access";
 import { ChannelImages } from "../src/backend/channel-images";
 import { ChannelService } from "../src/backend/channel-service";
 import { runCauseEffect } from "../src/backend/effect-boundary";
@@ -15,11 +16,24 @@ import { OpenBotDatabase } from "../src/backend/openbot-database";
 const OUT = resolve(import.meta.dirname, "../.openbot-build/channel-routed-question-release-e2e");
 const OWNER = { id: "member-owner", name: "Owner" };
 const OTHER = { id: "member-other", name: "Other" };
+const APP = { id: mcpTaskSenderId("a".repeat(64)), name: "External app" };
 const FIRST_REQUEST = "Draft the launch post.";
 const FOLLOW_UP = "Add a short summary at the end.";
 const WAIT_MS = 5_000;
 
-type CaseName = "samePerson" | "otherPerson" | "questionAfterFollowUp" | "oneMember";
+type CaseName =
+  | "samePerson"
+  | "otherPerson"
+  | "questionAfterFollowUp"
+  | "oneMember"
+  | "routineRouted"
+  | "routineNamed"
+  | "handoffNamed"
+  | "appNamed"
+  | "otherPersonNamed"
+  | "routineFromApp"
+  | "personFromApp";
+type FirstRequest = "person" | "routine" | "handoff" | "app";
 
 interface Release {
   agentId: string;
@@ -150,7 +164,12 @@ try {
 
   const runCase = async (
     followUpAuthor: typeof OWNER,
-    options: { oneMember?: boolean; questionAfterFollowUp?: boolean } = {},
+    options: {
+      oneMember?: boolean;
+      questionAfterFollowUp?: boolean;
+      startedBy?: FirstRequest;
+      namesAgent?: boolean;
+    } = {},
   ): Promise<CaseReport> => {
     const channelId = randomUUID();
     const turnId = `turn-${randomUUID()}`;
@@ -188,7 +207,42 @@ try {
         ),
       );
 
-    await send(FIRST_REQUEST, writer.id, OWNER);
+    const startWork: Record<FirstRequest, () => Promise<unknown>> = {
+      person: () => send(FIRST_REQUEST, writer.id, OWNER),
+      app: () => send(FIRST_REQUEST, writer.id, APP),
+      routine: () =>
+        runCauseEffect(
+          service.command(
+            {
+              type: "request",
+              operationId: randomUUID(),
+              channelId,
+              text: FIRST_REQUEST,
+              recipientAgentId: writer.id,
+              requestMessageId: randomUUID(),
+              origin: {
+                kind: "routine",
+                routineId: "routine-launch",
+                routineName: "Daily launch",
+                runId: "run-launch",
+              },
+            },
+            OWNER,
+          ),
+        ),
+      handoff: () =>
+        runCauseEffect(
+          service.handoff({
+            operationId: randomUUID(),
+            channelId,
+            text: FIRST_REQUEST,
+            recipientAgentIds: [writer.id],
+            sourcePaths: [],
+            senderAgentId: editor.id,
+          }),
+        ),
+    };
+    await startWork[options.startedBy ?? "person"]();
     const firstTask = await until(
       () => service.store.tasks(channelId).find((task) => task.instruction === FIRST_REQUEST),
       "the first request",
@@ -215,7 +269,7 @@ try {
     busyWriters.add(channelId);
     const before = releases.length;
 
-    await send(FOLLOW_UP, null, followUpAuthor);
+    await send(FOLLOW_UP, options.namesAgent ? writer.id : null, followUpAuthor);
     await until(() => (routedWaits.has(channelId) ? true : undefined), "the routed follow-up to wait for the writer");
     const result = {
       routedOwner: followUpOwner(channelId),
@@ -259,6 +313,29 @@ try {
   report.cases.oneMember = oneMember;
   assert.equal(oneMember.routedOwner, writer.id, "The only member did not get the follow-up.");
   assert.equal(oneMember.releases.length, 1, "The follow-up did not close the only member's open question.");
+
+  const closes: Partial<Record<CaseName, CaseReport>> = {
+    routineRouted: await runCase(OWNER, { startedBy: "routine" }),
+    routineNamed: await runCase(OWNER, { startedBy: "routine", namesAgent: true }),
+    handoffNamed: await runCase(OWNER, { startedBy: "handoff", namesAgent: true }),
+    appNamed: await runCase(OWNER, { startedBy: "app", namesAgent: true }),
+  };
+  Object.assign(report.cases, closes);
+  for (const [name, result] of Object.entries(closes))
+    assert.equal(
+      result.releases.length,
+      1,
+      `${name}: a person's message did not close a question of work that no person started.`,
+    );
+
+  const staysOpen: Partial<Record<CaseName, CaseReport>> = {
+    otherPersonNamed: await runCase(OTHER, { namesAgent: true }),
+    routineFromApp: await runCase(APP, { startedBy: "routine", namesAgent: true }),
+    personFromApp: await runCase(APP, { namesAgent: true }),
+  };
+  Object.assign(report.cases, staysOpen);
+  for (const [name, result] of Object.entries(staysOpen))
+    assert.deepEqual(result.releases, [], `${name}: the message closed a question that is not of its sender.`);
 
   report.passed = true;
 } catch (error) {

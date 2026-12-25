@@ -10,6 +10,7 @@ export const messages = {
   "status.agent.mcpConsentAllowOnceDetail": "允许 {name} 的这次请求。",
   "status.agent.mcpConsentAllowAlways": "始终允许",
   "status.agent.mcpConsentAllowAlwaysDetail": "为以后的 {name} 请求记住此访问权限。",
+  "status.agent.mcpConsentAllowAlwaysToolDetail": "不再为此工具询问。{name} 的其他工具仍可能询问。",
   "status.agent.mcpConsentDecline": "不允许",
   "status.agent.mcpConsentDeclineDetail": "继续阻止访问。",
   "status.agent.claudeWriteOutside": "写入 {path}，它位于助手的工作区、共享文件夹和临时文件夹之外。",

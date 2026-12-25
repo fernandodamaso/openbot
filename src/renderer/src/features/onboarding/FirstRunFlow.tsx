@@ -12,6 +12,7 @@ import { appLanguageOption } from "@openbot/i18n/languages";
 import { Button, ChevronLeft, ErrorReference } from "@openbot/ui";
 import type { MobileConnectActions } from "@openbot/ui/features/settings/stores/mobile-connect-store";
 import { useText } from "@openbot/ui/text";
+import type { JSX } from "@solidjs/web";
 import { createEffect, createMemo, createSignal, createStore, createUniqueId, onFlush, Show, untrack } from "solid-js";
 import { desktopAnalytics } from "../../analytics";
 import { AnalyticsConsentRow, ConsentNotice } from "./AnalyticsConsent";
@@ -54,6 +55,7 @@ export interface FirstRunFlowProps extends SetupProviderProps {
   startedHere?: boolean;
   onOpenServer?: (serverId: string, provider: AgentProviderId) => Promise<boolean>;
   onStartNew?: () => Promise<void>;
+  joinScreen: (onBack: () => void) => JSX.Element;
   mobileConnect: MobileConnectActions;
   draft?: FirstRunDraft | undefined;
   onDraft?: (draft: FirstRunDraft) => void;
@@ -97,6 +99,7 @@ interface PlanBeforeSkip {
 export function FirstRunFlow(props: FirstRunFlowProps) {
   const { t, locale, errorMessage } = useText();
   const [changingLanguage, setChangingLanguage] = createSignal(false);
+  const [joining, setJoining] = createSignal(false);
   let answers: FirstRunAnswers | undefined;
   let planBeforeSkip: PlanBeforeSkip | undefined;
   let draft = untrack(() => props.draft);
@@ -220,7 +223,7 @@ export function FirstRunFlow(props: FirstRunFlowProps) {
 
   function trackStep(
     action: "viewed" | "next" | "back" | "skipped",
-    path: FirstRunPath | "existing" = state.path,
+    path: FirstRunPath | "existing" | "join" = state.path,
   ): void {
     desktopAnalytics.track("onboarding_step", { step: shownStep(), action, ...(path ? { path } : {}) });
   }
@@ -423,6 +426,14 @@ export function FirstRunFlow(props: FirstRunFlowProps) {
     });
   }
 
+  function joinServer(): void {
+    if (busy() || state.openingServer !== null) return;
+    props.onAnalyticsChoice(state.analytics, state.analyticsTouched);
+    trackStep("next", "join");
+    clearErrors();
+    setJoining(true);
+  }
+
   function leaveChat(): void {
     if (!props.existingServers?.length) {
       setChangingLanguage(true);
@@ -555,8 +566,9 @@ export function FirstRunFlow(props: FirstRunFlowProps) {
   const openTerms = () => void onboardingPort().openUrl(TERMS_URL);
   const openPrivacy = () => void onboardingPort().openUrl(PRIVACY_URL);
   const chatShown = () => !existingShown();
-  const chatHidden = () => changingLanguage() || launchShown();
-  const screenShown = () => !changingLanguage() && (existingShown() || launchShown());
+  const setupCovered = () => changingLanguage() || joining();
+  const chatHidden = () => setupCovered() || launchShown();
+  const screenShown = () => !setupCovered() && (existingShown() || launchShown());
 
   const existingError = () => (
     <Show when={providers.error()}>
@@ -599,6 +611,7 @@ export function FirstRunFlow(props: FirstRunFlowProps) {
       <Show when={changingLanguage()}>
         <LanguageStep reopened signedIn onDone={() => setChangingLanguage(false)} />
       </Show>
+      <Show when={joining()}>{props.joinScreen(() => setJoining(false))}</Show>
       <Show when={chatShown()}>
         <FirstRunChat
           initialName={untrack(() => props.initialName ?? "")}
@@ -641,6 +654,7 @@ export function FirstRunFlow(props: FirstRunFlowProps) {
               return freeProgress();
             },
             onChoose: choosePlan,
+            onJoinServer: joinServer,
             consent: () => (
               <>
                 <AnalyticsConsentRow
@@ -719,6 +733,7 @@ export function FirstRunFlow(props: FirstRunFlowProps) {
                       error={existingError()}
                       onOpen={(server) => void openServer(server)}
                       onStartNew={() => void startNew()}
+                      onJoinServer={joinServer}
                       onOpenTerms={openTerms}
                       onOpenPrivacy={openPrivacy}
                     />

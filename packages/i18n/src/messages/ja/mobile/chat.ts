@@ -752,6 +752,7 @@ export const messages = {
   "mobile.chat.threads.draftNote":
     "最初のメッセージで新しいスレッドが始まります。{name} とのメインチャットは変わりません。",
   "mobile.chat.threads.draftPlaceholder": "{name} との新しいスレッド",
+  "mobile.chat.threads.modelScope": "このスレッドのみ",
   "mobile.chat.threads.rename": "名前を変更",
   "mobile.chat.threads.renameTitle": "スレッド名を変更",
   "mobile.chat.threads.renameSave": "保存",

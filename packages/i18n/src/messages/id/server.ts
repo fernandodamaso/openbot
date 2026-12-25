@@ -622,6 +622,8 @@ export const messages = {
     "Perubahan anggota, peran, dan akses agen di server ini, dimulai dari yang terbaru. Host menyimpan 500 perubahan terbaru.",
   "server.settings.remoteOnline": "Host online. Pemilik host mengatur publikasi.",
   "server.settings.remoteOffline": "Host offline. Pemilik host mengatur publikasi.",
+  "server.settings.thisComputerPublication":
+    "OpenBot memublikasikan server di komputer ini selama Anda masuk ke akun Anda.",
   "server.settings.reachable": "Dapat diakses secara online. Hanya orang yang diundang yang dapat masuk.",
   "server.settings.notReachable":
     "Tidak dapat diakses secara online. Anggota dan undangan yang sudah ada tetap tersimpan.",

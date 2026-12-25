@@ -487,6 +487,24 @@ html:active-view-transition-type(open)::view-transition-new(*) {
   margin-top: var(--openbot-space-3);
 }
 
+.first-run-join {
+  max-width: 100%;
+  margin-top: var(--openbot-space-4);
+  color: var(--openbot-text-secondary);
+  text-align: start;
+  text-decoration: underline;
+  white-space: normal;
+}
+
+.first-run-join:hover {
+  color: var(--openbot-text-primary);
+}
+
+.setup-meet .first-run-join {
+  align-self: flex-start;
+  margin-top: 0;
+}
+
 .first-run-choice-row-chevron {
   width: 16px;
   height: 16px;

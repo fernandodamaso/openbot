@@ -8,6 +8,7 @@ import { AGENT_PROVIDERS } from "@openbot/contracts/ipc";
 import { Effect } from "effect";
 import type { AgentBrowserHost } from "../src/backend/agent/turn-lifecycle";
 import { completeLines } from "./complete-lines";
+import { linkedServerSender } from "./provider-fakes/host";
 
 const OUT = resolve(import.meta.dirname, "../.openbot-build/gemini-hidden-tool-approval-e2e");
 const root = await mkdtemp(join(tmpdir(), "openbot-hidden-tool-approval-"));
@@ -416,6 +417,18 @@ const scenarios: Record<string, (agentId: string, id: string) => Promise<void>> 
     assert.equal(final?.attempt, 1);
     assert.equal(cardsOf(agentId).length, 0);
     assert.equal(runsOf(id), 1);
+  },
+  "a reply of the user in a task from a linked server runs no app tool": async (agentId, id) => {
+    automatic.add(agentId);
+    const sender = await linkedServerSender(store.mcpRoot, agentId);
+    const task = await runCauseEffect(agents.startTask({ agentId, text: "Hello." }, sender));
+    await waitFor(`${id}: the turn of the linked server`, () => idle(agentId));
+    const text = `<<PLAN${JSON.stringify({ id, calls: [[search(id)]] })}PLAN>>`;
+    await runCauseEffect(agents.sendMessage({ agentId, taskId: task.id, text }));
+    const [final] = await finalAnswers(id);
+    assert.equal(final?.isError, true, `the app tool answered: ${final?.text}`);
+    assert.equal(cardsOf(agentId).length, 0);
+    assert.equal(runsOf(id), 0, "the app tool ran in a task from a linked server");
   },
 };
 

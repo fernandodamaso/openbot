@@ -13,7 +13,8 @@ import { PROVIDER_ACCOUNT_CODE_ROUTES } from "@openbot/contracts/team-protocol/p
 import { PROVIDER_ACCOUNTS_ROUTES } from "@openbot/contracts/team-protocol/provider-accounts-v1";
 import { TEAM_PROTOCOL_V10 } from "@openbot/contracts/team-protocol/v10";
 import { TRANSLATED_LOCALES } from "@openbot/i18n";
-import { localizeSourceText, sourceText } from "@openbot/i18n/source";
+import { sourceText } from "@openbot/i18n/source";
+import { localizeSourceText } from "@openbot/i18n/source-languages";
 import { plugin } from "bun";
 import { Effect } from "effect";
 import type { StoredProviderAccount } from "../src/backend/agent/provider-account-store";

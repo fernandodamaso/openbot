@@ -9,6 +9,7 @@ export function useProgressUpdates(
   serverId: string,
   agents: readonly MobileAgent[],
   ownerId?: string,
+  threadProvider?: AgentProviderRef,
 ): ProgressUpdates | undefined {
   const style = useServerResponseStyle(serverId);
   const showAcpNotes = useAcpNotesDisplayPreference((state) => state.enabled);
@@ -24,6 +25,12 @@ export function useProgressUpdates(
         return [id, isAgentProviderRef(provider) ? provider : undefined];
       }),
     );
-    return { provider: (agentId) => providers.get(agentId ?? ownerId ?? ""), acpNotes: agentChatAcpNotes };
-  }, [style, providerList, ownerId, agentChatAcpNotes]);
+    return {
+      provider: (agentId) => {
+        const id = agentId ?? ownerId ?? "";
+        return id === ownerId && threadProvider ? threadProvider : providers.get(id);
+      },
+      acpNotes: agentChatAcpNotes,
+    };
+  }, [style, providerList, ownerId, threadProvider, agentChatAcpNotes]);
 }

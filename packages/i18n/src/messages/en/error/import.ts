@@ -100,6 +100,8 @@ export const messages = defineMessages("error.import", {
     '{name}: the model "{model}" of routine "{routine}" is not available here yet, so the routine uses the agent\'s model.',
   "error.import.transferRunsSkipped": "{name}: the run history of the routine “{routine}” is not imported.",
   "error.import.transferSharedSkillsSkipped": "The shared skills could not be read, so they are not in the file.",
+  "error.import.transferThreadModelMissing":
+    '{name}: the model "{model}" of thread "{thread}" is not available here yet, so the thread uses the agent\'s model.',
   "error.import.transferSharedSkillsNotAdded": "The shared skills in the file could not be added to this server.",
   "error.import.transferMemberPreferencesSkipped": {
     one: "The choices of {count} member could not be saved.",

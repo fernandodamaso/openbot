@@ -154,9 +154,9 @@
     },
     {
       "slug": "apple-apps",
-      "version": "1.1.1",
+      "version": "1.1.2",
       "featured": false,
-      "detailSha256": "f65b7f2d31d489f42dd45f2b888959bd9d90ff6cf1abd9568ecc5fb58cf81b7b"
+      "detailSha256": "4e0a17b776f05d06e60622aa1e79df41ea8f286763b0b423b7c2c8d1ff9f8cfe"
     },
     {
       "slug": "sentry",

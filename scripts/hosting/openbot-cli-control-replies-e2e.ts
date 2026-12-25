@@ -88,6 +88,16 @@ const FAKE_SYSTEMCTL = [
   "esac",
   "",
 ].join("\n");
+const stoppedUnitSystemctl = (activeState: string, subState: string) =>
+  [
+    "#!/bin/bash",
+    'case "$1 $2" in',
+    "  is-active*) exit 3 ;;",
+    `  "show --property=ActiveState") echo ${activeState} ;;`,
+    `  "show --property=SubState") echo ${subState} ;;`,
+    "esac",
+    "",
+  ].join("\n");
 
 async function runRootCasesInNamespace(): Promise<RootResult[]> {
   const base = mkdtempSync(join(tmpdir(), "openbot-cli-root-"));
@@ -265,6 +275,25 @@ async function runRootCasesInNamespace(): Promise<RootResult[]> {
       absent: [],
     });
     await stop(restarted);
+    rmSync(socket, { force: true });
+    const startHint = "OpenBot is not running. Start it with: sudo openbot start";
+    const restartHint = "OpenBot stopped. The service starts it again in a few seconds.";
+    writeFileSync(join(bin, "systemctl"), stoppedUnitSystemctl("activating", "auto-restart"), { mode: 0o755 });
+    await check({
+      name: "root: while systemd waits to start OpenBot again, the command says so and names the log",
+      exitCode: 1,
+      stdout: [],
+      stderr: [restartHint, "read the log with: openbot logs"],
+      absent: [startHint],
+    });
+    writeFileSync(join(bin, "systemctl"), stoppedUnitSystemctl("inactive", "dead"), { mode: 0o755 });
+    await check({
+      name: "root: a stopped service gets the start command",
+      exitCode: 1,
+      stdout: [],
+      stderr: [startHint],
+      absent: [restartHint],
+    });
     const pins = readdirSync(runtime).filter((entry) => entry.startsWith("openbot-cli."));
     results.push({
       name: "root: the CLI removes its pinned socket links",

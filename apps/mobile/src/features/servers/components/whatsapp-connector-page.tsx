@@ -194,7 +194,7 @@ export function WhatsAppConnectorPage({
   const overview = reference === "http/401" || reference === "http/403" ? undefined : query.data;
   const reconnectOffers = useReconnectOffers(overview?.connections ?? []);
   if (!overview) return <ConnectorLoading query={query} />;
-  const { connections, accounts } = overview;
+  const { connections, accounts, keepsOrchestrator: keepOrchestrator = false } = overview;
   const serverId = server.id;
   const status = whatsappStatus(connections, agents);
   const attention = whatsappAttentionCount(connections, agents);
@@ -213,14 +213,16 @@ export function WhatsAppConnectorPage({
 
   const disconnect = (connection: MessagingConnection) => {
     const number = whatsappNumberName(connection);
-    const deletes = connections.length === 1 && orchestrator !== null;
+    const last = connections.length === 1 && orchestrator !== null;
     const body = [
       t("mobile.server.connectors.whatsapp.disconnectBody", { number }),
       t("mobile.server.connectors.whatsapp.disconnectEffect", { number }),
       t(
-        deletes
-          ? "mobile.server.connectors.whatsapp.removeEffectDeleted"
-          : "mobile.server.connectors.whatsapp.removeEffectKept",
+        !last
+          ? "mobile.server.connectors.whatsapp.removeEffectKept"
+          : keepOrchestrator
+            ? "mobile.server.connectors.whatsapp.removeEffectKeptLast"
+            : "mobile.server.connectors.whatsapp.removeEffectDeleted",
       ),
     ].join("\n\n");
     showConfirmSheet(t("mobile.server.connectors.whatsapp.disconnectTitle", { number }), body, [
@@ -228,7 +230,8 @@ export function WhatsAppConnectorPage({
       {
         text: t("mobile.server.connectors.disconnect"),
         style: "destructive",
-        onPress: () => run(() => disconnectWhatsAppNumber({ workspaceId: connection.workspaceId }, serverId)),
+        onPress: () =>
+          run(() => disconnectWhatsAppNumber({ workspaceId: connection.workspaceId, keepOrchestrator }, serverId)),
       },
     ]);
   };

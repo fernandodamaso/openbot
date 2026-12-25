@@ -10,8 +10,9 @@ import type { JSX } from "@solidjs/web";
 import { createSignal, Show, untrack } from "solid-js";
 import { useText } from "../../text";
 import { CreditIcon } from "./CreditIcon";
-import { CreditTargetLogo } from "./CreditTargetSelect";
+import { type CreditTarget, CreditTargetLogo } from "./CreditTargetSelect";
 import {
+  type CreditServerPictures,
   type CreditsCalls,
   type CreditsStore,
   createCreditsStore,
@@ -23,6 +24,7 @@ export interface MoveCreditsDialogProps {
   store: CreditsStore;
   server: CreditServerWallet;
   direction: CreditTransferDirection;
+  serverPictures?: CreditServerPictures | undefined;
   onClose: () => void;
 }
 
@@ -50,7 +52,7 @@ function amountTenths(text: AmountText): number {
   return Math.min(tenths, Number.MAX_SAFE_INTEGER);
 }
 
-function WalletChip(props: { serverId: string | null; name: string }) {
+function WalletChip(props: Pick<CreditTarget, "serverId" | "name" | "picture">) {
   return (
     <span class="credit-move-chip">
       <CreditTargetLogo target={props} />
@@ -88,7 +90,13 @@ export function MoveCreditsDialog(props: MoveCreditsDialogProps): JSX.Element {
     return t("billing.credits.moveConfirm", { count: amount(), amount: format.number(amount()) });
   };
   const personalChip = () => <WalletChip serverId={null} name={t("billing.credits.yours")} />;
-  const serverChip = () => <WalletChip serverId={props.server.serverId} name={props.server.name} />;
+  const serverChip = () => (
+    <WalletChip
+      serverId={props.server.serverId}
+      name={props.server.name}
+      picture={props.serverPictures?.(props.server.serverId)}
+    />
+  );
   const swap = () => {
     const nextSource = toServer() ? props.server.balance : personal();
     setDirection(toServer() ? "to_personal" : "to_server");
@@ -199,6 +207,7 @@ export function RailMoveCreditsDialog(props: {
   credits: CreditsState;
   server: CreditServerWallet;
   direction: CreditTransferDirection;
+  serverPictures?: CreditServerPictures | undefined;
   onChange: (credits: CreditsState) => void;
   onClose: () => void;
 }): JSX.Element {
@@ -206,5 +215,13 @@ export function RailMoveCreditsDialog(props: {
     initialCredits: untrack(() => props.credits),
   });
   const server = () => creditsServer(store.state.credits, props.server.serverId) ?? props.server;
-  return <MoveCreditsDialog store={store} server={server()} direction={props.direction} onClose={props.onClose} />;
+  return (
+    <MoveCreditsDialog
+      store={store}
+      server={server()}
+      direction={props.direction}
+      serverPictures={props.serverPictures}
+      onClose={props.onClose}
+    />
+  );
 }

@@ -81,6 +81,12 @@ surface asks for an update; a change is refused before any request. The desktop 
 the phone Library (the server drawer) read the same `host` scope. The file types, the type filter
 and the order of both are in `@openbot/team-client/stored-files`.
 
+The `host` scope also measures the Shared folder (`~/OpenBot/Shared`) as the `shared` category. It
+leaves out `Shared/Transfers`, because the sent and generated files there already count as
+`attachments` and `generated`. The row cannot be cleared. A released client refuses an unknown
+category, so the host sends the row only to a peer with the optional `storage-shared-v1` capability
+(`team-protocol/storage-shared-v1.ts`, protocol 10). An older peer gets the breakdown without it.
+
 The optional `storage-channel-v1` capability adds `POST /v1/storage/channel-files`
 (`team-protocol/storage-channel-v1.ts`), with `channelId` and an optional `force`. It answers the file
 rows of the `channel` scope: the files of that channel's messages, with the message that carries each
@@ -650,6 +656,8 @@ answers `{ sessionId, token, setup }`. The client opens the Live API WebSocket
 microphone and plays the 24 kHz PCM answer. Audio goes between the client and Google, never through
 the host. The desktop CSP allows only `wss://generativelanguage.googleapis.com` for it. The client
 resumes the session with the resumption handle when Google closes the connection, up to 3 times.
+When Google refuses the resume, or the 3 tries end, the client starts one new session through the start
+route. The new session does not know the earlier spoken turns.
 
 When the model calls `ask_agent`, the client sends `POST /v1/gemini-live-voice/ask` with
 `{ sessionId, callId, request, heard }`, where `heard` holds the transcript lines since the last
@@ -700,9 +708,10 @@ logical session. The mobile app does not use it.
 `voice-transcription-v1` (`team-protocol/voice-transcription-v1.ts`) lets any member have the host turn
 a short recording into text. `POST /v1/voice/transcribe` takes the raw body (over WebRTC, a file upload):
 a WAV file of 16 kHz mono 16-bit PCM, at most `VOICE_AUDIO_LIMITS.maximumWavBytes` (120 seconds). The
-host answers `{ text }`; the text goes to no agent. The host uses its own speech recognition, as a video
-transcription does (`application-services.ts`): its voice server when it dictates, else the model of
-Settings → Voice when it is ready (a model on the host, or Groq with the host's key). When that model is
+host answers `{ text }`; the text goes to no agent. The host uses its own speech recognition
+(`application-services.ts`): its voice server when it dictates, else the model of Settings → Voice when
+it is ready (a model on the host, or Groq with the host's key). `read_video` does the same and also uses
+ElevenLabs with the host's key, which this route refuses. When the model of this route is
 a local model that is not on the host, the request starts its download and answers 409
 `error.voice.host.preparing`; any other missing recognizer is 409 `error.voice.host.notSetUp`. A WAV that
 is not valid is 400, and a longer one is 413. The host advertises the capability to protocol 10 clients
@@ -1634,7 +1643,8 @@ to choose a reason: a password manager sync would delay the card.
 The host adds the field only for a client with the capability. A client decodes a present value and
 refuses an unknown one. The secret card on the desktop, the web client and mobile shows one line that
 says why; an older host or client shows the card with no reason. The agent still gets its own
-`vaultSkipped` text in the tool result.
+`vaultSkipped` text in the tool result. When the named login is in the OpenBot Vault and this agent can use
+it, but it is for another site, that text names the site of the login and the site of the field (#38803).
 
 ### Skill events
 
@@ -2244,6 +2254,9 @@ browser island in the chat show the hold card; after Turn on, the Credits rail i
 `agents` value without a reload. The hold card checks the balance available for the active server.
 
 The Credits badge and menu show the same balance. Buy in the menu selects that account or server.
+When this is the balance of the open server, the menu names the server and shows the credits of the
+personal account in a second line, without the welcome credits that the server balance already has.
+The submenu of the open server shows the same server balance.
 The account service marks a server with `personalCredits` only if the original owner is its
 only active member and has no other active membership. A transfer ends this access because the
 previous computer can still have the host credential. For a personal server the menu shows the personal

@@ -87,6 +87,7 @@ export const messages = defineMessages("onboarding", {
   "onboarding.toast.connecting": "Connecting {provider}. Finish the sign-in if a browser window opens.",
   "onboarding.progress": "Onboarding step {step} of {total}",
   "onboarding.choice.startFreeInstead": "Start for free instead",
+  "onboarding.choice.join": "Have an invitation? Join a server",
   "onboarding.existing.title": "Welcome back.",
   "onboarding.existing.description": "Your account already has OpenBot. Open a server to continue here.",
   "onboarding.existing.open": "Open {name}",

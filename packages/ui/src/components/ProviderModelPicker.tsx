@@ -76,6 +76,13 @@ import {
 } from "./provider-model-options";
 import { SwapLabel, type SwapMotion } from "./SwapLabel";
 
+export interface ProviderModelScope {
+  note: string;
+  resetLabel: string;
+  resetTitle: string;
+  onReset?: (() => void) | undefined;
+}
+
 interface ProviderModelPickerProps {
   provider: AgentProviderId;
   value: AgentModelId;
@@ -84,7 +91,7 @@ interface ProviderModelPickerProps {
   variant?: "pill" | "field";
   compact?: boolean;
   portalClass?: string;
-  ariaLabel?: string;
+  ariaLabel?: string | undefined;
   label?: string;
   icon?: JSX.Element;
   reasoningEffort?: AgentReasoningEffort | undefined;
@@ -93,7 +100,7 @@ interface ProviderModelPickerProps {
   ultrafast?: boolean | undefined;
   onFastModeChange?: ((fastMode: boolean, ultrafast: boolean) => void) | undefined;
   disabled?: boolean | undefined;
-  disabledReason?: string;
+  disabledReason?: string | undefined;
   runtimeStatuses?: Partial<Record<AgentProviderId, ProviderRuntimeStatus>> | undefined;
   onDownloadProvider?: ((provider: AgentProviderId) => void | Promise<void>) | undefined;
   onCancelProviderDownload?: ((provider: AgentProviderId) => void | Promise<void>) | undefined;
@@ -109,6 +116,7 @@ interface ProviderModelPickerProps {
   workspaceOnly?: boolean | undefined;
   foreignProvider?: ForeignProviderId | undefined;
   confirmsSelection?: boolean | undefined;
+  scope?: ProviderModelScope | undefined;
   onChange: (
     model: AgentModelId,
     provider: AgentProviderId,
@@ -144,6 +152,7 @@ const PICKER_FRAME_HEIGHT = 146;
 const PICKER_ROW_HEIGHT = 30;
 const PICKER_GROUP_HEIGHT = 32;
 const PICKER_SPEED_HEIGHT = 36;
+const PICKER_SCOPE_HEIGHT = 36;
 const PICKER_RAIL_FRAME_HEIGHT = 14;
 const PICKER_RAIL_ICON_HEIGHT = 40;
 const PICKER_MIN_HEIGHT = 226;
@@ -589,7 +598,7 @@ export function ProviderModelPicker(props: ProviderModelPickerProps) {
     const speedHeight = props.onFastModeChange && selectedModel()?.fastServiceTier ? PICKER_SPEED_HEIGHT : 0;
     const icons = keys.length + (props.onManageProviders ? 1 : 0);
     return Math.max(
-      PICKER_FRAME_HEIGHT + speedHeight + Math.max(0, ...lists),
+      PICKER_FRAME_HEIGHT + speedHeight + (props.scope ? PICKER_SCOPE_HEIGHT : 0) + Math.max(0, ...lists),
       PICKER_RAIL_FRAME_HEIGHT + icons * PICKER_RAIL_ICON_HEIGHT,
     );
   };
@@ -662,6 +671,7 @@ export function ProviderModelPicker(props: ProviderModelPickerProps) {
   const triggerModelName = () =>
     displayModelName(props.foreignProvider === undefined ? selectedModel()?.name : foreignModelName(), props.value);
   const field = createMemo(() => props.variant === "field");
+  const effortLabel = () => t(props.scope ? "provider.picker.effort" : "provider.picker.effortLabel");
   const anchorRef = () => (field() || props.portalClass !== undefined ? trigger : menuAnchor);
   const showsReasoningEffort = () => props.reasoningEffort !== undefined && props.onReasoningEffortChange !== undefined;
   const selectedHasVariants = createMemo(
@@ -744,7 +754,7 @@ export function ProviderModelPicker(props: ProviderModelPickerProps) {
         }}
       >
         <ContentExitMotion panel={() => popover} />
-        <Popover.Title class="sr-only">{t("provider.picker.title")}</Popover.Title>
+        <Popover.Title class="sr-only">{props.scope ? props.ariaLabel : t("provider.picker.title")}</Popover.Title>
         {content.children}
       </Popover.Content>
     );
@@ -786,7 +796,7 @@ export function ProviderModelPicker(props: ProviderModelPickerProps) {
           title={
             foreignProviderName() !== undefined
               ? t("provider.picker.updateToUse", { name: foreignProviderName() ?? "" })
-              : props.disabled
+              : props.disabled && props.disabledReason
                 ? props.disabledReason
                 : `${railName(activeProvider(), t)} · ${triggerSummary()}`
           }
@@ -1436,7 +1446,7 @@ export function ProviderModelPicker(props: ProviderModelPickerProps) {
                             </SelectItem>
                           )}
                         >
-                          <SelectTrigger size="sm" aria-label={t("provider.picker.effortLabel")}>
+                          <SelectTrigger size="sm" aria-label={effortLabel()}>
                             <SelectValue<EffortChoice>>
                               {(state) => state.selectedOption()?.name ?? t("provider.picker.selectEffort")}
                             </SelectValue>
@@ -1508,6 +1518,29 @@ export function ProviderModelPicker(props: ProviderModelPickerProps) {
                           <SelectContent class="provider-model-effort-content provider-model-speed-content" />
                         </Select>
                       </div>
+                    </Show>
+                    <Show when={props.scope}>
+                      {(scope) => (
+                        <div class="provider-model-effort">
+                          <span>{scope().note}</span>
+                          <Show when={scope().onReset}>
+                            {(reset) => (
+                              <Button
+                                type="button"
+                                variant="ghost"
+                                size="sm"
+                                title={scope().resetTitle}
+                                onClick={() => {
+                                  reset()();
+                                  setOpen(false);
+                                }}
+                              >
+                                {scope().resetLabel}
+                              </Button>
+                            )}
+                          </Show>
+                        </div>
+                      )}
                     </Show>
                   </Tabs.Content>
                 );

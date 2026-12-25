@@ -93,7 +93,7 @@ function catalogStatements(publication: Publication, publishedAt: number): strin
   for (const skill of publication.skills) {
     const bundleKey = remoteBundleKey(skill);
     statements.push(
-      `INSERT INTO marketplace_skills(id, slug, owner_user_id, approved_version_id, installs, featured, show_creator_avatar, created_at, updated_at) VALUES (${sql(skill.id)}, ${sql(skill.slug)}, ${sql(owner.id)}, NULL, 0, ${skill.featured ? 1 : 0}, 1, ${publishedAt}, ${publishedAt}) ON CONFLICT(id) DO UPDATE SET slug = excluded.slug, owner_user_id = excluded.owner_user_id, show_creator_avatar = excluded.show_creator_avatar, updated_at = excluded.updated_at;`,
+      `INSERT INTO marketplace_skills(id, slug, owner_user_id, approved_version_id, installs, featured, verified, show_creator_avatar, created_at, updated_at) VALUES (${sql(skill.id)}, ${sql(skill.slug)}, ${sql(owner.id)}, NULL, 0, ${skill.featured ? 1 : 0}, 1, 1, ${publishedAt}, ${publishedAt}) ON CONFLICT(id) DO UPDATE SET slug = excluded.slug, owner_user_id = excluded.owner_user_id, verified = excluded.verified, show_creator_avatar = excluded.show_creator_avatar, updated_at = excluded.updated_at;`,
       `INSERT INTO marketplace_skill_versions(id, skill_id, version, name, description, category, status, rejection_note, bundle_key, bundle_sha256, files_json, icon_key, created_at, reviewed_at) VALUES (${sql(skill.versionId)}, ${sql(skill.id)}, ${skill.version}, ${sql(skill.name)}, ${sql(skill.description)}, ${sql(skill.category)}, 'approved', NULL, ${sql(bundleKey)}, ${sql(skill.bundleSha256)}, ${sql(JSON.stringify(skill.files))}, ${sql(remoteIconKey(skill))}, ${publishedAt}, ${publishedAt}) ON CONFLICT(id) DO NOTHING;`,
       `UPDATE marketplace_skill_versions SET icon_key = ${sql(remoteIconKey(skill))} WHERE id = ${sql(skill.versionId)};`,
       `UPDATE marketplace_skills SET approved_version_id = ${sql(skill.versionId)}, updated_at = ${publishedAt} WHERE id = ${sql(skill.id)} AND NOT EXISTS (SELECT 1 FROM marketplace_skill_versions current WHERE current.id = marketplace_skills.approved_version_id AND current.version > ${skill.version});`,
@@ -102,7 +102,7 @@ function catalogStatements(publication: Publication, publishedAt: number): strin
 
   for (const agent of publication.agents) {
     statements.push(
-      `INSERT INTO marketplace_agents(id, owner_user_id, approved_version_id, installs, featured, show_creator_avatar, created_at, updated_at) VALUES (${sql(agent.id)}, ${sql(owner.id)}, NULL, 0, ${agent.featured ? 1 : 0}, 1, ${publishedAt}, ${publishedAt}) ON CONFLICT(id) DO UPDATE SET owner_user_id = excluded.owner_user_id, show_creator_avatar = excluded.show_creator_avatar, updated_at = excluded.updated_at;`,
+      `INSERT INTO marketplace_agents(id, owner_user_id, approved_version_id, installs, featured, verified, show_creator_avatar, created_at, updated_at) VALUES (${sql(agent.id)}, ${sql(owner.id)}, NULL, 0, ${agent.featured ? 1 : 0}, 1, 1, ${publishedAt}, ${publishedAt}) ON CONFLICT(id) DO UPDATE SET owner_user_id = excluded.owner_user_id, verified = excluded.verified, show_creator_avatar = excluded.show_creator_avatar, updated_at = excluded.updated_at;`,
       `INSERT INTO marketplace_agent_versions(id, agent_id, version, name, title, description, avatar_seed, avatar_hue, avatar_key, skills_json, routines_json, category, status, rejection_note, created_at, reviewed_at) VALUES (${sql(agent.versionId)}, ${sql(agent.id)}, ${agent.version}, ${sql(agent.name)}, ${sql(agent.title)}, ${sql(agent.description)}, ${sql(agent.avatarSeed)}, ${agent.avatarHue}, NULL, ${sql(JSON.stringify(agent.skills))}, ${sql(JSON.stringify(agent.routines))}, ${sql(agent.category)}, 'approved', NULL, ${publishedAt}, ${publishedAt}) ON CONFLICT(id) DO NOTHING;`,
       `UPDATE marketplace_agents SET approved_version_id = ${sql(agent.versionId)}, updated_at = ${publishedAt} WHERE id = ${sql(agent.id)} AND NOT EXISTS (SELECT 1 FROM marketplace_agent_versions current WHERE current.id = marketplace_agents.approved_version_id AND current.version > ${agent.version});`,
     );
@@ -255,30 +255,34 @@ export async function unpublishedCatalogEntries(): Promise<string[]> {
         version: agent.version,
       })),
     ];
-    const [live, retired] = await Promise.all([
-      Promise.all(listings.map(async (listing) => ({ ...listing, liveVersion: await fetchLiveVersion(listing.path) }))),
+    const [published, retired] = await Promise.all([
+      Promise.all(listings.map(async (listing) => ({ ...listing, live: await fetchLiveListing(listing.path) }))),
       Promise.all(
         publication.retiredAgents.map(async (slug) => ({
           slug,
-          liveVersion: await fetchLiveVersion(`/v1/marketplace/agents/openbot-curated-agent-${slug}`),
+          live: await fetchLiveListing(`/v1/marketplace/agents/openbot-curated-agent-${slug}`),
         })),
       ),
     ]);
     return [
-      ...live.filter(({ liveVersion }) => liveVersion === null).map(({ label }) => `${label} (missing)`),
-      ...retired
-        .filter(({ liveVersion }) => liveVersion !== null)
-        .map(({ slug }) => `retired agent ${slug} (still listed)`),
-      ...live
-        .filter(({ liveVersion, version }) => liveVersion !== null && liveVersion < version)
-        .map(({ label }) => label),
+      ...published.filter(({ live }) => live === null).map(({ label }) => `${label} (missing)`),
+      ...retired.filter(({ live }) => live !== null).map(({ slug }) => `retired agent ${slug} (still listed)`),
+      ...published.filter(({ live, version }) => live !== null && live.version < version).map(({ label }) => label),
+      ...published
+        .filter(({ live, version }) => live !== null && live.version >= version && !live.verified)
+        .map(({ label }) => `${label} (not verified)`),
     ];
   } finally {
     await rm(temporaryRoot, { recursive: true, force: true });
   }
 }
 
-async function fetchLiveVersion(path: string): Promise<number | null> {
+interface LiveListing {
+  version: number;
+  verified: boolean;
+}
+
+async function fetchLiveListing(path: string): Promise<LiveListing | null> {
   const response = await fetch(new URL(path, productionApiUrl));
   if (response.status === 404) return null;
   if (!response.ok) throw new Error(`The live Marketplace answered ${path} with HTTP ${response.status}.`);
@@ -286,7 +290,7 @@ async function fetchLiveVersion(path: string): Promise<number | null> {
   if (!isDynamicRecord(value) || !isNumber(value.version)) {
     throw new Error(`The live Marketplace sent an invalid listing for ${path}.`);
   }
-  return value.version;
+  return { version: value.version, verified: value.verified === true };
 }
 
 async function verifyProductionAdmin(token: string): Promise<void> {

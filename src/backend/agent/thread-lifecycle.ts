@@ -1148,6 +1148,7 @@ export class ThreadLifecycle {
       ...this.#workspaceOnlyParam(agent, client),
       ...this.#computerUseParam(agent, client),
       ...this.#mcpAgentParam(agent, client),
+      ...this.#withoutMcpServersParam(client, publicThreadId),
       ...this.#channelToolsParam(client, publicThreadId),
       ...this.#excludedInstructionFilesParam(instructionsFile),
       ...this.#instructions(
@@ -1658,6 +1659,10 @@ export class ThreadLifecycle {
     return client.provider === "codex" ? {} : { openbotAgentId: agent.id };
   }
 
+  #withoutMcpServersParam(client: AgentClient, publicThreadId: string): { withoutMcpServers?: true } {
+    return client.provider !== "codex" && this.#mcpTaskThread(publicThreadId) ? { withoutMcpServers: true } : {};
+  }
+
   #channelToolsParam(client: AgentClient, publicThreadId: string): { channelTools?: true } {
     return (client.provider === "claude" || client.provider === "grok") &&
       this.#conversation.channelForThread(publicThreadId) !== null
@@ -1971,6 +1976,7 @@ export class ThreadLifecycle {
       ...this.#workspaceOnlyParam(agent, client),
       ...this.#computerUseParam(agent, client),
       ...this.#mcpAgentParam(agent, client),
+      ...this.#withoutMcpServersParam(client, publicThreadId),
       ...this.#channelToolsParam(client, publicThreadId),
       ...this.#excludedInstructionFilesParam(instructionsFile),
       ...this.#instructions(

@@ -732,6 +732,7 @@ export const messages = {
   "mobile.chat.pullInfo.channel": "频道信息",
   "mobile.chat.threads.draftNote": "你的第一条消息会开始一个新话题。与 {name} 的主聊天不会改变。",
   "mobile.chat.threads.draftPlaceholder": "与 {name} 的新话题",
+  "mobile.chat.threads.modelScope": "仅此话题",
   "mobile.chat.threads.rename": "重命名",
   "mobile.chat.threads.renameTitle": "重命名话题",
   "mobile.chat.threads.renameSave": "保存",

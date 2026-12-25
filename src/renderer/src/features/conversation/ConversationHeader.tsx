@@ -16,6 +16,7 @@ import { DRAFT_THREAD_ID, MAIN_THREAD_ID } from "@openbot/ui/features/conversati
 import { Show } from "solid-js";
 import { actionToast } from "../../action-toast";
 import { useConversationViewScope } from "./conversation-scope";
+import { createThreadModelPicker } from "./thread-model-picker";
 
 const loadAgentSettingsPanel = () => import("./AgentSettingsPanel");
 
@@ -153,6 +154,27 @@ export function ConversationHeader() {
     if (working() || !agent.pendingRuntime) return labels;
     return { ...labels, waitsForThreads: true, onKeepRunning: keepRunningRuntime() };
   };
+  const threadModel = () => props.threads?.model;
+  const threadPicker = createThreadModelPicker({
+    t,
+    threadModel,
+    agentModel: () => {
+      const providerAccountId = pickerAccountId();
+      return {
+        provider: settingsProvider(),
+        model: settingsModel(),
+        reasoningEffort: settingsReasoning(),
+        ...(providerAccountId ? { providerAccountId } : {}),
+      };
+    },
+    modelOptions: () => props.modelOptions,
+    agentStatus: () => props.agentStatus,
+  });
+  const { ownModel, shownChoice, shownEffort } = threadPicker;
+  const shownPendingModel = () => (ownModel() || accountPick()?.saving ? undefined : pendingModel());
+  const pickerLabel = () => (threadModel() ? t("provider.picker.threadModel") : undefined);
+  const pickerFastModeChange = () => (threadModel() ? undefined : fastModeChange());
+  const shownForeignProvider = () => (props.agent && !ownModel() ? foreignProvider(props.agent.provider) : undefined);
   return (
     <SharedConversationHeader
       agent={props.agent}
@@ -170,13 +192,16 @@ export function ConversationHeader() {
       onOpenSettings={() => setActiveRightPanel("settings")}
       onOpenChat={openMainChat()}
       titleSelected={titleSelected()}
-      pendingModel={accountPick()?.saving ? undefined : pendingModel()}
-      switchingModel={accountPick()?.saving === true}
+      pendingModel={shownPendingModel()}
+      switchingModel={!ownModel() && accountPick()?.saving === true}
       modelPicker={{
-        provider: settingsProvider(),
-        foreignProvider: props.agent ? foreignProvider(props.agent.provider) : undefined,
-        value: settingsModel(),
-        reasoningEffort: settingsReasoning(),
+        provider: shownChoice().provider,
+        foreignProvider: shownForeignProvider(),
+        value: shownChoice().model,
+        reasoningEffort: shownEffort(),
+        ariaLabel: pickerLabel(),
+        scope: threadPicker.scope(),
+        disabled: threadPicker.readOnly(),
         modelOptions: props.modelOptions,
         agentStatus: props.agentStatus,
         runtimeStatuses: props.providerRuntimeStatuses,
@@ -187,18 +212,17 @@ export function ConversationHeader() {
         onConnectProvider: props.onConnectProvider,
         canConnectProvider: props.canConnectProvider,
         onManageProviders: props.onManageProviders,
-        disabledReason: t("conversation.header.modelsUnavailable"),
+        disabledReason: threadPicker.readOnly() ? undefined : t("conversation.header.modelsUnavailable"),
         accountChoice: true,
         confirmsSelection: accountPick() === undefined,
-        providerAccountId: pickerAccountId(),
+        providerAccountId: threadPicker.shownAccountId(),
         workspaceOnly: props.agent ? workspaceAccessEnforced(props.agent) : false,
         accountUsage: props.accountUsage,
-        onChange: (model, provider, accountId, effort) =>
-          void selectAndConfirmModel(model, provider, accountId, effort),
-        onReasoningEffortChange: (effort) => void selectAndConfirmReasoning(effort),
+        onChange: threadModel() ? threadPicker.chooseModel : selectAndConfirmModel,
+        onReasoningEffortChange: threadModel() ? threadPicker.chooseEffort : selectAndConfirmReasoning,
         fastMode: fastMode(),
         ultrafast: ultrafast(),
-        onFastModeChange: fastModeChange(),
+        onFastModeChange: pickerFastModeChange(),
       }}
       remoteControl={
         props.remoteDesktopEnabled !== false && props.server?.kind === "remote" && !props.server.thisComputer

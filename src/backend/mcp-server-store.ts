@@ -56,7 +56,16 @@ export const CATALOG_PIN_MOVES: ReadonlyArray<{
   name: string;
   earlier: ReadonlyArray<readonly string[]>;
   current: readonly string[];
-}> = [{ name: "apple-apps", earlier: [["-y", "mcp-icloud@2.1.3"]], current: ["-y", "mcp-icloud@2.1.4"] }];
+}> = [
+  {
+    name: "apple-apps",
+    earlier: [
+      ["-y", "mcp-icloud@2.1.3"],
+      ["-y", "mcp-icloud@2.1.4"],
+    ],
+    current: ["-y", "mcp-icloud@2.2.1"],
+  },
+];
 
 function isCatalogNpxRow(row: DynamicRecord, name: string, args: readonly string[]): boolean {
   return row.name === name && row.transport === "stdio" && row.command === "npx" && isStringList(row.args_json, args);

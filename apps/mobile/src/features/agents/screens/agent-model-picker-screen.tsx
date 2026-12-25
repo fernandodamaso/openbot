@@ -5,7 +5,11 @@ import { Typography } from "heroui-native";
 import { useEffect, useState } from "react";
 import { type NativeScrollEvent, type NativeSyntheticEvent, View } from "react-native";
 import { useCSSVariable } from "uniwind";
-import { useAgentModelPicker, withAccountModels } from "@/features/agents/model/agent-model-picker";
+import {
+  currentProviderFirst,
+  useAgentModelPicker,
+  withAccountModels,
+} from "@/features/agents/model/agent-model-picker";
 import { useQueryScope } from "@/features/auth/context/mobile-session-context";
 import {
   SettingsContent,
@@ -44,12 +48,13 @@ export function AgentModelPickerScreen() {
     if (!request && router.canGoBack()) router.back();
   }, [request]);
   const words = search.trim().toLocaleLowerCase().split(/\s+/u).filter(Boolean);
-  const options = withAccountModels(
+  const listed = withAccountModels(
     models.data?.filter(
       (option) => request?.shows(option) === true && (option.listing !== "kept" || option.id === request.model),
     ) ?? [],
     request?.accountModels ?? [],
   );
+  const options = request?.anyProvider ? currentProviderFirst(listed, request.provider) : listed;
   const matches = options.filter((option) => {
     const provider = request?.anyProvider ? agentProviderName(option.provider) : "";
     const text = `${option.name} ${option.id} ${provider}`.toLocaleLowerCase();

@@ -53,6 +53,7 @@ const Setup = createSimpleContext({
       firstChatStored ? readFirstChat() : undefined,
     );
     const [startingLocalFor, setStartingLocalFor] = createSignal<string>();
+    const [joiningServer, setJoiningServer] = createSignal(false);
 
     function setFirstChat(target: FirstChat | undefined): void {
       if (firstChatStored) saveFirstChat(target);
@@ -143,6 +144,8 @@ const Setup = createSimpleContext({
       setFirstChat,
       startingLocalFor,
       setStartingLocalFor,
+      joiningServer,
+      setJoiningServer,
       saveSetup,
       previewInvite,
     };

@@ -780,6 +780,7 @@ export const messages = {
   "mobile.chat.threads.draftNote":
     "Deine erste Nachricht startet einen neuen Thread. Der Haupt-Chat mit {name} bleibt, wie er ist.",
   "mobile.chat.threads.draftPlaceholder": "Neuer Thread mit {name}",
+  "mobile.chat.threads.modelScope": "Nur dieser Thread",
   "mobile.chat.threads.rename": "Umbenennen",
   "mobile.chat.threads.renameTitle": "Thread umbenennen",
   "mobile.chat.threads.renameSave": "Sichern",

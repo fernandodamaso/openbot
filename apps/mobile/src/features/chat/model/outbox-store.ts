@@ -1,6 +1,6 @@
 import { sourceText } from "@openbot/i18n/source";
 import { MOBILE_ATTACHMENT_BYTES } from "@openbot/team-client/remote-peer";
-import { stoppedBeforeSend } from "@/features/workspace/model/connection-waits";
+import { isConnectionStop } from "@/features/workspace/model/connection-waits";
 import type { ChatAttachment } from "../components/use-chat-attachments";
 import {
   type DecodedOutbox,
@@ -525,7 +525,7 @@ export class OutboxStore {
       this.update(clientMessageId, { state: "waiting", error: null });
     } else if (lostPart && this.uploadTriesUsed(clientMessageId)) {
       this.stopNotSent(clientMessageId, error, message);
-    } else if (stoppedBeforeSend(error) && this.retryNotSentLater(clientMessageId)) {
+    } else if (error instanceof Error && isConnectionStop(error) && this.retryNotSentLater(clientMessageId)) {
       this.update(clientMessageId, { state: "waiting", error: null });
     } else {
       this.notSentAttempts.delete(clientMessageId);

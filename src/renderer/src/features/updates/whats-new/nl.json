@@ -1,5 +1,27 @@
 [
   {
+    "version": "0.96.3",
+    "date": "2026-12-24",
+    "notices": ["Werk je aangesloten server bij naar 0.96.3 om de nieuwe serverfuncties en oplossingen te gebruiken."],
+    "groups": [
+      {
+        "type": "changed",
+        "items": [
+          "Bestanden die een agent aan een antwoord toevoegt, staan nu onder de tekst. Eerder stonden ze erboven."
+        ]
+      },
+      {
+        "type": "fixed",
+        "items": [
+          "Afbeeldingen in chats, afbeeldingen van agents en serverlogo's zijn weer zichtbaar nadat OpenBot is gestart. Eerder konden ze ontbreken tot het venster opnieuw werd geladen.",
+          "Een bericht dat je stuurt op het moment dat een Claude-agent klaar is, krijgt nu antwoord. Eerder kon het als bezorgd worden getoond en zonder antwoord blijven.",
+          "Agents kunnen Apple Agenda weer lezen op een Mac met veel agenda's. macOS vraagt één keer of OpenBot je agenda's mag gebruiken: sta volledige toegang toe.",
+          "Agents vullen de juiste waarde in bij datum-, tijd- en kleurvelden op websites. Eerder kon een agent een verkeerde datum invullen en doorgaan."
+        ]
+      }
+    ]
+  },
+  {
     "version": "0.96.2",
     "date": "2026-12-24",
     "notices": [

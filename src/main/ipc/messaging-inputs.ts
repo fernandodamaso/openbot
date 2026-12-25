@@ -5,6 +5,7 @@ import type {
   ConnectorMessagingPlatform,
   ConnectTelegramChatInput,
   ConnectWhatsAppAgentInput,
+  DisconnectWhatsAppNumberInput,
   FinishMessagingInstallInput,
   HostAddMessagingOrchestratorInput,
   HostMessagingConnectInput,
@@ -81,6 +82,13 @@ export function parseConnectTelegramChatInput(value: unknown): ConnectTelegramCh
   if (!isObject(value) || (value.place !== "group" && value.place !== "direct"))
     throw new Error("A messaging request is invalid.");
   return { place: value.place };
+}
+
+export function parseDisconnectWhatsAppNumberInput(value: unknown): DisconnectWhatsAppNumberInput {
+  const input = parseMessagingWorkspaceInput(value);
+  if (!isObject(value) || value.keepOrchestrator === undefined) return input;
+  if (typeof value.keepOrchestrator !== "boolean") throw new Error("A messaging request is invalid.");
+  return { ...input, keepOrchestrator: value.keepOrchestrator };
 }
 
 export function parseAddMessagingOrchestratorInput(value: unknown): AddMessagingOrchestratorInput {

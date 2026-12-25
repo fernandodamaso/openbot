@@ -5,6 +5,7 @@ import type { AgentStore } from "../src/backend/agent-store";
 import { AgentTasks } from "../src/backend/agent-tasks/agent-tasks";
 import { AgentThreadStore } from "../src/backend/agent-threads/agent-thread-store";
 import type { MailboxStore } from "../src/backend/mailbox-store";
+import { agentThreadModels } from "./agent-thread-models";
 
 export function routineTestThreads(store: AgentStore, mailbox: MailboxStore, conversation: ConversationRuntime) {
   const routines = new AgentRoutineStore(store.database);
@@ -12,6 +13,7 @@ export function routineTestThreads(store: AgentStore, mailbox: MailboxStore, con
     store: new AgentThreadStore(store.database),
     mailbox,
     conversation,
+    models: agentThreadModels(store),
     hooks: {
       emit: () => {},
       agent: (agentId) => store.list().find((agent) => agent.id === agentId),

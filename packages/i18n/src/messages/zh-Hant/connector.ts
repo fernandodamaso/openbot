@@ -376,6 +376,8 @@ export const messages = {
   "connector.whatsapp.disconnectAllSummary": "所有號碼都將斷開，其他人無法再透過 WhatsApp 聯絡你的助手。",
   "connector.whatsapp.disconnectAllSummaryOrchestrator":
     "所有號碼都將斷開，WhatsApp 排程助手及其對話將從 OpenBot 中刪除。",
+  "connector.whatsapp.disconnectAllSummaryKept":
+    "所有號碼都將斷開。對話和 WhatsApp 排程助手會保留在 OpenBot 中。如果不再需要該智慧體，可以將其刪除。",
   "connector.whatsapp.rowAction": "{action}：{name}",
   "connector.whatsapp.ownNumber": "個人號碼",
   "connector.whatsapp.ownNumberDescription":
@@ -451,6 +453,8 @@ export const messages = {
     "OpenBot 會在 {number} 上登出 WhatsApp。如果 OpenBot 之前處於關閉狀態，還需在 WhatsApp >「已關聯的裝置」中移除該裝置。",
   "connector.whatsapp.disconnectEffect": "其他人將無法再透過 {number} 聯絡你的助手。",
   "connector.whatsapp.removeEffectKept": "對話和 WhatsApp 排程助手會保留在 OpenBot 中。",
+  "connector.whatsapp.removeEffectKeptLast":
+    "對話和 WhatsApp 排程助手會保留在 OpenBot 中。如果不再需要該智慧體，可以將其刪除。",
   "connector.whatsapp.removeEffectDeleted": "這是最後一個號碼，因此 WhatsApp 排程助手及其對話將從 OpenBot 中刪除。",
   "connector.whatsapp.keep": "保持關聯",
   "connector.whatsapp.close": "關閉",

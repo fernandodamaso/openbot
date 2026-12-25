@@ -987,8 +987,10 @@ function ServerSettings() {
       get onShown() {
         const store = detectionOf();
         const readsUse = !local && server.id === providerUseServerId();
+        const readsAgents = !local && server.id === customAgentsServerId();
         return () => {
           refreshEndpoints();
+          if (readsAgents) void hostCustomAgents.refreshCustomAgents().catch(() => undefined);
           if (store) void store.scan();
           if (readsUse) refreshHostProviderUse();
         };
@@ -1375,6 +1377,7 @@ function AppSettings(props: AccountProps) {
           onCreditsChange={windowPage.adoptCredits}
           creditsChanges={windowPage.creditsChanges()}
           onBuyCredits={(serverId) => windowPage.openCredits(serverId)}
+          creditServerPictures={windowPage.creditServerPictures}
           onContactUs={() => void appPort().openExternal("hosted-server-contact")}
           hostedServersApi={appPort().hostedServers}
           onAddHostedServer={() => {

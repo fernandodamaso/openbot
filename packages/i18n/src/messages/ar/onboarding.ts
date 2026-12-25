@@ -87,6 +87,7 @@ export const messages = {
   "onboarding.toast.connecting": "جارٍ ربط {provider}. أكمل تسجيل الدخول إذا فُتحت نافذة متصفح.",
   "onboarding.progress": "خطوة الإعداد {step} من {total}",
   "onboarding.choice.startFreeInstead": "البدء مجانًا بدلًا من ذلك",
+  "onboarding.choice.join": "لديك دعوة؟ انضم إلى خادم",
   "onboarding.existing.title": "مرحبًا بعودتك.",
   "onboarding.existing.description": "حسابك يستخدم OpenBot بالفعل. افتح خادمًا للمتابعة هنا.",
   "onboarding.existing.open": "فتح {name}",

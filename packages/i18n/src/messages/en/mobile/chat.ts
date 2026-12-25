@@ -779,6 +779,7 @@ export const messages = defineMessages("mobile.chat", {
   "mobile.chat.pullInfo.channel": "Channel info",
   "mobile.chat.threads.draftNote": "Your first message starts a new thread. The main chat with {name} does not change.",
   "mobile.chat.threads.draftPlaceholder": "New thread with {name}",
+  "mobile.chat.threads.modelScope": "Only this thread",
   "mobile.chat.threads.rename": "Rename",
   "mobile.chat.threads.renameTitle": "Rename thread",
   "mobile.chat.threads.renameSave": "Save",

@@ -334,7 +334,7 @@ as a routine completion or PR step.
    scan the whole project; CI runs them from `biome.full.json`.
 5. The pre-commit hook (`.githooks/pre-commit`) runs `check:staged` (and `check:ci-shards --fix`
    when `.github/workflows/ci.yml` is staged), `check:ui`, and
-   `scripts/staged-typecheck.ts` when the commit stages code. The script runs, one at a time, only
+   `scripts/staged-typecheck.ts` when the commit stages code. The script runs, two at a time, only
    the `typecheck:*` projects that can see a staged file; a root `package.json`, `tsconfig*.json` or
    `bun.lock` selects all of them. `--dry-run [<path>...]` shows the selection. This is the only
    exception to rule 3. Do not run these checks by hand, and do not bypass the hook with
@@ -445,6 +445,11 @@ Decided by the developer on 2026-12-19.
   git ignores and uses about 10 times less CPU. Add `--hidden` for folders such as `.github`. When
   `rg` is not available, use `git grep -n`. Use `grep` for files that git ignores, such as logs, and
   name the narrowest folder.
+- Quote each glob, as in `rg -g '*.test.ts'`: zsh stops a command when a glob has no match.
+- Do not wait with `sleep` or a poll loop. For the dev stack or Storybook, run `bun run dev:wait`.
+  Start other long commands in the background and let the harness tell you when they end.
+- Write the output of a long check to a file in `.openbot-build/` and read the part that you need.
+  Do not run a check again only to see more of its output.
 - `bun run dev:seed --dry-run` is read-only.
 - Never kill by process pattern, such as `pkill -f electron` or `pkill -f bun`. `bun run dev:stop`
   stops only this worktree's stack; name another one with `--pid=<supervisor pid>` or `--all`.

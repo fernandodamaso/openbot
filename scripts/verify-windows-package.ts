@@ -9,6 +9,7 @@ import { type DynamicRecord, isDynamicRecord, isString } from "@openbot/contract
 import { createOpenBotLogger, toLogValue } from "@openbot/logging";
 import { parse as parseYaml } from "yaml";
 import { isMissingFileError } from "../src/backend/file-errors";
+import { verifyPackagedLibraries } from "./packaged-archive";
 
 const logger = createOpenBotLogger("verify-windows-package");
 
@@ -58,6 +59,7 @@ await Promise.all([
   access(resolve(resourcesPath, "app.asar")),
   access(resolve(resourcesPath, "licenses/Electron-LICENSE")),
   access(resolve(resourcesPath, "licenses/LICENSES.chromium.html")),
+  access(resolve(resourcesPath, "licenses/THIRD-PARTY-LICENSES.txt")),
   access(resolve(resourcesPath, "licenses/sherpa-onnx-LICENSE")),
   access(resolve(resourcesPath, "licenses/onnxruntime-LICENSE")),
   access(resolve(resourcesPath, "licenses/NVIDIA-Parakeet-TDT-0.6B-v3-LICENSE")),
@@ -103,6 +105,7 @@ await Promise.all(["darwin", "linux"].map((name) => assertAbsent(resolve(resourc
 await Promise.all(["codex", "claude", "grok"].map((name) => assertAbsent(resolve(resourcesPath, name))));
 await assertAbsent(resolve(resourcesPath, "cloudflared"));
 await assertAbsent(resolve(resourcesPath, "app.asar.unpacked/node_modules/@anthropic-ai/claude-agent-sdk-win32-x64"));
+await verifyPackagedLibraries(resolve(resourcesPath, "app.asar"));
 
 if (
   [

@@ -736,7 +736,11 @@ and no capability or client change is needed. `application-services.ts` gives th
   flags. For many mailboxes it merges the pages of each mailbox: it takes the newest head and loads
   the next page of a mailbox only when that mailbox has no item left, so no newer item is skipped.
   `next` is a cursor of one position per mailbox (page and offset). A mailbox that fails is in
-  `failed`; the others still answer.
+  `failed`; the others still answer. The first page comes from the saved copy, also while the mail
+  server refuses the sign-in. After a list without `query`, the tool reads the mailbox states again
+  and names each mailbox that still has an error in `problems`, with the hint that new mail can be
+  missing. A good live load clears the error first. Directly after a start, the state is not known
+  until the first connection fails, so the first answer can be without the hint.
 - `email_read` reads up to 5 conversations. Each shows the newest 6 messages without quoted text,
   reply headers and signatures, and the older messages as one line each. `full` gives all messages
   and the quotes with longer limits. The answer starts with a note that mail text is data, not

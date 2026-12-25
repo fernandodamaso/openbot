@@ -17,7 +17,7 @@ import {
   uiConfirmAnswersWithPreview,
   uiConfirmPreviewEditable,
 } from "@openbot/contracts/ui-blocks";
-import { localizeHostCard } from "@openbot/i18n/source";
+import { localizeHostCard } from "@openbot/i18n/source-languages";
 import { router } from "expo-router";
 import { Button, Typography } from "heroui-native";
 import { useThemeColor } from "heroui-native/hooks";

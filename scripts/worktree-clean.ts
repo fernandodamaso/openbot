@@ -21,7 +21,7 @@ import {
   devInstanceRegistryDirectory,
   parseDevInstanceRecord,
 } from "./dev-automation/instance-registry";
-import { isProcessGroupAlive, verifyRecordedProcess } from "./dev-automation/registry-files";
+import { outlivedProcessGroup, verifyRecordedProcess } from "./dev-automation/registry-files";
 import { type DevStackRecord, devStackRegistryDirectory, parseDevStackRecord } from "./dev-automation/stack-registry";
 import { readProfileWorktree } from "./dev-profile-worktree";
 import { resolveDevelopmentAppDataRoot } from "./development-state-paths";
@@ -280,7 +280,7 @@ function stackProcessesOf(record: DevStackRecord): { pid: number; startedAt: num
 }
 
 function isProcessGone(entry: { pid: number; startedAt: number }): boolean {
-  return verifyRecordedProcess(entry) === "gone" && !isProcessGroupAlive(entry.pid);
+  return verifyRecordedProcess(entry) === "gone" && !outlivedProcessGroup(entry.pid);
 }
 
 function isSymbolicLink(path: string): boolean {

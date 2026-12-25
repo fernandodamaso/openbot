@@ -104,6 +104,9 @@ clean exit are written to the trace as `crash` spans at once, and counted at the
 utility process with the reason `killed` is neither: OpenBot stops these processes itself. An exit in
 the last minute before a quit is not counted: a stop signal can end the child processes before the
 main process starts its teardown. The trace still has it, after the `exit` span of that quit.
+When the process of an app window goes, `HostAnalytics.handleWindowGone` also sends `system_window_gone`
+10 seconds later, one time per start, when OpenBot does not quit in these seconds: the daily resource event comes too late for the
+[release health check](../RELEASING.md#release-health-after-publishing).
 
 `index.ts` writes one `exit` span and one line in `logs/main/main.log` when OpenBot starts to quit.
 The name is the first reason: `main_window_closed` (Windows and Linux, where closing the main

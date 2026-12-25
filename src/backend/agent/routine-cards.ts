@@ -6,6 +6,8 @@ import {
   type ConversationMessage,
   type ConversationSnapshot,
   isAgentAnswer,
+  NO_ANSWER_NOTICE_ITEM_TYPE,
+  PLAN_STOPPED_ID_SUFFIX,
   ROUTINE_REPORTED_ANSWER_ITEM_TYPE,
   type RoutineRun,
   routineCardMessageId,
@@ -13,6 +15,7 @@ import {
   routineRunConversationEventItemType,
 } from "@openbot/contracts/ipc";
 import { isDynamicRecord, isString } from "@openbot/contracts/runtime-values";
+import { sourceText } from "@openbot/i18n/source";
 import { Effect } from "effect";
 import type { AgentRoutineStore } from "../agent-routine-store";
 import type { AgentStore } from "../agent-store";
@@ -224,9 +227,12 @@ export class RoutineCards {
   }
 
   #quiet(run: RoutineRun): boolean {
-    const turnId = run.deliveryId && this.#mailbox.getDelivery(run.deliveryId)?.delivery.turnId;
+    const context = run.deliveryId ? this.#mailbox.getDelivery(run.deliveryId) : null;
+    const turnId = context?.delivery.turnId;
     if (!turnId) return false;
-    const answers = this.#store.database.readTurnAssistantMessages(run.agentId, turnId);
+    const answers = [...new Set([turnId, ...(context.planContinuation?.turnIds ?? [])])].flatMap((id) =>
+      this.#store.database.readTurnAssistantMessages(run.agentId, id),
+    );
     return !answers.some(
       (message) => (isAgentAnswer(message) && !isNoUpdateAnswer(message.text)) || message.attachments?.length,
     );
@@ -346,9 +352,10 @@ export class RoutineCards {
       firstTurn && answer.turnId && answer.turnId !== firstTurn ? `${reportId}:reply:${answer.turnId}` : reportId;
     const files = new Map<string, AttachmentSummary>();
     const staged: string[] = [];
-    const originals = worker.messages.filter(
-      (message) => message.turnId === answer.turnId && message.author === "assistant",
-    );
+    const originals = [
+      ...this.#earlierFiles(run, answer, worker),
+      ...worker.messages.filter((message) => message.turnId === answer.turnId && message.author === "assistant"),
+    ];
     const markReported = () => {
       worker.messages = worker.messages.map((message) => {
         if (message.turnId !== answer.turnId || message.author !== "assistant") return message;
@@ -408,10 +415,60 @@ export class RoutineCards {
         yield* discard();
         return null;
       }
+      if (this.#stoppedWithOpenSteps(run, answer, worker))
+        reports.push({
+          id: `${id}:stopped`,
+          author: "system",
+          source: "system",
+          status: "completed",
+          createdAt: new Date().toISOString(),
+          itemType: NO_ANSWER_NOTICE_ITEM_TYPE,
+          text: sourceText("status.agent.planStopped"),
+        });
       this.#publish(snapshot, threadId, run, card ? [card, ...reports] : reports, staged);
       return markReported();
     }).pipe(Effect.onError(discard));
   });
+
+  #earlierFiles(run: RoutineRun, answer: ConversationMessage, worker: ConversationSnapshot): ConversationMessage[] {
+    const ownTurnIds = this.#ownTurnIds(run);
+    if (!answer.turnId || !ownTurnIds.includes(answer.turnId)) return [];
+    const otherTurnIds = ownTurnIds.filter((turnId) => turnId !== answer.turnId);
+    const messagesOf = (turnId: string) => {
+      const loaded = worker.messages.filter((message) => message.turnId === turnId && message.author === "assistant");
+      return loaded.length > 0 ? loaded : this.#store.database.readTurnAssistantMessages(run.agentId, turnId);
+    };
+    const fileKey = ({ name, size }: AttachmentSummary) => JSON.stringify([name, size]);
+    const taken = new Set(
+      messagesOf(answer.turnId ?? "").flatMap(({ attachments }) => attachments?.map(fileKey) ?? []),
+    );
+    return otherTurnIds
+      .toReversed()
+      .map((turnId) => {
+        const found = messagesOf(turnId).flatMap((message) => {
+          const attachments = message.attachments?.filter((file) => !taken.has(fileKey(file))) ?? [];
+          return attachments.length > 0 ? [{ ...message, attachments, text: "" }] : [];
+        });
+        for (const { attachments } of found) for (const file of attachments) taken.add(fileKey(file));
+        return found;
+      })
+      .toReversed()
+      .flat();
+  }
+
+  #stoppedWithOpenSteps(run: RoutineRun, answer: ConversationMessage, worker: ConversationSnapshot): boolean {
+    if (!answer.turnId) return false;
+    const ownTurnIds = this.#ownTurnIds(run);
+    const turnIds = ownTurnIds.includes(answer.turnId) ? ownTurnIds : [answer.turnId];
+    const stopLineIds = new Set(turnIds.map((turnId) => `${turnId}${PLAN_STOPPED_ID_SUFFIX}`));
+    return worker.messages.some(({ id }) => stopLineIds.has(id));
+  }
+
+  #ownTurnIds(run: RoutineRun): string[] {
+    const context = run.deliveryId ? this.#mailbox.getDelivery(run.deliveryId) : null;
+    const turnId = context?.delivery.turnId;
+    return [...new Set([...(context?.planContinuation?.turnIds ?? []), ...(turnId ? [turnId] : [])])];
+  }
 
   #publish(
     snapshot: ConversationSnapshot,

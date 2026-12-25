@@ -406,6 +406,8 @@ export const messages = defineMessages("connector", {
     "Every number disconnects. People can no longer reach your agents through WhatsApp.",
   "connector.whatsapp.disconnectAllSummaryOrchestrator":
     "Every number disconnects. The WhatsApp Orchestrator and its conversations are deleted from OpenBot.",
+  "connector.whatsapp.disconnectAllSummaryKept":
+    "Every number disconnects. The conversations and the WhatsApp Orchestrator stay in OpenBot. You can delete the agent if you no longer need it.",
   "connector.whatsapp.rowAction": "{action}: {name}",
   "connector.whatsapp.ownNumber": "Personal number",
   "connector.whatsapp.ownNumberDescription":
@@ -483,6 +485,8 @@ export const messages = defineMessages("connector", {
     "OpenBot logs out of WhatsApp on {number}. If OpenBot was off, also remove the device in WhatsApp > Linked devices.",
   "connector.whatsapp.disconnectEffect": "People can no longer reach your agents through {number}.",
   "connector.whatsapp.removeEffectKept": "The conversations and the WhatsApp Orchestrator stay in OpenBot.",
+  "connector.whatsapp.removeEffectKeptLast":
+    "The conversations and the WhatsApp Orchestrator stay in OpenBot. You can delete the agent if you no longer need it.",
   "connector.whatsapp.removeEffectDeleted":
     "This is the last number, so the WhatsApp Orchestrator and its conversations are deleted from OpenBot.",
   "connector.whatsapp.keep": "Keep linked",

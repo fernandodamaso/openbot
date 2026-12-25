@@ -466,6 +466,7 @@ export const messages = {
   "mobile.server.route.storage": "저장 공간",
   "mobile.server.route.storageFiles": "모든 파일",
   "mobile.server.storage.group.workspaces": "에이전트 워크스페이스",
+  "mobile.server.storage.group.shared": "공유 폴더",
   "mobile.server.storage.group.files": "채팅 파일",
   "mobile.server.storage.group.chats": "채팅 기록",
   "mobile.server.storage.group.downloads": "다운로드",
@@ -1183,6 +1184,8 @@ export const messages = {
     "OpenBot이 {number}의 WhatsApp에서 로그아웃해요. OpenBot이 꺼져 있었다면 WhatsApp > 연결된 기기에서도 기기를 삭제하세요.",
   "mobile.server.connectors.whatsapp.disconnectEffect": "더 이상 {number}을(를) 통해 내 에이전트에게 연락할 수 없어요.",
   "mobile.server.connectors.whatsapp.removeEffectKept": "대화와 WhatsApp 오케스트레이터는 OpenBot에 그대로 남아요.",
+  "mobile.server.connectors.whatsapp.removeEffectKeptLast":
+    "대화와 WhatsApp 오케스트레이터는 OpenBot에 그대로 남아요. 에이전트가 더 이상 필요 없으면 삭제할 수 있어요.",
   "mobile.server.connectors.whatsapp.removeEffectDeleted":
     "마지막 번호라서 WhatsApp 오케스트레이터와 대화가 OpenBot에서 삭제돼요.",
   "mobile.server.connectors.whatsapp.keep": "연결 유지",

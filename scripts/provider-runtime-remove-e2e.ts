@@ -38,6 +38,7 @@ interface Report {
   heldRefused?: string;
   heldWhole?: boolean;
   siblingKept?: boolean;
+  agentVersionKept?: boolean;
   turnedOffRemoved?: boolean;
   sharedKept?: boolean;
   readyPhase?: string;
@@ -243,6 +244,15 @@ try {
   await runCauseEffect(manager.removeDownload(SIBLING));
   report.siblingKept = await exists(siblingVersion);
   assert.ok(report.siblingKept, "a version a sibling stamped recently stays");
+
+  const agentVersion = await install(OFF, "0.0.4", old);
+  manager.setRunningExecutables(() => [join(agentVersion, "bin", "claude")]);
+  await runCauseEffect(manager.removeDownload(OFF));
+  report.agentVersionKept = await exists(agentVersion);
+  assert.ok(report.agentVersionKept, "a version that an agent's own process runs from stays");
+  manager.setRunningExecutables(() => []);
+  await runCauseEffect(manager.removeDownload(OFF));
+  assert.ok(await gone(agentVersion), "the version goes when no own process runs from it");
 
   off.add(TURNED_OFF);
   off.add(SHARED);

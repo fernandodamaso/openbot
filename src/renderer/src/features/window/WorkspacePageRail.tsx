@@ -305,6 +305,7 @@ export function WorkspacePageRail(props: { hidden: boolean }) {
                 credits={move().credits}
                 server={move().server}
                 direction={move().direction}
+                serverPictures={windowPage.creditServerPictures}
                 onChange={windowPage.adoptCredits}
                 onClose={creditMove.close}
               />

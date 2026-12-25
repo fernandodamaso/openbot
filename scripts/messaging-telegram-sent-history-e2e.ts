@@ -10,7 +10,7 @@ import type {
   TelegramCallParams,
   TelegramCallResult,
 } from "@openbot/contracts/signal-protocol/telegram-route";
-import { sourceTranslateFor } from "@openbot/i18n/source";
+import { sourceTranslateFor } from "@openbot/i18n/source-languages";
 import { Effect } from "effect";
 import type { AgentBrowserHost } from "../src/backend/agent/turn-lifecycle";
 import { AgentService } from "../src/backend/agent-service";
@@ -19,6 +19,7 @@ import { runCauseEffect } from "../src/backend/effect-boundary";
 import { MailboxStore } from "../src/backend/mailbox-store";
 import { type MessagingCredentials, MessagingService } from "../src/backend/messaging/messaging-service";
 import { MessagingThreads } from "../src/backend/messaging/messaging-threads";
+import { MESSAGING_TOOL_DEFINITIONS } from "../src/backend/messaging/messaging-tools";
 import {
   MessagingAdapterError,
   type MessagingIngress,
@@ -426,6 +427,33 @@ try {
       assert.ok(!String(missing.result.error).includes("Bad Request"), "The Telegram text reached the agent.");
       return { placements, missing: missing.result };
     });
+
+    await step(
+      "a post over the limit of one message arrives whole in parts, and the tool names its limit (#15210)",
+      async () => {
+        const lines = Array.from({ length: 300 }, (_, index) => `Line ${index} of the weekly research report.`);
+        const text = lines.join("\n");
+        assert.ok(text.length > 8_000);
+        const before = sent.length;
+        const posted = await call(threads, "messaging_post", { connection, place: CHAT, text });
+        assert.ok(posted.success, JSON.stringify(posted.result));
+        const parts = sent.slice(before).map((message) => message.text);
+        assert.ok(parts.length > 1, "The long post is one message.");
+        const arrived = parts.join("\n");
+        assert.deepEqual(
+          lines.filter((line) => !arrived.includes(line)),
+          [],
+        );
+        const count = sent.length;
+        const refused = await call(threads, "messaging_post", { connection, place: CHAT, text: "x".repeat(20_001) });
+        assert.equal(refused.success, false);
+        assert.equal(sent.length, count, "A refused post sent a part.");
+        const description =
+          MESSAGING_TOOL_DEFINITIONS.find((tool) => tool.name === "messaging_post")?.description ?? "";
+        assert.ok(description.includes("text: max 20000 characters"));
+        return { characters: text.length, parts: parts.length };
+      },
+    );
   });
 
   const upgradedLinks = new Map<string, string>();

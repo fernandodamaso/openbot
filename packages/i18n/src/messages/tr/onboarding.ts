@@ -90,6 +90,7 @@ export const messages = {
   "onboarding.toast.connecting": "{provider} bağlanıyor. Bir tarayıcı penceresi açılırsa oturum açmayı tamamlayın.",
   "onboarding.progress": "Karşılama adımı {step}/{total}",
   "onboarding.choice.startFreeInstead": "Bunun yerine ücretsiz başla",
+  "onboarding.choice.join": "Davetin mi var? Bir sunucuya katıl",
   "onboarding.existing.title": "Tekrar hoş geldiniz.",
   "onboarding.existing.description": "Hesabınız zaten OpenBot kullanıyor. Burada devam etmek için bir sunucu açın.",
   "onboarding.existing.open": "{name} sunucusunu aç",

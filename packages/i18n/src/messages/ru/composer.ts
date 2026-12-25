@@ -109,6 +109,7 @@ export const messages = {
     "Предлагаемое сообщение: {text}. Нажмите Tab, чтобы использовать его, или Esc, чтобы убрать.",
   "composer.add.label": "Добавить к запросу",
   "composer.add.files": "Прикрепить файлы",
+  "composer.add.tooltip": "Прикрепить файлы и другое",
   "composer.add.teach": "Научить задаче",
   "composer.add.skill": "Применить навык",
   "composer.upload.cancel": "Прервать загрузку",

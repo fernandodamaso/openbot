@@ -329,6 +329,7 @@ import {
   STORAGE_USER_FILES_ROUTES,
 } from "@openbot/contracts/team-protocol/storage-user-files-v1";
 import { STORAGE_ROUTES } from "@openbot/contracts/team-protocol/storage-v1";
+import { THREAD_MODELS_CAPABILITY } from "@openbot/contracts/team-protocol/thread-models-v1";
 import { USAGE_CREDITS_CAPABILITY } from "@openbot/contracts/team-protocol/usage-credits-v1";
 import type { TeamProtocolV1Capability } from "@openbot/contracts/team-protocol/v1";
 import type { TeamProtocolV2Json } from "@openbot/contracts/team-protocol/v2";
@@ -345,6 +346,7 @@ import { WHATSAPP_EVERY_MESSAGE_CAPABILITY } from "@openbot/contracts/team-proto
 import { WHATSAPP_FAILURE_NOTICES_CAPABILITY } from "@openbot/contracts/team-protocol/whatsapp-failure-notices-v1";
 import { WHATSAPP_READ_ONLY_CAPABILITY } from "@openbot/contracts/team-protocol/whatsapp-read-only-v1";
 import { WHATSAPP_STATUS_REACTIONS_CAPABILITY } from "@openbot/contracts/team-protocol/whatsapp-status-reactions-v1";
+import { WHATSAPP_UNLINK_CAPABILITY } from "@openbot/contracts/team-protocol/whatsapp-unlink-v1";
 import { WHATSAPP_WORKING_MESSAGE_CAPABILITY } from "@openbot/contracts/team-protocol/whatsapp-working-message-v1";
 import { WORKFLOWS_CHATS_CAPABILITY } from "@openbot/contracts/team-protocol/workflows-chats-v1";
 import { WORKFLOWS_GITHUB_CAPABILITY } from "@openbot/contracts/team-protocol/workflows-github-v1";
@@ -563,6 +565,7 @@ import {
   whatsappConnectorSetWorkingMessage,
   whatsappConnectorStartLink,
   whatsappConnectorStatusReactions,
+  whatsappConnectorUnlink,
   whatsappConnectorWorkingMessages,
 } from "@openbot/team-client/team-admin-requests";
 import {
@@ -601,6 +604,7 @@ import {
   sendAgentTaskMessage,
   setAgentMemoryInclusion,
   setMessagePinned,
+  setThreadModel,
   stageAgentImport,
   stageAgentImportInParts,
   stageInstanceTransfer,
@@ -714,6 +718,7 @@ type HostRequestActions = Pick<
   | "loadAgentTaskConversation"
   | "loadOlderAgentTaskMessages"
   | "startAgentTask"
+  | "setThreadModel"
   | "runQueuedMessageAsTask"
   | "sendAgentTaskMessage"
   | "stopRoutineRun"
@@ -1083,6 +1088,7 @@ export function createHostRequestChecks(capabilities: ServerCapabilities): HostR
     canUseRoutineCards: (serverId) => has(serverId, ROUTINE_CARDS_CAPABILITY),
     canUseRoutineEndTimes: (serverId) => has(serverId, ROUTINE_END_TIMES_CAPABILITY),
     canUseRoutineModels: (serverId) => has(serverId, ROUTINE_MODELS_CAPABILITY),
+    canUseThreadModels: (serverId) => has(serverId, THREAD_MODELS_CAPABILITY),
     canUseTasks: (serverId) => has(serverId, AGENT_TASKS_CAPABILITY),
     canUseAssistance: (serverId) => has(serverId, ASSISTANCE_CAPABILITY),
     canUseFollowUps: (serverId) => has(serverId, FOLLOW_UPS_CAPABILITY),
@@ -1289,6 +1295,8 @@ export function createHostRequestActions({
     capabilityApi(serverId, ROUTINE_END_TIMES_CAPABILITY, "error.team.routineEndTimesUnsupported");
   const routineModelsApi = (serverId: string) =>
     capabilityApi(serverId, ROUTINE_MODELS_CAPABILITY, "error.team.routineModelsUnsupported");
+  const threadModelsApi = (serverId: string) =>
+    capabilityApi(serverId, THREAD_MODELS_CAPABILITY, "error.team.threadModelsUnsupported");
   const sessionSettingsAdmin = (serverId: string) =>
     capabilityApi(serverId, AGENT_SESSION_SETTINGS_CAPABILITY, "mobile.agent.session.unsupported");
   const foldersAdmin = (serverId: string) =>
@@ -1675,15 +1683,27 @@ export function createHostRequestActions({
               : Effect.succeed(null),
           ],
           { concurrency: "unbounded" },
-        ).pipe(Effect.map((settings) => withWhatsAppSettings(...settings))),
+        ).pipe(
+          Effect.map((settings) => ({
+            ...withWhatsAppSettings(...settings),
+            keepsOrchestrator: has(serverId, WHATSAPP_UNLINK_CAPABILITY),
+          })),
+        ),
       );
     },
     startWhatsAppLink: async (input, serverId) =>
       runTeamRequest(whatsappConnectorStartLink(whatsappAdmin(serverId), input)),
     loadWhatsAppLinkState: async (serverId) => runTeamRequest(whatsappConnectorLinkState(whatsappAdmin(serverId))),
     cancelWhatsAppLink: async (serverId) => runTeamRequest(whatsappConnectorCancelLink(whatsappAdmin(serverId))),
-    disconnectWhatsAppNumber: async (input, serverId) =>
-      runTeamRequest(whatsappConnectorDisconnect(whatsappAdmin(serverId), input)),
+    disconnectWhatsAppNumber: async ({ workspaceId, keepOrchestrator }, serverId) =>
+      runTeamRequest(
+        keepOrchestrator
+          ? whatsappConnectorUnlink(
+              capabilityApi(serverId, WHATSAPP_UNLINK_CAPABILITY, "mobile.server.connectors.unsupported"),
+              { workspaceId },
+            )
+          : whatsappConnectorDisconnect(whatsappAdmin(serverId), { workspaceId }),
+      ),
     reconnectWhatsAppNumber: async (input, serverId) =>
       runTeamRequest(whatsappConnectorReconnect(whatsappAdmin(serverId), input)),
     setWhatsAppEnabled: async (input, serverId) =>
@@ -2184,7 +2204,11 @@ export function createHostRequestActions({
           input,
         ),
       ),
-    startAgentTask: async (input, serverId) => runTeamRequest(startAgentTask(threadMessageApi(serverId, input), input)),
+    startAgentTask: async (input, serverId) =>
+      runTeamRequest(
+        startAgentTask(input.model ? threadModelsApi(serverId) : threadMessageApi(serverId, input), input),
+      ),
+    setThreadModel: async (input, serverId) => runTeamRequest(setThreadModel(threadModelsApi(serverId), input)),
     runQueuedMessageAsTask: async (input, serverId) =>
       runTeamRequest(runQueuedMessageAsAgentTask(queueTaskApi(serverId), input)),
     sendAgentTaskMessage: async (input, serverId) =>

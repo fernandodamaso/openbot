@@ -140,6 +140,31 @@ export function mcpAgentParam(params: unknown): string | null {
   return isDynamicRecord(params) && typeof params.openbotAgentId === "string" ? params.openbotAgentId : null;
 }
 
+export function withoutMcpServersParam(params: unknown): boolean {
+  return isDynamicRecord(params) && params.withoutMcpServers === true;
+}
+
+export interface SessionMcpScope {
+  agentId: string | null;
+  computerUse: boolean;
+  withoutMcpServers: boolean;
+}
+
+export function sessionMcpScope(params: unknown): SessionMcpScope {
+  return {
+    agentId: mcpAgentParam(params),
+    computerUse: computerUseParam(params),
+    withoutMcpServers: withoutMcpServersParam(params),
+  };
+}
+
+export function sessionMcpServers(
+  source: McpServerSource | undefined,
+  { agentId, computerUse, withoutMcpServers }: SessionMcpScope,
+): readonly McpServerConfig[] {
+  return withoutMcpServers ? [] : agentMcpServers(source?.(agentId) ?? [], computerUse);
+}
+
 export const usableMcpServers = Effect.fnUntraced(function* (
   configs: readonly McpServerConfig[],
   tools: McpToolRuntimes = NO_MCP_TOOL_RUNTIMES,

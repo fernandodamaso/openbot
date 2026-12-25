@@ -126,6 +126,10 @@ export interface MessagingWorkspaceInput {
   workspaceId: string;
 }
 
+export interface DisconnectWhatsAppNumberInput extends MessagingWorkspaceInput {
+  keepOrchestrator?: boolean;
+}
+
 export interface SetMessagingEnabledInput {
   workspaceId: string;
   enabled: boolean;
@@ -363,6 +367,7 @@ export interface WhatsAppAccount {
 
 export interface WhatsAppOverview extends MessagingOverview {
   accounts: WhatsAppAccount[];
+  keepsOrchestrator?: boolean;
 }
 
 export interface StartWhatsAppLinkInput {
@@ -562,7 +567,8 @@ export function isWhatsAppOverview(value: unknown): value is WhatsAppOverview {
     isDynamicRecord(value) &&
     Array.isArray(value.accounts) &&
     value.accounts.length <= MESSAGING_LIMITS.connections &&
-    value.accounts.every(isWhatsAppAccount)
+    value.accounts.every(isWhatsAppAccount) &&
+    (value.keepsOrchestrator === undefined || isBoolean(value.keepsOrchestrator))
   );
 }
 

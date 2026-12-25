@@ -769,6 +769,7 @@ export const messages = {
   "mobile.chat.pullInfo.channel": "Info saluran",
   "mobile.chat.threads.draftNote": "Pesan pertama Anda memulai utas baru. Obrolan utama dengan {name} tidak berubah.",
   "mobile.chat.threads.draftPlaceholder": "Utas baru dengan {name}",
+  "mobile.chat.threads.modelScope": "Hanya utas ini",
   "mobile.chat.threads.rename": "Ganti nama",
   "mobile.chat.threads.renameTitle": "Ubah nama utas",
   "mobile.chat.threads.renameSave": "Simpan",

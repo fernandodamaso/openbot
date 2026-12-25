@@ -1,5 +1,29 @@
 [
   {
+    "version": "0.96.3",
+    "date": "2026-12-24",
+    "notices": [
+      "Mettez à jour le serveur que vous avez rejoint en version 0.96.3 pour utiliser les nouvelles fonctions du serveur et les corrections."
+    ],
+    "groups": [
+      {
+        "type": "changed",
+        "items": [
+          "Les fichiers qu’un agent joint à une réponse s’affichent maintenant sous le texte. Avant, ils s’affichaient au-dessus."
+        ]
+      },
+      {
+        "type": "fixed",
+        "items": [
+          "Les images des discussions, les images des agents et les logos des serveurs s’affichent de nouveau après le démarrage d’OpenBot. Avant, ils pouvaient manquer jusqu’au rechargement de la fenêtre.",
+          "Un message envoyé au moment où un agent Claude termine reçoit maintenant sa réponse. Avant, il pouvait s’afficher comme remis et rester sans réponse.",
+          "Les agents peuvent de nouveau lire Calendrier d’Apple sur un Mac qui a beaucoup de calendriers. macOS demande une seule fois si OpenBot peut utiliser vos calendriers : autorisez l’accès complet.",
+          "Les agents saisissent la bonne valeur dans les champs de date, d’heure et de couleur des sites web. Avant, un agent pouvait saisir une mauvaise date et continuer."
+        ]
+      }
+    ]
+  },
+  {
     "version": "0.96.2",
     "date": "2026-12-24",
     "notices": [

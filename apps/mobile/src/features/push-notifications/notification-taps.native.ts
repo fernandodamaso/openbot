@@ -10,6 +10,7 @@ export function installNotificationHandler(): void {
 
 const FOLLOW_UP_KIND: PushNotificationKind = "follow-up";
 const WORKFLOW_KIND: PushNotificationKind = "workflow";
+const REPLY_KIND: PushNotificationKind = "reply";
 
 let handled: string | null = null;
 
@@ -73,6 +74,14 @@ export function dismissChatNotifications(chat: NotificationTarget): void {
       ),
     )
     .catch(() => undefined);
+}
+
+export async function shownReplyNotifications(): Promise<NotificationTarget[]> {
+  const presented = await Notifications.getPresentedNotificationsAsync();
+  return presented.flatMap((notification) => {
+    const target = notificationTarget(notification);
+    return target && notification.request.content.data?.kind === REPLY_KIND ? [target] : [];
+  });
 }
 
 function belongsToChat(target: NotificationTarget | null, chat: NotificationTarget): boolean {

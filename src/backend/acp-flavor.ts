@@ -846,7 +846,10 @@ function cursorWebRequest({ kind, title }: RequestPermissionRequest["toolCall"])
   return kind === "other" && (title === "Allow web search?" || title === "Allow web fetch?");
 }
 
+const CURSOR_TURN_STALL_MS = 30 * 60_000;
+
 export const CURSOR_ACP_FLAVOR: AcpFlavor = {
+  turnStallMs: CURSOR_TURN_STALL_MS,
   sessionNotFound: (error, sessionId) =>
     error.code === -32602 ? isRecord(error.data) && error.data.message === `Session "${sessionId}" not found` : null,
   noiseChunk: /^\s*Error: (?:[\w$]+: )?WritableIterable is closed\s*$/u,
@@ -1161,7 +1164,7 @@ const CUSTOM_AGENT_FLAVORS: Readonly<Partial<Record<string, AcpFlavor>>> = {
     messagePerId: true,
   },
   copilot: { ...CUSTOM_ACP_FLAVOR, openToolStallMs: 30 * 60_000 },
-  "cursor-agent": { ...CUSTOM_ACP_FLAVOR, trustFolder: trustCursorFolder },
+  "cursor-agent": { ...CUSTOM_ACP_FLAVOR, trustFolder: trustCursorFolder, turnStallMs: CURSOR_TURN_STALL_MS },
   devin: {
     ...CUSTOM_ACP_FLAVOR,
     mcpToolCallLimitMs: 120_000,

@@ -29,6 +29,7 @@ export function CodePreview(props: {
   document?: boolean | undefined;
   kind: CodePreviewKind;
   streaming?: boolean;
+  takeArrival?: (() => boolean) | undefined;
   onOpenLink: (url: string) => void;
   remoteContent?: boolean | undefined;
 }) {
@@ -111,7 +112,12 @@ export function CodePreview(props: {
                   </p>
                 }
               >
-                <Dynamic component={view()} spec={spec()} title={title()} />
+                <Dynamic
+                  component={view()}
+                  spec={spec()}
+                  title={title()}
+                  takeArrival={fill ? undefined : props.takeArrival}
+                />
               </Errored>
             )}
           </Show>

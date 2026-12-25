@@ -418,6 +418,52 @@ const TEXT_TOOL_CALL_TURNS: readonly ReplyTurn[] = [
   })),
 ];
 
+const RETRIED_ATTEMPT: SessionUpdate = {
+  sessionUpdate: "session_info_update",
+  _meta: { "opencode/retry": { attempt: 1, error: { message: "The provider failed." } } },
+};
+const THINK_TAG_TURNS: readonly ReplyTurn[] = [
+  {
+    steps: ["\n<thi", "nking>Plan the", " reply.</thin", "king>\n", "\nClean answer."],
+    streamed: "Plan the reply.Clean answer.",
+    shown: ["commentary: Plan the reply.", "final_answer: Clean answer."],
+  },
+  {
+    steps: [
+      ...response("m-1", "<think>First plan.</think>First part."),
+      ...response("m-2", "<think>Second plan.</think>Second part."),
+    ],
+    streamed: "First plan.First part.Second plan.\n\nSecond part.",
+    shown: ["commentary: First plan.", "commentary: Second plan.", "final_answer: First part.\n\nSecond part."],
+  },
+  {
+    steps: ["Use the <think> tag ", "like this."],
+    streamed: "Use the <think> tag like this.",
+    shown: ["final_answer: Use the <think> tag like this."],
+  },
+  {
+    steps: ["<think>Never", " closed <"],
+    streamed: "Never closed <",
+    shown: ["commentary: Never closed <"],
+    status: "failed",
+  },
+  {
+    steps: [...response("m-1", "<think>Cut plan"), ...response("m-2", "Answer after the cut.")],
+    streamed: "Cut planAnswer after the cut.",
+    shown: ["commentary: Cut plan", "final_answer: Answer after the cut."],
+  },
+  {
+    steps: [
+      ...response("m-1", "<think>Partial"),
+      RETRIED_ATTEMPT,
+      ...response("m-2", "<think>Plan.</think>Full answer."),
+    ],
+    streamed: "PartialPlan.Full answer.",
+    shown: ["commentary: ", "commentary: Plan.", "final_answer: Full answer."],
+  },
+];
+const OPEN_THOUGHT = "Plan the escape of each backslash";
+
 const FOLDER_SERVER = `
 require("node:readline").createInterface({ input: process.stdin }).on("line", (line) => {
   const { id, method, params } = JSON.parse(line);
@@ -450,6 +496,7 @@ interface DriverResult {
   goalMarkers?: ShownReply[];
   inventedPrompts?: ShownReply[];
   textToolCalls?: ShownReply[];
+  thinkTags?: ShownReply[];
   mcpServers?: Record<string, McpServersResult>;
   busyFolder?: Record<string, BusyFolderResult>;
 }
@@ -564,6 +611,36 @@ async function shownReplies(
     turns.push(seen);
   }
   return turns;
+}
+
+async function stoppedThought(client: AgentClient, thread: string, model: string): Promise<ShownReply> {
+  const seen: ShownReply = { streamed: "", shown: [] };
+  const { promise: thoughtShown, resolve: showThought } = Promise.withResolvers<void>();
+  const onNotification = ({ method, params }: AppServerNotification) => {
+    if (method === "item/agentMessage/delta") seen.streamed += getString(params, "delta") ?? "";
+    if (seen.streamed === OPEN_THOUGHT) showThought();
+    const item = getRecord(params, "item");
+    if (method === "item/completed" && getString(item, "type") === "agentMessage")
+      seen.shown.push(`${getString(item, "phase")}: ${getString(item, "text")}`);
+  };
+  client.on("notification", onNotification);
+  const steps = inChunks(`<think>${OPEN_THOUGHT}`, 7);
+  const turn = runTurn(client, thread, {
+    model,
+    text: `send steps and wait: ${JSON.stringify(steps)}`,
+    timeoutMs: 20_000,
+  });
+  await Promise.race([thoughtShown, turn]);
+  await runCauseEffect(client.request("turn/interrupt", { threadId: thread }, (value) => value));
+  const { status } = await turn;
+  client.off("notification", onNotification);
+  assert.equal(status, "interrupted", "opencode: a turn that stops inside a thinking block ends as interrupted.");
+  assert.deepEqual(
+    seen,
+    { streamed: OPEN_THOUGHT, shown: [`commentary: ${OPEN_THOUGHT}`] },
+    "opencode: an open thinking block shows live and stays a thought after a stop.",
+  );
+  return seen;
 }
 
 async function customAgentMcpServers(driver: DriverCase, command: string): Promise<McpServersResult> {
@@ -758,6 +835,11 @@ async function conform(driver: DriverCase): Promise<DriverResult> {
   const textToolCalls =
     driver.provider === "opencode" ? await shownReplies(client, thread, beta, TEXT_TOOL_CALL_TURNS) : undefined;
 
+  const thinkTags =
+    driver.provider === "opencode"
+      ? [...(await shownReplies(client, thread, beta, THINK_TAG_TURNS)), await stoppedThought(client, thread, beta)]
+      : undefined;
+
   const toolsInAutoMode = driver.autoMode ? [await toolAnswers(client, thread, beta)] : undefined;
 
   const waiting = runTurn(client, thread, { model: beta, text: "wait" });
@@ -835,6 +917,7 @@ async function conform(driver: DriverCase): Promise<DriverResult> {
     ...(goalMarkers ? { goalMarkers } : {}),
     ...(inventedPrompts ? { inventedPrompts } : {}),
     ...(textToolCalls ? { textToolCalls } : {}),
+    ...(thinkTags ? { thinkTags } : {}),
     ...(mcpServers ? { mcpServers } : {}),
     ...(busyFolder ? { busyFolder } : {}),
   };

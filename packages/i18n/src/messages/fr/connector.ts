@@ -425,6 +425,8 @@ export const messages = {
     "Tous les numéros sont déconnectés. Personne ne peut plus joindre vos agents via WhatsApp.",
   "connector.whatsapp.disconnectAllSummaryOrchestrator":
     "Tous les numéros sont déconnectés. Le WhatsApp Orchestrator et ses conversations sont supprimés d’OpenBot.",
+  "connector.whatsapp.disconnectAllSummaryKept":
+    "Tous les numéros sont déconnectés. Les conversations et le WhatsApp Orchestrator restent dans OpenBot. Vous pouvez supprimer l’agent si vous n’en avez plus besoin.",
   "connector.whatsapp.rowAction": "{action} : {name}",
   "connector.whatsapp.ownNumber": "Numéro personnel",
   "connector.whatsapp.ownNumberDescription":
@@ -505,6 +507,8 @@ export const messages = {
     "OpenBot se déconnecte de WhatsApp sur {number}. Si OpenBot était éteint, retirez aussi l’appareil dans WhatsApp > Appareils connectés.",
   "connector.whatsapp.disconnectEffect": "Personne ne peut plus joindre vos agents via {number}.",
   "connector.whatsapp.removeEffectKept": "Les conversations et le WhatsApp Orchestrator restent dans OpenBot.",
+  "connector.whatsapp.removeEffectKeptLast":
+    "Les conversations et le WhatsApp Orchestrator restent dans OpenBot. Vous pouvez supprimer l’agent si vous n’en avez plus besoin.",
   "connector.whatsapp.removeEffectDeleted":
     "C’est le dernier numéro : le WhatsApp Orchestrator et ses conversations sont supprimés d’OpenBot.",
   "connector.whatsapp.keep": "Rester associé",

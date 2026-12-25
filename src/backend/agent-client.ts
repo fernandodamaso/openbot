@@ -96,6 +96,7 @@ export interface AgentClient {
   readonly handOverCutAnswers?: () => void;
   readonly runsBackgroundWork?: () => boolean;
   readonly backgroundWorkThreads?: () => readonly string[];
+  readonly turnsWithOpenWork?: () => readonly string[];
   runsTurn?(externalThreadId: string, turnId: string): boolean;
   unsentPrompt?(externalThreadId: string): UnsentPrompt | null;
   runsTypedCommand?(externalThreadId: string, text: string): Effect.Effect<boolean>;
@@ -134,6 +135,7 @@ export interface AgentClient {
   wakesAfterBackgroundWork?(externalThreadId: string): Effect.Effect<boolean, ProviderClientOperationError>;
   waitsOnBackgroundSubagent?(externalThreadId: string): Effect.Effect<boolean, ProviderClientOperationError>;
   wakeAfterLostWork?(externalThreadId: string): Effect.Effect<void, ProviderClientOperationError>;
+  skipLostWorkWake?(externalThreadId: string): void;
   archiveEndsWork?(externalThreadId: string): Effect.Effect<boolean, ProviderClientOperationError>;
   archiveThread?(externalThreadId: string): Effect.Effect<void, ProviderClientOperationError>;
   deleteThread?(externalThreadId: string): Effect.Effect<void, ProviderClientOperationError>;

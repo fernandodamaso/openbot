@@ -1156,9 +1156,10 @@ function pressKey(event) {
   const pressing = event.key === "Enter" || event.key === " ";
   if (event.key.startsWith("Arrow") || (pressing && (event.repeat || !onButton))) event.preventDefault();
   if (event.repeat || event.ctrlKey || event.metaKey || event.altKey) return;
-  if (game.phase === "quiz" && /^[1-4]$/.test(event.key)) {
+  const answer = /^(?:Digit|Numpad)([1-4])$/.exec(event.code)?.[1];
+  if (game.phase === "quiz" && answer) {
     wakeAudio();
-    chooseCard(cards.children[Number(event.key) - 1]);
+    chooseCard(cards.children[Number(answer) - 1]);
   }
   if (game.phase !== "quiz" && !onButton && pressing) startGame();
 }

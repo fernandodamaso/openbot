@@ -4214,9 +4214,17 @@ export function createMockOpenBot(options: MockOpenBotOptions = {}): MockOpenBot
       },
       startTask: async (input) => {
         const task = createTask(input.agentId, input.text);
+        if (input.model) task.model = clone(input.model);
         nameTaskLater(task, input.text);
         runTaskTurn(task, input.text);
         return clone(task);
+      },
+      setTaskModel: async ({ agentId, taskId, model }) => {
+        const task = findTask(agentId, taskId);
+        if (model) task.model = clone(model);
+        else delete task.model;
+        emitTasks(agentId);
+        return clone(model);
       },
       runQueuedMessageAsTask: async (input) => {
         const queue = queues.get(input.agentId) ?? emptyQueue(input.agentId);
@@ -4254,6 +4262,7 @@ export function createMockOpenBot(options: MockOpenBotOptions = {}): MockOpenBot
           input.agentId,
           sourceTask ? `${sourceTask.title} #2` : lastUserText?.trim() || sourceText("status.agent.branchTitle"),
         );
+        if (sourceTask?.model) task.model = clone(sourceTask.model);
         const through = messages.at(-1);
         task.branch = {
           sourceTaskId: input.taskId,

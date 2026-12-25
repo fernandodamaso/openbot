@@ -1,5 +1,4 @@
 import type {
-  AgentModelId,
   AgentProviderId,
   AgentReasoningEffort,
   AgentStatus,
@@ -15,6 +14,7 @@ import { Show } from "solid-js";
 import { ProviderModelPicker, reasoningLabel } from "../../components/ProviderModelPicker";
 import { findModelOption } from "../../components/provider-accounts";
 import { useText } from "../../text";
+import { pickedModelChoice, withModelEffort } from "./own-model-choice";
 
 export interface RoutineModelPicker {
   agent: RoutineModelChoice & { reasoningEffort: AgentReasoningEffort };
@@ -46,29 +46,9 @@ export function RoutineModelField(props: {
           effort: reasoningLabel(props.picker.agent.reasoningEffort, t),
         })
       : t("routine.settings.model.own");
-  const change = (choice: RoutineModelChoice, effort: AgentReasoningEffort) => {
-    const model = option(choice);
-    props.onChange({
-      ...choice,
-      reasoningEffort:
-        !model || model.supportedReasoningEfforts.includes(effort) ? effort : model.defaultReasoningEffort,
-    });
-  };
+  const change = (choice: RoutineModelChoice, effort: AgentReasoningEffort) =>
+    props.onChange(withModelEffort(props.picker, choice, effort));
   const effort = (choice: RoutineModelChoice) => choice.reasoningEffort ?? props.picker.agent.reasoningEffort;
-  const pick = (
-    choice: RoutineModelChoice,
-    model: AgentModelId,
-    provider: AgentProviderId,
-    accountId: string | null | undefined,
-    wanted: AgentReasoningEffort | undefined,
-  ) => {
-    const kept = accountId === undefined && provider === choice.provider ? choice.providerAccountId : accountId;
-    const followsAgent = accountId === undefined && provider === choice.provider && kept === undefined;
-    change(
-      { provider, model, ...(followsAgent ? {} : { providerAccountId: kept ?? DEFAULT_PROVIDER_ACCOUNT_ID }) },
-      wanted ?? effort(choice),
-    );
-  };
   return (
     <div class="settings-field agent-routine-model">
       <span id="agent-routine-model-label">{t("provider.picker.model")}</span>
@@ -105,7 +85,9 @@ export function RoutineModelField(props: {
             providerAccountId={choice().providerAccountId ?? DEFAULT_PROVIDER_ACCOUNT_ID}
             reasoningEffort={effort(choice())}
             onReasoningEffortChange={(next) => change(choice(), next)}
-            onChange={(model, provider, accountId, next) => pick(choice(), model, provider, accountId, next)}
+            onChange={(model, provider, accountId, next) =>
+              change(pickedModelChoice(choice(), { model, provider, accountId }), next ?? effort(choice()))
+            }
           />
         )}
       </Show>

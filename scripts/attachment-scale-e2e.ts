@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { createHash, randomBytes } from "node:crypto";
 import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
+import type { DatabaseSync } from "node:sqlite";
 import {
   decodeTeamProtocolV2FileChunk,
   decodeTeamProtocolV2FileControlFrame,
@@ -34,6 +35,56 @@ async function measure<T>(name: string, operation: () => T | Promise<T>): Promis
   timings[name] ??= [];
   timings[name].push(performance.now() - start);
   return result;
+}
+
+async function longChatSize(root: string, db: DatabaseSync) {
+  const longChatMessages = 1_201;
+  db.prepare(
+    "INSERT INTO projection_threads (thread_id, agent_id, title, created_at, updated_at, last_event_sequence) VALUES ('long','agent','Long chat',?,?,0)",
+  ).run(createdAt, createdAt);
+  const add = db.prepare(
+    "INSERT INTO projection_thread_messages (thread_id, message_id, author, status, created_at, ordinal, message_json, last_event_sequence) VALUES ('long', ?, 'agent', 'complete', ?, ?, ?, 0)",
+  );
+  let bytes = 0;
+  withTransaction(db, () => {
+    for (let index = 0; index < longChatMessages; index++) {
+      const text = index % 50 === 0 ? "x".repeat(120_000) : `Größe 💡 ${"é".repeat(index % 300)}`;
+      const json = JSON.stringify({ text });
+      bytes += Buffer.byteLength(json);
+      add.run(index === 0 ? "" : `m-${index}`, createdAt, index, json);
+    }
+  });
+  let loopTicks = 0;
+  let running = true;
+  const tick = () => {
+    if (!running) return;
+    loopTicks += 1;
+    setImmediate(tick);
+  };
+  const sizeReadTicks: number[] = [];
+  const prepare = db.prepare.bind(db);
+  db.prepare = (sql, ...options) => {
+    if (sql.includes("SUM(") && sql.includes("projection_thread_messages")) sizeReadTicks.push(loopTicks);
+    return prepare(sql, ...options);
+  };
+  const scanner = new StorageUsageScanner({
+    roots: { database: join(root, "openbot.db"), downloads: root, caches: [], logs: [], runtimes: null, data: root },
+    database: () => db,
+    mailbox: { listStoredFiles: () => [], deleteStoredFile: () => Effect.die("unused") },
+    agents: () => [],
+  });
+  setImmediate(tick);
+  const { usage } = await runCauseEffect(
+    scanner.scan({ scope: "conversation", agentId: "agent", conversationId: "long" }),
+  ).finally(() => {
+    running = false;
+    db.prepare = prepare;
+  });
+  const chat = usage.conversations[0];
+  assert.deepEqual({ messageCount: chat?.messageCount, bytes: chat?.bytes }, { messageCount: longChatMessages, bytes });
+  assert.equal(sizeReadTicks.length, 3, "a long chat is measured in pages");
+  assert.equal(new Set(sizeReadTicks).size, 3, "the event loop runs between the size reads of one chat");
+  return { messageCount: longChatMessages, bytes, sizeReads: sizeReadTicks.length };
 }
 
 async function mailboxReads(root: string, database: OpenBotDatabase) {
@@ -272,11 +323,12 @@ const root = await mkdtemp(join(output, "run-"));
 const database = new OpenBotDatabase(root);
 try {
   await mailboxReads(root, database);
+  const longChat = await longChatSize(root, database.connection);
   await clientTransfers();
   const medianMs = Object.fromEntries(
     Object.entries(timings).map(([key, values]) => [key, values.toSorted((a, b) => a - b)[2]]),
   );
-  const report = { messages, placements, medianMs, timings };
+  const report = { messages, placements, longChat, medianMs, timings };
   await writeFile(join(output, "report.json"), JSON.stringify(report, null, 2));
   process.stdout.write(`${JSON.stringify(medianMs, null, 2)}\n`);
 } finally {

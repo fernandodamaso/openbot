@@ -224,7 +224,9 @@ used only by OpenBot is safer than your personal one.
 **Disconnect** logs the device out, deletes its keys on this computer, and keeps the conversations,
 the workspace memories and the allowed senders, so the same number linked again gets them back. When
 OpenBot was off, also remove the device in WhatsApp → **Linked devices**. When it is the last number,
-the WhatsApp Orchestrator is deleted with its conversations, as for Slack.
+the WhatsApp Orchestrator stays with its conversations, files, memories and routines, and the next number
+that you link uses it. Delete the agent yourself when you no longer need it. A server or an app from before
+this change deletes the agent with the last number, and the dialog says so.
 
 ## What happens in WhatsApp
 

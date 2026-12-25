@@ -1,5 +1,5 @@
 import type { MessagingConnectionState } from "@openbot/contracts/ipc";
-import { sourceTranslateFor } from "@openbot/i18n/source";
+import { sourceTranslateFor } from "@openbot/i18n/source-languages";
 import { createOpenBotLogger } from "@openbot/logging";
 import { jidNormalizedUser, proto, type WAMessage } from "@openbot/whatsapp/baileys";
 import { Effect } from "effect";
@@ -188,7 +188,7 @@ export class WhatsAppTransport implements MessagingTransport {
   #queue(message: InboundMessage, dedupKey: string): void {
     const key = `${message.platformChannelId}:${message.threadKey}:${message.authorId}`;
     const pending = this.#pending.get(key);
-    const textOnly = message.files.length === 0 && !message.replyTo;
+    const textOnly = message.files.length === 0 && !message.replyTo && message.quotedMessageId === undefined;
     if (pending && textOnly) {
       clearTimeout(pending.timer);
       pending.followers.push(dedupKey);

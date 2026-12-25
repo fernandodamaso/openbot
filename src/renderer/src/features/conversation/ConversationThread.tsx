@@ -141,14 +141,15 @@ export function ConversationThread() {
   const hasAttention = createMemo(() => takeoverShown() || locationAsked() || questionShown());
   const streamHeld = createTurnStreamHold(() => props.threads?.open?.activeTurnId);
   const showAcpNotes = useShowAcpNotes();
+  const threadProvider = () => props.threads?.open?.model?.provider ?? props.agent?.provider;
   const shownMessages = createMemo(() =>
     withQuestionContext(
       props.responseStyle === "natural"
-        ? naturalThreadRows(messages, props.agent?.provider, streamHeld, showAcpNotes())
-        : classicThreadRows(messages, props.agent?.provider),
+        ? naturalThreadRows(messages, threadProvider(), streamHeld, showAcpNotes())
+        : classicThreadRows(messages, threadProvider()),
       messages,
       answeredPrompt.untilRecorded()?.turnId,
-      (thinking) => questionContextRows(thinking, props.agent?.provider),
+      (thinking) => questionContextRows(thinking, threadProvider()),
     ),
   );
   const placedPages = createPlacedPages(

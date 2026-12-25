@@ -260,6 +260,10 @@ export const messages = {
   "crm.review.noMatch": "Tidak ada saran yang cocok",
   "crm.review.reject": "Tolak",
   "crm.review.approve": "Setujui",
+  "crm.review.approveAll": "Setujui semua",
+  "crm.review.approveAllTitle": { other: "Setujui {count} saran?" },
+  "crm.review.approveAllBody":
+    "CRM menerapkannya satu per satu, dari yang paling lama. CRM berhenti pada saran yang tidak dapat diterapkan, dan saran lainnya tetap ada di daftar.",
   "crm.review.suggests": "{agent} menyarankan: {change}",
   "crm.access.button": { other: "{count} agen" },
   "crm.access.title": "Agen yang dapat membaca CRM dan menyarankan perubahan",

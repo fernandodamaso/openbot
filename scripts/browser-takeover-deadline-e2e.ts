@@ -3,6 +3,7 @@ import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import type { AgentEvent, BrowserTab, ConversationSnapshot } from "@openbot/contracts/ipc";
+import type { DynamicRecord } from "@openbot/contracts/runtime-values";
 import { type UiBlockSpec, uiBlockAnswersFromResponse } from "@openbot/contracts/ui-blocks";
 import { Deferred, Effect, Schema } from "effect";
 import { NO_APPROVAL_AUTOMATION } from "../src/backend/agent/approval-automation";
@@ -13,7 +14,7 @@ import { CodexAppServerClient } from "../src/backend/app-server-client";
 import { browserFailure } from "../src/backend/browser-effects";
 import type { AgentScriptTab, BrowserSecretOutcome, PreparedBrowserSecret } from "../src/backend/browser-host";
 import { runCauseEffect } from "../src/backend/effect-boundary";
-import type { PasswordVault } from "../src/backend/password-vault";
+import { type PasswordVault, PasswordVaultError } from "../src/backend/password-vault";
 import { passwordVaultRouter } from "../src/backend/password-vault-router";
 import { type AppServerRequest, PROVIDER_STOPPED_WAITING, type RequestId } from "../src/backend/protocol";
 import { BitwardenConnectorService } from "../src/main/bitwarden-connector-service";
@@ -2276,6 +2277,159 @@ try {
     },
   );
 
+  await step("a login of another site gives the agent the two sites, not a wrong id (#38803)", async () => {
+    const root = await mkdtemp(join(tmpdir(), "openbot-other-site-login-e2e-"));
+    try {
+      const vault = new VaultService({
+        store: new VaultStore(join(root, "openbot-vault.json"), {
+          encrypt: (value: string) => Buffer.from(value, "utf8").reverse(),
+          decrypt: (value: Buffer) => Buffer.from(value).reverse().toString("utf8"),
+        }),
+        canPersist: () => true,
+      });
+      await Effect.runPromise(vault.load());
+      const save = async (website: string, agents: string[] | null) => {
+        const known = new Set(vault.state().items.map(({ id }) => id));
+        const { items } = await Effect.runPromise(
+          vault.save({
+            kind: "login",
+            id: null,
+            website,
+            username: "ada",
+            password: VAULT_SECRET,
+            notes: "",
+            agents,
+          }),
+        );
+        const added = items.find(({ id }) => !known.has(id));
+        assert(added);
+        return `openbot:${added.id}`;
+      };
+      const own = await save("app.shop.test/account?ref=mail", null);
+      const hidden = await save("hidden.test", ["agent-2"]);
+      const otherManager: PasswordVault = {
+        connected: () => true,
+        loginsFor: () => Effect.succeed([]),
+        secretFor: () => Effect.succeed(null),
+      };
+      const page: BrowserTab = {
+        id: TAB,
+        title: "Sign in",
+        url: "https://app.shop.test/",
+        loading: false,
+        ownerThreadId: THREAD,
+        ownerAgentId: AGENT,
+      };
+      let routine = false;
+      const siteRegistry = new AttentionRegistry({
+        conversation: {
+          agentForThread: (threadId) => (threadId === THREAD ? AGENT : undefined),
+          publicThreadId: (_agentId, threadId) => threadId,
+          ensureSnapshot: () => snapshot,
+          emitConversation: () => {
+            snapshot.revision += 1;
+          },
+        },
+        browser: {
+          listTabs: () => [page],
+          toolCanUseTab: () => true,
+          prepareSecret: () =>
+            Effect.sync(() => {
+              const prepared = preparedSecret();
+              return {
+                ...prepared,
+                request: { ...prepared.request, origin: new URL(page.url).origin },
+                vaultFillable: true,
+              };
+            }),
+          beginTakeover: () => Effect.succeed(false),
+          endTakeover: () => {},
+        },
+        hostedSites: { prepareApproval: () => Effect.succeed(null), resolveApproval: () => Effect.void },
+        routines: { markNeedsAttention: () => {}, markRunningForTurn: () => {}, runsTurn: () => routine },
+        emit: () => {},
+        emitError: () => {},
+        emitRuntimeSnapshot: () => {},
+        lateAnswerTarget: () => ({}),
+        vaultItems: vault.items,
+        passwordVault: passwordVaultRouter([
+          { prefix: "bitwarden:", name: "Bitwarden", vault: otherManager },
+          { prefix: "openbot:", name: "the OpenBot Vault", vault: vault.logins },
+        ]),
+      });
+      const params = (turnId: string, tool: string, args: DynamicRecord) => ({
+        threadId: THREAD,
+        turnId,
+        callId: `call-${nextRequest++}`,
+        namespace: "openbot_browser",
+        tool,
+        arguments: { tabId: TAB, ...args },
+      });
+      const listed = async (turnId: string) =>
+        JSON.stringify(
+          await runCauseEffect(
+            siteRegistry.listVaultLogins({ ...params(turnId, "list_logins", {}), ownerAgentId: AGENT }),
+          ),
+        );
+      const submit = async (turnId: string, loginId: string) =>
+        answerOf(
+          await runCauseEffect(
+            siteRegistry.surfaceBrowserTakeover(client, {
+              id: nextRequest++,
+              method: "item/tool/call",
+              answerBeforeMs: DEADLINE_MS,
+              params: params(turnId, "submit_secret", {
+                method: "password",
+                targets: [{ kind: "css", selector: "#password" }],
+                submission: "on_input",
+                loginId,
+              }),
+            }),
+          ),
+        );
+      const refused = async (turnId: string, loginId: string) => {
+        const waiting = await submit(turnId, loginId);
+        assert.equal(waiting.status, "waiting");
+        const card = siteRegistry.runtimeAttention().pendingBrowserTakeovers[0];
+        assert(card?.secret, "the card for typing the password is not open");
+        assert.equal(card.vaultSkip, undefined, "the card got a new reason line");
+        await runCauseEffect(siteRegistry.respondToBrowserTakeover({ requestId: card.requestId, decision: "cancel" }));
+        return { waiting: waiting.vaultSkipped ?? "", closed: (await submit(turnId, loginId)).vaultSkipped ?? "" };
+      };
+
+      assert((await listed("turn-site-1")).includes(own), "list_logins does not show the login on its own site");
+      assert.equal((await submit("turn-site-1", own)).status, "completed", "the login did not fill on its own site");
+      page.url = "https://signin.idp.test/login?token=abc";
+      const otherSite = await refused("turn-site-2", own);
+      for (const text of [otherSite.waiting, otherSite.closed]) {
+        assert.match(
+          text,
+          /it is saved for https:\/\/app\.shop\.test, and the field is on https:\/\/signin\.idp\.test\./u,
+        );
+        assert.doesNotMatch(text, /has the id|with its prefix/u, "the text blames a correct id");
+        assert.doesNotMatch(text, /ref=mail|token=abc/u, "the text has more of an address than its site");
+      }
+      assert.match(otherSite.closed, /is correct/u);
+      assert.match(otherSite.closed, /With status completed, the user did this step in the password card/u);
+      const missing = await refused("turn-site-3", "openbot:missing");
+      assert.match(missing.closed, /no saved login for this site has the id openbot:missing\. Call list_logins/u);
+      const notShared = await refused("turn-site-4", hidden);
+      assert.equal(notShared.closed, missing.closed.replace("openbot:missing", hidden), "a hidden login was confirmed");
+      assert.doesNotMatch(notShared.waiting + notShared.closed, /hidden\.test/u, "a hidden login gave its website");
+      const manager = await refused("turn-site-5", "bitwarden:1");
+      assert.match(manager.waiting, /The field is on https:\/\/signin\.idp\.test\./u);
+      assert.match(manager.closed, /has the id bitwarden:1\./u);
+      assert.match(manager.closed, /The field is on https:\/\/signin\.idp\.test\. .* can be saved for another site/u);
+      routine = true;
+      const inRoutine = await submit("turn-site-6", own);
+      assert.match(inRoutine.next ?? "", /saved for https:\/\/app\.shop\.test.*This is a routine run/u);
+      assert.equal(siteRegistry.runtimeAttention().pendingBrowserTakeovers.length, 0, "a routine got a card");
+      return { otherSite, missing, notShared, manager, inRoutine };
+    } finally {
+      await rm(root, { recursive: true, force: true });
+    }
+  });
+
   await step(
     "a saved login that an agent script blocks goes back to the agent at once, with no card (#14181)",
     async () => {
@@ -2924,6 +3078,260 @@ try {
       return { usable, skipped, routine, mixed, either, elsewhere };
     } finally {
       await runCauseEffect(connector.disconnect());
+    }
+  });
+
+  await step("1Password is read again after a miss, and a skipped entry gets its reason (#38711)", async () => {
+    const site = "https://www.shop.example";
+    const username = "shop-user@example.test";
+    type Behavior = "AnywhereOnWebsite" | "ExactDomain" | "Never";
+    const item = (
+      title: string,
+      url: string,
+      autofillBehavior: Behavior = "AnywhereOnWebsite",
+      category = "Login",
+    ) => ({
+      id: `id-${title}`,
+      title,
+      category,
+      websites: [{ url, autofillBehavior }],
+    });
+    let items = [item("Third site", "https://third.example")];
+    let clock = 1_000_000;
+    let vaultReads = 0;
+    let refuseReads = false;
+    const folder = await mkdtemp(join(tmpdir(), "openbot-onepassword-miss-"));
+    const store = new OnePasswordConnectorStore(join(folder, "onepassword.json"), {
+      encrypt: (value) => Buffer.from(value, "utf8").reverse(),
+      decrypt: (value) => Buffer.from(value).reverse().toString("utf8"),
+    });
+    await runCauseEffect(store.write({ token: "ops_e2e-miss-token", accountId: null, connectedAt: 0 }));
+    const connector = new OnePasswordConnectorService({
+      store,
+      hostName: "e2e-host",
+      appVersion: "0.0.0",
+      cliInstall: null,
+      openExternal: async () => undefined,
+      findCli: () => Effect.succeed([]),
+      now: () => clock,
+      createClient: async () => ({
+        vaults: { list: async () => [{ id: "vault-1", title: "Shared with OpenBot" }] },
+        items: {
+          list: async () => {
+            vaultReads += 1;
+            if (refuseReads) throw new Error("rate limit exceeded");
+            return items;
+          },
+          get: async (_vaultId, itemId) => ({
+            websites: items.find(({ id }) => id === itemId)?.websites ?? [],
+            fields: [
+              { id: "username", fieldType: "Text", value: username },
+              { id: "password", fieldType: "Concealed", value: VAULT_SECRET },
+            ],
+          }),
+        },
+      }),
+    });
+    let otherVaultFails = false;
+    const otherVault: PasswordVault = {
+      connected: () => true,
+      loginsFor: () =>
+        otherVaultFails ? Effect.fail(new PasswordVaultError({ cause: new Error("offline") })) : Effect.succeed([]),
+      secretFor: () => Effect.succeed(null),
+    };
+    const vault = passwordVaultRouter([
+      { prefix: "", name: "1Password", vault: connector },
+      { prefix: "bitwarden:", name: "Bitwarden", vault: otherVault },
+    ]);
+    const shopTabs: BrowserTab[] = [];
+    const shopRegistry = new AttentionRegistry({
+      ...registryOptions,
+      browser: { ...registryOptions.browser, listTabs: () => shopTabs, toolCanUseTab: () => true },
+      routines: { ...registryOptions.routines, runsTurn: (turn) => turn === "turn-shop-routine" },
+      passwordVault: vault,
+    });
+    const list = async (url = `${site}/login`, turnId = "turn-shop") => {
+      const tabId = `shop-tab-${shopTabs.length + 1}`;
+      shopTabs.push({ id: tabId, title: "Shop", url, loading: false, ownerThreadId: THREAD, ownerAgentId: AGENT });
+      const listed = await runCauseEffect(
+        shopRegistry.listVaultLogins({
+          threadId: THREAD,
+          ownerAgentId: AGENT,
+          turnId,
+          callId: `call-${tabId}`,
+          namespace: "openbot_browser",
+          tool: "list_logins",
+          arguments: { tabId },
+        }),
+      );
+      const text = listed.contentItems?.find((content) => content.type === "inputText")?.text ?? "";
+      const answer: {
+        logins: Array<{ title: string }>;
+        skipped?: Array<{ title: string; reason: string }>;
+        unreadable?: string[];
+        checked?: string[];
+        next?: string;
+      } = JSON.parse(text);
+      return {
+        text,
+        logins: answer.logins.map(({ title }) => title),
+        skipped: answer.skipped ?? [],
+        unreadable: answer.unreadable,
+        checked: answer.checked,
+        next: answer.next ?? "",
+        vaultReads,
+      };
+    };
+    try {
+      const miss = await list();
+      assert.deepEqual(miss.logins, []);
+      assert.equal(miss.unreadable, undefined);
+      assert.deepEqual(miss.checked, ["1Password", "Bitwarden"]);
+      assert.equal(miss.vaultReads, 1, "a fresh list was read again");
+
+      items = [...items, item("Shop", "https://shop.example")];
+      clock += 29_000;
+      const early = await list();
+      assert.deepEqual(early.logins, []);
+      assert.equal(early.vaultReads, 1, "a list younger than 30 seconds was read again");
+      assert.doesNotMatch(early.next, /could not read 1Password/u);
+
+      clock += 2_000;
+      assert.deepEqual((await list("https://third.example/")).logins, ["Third site"]);
+      assert.equal(vaultReads, 1, "a lookup that found a login read the vault again");
+      const [added, addedToo] = await Promise.all([list(), list()]);
+      assert.deepEqual(added.logins, ["Shop"], "a login that was just shared is missing after 30 seconds");
+      assert.deepEqual(addedToo.logins, ["Shop"], "a second lookup at the same time did not wait for the new read");
+      assert.equal(vaultReads, 2, "two lookups at the same time read the vault twice");
+      assert.equal(added.next, "");
+
+      refuseReads = true;
+      clock += 31_000;
+      const [refused, second] = await Promise.all([list("https://empty.example/"), list("https://empty.example/")]);
+      assert.equal(vaultReads, 3, "two lookups at the same time read the vault twice");
+      for (const answer of [refused, second]) {
+        assert.deepEqual(answer.logins, []);
+        assert.match(answer.next, /could not read 1Password again/u, "a failed new read looked like a sure miss");
+        assert.match(answer.next, /changed a short time ago can be missing. Tell the user this first/u);
+        assert.match(answer.next, /Do not say that the login does not exist/u);
+        assert.doesNotMatch(
+          answer.next,
+          /No saved login is for the site|tell them what to check/u,
+          "a failed new read came with the advice for a sure miss",
+        );
+        assert.deepEqual(answer.unreadable, ["1Password"]);
+        assert.deepEqual(answer.checked, ["Bitwarden"], "1Password was reported as read after a failed new read");
+      }
+      clock += 5_000;
+      const throttled = await list("https://empty.example/");
+      assert.equal(throttled.vaultReads, 3, "a failed read was tried again within 30 seconds");
+      assert.match(throttled.next, /could not read 1Password again/u);
+      assert.deepEqual(
+        (await list("https://third.example/")).logins,
+        ["Third site"],
+        "a failed new read lost the list",
+      );
+      clock += 31_000;
+      refuseReads = false;
+
+      items = [
+        item("Plain http", "http://shop.example"),
+        item("Exact host", "https://shop.example", "ExactDomain"),
+        item("Never fill", site, "Never"),
+        item("Wildcard", "https://*.shop.example"),
+        item("Two addresses", "https://shop.example, https://app.shop.example"),
+        item("Password item", site, "AnywhereOnWebsite", "Password"),
+        item("Other site", "http://private-other.example"),
+        item("Other password", "https://private-other.example", "AnywhereOnWebsite", "Password"),
+      ];
+      const skipped = await list();
+      assert.deepEqual(skipped.logins, []);
+      assert.equal(skipped.unreadable, undefined);
+      const reasons = new Map(skipped.skipped.map(({ title, reason }) => [title, reason]));
+      assert.deepEqual(
+        [...reasons.keys()],
+        ["Plain http", "Exact host", "Never fill", "Wildcard", "Two addresses", "Password item"],
+        "the answer names an entry of another site, or misses one of this site",
+      );
+      assert.match(reasons.get("Plain http") ?? "", /http:\/\//u);
+      assert.match(reasons.get("Exact host") ?? "", /Only fill on this exact host/u);
+      assert.match(reasons.get("Never fill") ?? "", /Never fill on this website/u);
+      assert.match(reasons.get("Wildcard") ?? "", /not one full web address/u);
+      assert.match(reasons.get("Two addresses") ?? "", /not one full web address/u);
+      assert.match(reasons.get("Password item") ?? "", /not of the type Login/u);
+      assert.match(skipped.next, /1Password logins in skipped/u);
+      assert.match(skipped.next, /do not ask them to change it/u);
+      assert.doesNotMatch(skipped.next, /Bitwarden|Re-prompt/u, "a 1Password entry got the Bitwarden advice");
+      for (const value of [VAULT_SECRET, username, "id-", "private-other", "shop.example"])
+        assert(!skipped.text.includes(value), `the list_logins answer includes ${value}`);
+      assert.equal(connector.status().loginCount, 6, "an item of another type changed the login count");
+      for (const { id, title } of items)
+        assert.equal(
+          await runCauseEffect(vault.secretFor(id, site, "password")),
+          null,
+          `the skipped entry ${title} gave its password`,
+        );
+
+      const routine = await list(undefined, "turn-shop-routine");
+      assert.match(routine.next, /This is a routine run.*1Password logins in skipped/u);
+      assert.match(routine.next, /Do not call submit_secret without loginId/u);
+
+      items = [item("Never fill", site, "Never")];
+      clock += 31_000;
+      const neverFill = await list();
+      assert.match(neverFill.next, /do not ask them to change it/u);
+      assert.doesNotMatch(
+        neverFill.next,
+        /https:\/\/|type Login/u,
+        "a Never fill entry got the advice for its address",
+      );
+
+      refuseReads = true;
+      clock += 31_000;
+      const refusedSkipped = await list();
+      assert.deepEqual(refusedSkipped.unreadable, ["1Password"]);
+      assert.deepEqual(refusedSkipped.checked, ["Bitwarden"], "a manager that OpenBot read is not in checked");
+      assert.deepEqual(
+        refusedSkipped.skipped.map(({ title }) => title),
+        ["Never fill"],
+      );
+      assert.match(refusedSkipped.next, /could not read 1Password again.*1Password logins in skipped/u);
+      otherVaultFails = true;
+      const bothFailed = await list("https://empty.example/");
+      otherVaultFails = false;
+      assert.deepEqual(
+        bothFailed.unreadable,
+        ["Bitwarden", "1Password"],
+        "a second failed source hid the failed new read",
+      );
+      const refusedRoutine = await list("https://empty.example/", "turn-shop-routine");
+      assert.deepEqual(refusedRoutine.unreadable, ["1Password"]);
+      assert.match(refusedRoutine.next, /routine run.*could not read 1Password again.*say this in your report/u);
+      assert.match(refusedRoutine.next, /Do not call submit_secret without loginId or request_takeover/u);
+      assert.doesNotMatch(refusedRoutine.next, /type the password now|No saved login is for the site/u);
+      refuseReads = false;
+
+      clock += 31_000;
+      items = [item("Usable", site), item("Never fill", site, "Never")];
+      const mixed = await list();
+      assert.deepEqual(mixed.logins, ["Usable"]);
+      assert.equal(mixed.next, "", "a usable login came with the skipped-login text");
+      return {
+        miss,
+        early,
+        added,
+        refused,
+        throttled,
+        skipped,
+        routine,
+        neverFill,
+        refusedSkipped,
+        refusedRoutine,
+        mixed,
+      };
+    } finally {
+      await runCauseEffect(connector.dispose());
+      await rm(folder, { recursive: true, force: true });
     }
   });
 

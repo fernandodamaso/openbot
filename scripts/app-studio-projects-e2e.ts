@@ -35,6 +35,10 @@ const firstDraft = "Give the rocket a purple trail";
 const nextIdea = "A new puzzle";
 const stories = ["start-with-an-idea", "saved-projects"] as const;
 
+function serverRow(page: Page, name: string) {
+  return page.getByRole("menuitem", { name: new RegExp(`^${name}`) }).and(page.locator("[aria-haspopup]"));
+}
+
 function captureAgentEvents() {
   const listeners = new Set<(event: AgentEvent) => void>();
   let lastTurn: Extract<AgentEvent, { type: "turn-completed" }> | undefined;
@@ -160,7 +164,7 @@ async function checkBuiltPages(page: Page) {
   });
   await downloading(0.4);
   await server("Local").click();
-  await page.getByRole("menuitem", { name: /^OpenBot team/ }).click();
+  await serverRow(page, "OpenBot team").click();
   await server("OpenBot team").waitFor();
   const builds = await page.evaluate(() => window.gameBuilds.length);
   await openApp(fox);
@@ -313,6 +317,26 @@ async function checkProblems(page: Page) {
   assert.ok(await row("Rocket Timer").getByText(t("app.gameStudio.working"), { exact: true }).isVisible());
   assert.equal(await studio.locator(".studio-side [data-kind]").count(), 1);
   report.checks.push("The list shows which app the AI works on, also while a different app is open.");
+  await row("Rocket Timer").locator(".studio-row-open").click();
+  const subagents = log.getByRole("region", { name: t("chat.subagents.label"), exact: true });
+  const cardHeader = subagents.getByRole("button", { expanded: false });
+  await cardHeader.waitFor();
+  await cardHeader.click();
+  await subagents.getByText("Drawing the rocket", { exact: true }).waitFor();
+  await subagents.getByRole("button", { expanded: true }).click();
+  await log.evaluate((element) => element.scrollTo({ top: element.scrollHeight }));
+  const bar = studio.locator(".studio-discussion .subagents-dock-bar");
+  await bar.click();
+  await bar.waitFor({ state: "detached" });
+  assert.ok(await cardHeader.evaluate((element) => element === document.activeElement));
+  await page.goto(`${storybook}/iframe.html?id=features-app-studio--helpers-finished&viewMode=story`);
+  await row("Rocket Timer").locator(".studio-row-open").click();
+  await cardHeader.waitFor();
+  await log.evaluate((element) => element.scrollTo({ top: element.scrollHeight }));
+  assert.equal(await bar.count(), 0);
+  report.checks.push(
+    "The subagent card starts folded and stays after the work ends. While subagents work, a bar goes back to the card.",
+  );
 }
 
 async function checkFiles(page: Page) {
@@ -1226,7 +1250,7 @@ async function checkStudio(page: Page, story: (typeof stories)[number]) {
     const serverMenu = (name: string) => rail(t("server.menu.open", { name }));
     async function chooseServer(from: string, to: string) {
       await serverMenu(from).click();
-      await page.getByRole("menuitem", { name: new RegExp(`^${to}`) }).click();
+      await serverRow(page, to).click();
       await serverMenu(to).waitFor();
     }
     async function switchServer(from: string, to: string) {

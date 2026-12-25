@@ -17,6 +17,7 @@ export interface FirstRunExistingServersProps {
   error: JSX.Element;
   onOpen: (server: FirstRunServer) => void;
   onStartNew: () => void;
+  onJoinServer: () => void;
   onOpenTerms: () => void;
   onOpenPrivacy: () => void;
 }
@@ -77,6 +78,15 @@ export function FirstRunExistingServers(props: FirstRunExistingServersProps) {
           <ChevronRight class="first-run-choice-row-chevron" aria-hidden="true" />
         </Button>
       </div>
+      <Button
+        type="button"
+        variant="link"
+        class="first-run-join"
+        disabled={props.disabled || props.opening !== null}
+        onClick={() => props.onJoinServer()}
+      >
+        {t("onboarding.choice.join")}
+      </Button>
       <ConsentNotice onOpenTerms={() => props.onOpenTerms()} onOpenPrivacy={() => props.onOpenPrivacy()} />
     </>
   );

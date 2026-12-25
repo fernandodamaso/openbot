@@ -15,7 +15,8 @@
     "./setting-names": "./src/setting-names.ts",
     "./source": "./src/source-text.ts",
     "./source-account": "./src/source-account.ts",
-    "./source-english": "./src/source-english.ts"
+    "./source-english": "./src/source-english.ts",
+    "./source-languages": "./src/source-languages.ts"
   },
   "scripts": {
     "typecheck": "bun ../../scripts/type-checker.ts --noEmit -p tsconfig.json"

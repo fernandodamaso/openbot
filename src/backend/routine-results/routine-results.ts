@@ -11,7 +11,8 @@ import type {
 import { sourceText } from "@openbot/i18n/source";
 import { createOpenBotLogger } from "@openbot/logging";
 import { Cause, Context, Effect, Exit, Fiber, Layer, ManagedRuntime, Schema, Scope, Semaphore } from "effect";
-import { isNoUpdateAnswer } from "../agent/routine-quiet-runs";
+import { isEmptyRunAnswer, isNoUpdateAnswer } from "../agent/routine-quiet-runs";
+import { firstRunAnswer } from "../agent/routine-run-answer";
 import type { MessagingPostFailure } from "../messaging/messaging-threads";
 import { WhatsAppPostNeedsConfirmation } from "../messaging/messaging-types";
 import type { RoutineResultOutgoing, RoutineResultStore } from "./routine-result-store";
@@ -31,7 +32,7 @@ export class RoutineResultError extends Error {}
 
 export interface RoutineResultsDependencies {
   store: RoutineResultStore;
-  runTurns(deliveryId: string): { turnIds: string[]; waiting: boolean } | null;
+  runTurns(deliveryId: string): { turnIds: string[]; earlierTurnIds: string[]; waiting: boolean } | null;
   turnAnswer(agentId: string, turnId: string): string | null;
   connection(connectionId: string): { platform: MessagingPlatform; name: string } | null;
   options(): Effect.Effect<RoutineResultConnectionOption[]>;
@@ -148,6 +149,8 @@ class RoutineResults extends Context.Service<RoutineResults, RoutineResultsShape
               output = dependencies.turnAnswer(run.agentId, turnId);
               if (output) break;
             }
+            if (turns?.earlierTurnIds.length && (!output || isEmptyRunAnswer(output)))
+              output = firstRunAnswer(turns.earlierTurnIds, (turnId) => dependencies.turnAnswer(run.agentId, turnId));
             const answer = output && !isNoUpdateAnswer(output) ? output : null;
             store.createDelivery(run, answer ? resultText(run.routineName, answer) : null, at);
             if (answer) changed.add(run.agentId);

@@ -99,6 +99,7 @@ export const messages = {
     "Vous n’avez pas reçu le code ? Regardez dans votre dossier de spam ou de courrier indésirable.",
   "account.login.checkingDelivery": "Vérification de la livraison…",
   "account.login.sendingCode": "Envoi du code…",
+  "account.login.inviteCorner": "Code d’invitation",
   "account.login.localData": "Vos discussions et fichiers restent sur l’ordinateur qui exécute OpenBot.",
   "account.login.sendFailed": "Un problème est survenu lors de l’envoi du code. Réessayez.",
   "account.login.codeIncomplete": "Saisissez le code complet de 8 caractères.",

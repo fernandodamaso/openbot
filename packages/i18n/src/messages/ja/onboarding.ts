@@ -93,6 +93,7 @@ export const messages = {
     "{provider} に接続しています。ブラウザーのウィンドウが開いたら、サインインを完了してください。",
   "onboarding.progress": "オンボーディング ステップ {step}/{total}",
   "onboarding.choice.startFreeInstead": "代わりに無料で始める",
+  "onboarding.choice.join": "招待がありますか？サーバーに参加",
   "onboarding.existing.title": "おかえりなさい。",
   "onboarding.existing.description":
     "このアカウントはすでに OpenBot を使っています。サーバーを開いてここで続けましょう。",

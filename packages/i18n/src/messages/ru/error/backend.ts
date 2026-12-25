@@ -97,6 +97,10 @@ export const messages = {
     "Сжатие этого чата заняло слишком много времени, поэтому OpenBot остановил его. Чат не изменился. Ожидающие сообщения теперь отправляются агенту.",
   "error.backend.providerModelAtCapacity":
     "Модель перегружена. Провайдер повторит попытку через несколько минут. Чтобы продолжить сейчас, остановите ход и выберите другую модель.",
+  "error.backend.providerModelRerouted":
+    "OpenAI ответил с помощью {toModel} вместо {fromModel}. Настройки агента не изменились.",
+  "error.backend.providerModelReroutedCyber":
+    "OpenAI ответил с помощью {toModel} вместо {fromModel}, так как отметил этот аккаунт из-за возможной киберактивности высокого риска. Чтобы снова использовать выбранную модель, подтвердите аккаунт в OpenAI.",
   "error.backend.providerRetrying":
     "Провайдер не выполнил этот запрос {attempts} раза и пробует снова. Если агент не продолжит, остановите ход.",
   "error.backend.providerRetryingNetwork":
@@ -643,6 +647,11 @@ export const messages = {
   "error.backend.browserInputProtected": "Ввод в браузере защищён во время аутентификации.",
   "error.backend.browserScreenshotViewportCut":
     "Снимок экрана не смог показать всю эмулированную область просмотра, потому что размер окна браузера изменился во время съёмки. Сделайте снимок экрана ещё раз.",
+  "error.backend.browserTypingValueRefused":
+    "Поле не приняло текст и сохранило своё значение. Используйте формат {format}.",
+  "error.backend.browserTypingReadOnly": "Поле доступно только для чтения и сохранило своё значение.",
+  "error.backend.browserTypingValueChanged":
+    "Страница изменила значение после ввода. Прочитайте значение поля, прежде чем продолжить.",
   "error.backend.mcpServerHttpCredentials": "Сервер ответил: {status}. Проверьте API-ключ или другие учётные данные.",
   "error.backend.mcpServerHttpUrl":
     "Сервер ответил {status}. Проверьте URL. Ссылка могла быть неверной, устаревшей или удалённой.",

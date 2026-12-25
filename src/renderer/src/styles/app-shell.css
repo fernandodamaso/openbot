@@ -798,6 +798,11 @@
   outline-offset: -1px;
 }
 
+.ui-server-plush-logo.server-uploaded-logo {
+  border-radius: var(--openbot-radius-pill);
+  object-fit: cover;
+}
+
 .server-rail-mark {
   position: absolute;
   top: 50%;
@@ -1374,6 +1379,7 @@ textarea {
 
 .server-menu-credits-card {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   margin-block-end: var(--openbot-space-1-5);
   border-radius: var(--openbot-radius-card);
   background: color-mix(in srgb, var(--openbot-text-primary) 5%, transparent);
@@ -1381,7 +1387,32 @@ textarea {
 }
 
 .server-menu-credits-label {
+  min-width: 0;
   flex: 1 1 auto;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.server-menu-credits-personal {
+  display: flex;
+  align-items: center;
+  gap: var(--openbot-space-2);
+  padding-block-end: var(--openbot-space-1-5);
+  padding-inline: var(--ui-menu-inset);
+  color: var(--openbot-text-secondary);
+  font-size: var(--openbot-text-sm);
+  line-height: var(--openbot-leading-sm);
+}
+
+.server-menu-credits-personal-copy {
+  display: grid;
+  min-width: 0;
+  flex: 1 1 auto;
+}
+
+.server-menu-credits-personal-detail {
+  color: var(--openbot-text-muted);
 }
 
 .server-menu-credits-card .server-menu-credit-value {
@@ -1390,6 +1421,11 @@ textarea {
   gap: var(--openbot-space-1);
   color: var(--openbot-text-secondary);
   font-size: var(--openbot-text-md);
+}
+
+.server-menu-credits-personal .server-menu-credit-value {
+  flex: 0 0 auto;
+  font-size: inherit;
 }
 
 .server-menu-credits-buy {

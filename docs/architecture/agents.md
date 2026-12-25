@@ -385,6 +385,26 @@ Clients read and set the choice through the `routineModels` IPC group. A joined 
 `routine-models-v1`. An instance transfer keeps the choice, without the account, when the new server
 offers the model.
 
+## Thread models
+
+A thread can have its own model (#20060): provider, model, account and reasoning effort. The table
+`agent_thread_models` (migration 90) holds one row for each thread with an explicit choice. A thread with
+no row follows its agent. A choice in a thread does not change the agent, its main chat or its other
+threads. `ThreadModels` (`src/backend/agent/thread-models.ts`) owns the table. It shares `LaneModels`
+(`src/backend/agent/lane-models.ts`) with `RoutineModels`, so [Routine models](#routine-models) also says
+how a thread's run resolves its model, waits at a limit, uses a backup and handles a removed account.
+
+A person makes the choice when the thread starts or later. An agent makes it with the optional
+model parameters of `openbot.start_task`. Follow-ups and restarts keep the choice. A routine's thread
+refuses a choice, because the routine owns its model.
+
+Clients read the choice in `model` of the agent task and set it through `agent.setTaskModel`. A joined
+host uses the routes of `thread-models-v1`, which need the `manage` permission, and sends `model` only
+to a peer that has the capability. The desktop and the web client show the choice in the chat header, or
+in the message box when the thread is open beside the chat. A new thread that continues another thread
+gets its choice. An instance transfer keeps the choice, without the account. When the new server does not
+offer the model, the import gives a warning and the thread follows its agent.
+
 ## Routine end times
 
 A temporary routine, such as a follow-up that waits for a reply or an event, has an end time (#34476).
@@ -633,6 +653,9 @@ version to each host on connection and when the profile changes. A disconnected 
 latest version after it reconnects to a current client. An earlier version cannot reverse a later
 one. A disconnected server can continue to use its last settings until a client reconnects.
 A host cannot set another host's preferences. A user who signs out has a separate local identity.
+An [additional server](servers.md#additional-servers) has no account session and no window, so nobody
+can open that identity there. Such a server does not review messages that have no sender, for example
+from local scripts, and it runs no check for that identity.
 A server exclusion stays in effect after a personal pause and resume. The account service keeps
 only the control values described in [Session truth](session-truth.md#data-the-object-owns).
 The Servers list uses `POST /v1/follow-ups/server` on each connected host with the
@@ -1024,7 +1047,12 @@ review screen of the worker thread. Older peers keep their original task and eve
 Each side thread has the same Computer Use as the agent's chat when the agent has it on: a
 `start_task` task, a branch, a routine thread and a channel thread (see
 [channels](channels-and-messaging.md)). A side thread and the chat of one agent can then drive the
-screen at the same time, as two agents can. The runs of a routine thread also keep the tools of
+screen at the same time, as two agents can. A task from a linked server or an MCP client is the
+exception: it gets no MCP servers. `ThreadLifecycle` sends `withoutMcpServers` with the start and the
+resume of its session, and `sessionMcpServers` in `src/backend/mcp-provider-shapes.ts` applies it for
+each provider client. `OpenBotToolRouter` refuses the agent's MCP tools through `openbot.tool_call` in that
+thread, for each turn of it. OpenCode keeps MCP servers for each folder, so this task gets its own OpenCode
+process. The runs of a routine thread also keep the tools of
 the chat that side threads do not have: `OpenBotToolRouter` does not count a routine thread as an
 execution thread, so a run can call `await_event` and `start_task`. A side thread, also one that the
 agent started, can call `await_event` too, but not `start_task`. A wait keeps no thread column: `AgentWaits`
@@ -1117,6 +1145,11 @@ names the agent whose flows changed.
 - A link belongs to one routine and applies only to runs that started after it. An agent with several
   inputs waits for all of them and gets them in one message. An agent whose inputs all failed is
   skipped, so a failure never leaves a flow waiting.
+- A step can end its turn before its report: it asked a teammate, or its Claude background work, or that
+  of the teammate, still runs. The report then comes in a later turn. An agent with a link to a next agent therefore waits for
+  these turns, for one hour at most (`AgentService.routineLaterTurns`), and hands on the answers of all
+  its turns, oldest first. The wait stays in memory: after a restart, Claude background work has ended,
+  so the flow hands on the answers that it has. A run with no next agent does not wait.
 - In a quiet run, a step can have a result for the next agent and nothing for the user. The prompt of a
   step with a next agent says so, and the agent gives that result to `routine_no_update` in
   `forNextAgent`. The chat stays quiet, and the flow hands the text on
@@ -2050,12 +2083,26 @@ as an open plan step, with the same line and count (#23634). Only this check als
 `waitsForUser`: did the agent stop before an open step because the user must approve, answer or do something?
 When the request itself says to stop there and ask, "done" is a correct verdict, so the verdict alone does not
 show the wait. The answer never stops a plan against a "continue" verdict.
+While a teammate, a thread, a subagent, a channel or a workflow run still works on an earlier request of the chat, this
+check also asks what the plan step that would continue needs, and who gives it (`stepNeedsFrom`). An answered status
+question is "done", so the verdict alone does not show that the step waits. "running" or "user" (some models call a
+teammate that), or a "waiting" verdict, stops the plan with no extra line (`finishCheckAwaitsWork`), and the result
+wakes the agent. "agent" continues the step. Before, a status question or the result of a second teammate started the
+agent again and again on the step that waited (#38751).
+With a "continue" verdict, another part of the request is not done. When the step waits, the agent then gets that
+missing part, not the note about its open steps: with that note, the agent only looked at the work of the teammate
+again. A thread that the agent briefed gets this check also after its one missing part, so it does not start again on
+the step that waits. The question names the first step that would continue, so a later step that needs no result waits
+with it. Ask who gives it, not yes or no: the check models named the correct source and then still answered "yes".
+This wait gets no `planWaits` mark: a mark would start the old step again on an unrelated message. After a teammate's
+result arrives, a step that did not change goes on through the finish check, as after a wait in the same request. The
+report of a workflow run or a subagent that wakes the agent gets no finish check, so the agent decides there.
 The same check runs before the line "The agent stopped with open steps in its plan" shows, after a continuation
-with no progress and at the continuation limit. When the agent needs the user, the chat shows no line. Each other
-verdict, or no verdict, shows the line and starts no turn.
-Without the stop line, the chat does not show that the plan stopped. Thus the stored request gets the mark
-`planWaits`, which clients do not get. `earlierPlanOf` reads it as it reads the stop line: after the user's reply,
-the open steps of that plan can continue again, also after a restart.
+with no progress and at the continuation limit. When the agent needs the user or that result, the chat shows no
+line. Each other verdict, or no verdict, shows the line and starts no turn.
+When the plan waits for the user with no stop line, the chat does not show that the plan stopped. Thus the stored
+request gets the mark `planWaits`, which clients do not get. `earlierPlanOf` reads it as it reads the stop line:
+after the user's reply, the open steps of that plan can continue again, also after a restart.
 While the chat has an open wait (`await_event`), OpenBot asks the finish check before it continues an open
 plan step or a named next step. The check can answer "waiting", so a status question does not make the agent
 look at the same job again. Work that does not need the event continues on a "continue" verdict. When the
@@ -2064,6 +2111,24 @@ teammate's reply to the request of the wait gets no such continuation. Retries a
 recovery after a dropped stream do not look at waits of other messages (#35323). An open wait of a
 `start_task` task also counts for the main chat (`AgentTasks.reportsToMainChat`), because each such task
 reports there when its turn ends on the wait, also when a routine started the task.
+
+A run of an agent routine in its background thread also continues, but only on proof (#15210). When the run ends
+with an answer and its own plan has open steps, OpenBot asks the finish check. Only a "continue" verdict with a gap
+starts one more turn (`considerRoutineRun`), at most 3 times (`ROUTINE_RUN_LIMIT`). Each other verdict, no verdict, or
+an agent with no finish check ends the run as before, because nobody watches the cost of a run. A plan of an
+earlier run does not count. A run with no open plan step gets no check. The note
+(`routineRunContinuationPrompt`) tells the agent to check what it already sent and to end with the complete report,
+because only the last answer goes to the source chat. After a limit, or a continuation with no tool step and the
+same open steps, the thread and the source chat show "The agent stopped with open steps in its plan".
+The answer of a run is the answer of its last turn. When that turn is quiet, has only a filler, fails, or does not
+start, it is the last real answer of an earlier turn of the same run (`routine-run-answer.ts`). Each reader uses this
+rule: the source chat, the chat-app destination, the next agent of a flow, the OpenBot MCP server, and a wait that a
+run ends. When a continued run ends outside a turn, `continuedRunEnded` returns the missing report. A failed run still
+stops its flow. A run that the user stopped gives no answer. The report also has the files of all turns of the run.
+A stop between two turns (during the check, or while the next turn waits) cancels the run, from the run card and from
+the thread. A cancelled or deleted run does not continue: `#mayContinueNow` and the queue (`routineRunOpen`) check it.
+Channel routines, workflow steps, a run that works in the main chat for an older client, and a run that continues a
+wait do not continue in this way.
 
 A direct request from another agent gets no next-step continuation and no finish check, with one exception (#24804).
 When the turn did no work and the agent only acknowledged the request ("Understood. I will do it now."), the
@@ -2710,13 +2775,20 @@ turn end relayed nothing for it: when the recipient did not send the result with
 requester waited with no result, and the turn's answer, which could hold that result, went to the
 request that started the turn (#19657). A request that the person steers from the queue still joins
 the turn, and the turn end relays nothing for it and sends no "no reply" note: Claude can still answer
-a late steer in a turn of its own (`moveSteerToTurn`). Until a result or a `command_lifecycle` start lists a steer's uuid, `ClaudeAgentClient` keeps it in
+a late steer in a turn of its own (`moveSteerToTurn`). Until a frame lists a steer's uuid, or a `command_lifecycle` start names it during a turn, `ClaudeAgentClient` keeps it in
 `unreadSteers`. A turn that ends with one waits for Claude's own turn (`awaitOwnTurn`), so the idle
-limit does not close the thread before Claude answers it (#16361). A result that lists no uuids, or a
+limit does not close the thread before Claude answers it (#16361). Claude's own turn starts at the first
+frame that lists the steer (`init`), not at its first text. The thread is thus busy while Claude reads,
+and a settings change or the next message does not close the process (#38522). A message whose session
+opens again at that moment goes back to the queue (`ProviderTurnActiveError`) until the turn ends. When Claude reads two late
+steers in one turn, the turn has the uuid of the last one, as in Claude's transcript. A
+`command_lifecycle` start with no turn does not start one, because it does not name the other steers:
+the steer stays in `unreadSteers` until the turn starts, so a restart in between puts it back in the
+queue. A result that lists no uuids, or a
 stop, clears the list. When the thread closes with a steer that is still unread, `restoreUnsteered` puts
 the message back in the queue: through `unreadSteers` of `turn/completed` when the closing turn holds the
 steer, so the failed turn does not mark it failed, otherwise through `openbot/unread-steers`.
-`scripts/claude-steer-idle-release-e2e.ts` checks both paths. When the turn ends as interrupted before a reply (a
+`scripts/claude-steer-idle-release-e2e.ts` checks these paths. When the turn ends as interrupted before a reply (a
 stop, or an exit of the provider process), the sender gets an OpenBot note (`MailboxStore.answerFailedRequest`), and does not wait for a result that
 never comes. Routine runs, channel work and messages from Slack, Telegram or
 WhatsApp do not steer automatically: each starts a turn of its own. A question back (a reply that

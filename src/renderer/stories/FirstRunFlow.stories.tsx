@@ -4,6 +4,7 @@ import type { Meta, StoryObj } from "storybook-solidjs-vite";
 import { accountPort } from "../src/features/account/account-port";
 import { FirstRunChat } from "../src/features/onboarding/FirstRunChat";
 import { FirstRunFlow, type FirstRunFlowProps } from "../src/features/onboarding/FirstRunFlow";
+import { InitialSetup } from "../src/features/onboarding/InitialSetup";
 import { FakeProviderDownloads, lazyProviderAgentStatus, MockedOnboardingApi } from "./onboarding-fixture";
 
 const setupState: AppSetupState = { completed: false, preferredProvider: null, preferredModel: null };
@@ -41,6 +42,22 @@ const args: FirstRunFlowProps = {
   onSave: fn(async (_provider: AgentProviderId) => undefined),
   onAnalyticsChoice: fn(),
   mobileConnect,
+  joinScreen: (onBack) => (
+    <InitialSetup
+      state={setupState}
+      agentStatus={lazyProviderAgentStatus}
+      platform="darwin"
+      accountEmail="ada@example.com"
+      onSave={fn(async () => undefined)}
+      onPreviewInvite={fn(async () => {
+        throw new Error("Not available in this story.");
+      })}
+      onJoinRemote={fn(async () => undefined)}
+      onAddCustomProvider={fn(async () => "restarted" as const)}
+      customProviders={[]}
+      onBack={onBack}
+    />
+  ),
   onAddCustomProvider: fn(async () => "restarted" as const),
   customProviders: [],
 };

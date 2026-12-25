@@ -86,6 +86,7 @@ export const messages = {
   "onboarding.toast.connecting": "กำลังเชื่อมต่อ {provider} หากมีหน้าต่างเบราว์เซอร์เปิดขึ้น ให้ลงชื่อเข้าใช้ให้เสร็จ",
   "onboarding.progress": "ขั้นตอนการเริ่มต้นใช้งาน {step} จาก {total}",
   "onboarding.choice.startFreeInstead": "เริ่มใช้ฟรีแทน",
+  "onboarding.choice.join": "มีคำเชิญไหม เข้าร่วมเซิร์ฟเวอร์",
   "onboarding.existing.title": "ยินดีต้อนรับกลับมา",
   "onboarding.existing.description": "บัญชีของคุณมี OpenBot อยู่แล้ว เปิดเซิร์ฟเวอร์เพื่อใช้งานต่อที่นี่",
   "onboarding.existing.open": "เปิด {name}",

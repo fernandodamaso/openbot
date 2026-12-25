@@ -110,6 +110,7 @@ export const messages = {
   "composer.suggestion.description": "Saran pesan: {text}. Tekan Tab untuk menggunakan atau Esc untuk menghapusnya.",
   "composer.add.label": "Tambahkan ke prompt",
   "composer.add.files": "Lampirkan file",
+  "composer.add.tooltip": "Lampirkan file dan lainnya",
   "composer.add.teach": "Ajarkan tugas",
   "composer.add.skill": "Gunakan keahlian",
   "composer.upload.cancel": "Batalkan unggahan",

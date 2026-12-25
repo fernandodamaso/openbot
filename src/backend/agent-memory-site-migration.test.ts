@@ -26,6 +26,7 @@ const LATER_TABLES = {
   proactive_follow_ups: [],
   proactive_assistance: [],
   agent_routine_models: [],
+  agent_thread_models: [],
   proactive_assistance_accounts: [],
 };
 

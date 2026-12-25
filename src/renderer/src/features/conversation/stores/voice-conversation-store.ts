@@ -20,6 +20,7 @@ import { speechPort } from "../../speech/speech-port";
 import {
   dropDictatedReply,
   forgetDictatedMessage,
+  forgetVoiceTurns,
   noteDictatedMessage,
   onDictatedReplyEnd,
   onDictatedReplyStart,
@@ -1040,6 +1041,7 @@ export function createVoiceConversation(deps: VoiceConversationDeps) {
     finishOpenTurn();
     releaseTurn();
     dropReply();
+    forgetVoiceTurns(target);
   }
   onCleanup(dispose);
 

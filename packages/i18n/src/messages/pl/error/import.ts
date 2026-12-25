@@ -95,6 +95,8 @@ export const messages = {
     "{name}: model „{model}” rutyny „{routine}” nie jest tu jeszcze dostępny, więc rutyna używa modelu agenta.",
   "error.import.transferRunsSkipped": "{name}: nie zaimportowano historii uruchomień rutyny „{routine}”.",
   "error.import.transferSharedSkillsSkipped": "Nie udało się odczytać wspólnych umiejętności, więc nie ma ich w pliku.",
+  "error.import.transferThreadModelMissing":
+    "{name}: model „{model}” wątku „{thread}” nie jest tu jeszcze dostępny, więc wątek używa modelu agenta.",
   "error.import.transferSharedSkillsNotAdded": "Nie udało się dodać do tego serwera wspólnych umiejętności z pliku.",
   "error.import.transferMemberPreferencesSkipped": {
     one: "Nie udało się zapisać wyborów {count} członka.",

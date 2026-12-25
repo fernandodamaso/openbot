@@ -20,6 +20,7 @@ const SKILL_TABLES = {
   proactive_follow_ups: [],
   proactive_assistance: [],
   agent_routine_models: [],
+  agent_thread_models: [],
   proactive_assistance_accounts: [],
   projection_pinned_thread_messages: [],
   sync_message_changes: [],

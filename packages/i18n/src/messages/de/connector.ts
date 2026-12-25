@@ -432,6 +432,8 @@ export const messages = {
     "Alle Nummern werden getrennt. Niemand erreicht deine Agenten dann noch über WhatsApp.",
   "connector.whatsapp.disconnectAllSummaryOrchestrator":
     "Alle Nummern werden getrennt. Der WhatsApp-Orchestrator und seine Unterhaltungen werden aus OpenBot gelöscht.",
+  "connector.whatsapp.disconnectAllSummaryKept":
+    "Alle Nummern werden getrennt. Die Unterhaltungen und der WhatsApp-Orchestrator bleiben in OpenBot. Du kannst den Agenten löschen, wenn du ihn nicht mehr brauchst.",
   "connector.whatsapp.rowAction": "{action}: {name}",
   "connector.whatsapp.ownNumber": "Private Nummer",
   "connector.whatsapp.ownNumberDescription":
@@ -514,6 +516,8 @@ export const messages = {
     "OpenBot meldet sich unter {number} von WhatsApp ab. War OpenBot aus, entferne das Gerät auch in WhatsApp > Verknüpfte Geräte.",
   "connector.whatsapp.disconnectEffect": "Personen können deine Agenten nicht mehr über {number} erreichen.",
   "connector.whatsapp.removeEffectKept": "Die Unterhaltungen und der WhatsApp-Orchestrator bleiben in OpenBot.",
+  "connector.whatsapp.removeEffectKeptLast":
+    "Die Unterhaltungen und der WhatsApp-Orchestrator bleiben in OpenBot. Du kannst den Agenten löschen, wenn du ihn nicht mehr brauchst.",
   "connector.whatsapp.removeEffectDeleted":
     "Das ist die letzte Nummer, daher werden der WhatsApp-Orchestrator und seine Unterhaltungen aus OpenBot gelöscht.",
   "connector.whatsapp.keep": "Verknüpft lassen",

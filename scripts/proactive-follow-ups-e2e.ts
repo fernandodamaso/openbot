@@ -45,7 +45,12 @@ import type { CalendarCheck } from "../src/backend/follow-ups/calendar";
 import { DAY, FollowUpChangeError, HOUR, iso, MINUTE } from "../src/backend/follow-ups/policy";
 import type { ReviewInput, ReviewResult } from "../src/backend/follow-ups/review";
 import { FollowUps } from "../src/backend/follow-ups/service";
-import { type MailCheck, type PullCheck, reviewSchedule } from "../src/backend/follow-ups/sources";
+import {
+  followUpMemberActive,
+  type MailCheck,
+  type PullCheck,
+  reviewSchedule,
+} from "../src/backend/follow-ups/sources";
 import { FollowUpStore } from "../src/backend/follow-ups/store";
 import { MailboxStore } from "../src/backend/mailbox-store";
 import { OpenBotDatabase } from "../src/backend/openbot-database";
@@ -109,7 +114,7 @@ const secret = "synthetic-private-value";
 const redact = (value: string) => redactText(value.replaceAll(secret, "[redacted]"));
 const promise = "I will send the quote by 11:00 today.";
 
-function open(storage = database, local = true, chatQueue?: MailboxStore) {
+function open(storage = database, local = true, chatQueue?: MailboxStore, active?: (member: string) => boolean) {
   const service = new FollowUps({
     database: storage,
     agents: () => agents,
@@ -123,11 +128,13 @@ function open(storage = database, local = true, chatQueue?: MailboxStore) {
     failed: () => failures.push("internal"),
     removedUnreadable: (entries) => removed.push(...entries.map(({ list, position }) => `${list}[${position}]`)),
     sources: {
-      active: (member) =>
-        (member === owner && ownerActive) ||
-        member === other ||
-        member === SIGNED_OUT_CHANNEL_MEMBER_ID ||
-        (member === localMember && !linkedMember),
+      active:
+        active ??
+        ((member) =>
+          (member === owner && ownerActive) ||
+          member === other ||
+          member === SIGNED_OUT_CHANNEL_MEMBER_ID ||
+          (member === localMember && !linkedMember)),
       memberAccountId: (member) => (member === linkedMember ? "account-sam" : null),
       canStart: () => local,
       canChat: () => permitted,
@@ -3542,6 +3549,79 @@ try {
     pass("A record with unreadable settings waits one hour for its next check and stays unchanged");
   } finally {
     damagedDb.close();
+  }
+  const accountlessDb = new OpenBotDatabase(mkdtempSync(join(output, "accountless-")));
+  try {
+    await runCauseEffect(accountlessDb.initialize());
+    accountlessDb.replaceAgents("roster", agents, "agents.created");
+    now = Date.parse("2037-05-05T08:00:00.000Z");
+    failures.length = 0;
+    const guestId = SIGNED_OUT_CHANNEL_MEMBER_ID;
+    const hostRule = (actorId: string, accountlessServer: boolean) => (member: string) =>
+      followUpMemberActive(member, actorId, member === owner ? { disabled: false } : null, accountlessServer);
+    const say = (server: FollowUps, id: string, text: string, sender?: string) => {
+      const message: ConversationMessage = {
+        id,
+        author: "user",
+        source: "user",
+        status: "completed",
+        createdAt: iso(now),
+        text,
+        ...(sender ? { senderMember: { id: sender, name: sender } } : {}),
+      };
+      accountlessDb.appendConversationMessage({
+        agentId: "ada",
+        threadId: "main-ada",
+        message,
+        activeTurnId: null,
+        eventType: "message.created",
+      });
+      server.completed("ada", [message]);
+    };
+    const check = async (server: FollowUps) => {
+      const before = requests.length;
+      for (let round = 0; round < 3; round++) {
+        now += HOUR;
+        await runCauseEffect(server.processDue(new Date(now), () => true));
+      }
+      return requests.slice(before).flatMap((request) => request.sources.map(({ signal }) => signal.messageId));
+    };
+    const savedGuest = () => new FollowUpStore(accountlessDb).read(guestId);
+
+    const signedIn = open(accountlessDb, true, undefined, hostRule(owner, false));
+    say(signedIn, "signed-in-script", "I will send the signed-in report today.");
+    assert.deepEqual(await check(signedIn), []);
+    assert.equal(savedGuest(), null);
+
+    const signedOut = open(accountlessDb, true, undefined, hostRule(guestId, false));
+    say(signedOut, "guest-1", "I will send the guest report today.");
+    assert.deepEqual(await check(signedOut), ["guest-1"]);
+    say(signedOut, "guest-2", "I will call the printer about posters.");
+    assert.deepEqual(
+      savedGuest()?.pending.map(({ messageId }) => messageId),
+      ["guest-2"],
+    );
+
+    const extra = open(accountlessDb, true, undefined, hostRule(guestId, true));
+    extra.reconcile();
+    say(extra, "script-1", "I will book the train to Berlin.");
+    assert.equal(extra.chatGuidance("ada", "main-ada", undefined, "I will send the quote by 17:00 today."), null);
+    assert.deepEqual(await check(extra), []);
+    assert.deepEqual(
+      savedGuest()?.pending.map(({ messageId }) => messageId),
+      ["guest-2"],
+    );
+    assert.equal(savedGuest()?.items.length, 1);
+    say(extra, "owner-1", "I will order new business cards.", owner);
+    assert.deepEqual(await check(extra), ["owner-1"]);
+    assert.deepEqual(
+      extra.list(owner).items.map(({ messageId }) => messageId),
+      ["owner-1"],
+    );
+    assert.deepEqual(failures, []);
+    pass("A server with no account reviews only messages from its members. A signed-out desktop keeps its own reviews");
+  } finally {
+    accountlessDb.close();
   }
   writeFileSync(
     join(output, "report.json"),

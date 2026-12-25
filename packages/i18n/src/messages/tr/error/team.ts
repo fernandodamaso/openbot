@@ -81,6 +81,7 @@ export const messages = {
   "error.team.routineCheckScriptsUnsupported": "Bu bağlantı rutin kontrol betiklerini desteklemiyor.",
   "error.team.routineEndTimesUnsupported": "Bu bağlantı rutin bitiş zamanlarını desteklemiyor.",
   "error.team.routineModelsUnsupported": "Bu bağlantı rutin modellerini desteklemiyor.",
+  "error.team.threadModelsUnsupported": "Bu bağlantı, mesaj dizisi modellerini desteklemiyor.",
   "error.team.historyDeleteUnsupported": "Geçmiş silme bu bağlantı tarafından desteklenmiyor.",
   "error.team.channelTaskCancelUnsupported": "Kanal görevlerini iptal etme bu bağlantı tarafından desteklenmiyor.",
   "error.team.membersCannotDeleteChannels": "Kanalları silme yetkisi üyelerde yok.",

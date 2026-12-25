@@ -1,6 +1,6 @@
 import type { AppLanguage } from "@openbot/contracts/app-language";
 import type { MessagingStatusKey, MessagingStatusTexts } from "@openbot/contracts/ipc";
-import { sourceTranslateFor } from "./source-text";
+import { sourceTranslateFor } from "./source-languages";
 
 export const MESSAGING_STATUS_LABELS = {
   working: "common.statusMessages.working",

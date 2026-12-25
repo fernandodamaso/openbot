@@ -107,6 +107,7 @@ export const messages = {
   "account.login.spamHint": "Kodu almadınız mı? Spam veya gereksiz klasörünüze bakın.",
   "account.login.checkingDelivery": "Teslimat sorgulanıyor…",
   "account.login.sendingCode": "Kod iletiliyor…",
+  "account.login.inviteCorner": "Davet kodu",
   "account.login.localData": "Sohbetleriniz ve dosyalarınız OpenBot'u çalıştıran bilgisayarda kalır.",
   "account.login.sendFailed": "Kod gönderilirken bir sorun oluştu. Yeniden deneyin.",
   "account.login.codeIncomplete": "Kodun 8 karakterinin hepsini girin.",

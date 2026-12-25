@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import { stat } from "node:fs/promises";
 import { extname } from "node:path";
 import type { MessagingConnectionState } from "@openbot/contracts/ipc";
-import { sourceTranslateFor, type TranslatedLocale } from "@openbot/i18n/source";
+import { sourceTranslateFor, type TranslatedLocale } from "@openbot/i18n/source-languages";
 import { Effect, Fiber, Result } from "effect";
 import type { MessagingAnswerFile } from "../messaging-threads";
 import {

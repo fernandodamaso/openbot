@@ -18,6 +18,7 @@ import {
   SKIPPABLE_TASK_REPORT_KEY_PREFIX,
 } from "../src/backend/mailbox-store";
 import { OpenBotDatabase } from "../src/backend/openbot-database";
+import { agentThreadModels } from "./agent-thread-models";
 
 const ROOT = resolve(import.meta.dirname, "..");
 const OUT = join(ROOT, ".openbot-build", "task-follow-up-report-e2e");
@@ -70,6 +71,7 @@ const tasks = new AgentTasks({
   store: threads,
   mailbox,
   conversation,
+  models: agentThreadModels(store),
   hooks: {
     emit: (_event: AgentEvent) => {},
     agent: (agentId) => store.list().find((agent) => agent.id === agentId),
@@ -117,7 +119,13 @@ async function callTaskTool(
           tool,
           arguments: input,
         },
-        { agentId, inExecutionThread: false, laneTaskId: null, requesterIds: [...requesterIds] },
+        {
+          agentId,
+          inExecutionThread: false,
+          laneTaskId: null,
+          requesterIds: [...requesterIds],
+          requestedModel: () => null,
+        },
       ),
     ),
   );

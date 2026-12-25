@@ -8,9 +8,8 @@ import {
   voiceServerVoiceChoices,
 } from "@openbot/contracts/voice-server";
 import { router } from "expo-router";
-import { usePreventRemove } from "expo-router/react-navigation";
 import { Typography } from "heroui-native";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { View } from "react-native";
 import { useCSSVariable, useUniwind } from "uniwind";
 import {
@@ -26,6 +25,7 @@ import { SheetSaveAction } from "@/shared/components/sheet-save-action";
 import { haptics } from "@/shared/lib/haptics";
 import { showConfirmSheet } from "@/shared/lib/state-feedback";
 import { currentText, useText } from "@/shared/lib/text";
+import { useDiscardGuard } from "@/shared/lib/use-discard-guard";
 import { Check } from "@/shared/ui/icons";
 import {
   probeVoiceServer,
@@ -44,6 +44,16 @@ const NO_ROUTES: VoiceServerRoutes = {
   speechModel: null,
   voice: null,
 };
+
+function sameRoutes(left: VoiceServerRoutes, right: VoiceServerRoutes): boolean {
+  return (
+    left.dictation === right.dictation &&
+    left.speech === right.speech &&
+    left.transcriptionModel === right.transcriptionModel &&
+    left.speechModel === right.speechModel &&
+    left.voice === right.voice
+  );
+}
 
 const ADDRESS_EXAMPLE = "http://studio.local:8000/v1";
 const API_KEY_EXAMPLE = "sk-…";
@@ -96,12 +106,19 @@ export function VoiceServerScreen() {
   const [routes, setRoutes] = useState<VoiceServerRoutes>(saved?.routes ?? NO_ROUTES);
   const [test, setTest] = useState<Test>({ status: "idle" });
   const [saving, setSaving] = useState(false);
+  const [finished, setFinished] = useState(false);
   const [error, setError] = useState<{ text: string; cause: unknown } | null>(null);
   const run = useRef(0);
-  usePreventRemove(saving, () => undefined);
   const trimmed = address.trim();
   const keptKey = hasApiKey && saved !== null && sameCustomProviderOrigin(saved.address, trimmed);
   const models = test.status === "found" ? test.models : null;
+  const savedRoutes = saved?.routes ?? NO_ROUTES;
+  const untouchedRoutes = models ? fitVoiceServerRoutes(savedRoutes, models) : savedRoutes;
+  const changed = trimmed !== (saved?.address ?? "") || apiKey.trim() !== "" || !sameRoutes(routes, untouchedRoutes);
+  useDiscardGuard(!finished && (changed || saving), { busy: () => saving });
+  useEffect(() => {
+    if (finished) router.back();
+  }, [finished]);
   const fieldError = (field: "address" | "apiKey") =>
     test.status === "failed" && test.field === field ? test.message : undefined;
 
@@ -149,8 +166,7 @@ export function VoiceServerScreen() {
         ...(routes.speech ? { engine: "voice-server" as const } : {}),
       });
       void haptics.notification("success");
-      setSaving(false);
-      router.back();
+      setFinished(true);
     } catch (cause) {
       void haptics.notification("error");
       setSaving(false);
@@ -166,7 +182,7 @@ export function VoiceServerScreen() {
         style: "destructive",
         onPress: () => {
           void removeVoiceServer().then(
-            () => router.back(),
+            () => setFinished(true),
             (cause: unknown) => setError({ text: currentText().t("mobile.settings.voice.server.removeFailed"), cause }),
           );
         },

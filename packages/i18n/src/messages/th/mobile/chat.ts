@@ -719,6 +719,7 @@ export const messages = {
   "mobile.chat.pullInfo.channel": "ข้อมูลช่อง",
   "mobile.chat.threads.draftNote": "ข้อความแรกของคุณจะเริ่มเธรดใหม่ แชทหลักกับ {name} จะไม่เปลี่ยนแปลง",
   "mobile.chat.threads.draftPlaceholder": "เธรดใหม่กับ {name}",
+  "mobile.chat.threads.modelScope": "เฉพาะเธรดนี้",
   "mobile.chat.threads.rename": "เปลี่ยนชื่อ",
   "mobile.chat.threads.renameTitle": "เปลี่ยนชื่อเธรด",
   "mobile.chat.threads.renameSave": "บันทึก",

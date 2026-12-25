@@ -15,6 +15,7 @@ import {
   expandedTooLargeText,
   inspectArchive,
   isUnsafeArchivePath,
+  quotedSkillMarkdown,
   MAX_BYTES as SKILL_MAX_BYTES,
 } from "./skill-package";
 
@@ -132,7 +133,12 @@ export const readSkillEffect = Effect.fn("Archive.readSkill")(function* (
     files.map(([, entry]) => entry.name),
     SKILL_MAX_BYTES,
   );
-  const read = files.map(([name, entry]) => [name, data[entry.name] ?? new Uint8Array()] as const);
+  const read = yield* archiveSync(() =>
+    files.map(([name, entry]) => {
+      const bytes = data[entry.name] ?? new Uint8Array();
+      return [name, name === "SKILL.md" ? (quotedSkillMarkdown(bytes) ?? bytes) : bytes] as const;
+    }),
+  );
   const slug = yield* archiveSync(() => inspectArchive(zipSync(Object.fromEntries(read))).slug);
   return { files: read, slug };
 });

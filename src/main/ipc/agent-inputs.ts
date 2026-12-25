@@ -18,6 +18,7 @@ import {
   type CreateChannelMemoryInput,
   type CreateChannelRoutineInput,
   type CreateRoutineInput,
+  copyRoutineModel,
   type DeleteAgentMemoryInput,
   type DeleteChannelMemoryInput,
   type DeleteChannelMessageInput,
@@ -31,6 +32,7 @@ import {
   type ImportAttachmentsInput,
   type InterruptTurnInput,
   isAgentAccess,
+  isAgentBackupModelChoice,
   isAgentBackupModels,
   isAgentModel,
   isAgentModelChoice,
@@ -50,6 +52,7 @@ import {
   isReasoningEffort,
   isRoutineEndTime,
   isRoutineSchedule,
+  isSetThreadModelInput,
   isSpeechVoice,
   type ListArchivedAgentTasksInput,
   type ListChannelRoutineRunsInput,
@@ -90,6 +93,7 @@ import {
   type SetChannelImageInput,
   type SetMessagePinnedInput,
   type SetMessageReactionInput,
+  type SetThreadModelInput,
   type SidebarLayoutAction,
   SPREADSHEET_CELL_LIMITS,
   SPREADSHEET_PREVIEW_LIMITS,
@@ -686,11 +690,23 @@ export function parseStartAgentTask(value: unknown): StartAgentTaskInput {
   const { agentId, text, attachmentDraftIds, clientMessageId } = parseSendMessage(value);
   if (!text.trim() && !attachmentDraftIds?.length)
     throw new Error(sourceText("error.agent.messageOrAttachmentRequired"));
+  const model = isObject(value) ? value.model : undefined;
+  if (model !== undefined && !isAgentBackupModelChoice(model)) throw new Error("Invalid thread model.");
   return {
     agentId,
     text,
     ...(attachmentDraftIds ? { attachmentDraftIds } : {}),
     ...(clientMessageId ? { clientMessageId } : {}),
+    ...(model ? { model: copyRoutineModel(model) } : {}),
+  };
+}
+
+export function parseSetThreadModel(value: unknown): SetThreadModelInput {
+  if (!isSetThreadModelInput(value)) throw new Error("Invalid thread model.");
+  return {
+    agentId: value.agentId,
+    taskId: value.taskId,
+    model: value.model ? copyRoutineModel(value.model) : null,
   };
 }
 

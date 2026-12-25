@@ -27,7 +27,8 @@ const GENERAL_AGENT_TYPE = "general-purpose";
 export interface SubagentGroupProps {
   subagents: readonly ConversationSubagent[];
   selectedId?: string | null | undefined;
-  onOpen: (subagentId: string) => void;
+  onOpen?: ((subagentId: string) => void) | undefined;
+  startFolded?: boolean | undefined;
 }
 
 export function subagentGroupModel(
@@ -51,7 +52,7 @@ export function subagentGroupModel(
         stateLabel,
         glyph: step?.kind,
         text: status === "failed" && subagent.error ? sourceText(subagent.error) : (step?.text ?? stateLabel),
-        description: t("chat.subagents.open", { title, state: stateLabel.toLocaleLowerCase() }),
+        description: onOpen ? t("chat.subagents.open", { title, state: stateLabel.toLocaleLowerCase() }) : undefined,
         onOpen: onOpen ? () => onOpen(id) : undefined,
       };
     }),
@@ -61,7 +62,7 @@ export function subagentGroupModel(
 export function SubagentGroup(props: SubagentGroupProps) {
   const text = useText();
   const group = createMemo(() => subagentGroupModel(props.subagents, text, props.onOpen));
-  return <RunGroup group={group()} selectedId={props.selectedId} />;
+  return <RunGroup group={group()} selectedId={props.selectedId} startFolded={props.startFolded} />;
 }
 
 export interface SubagentPanelProps {

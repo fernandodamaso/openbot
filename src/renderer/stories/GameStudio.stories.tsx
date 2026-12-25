@@ -283,12 +283,26 @@ export const SavedProjects: Story = {
   render: () => <GameStudioInApp options={untrack(savedProjects)} />,
 };
 
-function projectWithHelpers(): MockOpenBotOptions {
+const HELPER_UPDATES = [
+  "The rocket is ready. It has a red nose, two fins and a round window.",
+  "I am adding the countdown now. It starts at 10 and stops when you press Pause.",
+  "The planets move behind the rocket at three speeds, so the sky looks deep.",
+  "Next, I connect the start button to the countdown and to the engine flame.",
+  "The flame grows while the timer runs. It stops when the timer reaches zero.",
+  "I will check the timer on a small screen before I finish.",
+];
+
+function projectWithHelpers(finished = false): MockOpenBotOptions {
   const options = savedProjects();
   const snapshot = requireFixture(options.snapshots?.[rocketId], "Rocket snapshot");
   const turnId = "rocket-turn";
   const startedAt = new Date().toISOString();
-  const helper = (id: string, title: string, status: ConversationSubagent["status"]): ConversationSubagent => ({
+  const helper = (
+    id: string,
+    title: string,
+    status: ConversationSubagent["status"],
+    step: string,
+  ): ConversationSubagent => ({
     id,
     title,
     agentType: null,
@@ -296,19 +310,24 @@ function projectWithHelpers(): MockOpenBotOptions {
     status,
     startedAt,
     endedAt: status === "running" ? null : startedAt,
-    steps: [],
-    error: null,
+    steps: [{ id: `${id}-step`, kind: "edit", text: step }],
+    error: status === "failed" ? step : null,
   });
   const subagents = [
-    helper("rocket", "drawing_the_rocket", "completed"),
-    helper("stars", "Making the stars and the planets that move behind the rocket", "running"),
-    helper("sounds", "Making the sounds", "running"),
+    helper("rocket", "drawing_the_rocket", "completed", "Edited rocket.svg"),
+    helper(
+      "stars",
+      "Making the stars and the planets that move behind the rocket",
+      finished ? "completed" : "running",
+      "Editing stars.js",
+    ),
+    helper("sounds", "Making the sounds", "failed", "The sound file did not load."),
   ];
   return {
     ...options,
     runtimeSnapshot: {
       agents: [],
-      activeTurns: [{ agentId: rocketId, threadId: snapshot.threadId ?? "rocket-thread", turnId }],
+      activeTurns: finished ? [] : [{ agentId: rocketId, threadId: snapshot.threadId ?? "rocket-thread", turnId }],
       work: [],
       latestMessages: [],
       attentionComplete: true,
@@ -321,7 +340,7 @@ function projectWithHelpers(): MockOpenBotOptions {
       ...options.snapshots,
       [rocketId]: {
         ...snapshot,
-        activeTurnId: turnId,
+        activeTurnId: finished ? null : turnId,
         messages: [
           ...snapshot.messages.filter((message) => message.author === "user"),
           {
@@ -335,6 +354,15 @@ function projectWithHelpers(): MockOpenBotOptions {
             createdAt: startedAt,
             status: "completed",
           },
+          ...HELPER_UPDATES.map((text, index) => ({
+            id: `${turnId}:update-${index}`,
+            turnId,
+            author: "assistant" as const,
+            source: "assistant" as const,
+            text,
+            createdAt: startedAt,
+            status: "completed" as const,
+          })),
         ],
       },
     },
@@ -344,4 +372,9 @@ function projectWithHelpers(): MockOpenBotOptions {
 export const HelpersAtWork: Story = {
   name: "Helpers at work",
   render: () => <GameStudioInApp options={untrack(projectWithHelpers)} />,
+};
+
+export const HelpersFinished: Story = {
+  name: "Helpers finished",
+  render: () => <GameStudioInApp options={untrack(() => projectWithHelpers(true))} />,
 };

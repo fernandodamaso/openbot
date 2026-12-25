@@ -82,8 +82,9 @@ message. A retry uses the same ID. The router waits up to 20 seconds for the rep
 delegated task cannot use this route to delegate again. A refused call tells the agent that
 OpenBot tools are off in the task and that it must give its answer as text.
 
-An incoming task also gets no MCP servers, so **Computer Use** is not available in it, also when it is
-on and ready for the agent. The agent's instructions say this and do not send the user to Settings.
+OpenBot also gives an incoming task no MCP servers, with every provider and also after its session opens
+again. So **Computer Use** and the agent's apps are not available in it, also when they are on and ready
+for the agent and when you write in the task yourself. Use the agent's own chat for them. The agent's instructions say this and do not send the user to Settings.
 
 ## Link your own servers
 

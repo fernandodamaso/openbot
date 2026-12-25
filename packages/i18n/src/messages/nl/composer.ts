@@ -112,6 +112,7 @@ export const messages = {
     "Voorgesteld bericht: {text}. Druk op Tab om het te gebruiken of op Esc om het te verwijderen.",
   "composer.add.label": "Toevoegen aan prompt",
   "composer.add.files": "Bestanden bijvoegen",
+  "composer.add.tooltip": "Bestanden bijvoegen en meer",
   "composer.add.teach": "Een taak aanleren",
   "composer.add.skill": "Vaardigheid gebruiken",
   "composer.upload.cancel": "Uploaden annuleren",

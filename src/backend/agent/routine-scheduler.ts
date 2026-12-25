@@ -70,6 +70,7 @@ import { OTHER_WORK_HOLDS } from "./drain-scheduler";
 import { historyExcerpt } from "./handoff-history";
 import { RoutineCards, type RoutineProviderFailure } from "./routine-cards";
 import { isNoUpdateAnswer, quietRoutineRun } from "./routine-quiet-runs";
+import { routineRunAnswer } from "./routine-run-answer";
 import {
   COMPLETE_ROUTINE_TOOL,
   localTimezone,
@@ -127,6 +128,7 @@ export interface RoutineHooks {
   isRunning(): boolean;
   usageLimited(agentId: string, routineId: string): boolean;
   awaitsRecovery?(deliveryId: string): boolean;
+  continuedRunEnded?(deliveryId: string): void;
   hasOwnModel?(agentId: string, routineId: string): boolean;
   waitsForBackup?(agentId: string, routineId: string): boolean;
   routineThread(
@@ -451,8 +453,9 @@ export class RoutineScheduler implements RoutineDueSource {
     const run = this.#routines.run(delivery.sender.runId);
     if (!run?.deliveryId) return null;
     if (!this.#endedWakes(run).some((wake) => wake.id === deliveryId)) return null;
-    const turnId = this.#mailbox.getDelivery(run.deliveryId)?.delivery.turnId;
-    const answer = turnId ? this.#routines.answerToHandOn(run.agentId, turnId)?.trim() : undefined;
+    const answer = routineRunAnswer(this.#mailbox.getDelivery(run.deliveryId), (turnId) =>
+      this.#routines.answerToHandOn(run.agentId, turnId),
+    )?.trim();
     return {
       status: run.status,
       error: run.error === null ? null : redactText(run.error),
@@ -571,9 +574,10 @@ export class RoutineScheduler implements RoutineDueSource {
     return delivery !== undefined && run !== null && this.#routines.hasNextAgent(run, delivery.recipientAgentId);
   }
 
-  reportToNextAgent(agentId: string, turnId: string, report: string): void {
-    for (const { delivery } of this.#mailbox.findDeliveriesByTurn(agentId, turnId)) {
-      const run = this.runForDelivery(delivery.id) ?? this.linkedRunForDelivery(delivery.id);
+  reportToNextAgent(agentId: string, turnId: string, report: string, deliveryBehindTurn?: string): void {
+    const own = this.#mailbox.findDeliveriesByTurn(agentId, turnId).map(({ delivery }) => delivery.id);
+    for (const deliveryId of deliveryBehindTurn ? [...own, deliveryBehindTurn] : own) {
+      const run = this.runForDelivery(deliveryId) ?? this.linkedRunForDelivery(deliveryId);
       if (!run || !this.#routines.hasNextAgent(run, agentId)) continue;
       this.#routines.rememberNextAgentReport(run, agentId, turnId, report);
       return;
@@ -917,6 +921,14 @@ export class RoutineScheduler implements RoutineDueSource {
     return cancelled;
   }
 
+  cancelRunOfDelivery(deliveryId: string): void {
+    const run = this.#routines.runForDelivery(deliveryId);
+    if (!run) return;
+    this.#cancelRun(run);
+    this.#hooks.emitQueue(run.agentId);
+    this.stateChanged(run.agentId);
+  }
+
   #cancelRun(run: RoutineRun): void {
     const current = this.#routines.run(run.id);
     if (!current || current.status === "succeeded" || current.status === "failed" || current.status === "cancelled")
@@ -1124,7 +1136,7 @@ export class RoutineScheduler implements RoutineDueSource {
           ),
           active,
           timezone,
-          schedule: routineToolSchedule(args.schedule),
+          schedule: routineToolSchedule(args.schedule, "beside-schedule"),
           ...routineToolPolicies(args),
           ...routineToolRunPlace(args),
           ...routineToolCreatedCheckScript(args),
@@ -1273,7 +1285,7 @@ export class RoutineScheduler implements RoutineDueSource {
         hasUpdate = true;
       }
       if (args.schedule !== undefined) {
-        input.schedule = routineToolSchedule(args.schedule);
+        input.schedule = routineToolSchedule(args.schedule, "saved-on-routine");
         hasUpdate = true;
       }
       if (!hasUpdate) throw new RoutineInputError("At least one routine update is required.");
@@ -1409,6 +1421,7 @@ export class RoutineScheduler implements RoutineDueSource {
     if (!run || run.status === "cancelled") return false;
     const status = routineStatusForDelivery(delivery);
     if (run.status === "needs-attention" && ["starting", "running"].includes(delivery.status)) return false;
+    if (run.status === "running" && delivery.status === "starting") return false;
     const error = status === "failed" ? failedRunReason(delivery.error, run) : delivery.error;
     if (run.status === status && run.error === error) return false;
     if (status === "queued") {
@@ -1419,7 +1432,11 @@ export class RoutineScheduler implements RoutineDueSource {
       const failure = delivery.status === "failed" && delivery.turnId ? this.#providerFailure(run) : undefined;
       this.#transitionRunWithConversation(run, status, error, failure);
     }
-    if (ENDED_RUN_STATUSES.has(status)) this.#wakeWaitsAfterRun(run);
+    if (ENDED_RUN_STATUSES.has(status)) {
+      this.#wakeWaitsAfterRun(run);
+      const continued = this.#mailbox.getDelivery(delivery.id)?.planContinuation !== undefined;
+      if (continued) this.#hooks.continuedRunEnded?.(delivery.id);
+    }
     return true;
   }
 

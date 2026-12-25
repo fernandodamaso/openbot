@@ -1,6 +1,6 @@
 import { mkdirSync, readFileSync, realpathSync, renameSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
-import { dirname, join, relative, resolve, sep } from "node:path";
+import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { isDynamicRecord, isString } from "@openbot/contracts/runtime-values";
 import type { SourceFiles } from "./source-files";
 
@@ -14,10 +14,18 @@ declare const Bun: {
   Transpiler: new (options: { loader: "ts" | "tsx" }) => ImportScanner;
 };
 
-const CACHE_VERSION = 1;
+const CACHE_VERSION = 2;
 const LARGEST_CACHE = 60_000;
 const SCRIPT_FILE = /\.[cm]?[jt]sx?$/u;
 const JSX_FILE = /x$/u;
+const PATH_ALIASES = [
+  ["@openbot/renderer-preview", "apps/auth-api/src/types/renderer-preview.d.ts"],
+  ["@openbot/renderer-web", "apps/auth-api/src/types/renderer-web.d.ts"],
+  ["@/assets/", "apps/mobile/assets/"],
+  ["@/", "apps/mobile/src/"],
+] as const;
+const REPOSITORY_SPECIFIER = /^(\.|@\/|@openbot\/)/u;
+const WRITTEN_SPECIFIER = /\b(?:from|import|require)\s*\(?\s*(["'])([^"'\n]+)\1/gu;
 const RESOLVED_ENDINGS = ["", ".ts", ".tsx", ".mts", ".js", ".mjs", "/index.ts", "/index.tsx"];
 
 export class ImportGraph {
@@ -52,6 +60,15 @@ export class ImportGraph {
     const imports = readable ? this.#specifiersOf(file).flatMap((specifier) => this.#resolve(specifier, file)) : [];
     this.#imports.set(file, imports);
     return imports;
+  }
+
+  importsWithTypesOf(file: string): readonly string[] {
+    if (!SCRIPT_FILE.test(file) || this.#sources.deleted.has(file)) return [];
+    const source = readFileSync(join(this.#sources.root, file), "utf8");
+    const specifiers = [...source.matchAll(WRITTEN_SPECIFIER)].map(([, , path = ""]) => withoutQuery(path));
+    return [...new Set(specifiers)]
+      .filter((path) => REPOSITORY_SPECIFIER.test(path))
+      .flatMap((specifier) => this.#resolve(specifier, file));
   }
 
   saveCache(): void {
@@ -89,8 +106,8 @@ export class ImportGraph {
     try {
       return scanner
         .scanImports(source)
-        .map((found) => found.path.replace(/\?.*$/u, ""))
-        .filter((path) => path.startsWith(".") || path.startsWith("@openbot/"));
+        .map((found) => withoutQuery(found.path))
+        .filter((path) => REPOSITORY_SPECIFIER.test(path));
     } catch (error) {
       throw new Error(`Could not read the imports of ${file}.`, { cause: error });
     }
@@ -98,12 +115,17 @@ export class ImportGraph {
 
   #resolve(specifier: string, importer: string): readonly string[] {
     const folder = dirname(join(this.#sources.root, importer));
-    const key = specifier.startsWith(".") ? join(folder, specifier) : specifier;
+    const key = specifier.startsWith(".") ? join(folder, specifier) : this.#withoutAlias(specifier);
     const known = this.#resolved.get(key);
     if (known) return known;
-    const resolved = this.#resolveUncached(specifier, folder);
+    const resolved = this.#resolveUncached(key, folder);
     this.#resolved.set(key, resolved);
     return resolved;
+  }
+
+  #withoutAlias(specifier: string): string {
+    const [alias, target] = PATH_ALIASES.find(([prefix]) => specifier.startsWith(prefix)) ?? [];
+    return alias ? join(this.#sources.root, `${target}${specifier.slice(alias.length)}`) : specifier;
   }
 
   #resolveUncached(specifier: string, folder: string): readonly string[] {
@@ -111,7 +133,7 @@ export class ImportGraph {
       const file = this.#inRepository(realpathSync(Bun.resolveSync(specifier, folder)));
       return file ? [file] : [];
     } catch (error) {
-      if (!specifier.startsWith(".")) {
+      if (!isAbsolute(specifier)) {
         throw new Error(`Could not find ${specifier}. Run bun install --frozen-lockfile.`, { cause: error });
       }
       const missing = this.#inRepository(resolve(folder, specifier));
@@ -124,6 +146,10 @@ export class ImportGraph {
     const file = relative(this.#sources.root, path).split(sep).join("/");
     return file.startsWith("../") || file.split("/").includes("node_modules") ? null : file;
   }
+}
+
+function withoutQuery(specifier: string): string {
+  return specifier.replace(/\?.*$/u, "");
 }
 
 function defaultCachePath(): string {

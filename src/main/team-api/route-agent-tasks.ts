@@ -16,6 +16,7 @@ import { AGENT_MEET_RECOVERY_CAPABILITY } from "@openbot/contracts/team-protocol
 import { QUEUE_HOLD_SIGN_IN_CAPABILITY } from "@openbot/contracts/team-protocol/queue-hold-v1";
 import { ROUTINE_CARDS_CAPABILITY, ROUTINE_CARDS_ROUTES } from "@openbot/contracts/team-protocol/routine-cards-v1";
 import { TEAMMATE_THREADS_CAPABILITY } from "@openbot/contracts/team-protocol/teammate-threads-v1";
+import { THREAD_MODELS_CAPABILITY } from "@openbot/contracts/team-protocol/thread-models-v1";
 import { sourceText } from "@openbot/i18n/source";
 import { runCauseEffect } from "../../backend/effect-boundary";
 import { parseStopRoutineRun } from "../ipc/agent-inputs";
@@ -40,6 +41,7 @@ export function agentTaskWire(task: AgentTask, capabilities: ReadonlySet<string>
     routineId,
     routineThreadOpened,
     activeRoutineCards,
+    model,
     ...rest
   } = task;
   const held = task.hold === "sign-in" && !capabilities.has(QUEUE_HOLD_SIGN_IN_CAPABILITY);
@@ -59,6 +61,7 @@ export function agentTaskWire(task: AgentTask, capabilities: ReadonlySet<string>
     ...(meeting ? { liveMeeting } : {}),
     ...(startedByAgentId && capabilities.has(TEAMMATE_THREADS_CAPABILITY) ? { startedByAgentId } : {}),
     ...(continuedAnswerId && capabilities.has(AGENT_TASK_CONTINUED_ANSWER_CAPABILITY) ? { continuedAnswerId } : {}),
+    ...(model && capabilities.has(THREAD_MODELS_CAPABILITY) ? { model } : {}),
   };
 }
 

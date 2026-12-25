@@ -10,6 +10,8 @@ export const messages = {
   "status.agent.mcpConsentAllowOnceDetail": "Permitir esta solicitação de {name}.",
   "status.agent.mcpConsentAllowAlways": "Sempre permitir",
   "status.agent.mcpConsentAllowAlwaysDetail": "Lembrar este acesso para as próximas solicitações de {name}.",
+  "status.agent.mcpConsentAllowAlwaysToolDetail":
+    "Não perguntar mais sobre esta ferramenta. Outras ferramentas de {name} ainda podem perguntar.",
   "status.agent.mcpConsentDecline": "Não permitir",
   "status.agent.mcpConsentDeclineDetail": "Manter o acesso bloqueado.",
   "status.agent.claudeWriteOutside":

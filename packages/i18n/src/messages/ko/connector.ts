@@ -367,6 +367,8 @@ export const messages = {
     "모든 번호의 연결이 해제돼요. 더 이상 WhatsApp으로 에이전트에게 연락할 수 없어요.",
   "connector.whatsapp.disconnectAllSummaryOrchestrator":
     "모든 번호의 연결이 해제돼요. WhatsApp 오케스트레이터와 그 대화가 OpenBot에서 삭제돼요.",
+  "connector.whatsapp.disconnectAllSummaryKept":
+    "모든 번호의 연결이 해제돼요. 대화와 WhatsApp 오케스트레이터는 OpenBot에 그대로 남아요. 에이전트가 더 이상 필요 없으면 삭제할 수 있어요.",
   "connector.whatsapp.rowAction": "{action}: {name}",
   "connector.whatsapp.ownNumber": "개인 번호",
   "connector.whatsapp.ownNumberDescription":
@@ -445,6 +447,8 @@ export const messages = {
     "OpenBot이 {number}의 WhatsApp에서 로그아웃해요. OpenBot이 꺼져 있었다면 WhatsApp > 연결된 기기에서도 기기를 삭제하세요.",
   "connector.whatsapp.disconnectEffect": "더 이상 {number}을(를) 통해 내 에이전트에게 연락할 수 없어요.",
   "connector.whatsapp.removeEffectKept": "대화와 WhatsApp 오케스트레이터는 OpenBot에 그대로 남아요.",
+  "connector.whatsapp.removeEffectKeptLast":
+    "대화와 WhatsApp 오케스트레이터는 OpenBot에 그대로 남아요. 에이전트가 더 이상 필요 없으면 삭제할 수 있어요.",
   "connector.whatsapp.removeEffectDeleted": "마지막 번호라서 WhatsApp 오케스트레이터와 대화가 OpenBot에서 삭제돼요.",
   "connector.whatsapp.keep": "연결 유지",
   "connector.whatsapp.close": "닫기",

@@ -24,11 +24,6 @@ env:
 
 jobs:
   detect:
-    # A pull request runs each lane only when a path the lane reads changed. A path every
-    # workspace reads - the lockfile, a shared package, a workflow - runs all of them. A push to
-    # main and a manual run always run every lane: `deploy-production` needs them, and a skipped
-    # need would skip the deploy.
-    #
     # `code` runs for every change except Markdown that no build or test reads: lint and knip cover
     # every workspace. `docs` runs for any Markdown change, so that `Check` still checks its links. `desktop` lists what it skips, not what it reads: the other apps, which the
     # Electron build does not read. `api` also reads the renderer: the Worker bundles its preview
@@ -52,11 +47,13 @@ jobs:
       api: ${{ steps.lanes.outputs.api }}
       api_tests: ${{ steps.lanes.outputs.api_tests }}
       remote: ${{ steps.lanes.outputs.remote }}
+      team_api: ${{ steps.lanes.outputs.team_api }}
       storybook: ${{ steps.lanes.outputs.storybook }}
       schema: ${{ steps.lanes.outputs.schema }}
       surfaces: ${{ steps.lanes.outputs.surfaces }}
       mobile_charts: ${{ steps.lanes.outputs.mobile_charts }}
       mobile_ota: ${{ steps.lanes.outputs.mobile_ota }}
+      mobile_native: ${{ steps.lanes.outputs.mobile_native }}
       ci_runner: ${{ env.CI_RUNNER }}
       overflow_runner: ${{ steps.overflow.outputs.runner || env.CI_RUNNER }}
     steps:
@@ -127,16 +124,18 @@ jobs:
             echo "docs=false" >> "$GITHUB_OUTPUT"
           fi
           lane_unless desktop '^(apps/(auth-api|landing|web|browser-extension|obsidian-plugin|mobile|mobile-updates|site-router|status)|docker|remote)/'
-          lane_only browser '^(src/backend/(browser[^/]*(/|$)|agent/browser[^/]*(/|$)|agent/(advertised-json-schema|prompts)\.ts$|password-vault|process-launch|(atomic-json-file|attachment-effects|cli|coalesced-passes|disk-restore|effect-boundary|file-errors|model-text-limit|pi-mcp-names|pinch-zoom|protocol|provider-client-effects|provider-process-group|user-browsing-log|versioned-json-store|windows-file-block|windows-process-tree|with-timeout)\.ts$)|src/main/(browser|bitwarden)|packages/(contracts|logging)/|packages/i18n/src/[^/]+$|scripts/(browser-(smoke|secret-smoke|snapshot-text)|bitwarden-browser-smoke|electron-spawn-env))'
+          lane_only browser '^(src/backend/(browser[^/]*(/|$)|agent/browser[^/]*(/|$)|agent/(advertised-json-schema|prompts)\.ts$|password-vault|process-launch|(atomic-json-file|attachment-effects|cli|coalesced-passes|disk-restore|effect-boundary|file-errors|model-text-limit|pi-mcp-names|pinch-zoom|private-session-pool|protocol|provider-client-effects|provider-process-group|user-browsing-log|versioned-json-store|windows-file-block|windows-process-tree|with-timeout)\.ts$)|src/main/(browser|bitwarden)|packages/(contracts|logging)/|packages/i18n/src/[^/]+$|scripts/(browser-(hidden-code-field|late-draw|page-part-proxy|picker-fields|secret-smoke|site-data|smoke|snapshot-text)|bitwarden-browser-smoke|electron-(spawn-env|with-deadline)))'
           lane api '^(apps/(auth-api|landing|web|site-router)|src/renderer|resources|marketplace)/|^scripts/(cloudflare-|auth-api-objects-worker\.ts$|deploy-auth-api\.ts$)|^(apps/mobile/)?CHANGELOG\.md$'
-          lane_only api_tests '^(apps/(auth-api|landing|web|site-router)/|packages/(contracts|logging|team-client|telemetry|user-errors)/|packages/i18n/src/[^/]+$|packages/ui/src/features/mobile-app/|src/main/(central-auth-|company-sign-in-browser|loopback-callback-server|listen-loopback)|src/backend/(effect-boundary|file-errors|tls-certificate-errors)\.ts$|scripts/(cloudflare-|auth-api-|account-deletion-e2e\.ts$)|(apps/mobile/)?CHANGELOG\.md$)'
+          lane_only api_tests '^(apps/(auth-api|landing|web|site-router)/|packages/(contracts|logging|team-client|telemetry|user-errors)/|packages/i18n/src/[^/]+$|packages/ui/src/features/mobile-app/|src/main/(central-auth-|company-sign-in-browser|loopback-callback-server|listen-loopback)|src/backend/(effect-boundary|file-errors|tls-certificate-errors)\.ts$|scripts/(cloudflare-|auth-api-|(account-deletion-e2e|local-d1-snapshot|local-worker-storage)\.ts$)|(apps/mobile/)?CHANGELOG\.md$)'
           lane_only provider '^(src/backend/|src/main/custom-agent-store\.ts$|packages/(brand|contracts|logging|team-client|telemetry|user-errors)/|packages/i18n/src/([^/]+$|messages/en/)|resources/plugin-catalog/|scripts/(provider-|complete-lines\.ts$))'
+          lane_only team_api '^(src/(backend|main|preload)/|src/renderer/src/(features/(conversation/(stores/|voice-)|speech/|web-client/web-host-compatibility\.ts$)|send-shortcut-preference\.ts$)|apps/browser-extension/src/|packages/ui/(package\.json$|src/([^/]+|features/conversation/send-shortcut\.ts)$)|packages/(brand|contracts|logging|team-client|telemetry|user-errors|whatsapp)/|packages/i18n/src/([^/]+$|messages/en/)|resources/plugin-catalog/|scripts/(provider-fakes/|team-|remote-server-sync-|(channel-chrome-tabs-e2e|complete-lines|file-change-approval-target-e2e|gemini-live-transcript-settle-e2e|instance-transfer-e2e-fixture)\.ts$)|tsconfig[^/]*\.json$|package\.json$)'
           lane_only remote '^(remote/|packages/(contracts|logging|team-client|user-errors)/|packages/i18n/src/[^/]+$|scripts/(signal-security-e2e|team-relay-desktop-e2e)\.ts$)'
           lane_only storybook '^(\.storybook/|package\.json$)|\.stories\.tsx?$'
-          lane_only schema '^(src/backend/(migrations/|released-schemas/|openbot-database-schema)|scripts/released-schema-fixtures\.ts$)'
+          lane_only schema '^(src/backend/(migrations/|released-schemas/|openbot-database-schema)|packages/i18n/(package\.json$|src/[^/]+$)|scripts/(released-schema-fixtures|release-module-files)\.ts$)'
           lane surfaces '^(apps/(browser-extension|obsidian-plugin|mobile|mobile-updates|site-router|status)|remote|scripts)/'
           lane_only mobile_charts '^(packages/charts/|packages/contracts/src/|apps/mobile/src/shared/components/chart-view|src/renderer/src/preview/mock-dashboard|scripts/(mobile-chart-view-e2e|build-mobile-chart-view)\.ts$)'
           lane_only mobile_ota '^(apps/mobile-updates/|apps/mobile/((app\.json|app\.config\.js|fingerprint\.config\.js|CHANGELOG\.md|package\.json)$|plugins/)|apps/auth-api/src/(lib/|server/mobile-features)|packages/contracts/src/(app-language|mobile-features|release-version|runtime-values)\.ts$|packages/logging/|packages/i18n/src/[^/]+$|packages/ui/src/features/mobile-app/|scripts/(mobile-(ota|release)|check-release-notes|discord-|prepare-release|publish-mobile-release|release-notes)|(.+/)?\.gitignore$)'
+          lane_only mobile_native '^(apps/mobile/(app\.json|app\.config\.js|eas\.json|package\.json|fingerprint\.config\.js|\.gitignore|modules/|plugins/|targets/|certs/|assets/|src/features/share/extension/)|packages/contracts/src/app-logo-color\.ts$|scripts/mobile-share-sender\.ts$)'
           cat "$GITHUB_OUTPUT"
 
       - name: Choose the runner of the overflow lanes
@@ -176,18 +175,25 @@ jobs:
 
       - name: Find jobs that already passed
         id: passed
-        if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.user.login != 'dependabot[bot]'
+        if: (github.event_name == 'push' && github.ref == 'refs/heads/main') || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.user.login != 'dependabot[bot]')
         continue-on-error: true
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
           REPOSITORY: ${{ github.repository }}
           REF: ${{ github.ref }}
+          EVENT_NAME: ${{ github.event_name }}
           LANES: ${{ toJSON(steps.lanes.outputs) }}
         run: |
-          flags="$(jq -r '[.code, .docs, .desktop, .browser, .provider, .api, .api_tests, .remote, .storybook, .schema, .surfaces, .mobile_charts, .mobile_ota] | join(",")' <<<"$LANES")"
-          tree="$(git rev-parse 'HEAD^2^{tree}')"
-          declare -A lane=([check]=tree [lint]=code [released-schemas]=schema [browser]=browser [tests-desktop]=code [signal-e2e]=remote [team-api-routes-e2e]=code [reverse-actions-e2e]=code [provider-fakes-e2e]=provider [surfaces]=code [mobile-runtime]=code [api]=code [api-deployments]=api_tests [storybook]=storybook)
+          if [ "$EVENT_NAME" = push ]; then
+            tags="$(git ls-remote --tags origin 'v*' | sha256sum | cut -c1-20)"
+            flags="main,$(date -u +%F),$tags"
+            declare -A lane=([released-schemas]=schema [browser]=browser [signal-e2e]=remote)
+          else
+            flags="$(jq -r '[.code, .docs, .desktop, .browser, .provider, .api, .api_tests, .remote, .storybook, .schema, .surfaces, .mobile_charts, .mobile_ota] | join(",")' <<<"$LANES")"
+            tree="$(git rev-parse 'HEAD^2^{tree}')"
+            declare -A lane=([check]=tree [lint]=code [released-schemas]=schema [browser]=browser [tests-desktop]=code [signal-e2e]=remote [team-api-routes-e2e]=team_api [reverse-actions-e2e]=team_api [provider-fakes-e2e]=provider [surfaces]=code [mobile-runtime]=code [api]=code [api-deployments]=api_tests [storybook]=storybook)
+          fi
           declare -A shards=([check]=1 [lint]=1 [released-schemas]=1 [browser]=1 [tests-desktop]=1 [signal-e2e]=1 [team-api-routes-e2e]=1 [reverse-actions-e2e]=1 [provider-fakes-e2e]=1 [surfaces]=1 [mobile-runtime]=1 [api]=1 [api-deployments]=1 [storybook]=1)
           keys='{}'
           passed='[]'
@@ -325,6 +331,8 @@ jobs:
     steps:
       - name: Check out repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 2
 
       - name: Set up Bun
         uses: ./.github/actions/setup-bun
@@ -332,7 +340,14 @@ jobs:
           install: ignore-scripts
 
       - name: Lint
-        run: bun run lint
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+        run: |
+          if [ "$EVENT_NAME" = pull_request ]; then
+            bun scripts/lint-pull-request.ts
+          else
+            bun run lint
+          fi
 
       - name: Remember that this job passed
         if: success() && github.event_name == 'pull_request' && needs.detect.outputs.pass_keys != ''
@@ -361,7 +376,7 @@ jobs:
           bun scripts/released-schema-fixtures.ts --check
 
       - name: Remember that this job passed
-        if: success() && github.event_name == 'pull_request' && needs.detect.outputs.pass_keys != ''
+        if: success() && needs.detect.outputs.pass_keys != ''
         uses: ./.github/actions/ci-pass
         with:
           key: ${{ fromJSON(needs.detect.outputs.pass_keys)['released-schemas'] }}-1
@@ -397,7 +412,7 @@ jobs:
         run: bun run test:browser --jobs=4 --skip-slow-script-page
 
       - name: Remember that this job passed
-        if: success() && github.event_name == 'pull_request' && needs.detect.outputs.pass_keys != ''
+        if: success() && needs.detect.outputs.pass_keys != ''
         uses: ./.github/actions/ci-pass
         with:
           key: ${{ fromJSON(needs.detect.outputs.pass_keys)['browser'] }}-${{ matrix.shard || 1 }}
@@ -471,7 +486,7 @@ jobs:
           if-no-files-found: ignore
 
       - name: Remember that this job passed
-        if: success() && github.event_name == 'pull_request' && needs.detect.outputs.pass_keys != ''
+        if: success() && needs.detect.outputs.pass_keys != ''
         uses: ./.github/actions/ci-pass
         with:
           key: ${{ fromJSON(needs.detect.outputs.pass_keys)['signal-e2e'] }}-${{ matrix.shard || 1 }}
@@ -482,7 +497,7 @@ jobs:
     # display or external service.
     name: Team API routes E2E
     needs: detect
-    if: ${{ (needs.detect.outputs.desktop == 'true') && !contains(fromJSON(needs.detect.outputs.passed || '[]'), 'team-api-routes-e2e') }}
+    if: ${{ (needs.detect.outputs.team_api == 'true') && !contains(fromJSON(needs.detect.outputs.passed || '[]'), 'team-api-routes-e2e') }}
     runs-on: ${{ needs.detect.outputs.ci_runner || 'ubuntu-latest' }}
     timeout-minutes: 15
     steps:
@@ -524,7 +539,7 @@ jobs:
   reverse-actions-e2e:
     name: Team API and reverse actions E2E
     needs: detect
-    if: ${{ (needs.detect.outputs.desktop == 'true') && !contains(fromJSON(needs.detect.outputs.passed || '[]'), 'reverse-actions-e2e') }}
+    if: ${{ (needs.detect.outputs.team_api == 'true') && !contains(fromJSON(needs.detect.outputs.passed || '[]'), 'reverse-actions-e2e') }}
     runs-on: ${{ needs.detect.outputs.overflow_runner || 'ubuntu-latest' }}
     timeout-minutes: 15
     strategy:
@@ -772,7 +787,7 @@ jobs:
     # refuses such a commit in any case. See apps/mobile/README.md#over-the-air-updates.
     name: Mobile runtime version
     needs: detect
-    if: ${{ (github.event_name == 'pull_request' && needs.detect.outputs.surfaces == 'true') && !contains(fromJSON(needs.detect.outputs.passed || '[]'), 'mobile-runtime') }}
+    if: ${{ (github.event_name == 'pull_request' && needs.detect.outputs.mobile_native == 'true') && !contains(fromJSON(needs.detect.outputs.passed || '[]'), 'mobile-runtime') }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -782,26 +797,12 @@ jobs:
           # The merge commit and the base branch commit, its first parent.
           fetch-depth: 2
 
-      # Most pull requests change no file that the native build reads. They need no comparison.
-      - name: Find changes that can reach the native build
-        id: inputs
-        shell: bash
-        run: |
-          if git diff --name-only --no-renames HEAD^1 HEAD | grep -Eq '^(apps/mobile/(app\.json|app\.config\.js|eas\.json|package\.json|fingerprint\.config\.js|\.gitignore|modules/|plugins/|certs/|assets/|src/features/share/extension/)|patches/|bun\.lock$|scripts/mobile-share-sender\.ts$)'; then
-            echo "changed=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "changed=false" >> "$GITHUB_OUTPUT"
-            echo "Mobile runtime: no change. No file that the native build reads changed." >> "$GITHUB_STEP_SUMMARY"
-          fi
-
       - name: Set up Bun
-        if: steps.inputs.outputs.changed == 'true'
         uses: ./.github/actions/setup-bun
         with:
           install: ignore-scripts
 
       - name: Install the base commit
-        if: steps.inputs.outputs.changed == 'true'
         shell: bash
         run: |
           git worktree add --detach "$RUNNER_TEMP/base" HEAD^1
@@ -809,7 +810,6 @@ jobs:
           bun install --frozen-lockfile --ignore-scripts
 
       - name: Compare the runtime versions
-        if: steps.inputs.outputs.changed == 'true'
         run: bun scripts/mobile-ota.ts compare-runtime --base-dir "$RUNNER_TEMP/base"
 
       - name: Remember that this job passed
@@ -994,12 +994,12 @@ jobs:
 
   deploy-production:
     name: Deploy Cloudflare production
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    if: ${{ !cancelled() && needs.detect.result == 'success' && !contains(needs.*.result, 'failure') && !contains(needs.*.result, 'cancelled') && github.event_name == 'push' && github.ref == 'refs/heads/main' }}
     # `surfaces` gates the deploy even though the Worker it ships lives in
     # `apps/auth-api`, which `api` already covers: mobile, the site router, the
     # team client and the remote stack all consume the account API, so a red
     # Surfaces is the signal that this deploy is the thing about to break them.
-    needs: [check, lint, browser, tests-desktop, signal-e2e, team-api-routes-e2e, reverse-actions-e2e, provider-fakes-e2e, api, api-deployments, storybook, surfaces]
+    needs: [detect, check, lint, browser, tests-desktop, signal-e2e, team-api-routes-e2e, reverse-actions-e2e, provider-fakes-e2e, api, api-deployments, storybook, surfaces]
     runs-on: ubuntu-latest
     timeout-minutes: 25
     environment: cloudflare-production

@@ -467,6 +467,7 @@ export const messages = {
   "mobile.server.route.storage": "存储空间",
   "mobile.server.route.storageFiles": "所有文件",
   "mobile.server.storage.group.workspaces": "助手的工作区",
+  "mobile.server.storage.group.shared": "共享文件夹",
   "mobile.server.storage.group.files": "聊天文件",
   "mobile.server.storage.group.chats": "聊天记录",
   "mobile.server.storage.group.downloads": "下载内容",
@@ -1141,6 +1142,8 @@ export const messages = {
     "OpenBot 会在 {number} 上退出 WhatsApp。如果 OpenBot 之前处于关闭状态，还需在 WhatsApp >“已关联的设备”中移除该设备。",
   "mobile.server.connectors.whatsapp.disconnectEffect": "其他人将无法再通过 {number} 联系你的助手。",
   "mobile.server.connectors.whatsapp.removeEffectKept": "对话和 WhatsApp 调度助手会保留在 OpenBot 中。",
+  "mobile.server.connectors.whatsapp.removeEffectKeptLast":
+    "对话和 WhatsApp 调度助手会保留在 OpenBot 中。如果不再需要该智能体，可以将其删除。",
   "mobile.server.connectors.whatsapp.removeEffectDeleted":
     "这是最后一个号码，因此 WhatsApp 调度助手及其对话将从 OpenBot 中删除。",
   "mobile.server.connectors.whatsapp.keep": "保持关联",

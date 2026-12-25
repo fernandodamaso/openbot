@@ -79,7 +79,7 @@ export function ServerProviderSignInScreen() {
   const providers = useServerProviders(serverId, {
     watchStatus: signIn !== null && signIn.kind !== "relay" && method !== "account-code",
   });
-  const { available, admin, status, rows, applyStatus, refreshStatus } = providers;
+  const { available, admin, status, offProviders, rows, applyStatus, refreshStatus } = providers;
   const refreshAccounts = useRefreshProviderAccounts(serverId);
   const retry = useRelayStatusRetry();
   const row = rows.find((candidate) => candidate.id === provider);
@@ -355,7 +355,8 @@ export function ServerProviderSignInScreen() {
   }
 
   const started = useRef(false);
-  const ready = Boolean(admin && row && status.data);
+  const offKnown = !admin?.providerUse || offProviders.isFetched;
+  const ready = Boolean(admin && row && status.data && offKnown);
   useEffect(() => {
     if (!ready || started.current) return;
     started.current = true;
@@ -364,7 +365,7 @@ export function ServerProviderSignInScreen() {
 
   if (!available)
     return <ServerUnavailablePage serverId={serverId} permits={(checks) => checks.canManageProviders(serverId)} />;
-  if (!admin || !provider || !method || !row || !status.data)
+  if (!admin || !provider || !method || !row || !status.data || !offKnown)
     return (
       <SettingsContent>
         {provider && method && status.isError ? (

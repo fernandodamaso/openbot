@@ -1,5 +1,29 @@
 [
   {
+    "version": "0.96.3",
+    "date": "2026-12-24",
+    "notices": [
+      "Yeni sunucu özelliklerini ve düzeltmelerini kullanmak için katıldığınız sunucuyu 0.96.3 sürümüne güncelleyin."
+    ],
+    "groups": [
+      {
+        "type": "changed",
+        "items": [
+          "Bir ajanın yanıta eklediği dosyalar artık metnin altında görünür. Önceden metnin üstünde görünüyordu."
+        ]
+      },
+      {
+        "type": "fixed",
+        "items": [
+          "Sohbetlerdeki resimler, ajan resimleri ve sunucu logoları OpenBot başladıktan sonra yeniden görünür. Önceden pencere yeniden yüklenene kadar görünmeyebiliyordu.",
+          "Bir Claude ajanı işini bitirdiği anda gönderdiğiniz mesaj artık yanıt alır. Önceden teslim edildi olarak görünüp yanıtsız kalabiliyordu.",
+          "Ajanlar, çok sayıda takvim bulunan bir Mac’te Apple Takvim’i yeniden okuyabilir. macOS, OpenBot’un takvimlerinizi kullanıp kullanamayacağını bir kez sorar: tam erişime izin verin.",
+          "Ajanlar web sitelerindeki tarih, saat ve renk alanlarına doğru değeri girer. Önceden bir ajan yanlış tarih girip devam edebiliyordu."
+        ]
+      }
+    ]
+  },
+  {
     "version": "0.96.2",
     "date": "2026-12-24",
     "notices": [

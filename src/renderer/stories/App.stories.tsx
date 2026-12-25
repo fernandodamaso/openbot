@@ -367,7 +367,7 @@ const firstRun: MockOpenBotOptions = {
     {
       provider: "opencode",
       id: OPENCODE_DEFAULT_FREE_MODEL,
-      name: "Beam",
+      name: "DeepSeek V4.1 Flash Free",
       description: "",
       defaultReasoningEffort: "medium",
       supportedReasoningEfforts: ["medium"],

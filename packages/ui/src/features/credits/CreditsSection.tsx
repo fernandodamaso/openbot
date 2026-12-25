@@ -15,7 +15,6 @@ import {
   ItemGroup,
   ItemMedia,
   ItemTitle,
-  ServerPlushLogo,
   SettingsSection,
   Text,
 } from "@openbot/ui";
@@ -23,12 +22,13 @@ import type { JSX } from "@solidjs/web";
 import { createSignal, For, Show } from "solid-js";
 import { useText } from "../../text";
 import { CreditIcon } from "./CreditIcon";
-import { CREDIT_ROLE_LABEL } from "./CreditTargetSelect";
-import { type CreditsStore, creditMoveDirection } from "./credits-store";
+import { CREDIT_ROLE_LABEL, CreditServerLogo } from "./CreditTargetSelect";
+import { type CreditServerPictures, type CreditsStore, creditMoveDirection } from "./credits-store";
 import { MoveCreditsDialog } from "./MoveCreditsDialog";
 
 export interface CreditsSectionProps {
   store: CreditsStore;
+  serverPictures?: CreditServerPictures | undefined;
   onBuy: (serverId: string | null) => void;
 }
 
@@ -81,6 +81,7 @@ function MoveCreditsButton(props: {
 function ServerCreditsRow(props: {
   server: CreditServerWallet;
   store: CreditsStore;
+  pictures: CreditServerPictures | undefined;
   onBuy: (serverId: string) => void;
   onMove: (request: MoveRequest) => void;
 }) {
@@ -88,7 +89,11 @@ function ServerCreditsRow(props: {
   return (
     <Item class="billing-server credits-section-row" role="listitem">
       <ItemMedia>
-        <ServerPlushLogo class="billing-server-logo" seed={props.server.serverId} />
+        <CreditServerLogo
+          class="billing-server-logo"
+          serverId={props.server.serverId}
+          picture={props.pictures?.(props.server.serverId)}
+        />
       </ItemMedia>
       <ItemContent>
         <ItemTitle>{props.server.name}</ItemTitle>
@@ -184,6 +189,7 @@ export function CreditsSection(props: CreditsSectionProps): JSX.Element {
                     <ServerCreditsRow
                       server={server()}
                       store={props.store}
+                      pictures={props.serverPictures}
                       onBuy={(serverId) => props.onBuy(serverId)}
                       onMove={setMoving}
                     />
@@ -197,6 +203,7 @@ export function CreditsSection(props: CreditsSectionProps): JSX.Element {
                   store={props.store}
                   server={request().server}
                   direction={request().direction}
+                  serverPictures={props.serverPictures}
                   onClose={() => setMoving(null)}
                 />
               )}

@@ -18,6 +18,7 @@ import { createVerticalDragScroll } from "../../components/createDragScroll";
 import { createScrollFades } from "../../components/createScrollFades";
 import { createVerticalDragPreview } from "../../components/createVerticalDragPreview";
 import { useText } from "../../text";
+import { cx } from "../../utils";
 import { type ServerActionCallbacks, ServerActionItems, serverMuteDescription } from "./ServerActionItems";
 import { ServerPlanCount, serverPlanDaysLeft, serverPlanStatusLabels } from "./ServerPlanEnd";
 
@@ -667,7 +668,10 @@ function ServerRailButton(
   );
 }
 
-export function ServerMark(props: { server: Pick<ServerSummary, "id" | "logoUrl" | "appearance"> }) {
+export function ServerMark(props: {
+  server: Pick<ServerSummary, "id" | "logoUrl" | "appearance">;
+  class?: string | undefined;
+}) {
   const [failed, setFailed] = createSignal(false);
   createEffect(
     () => props.server.logoUrl,
@@ -678,9 +682,17 @@ export function ServerMark(props: { server: Pick<ServerSummary, "id" | "logoUrl"
   return (
     <Show
       when={!failed() ? props.server.logoUrl : null}
-      fallback={<ServerPlushLogo seed={props.server.id} appearance={props.server.appearance} />}
+      fallback={<ServerPlushLogo class={props.class} seed={props.server.id} appearance={props.server.appearance} />}
     >
-      {(url) => <img class="server-rail-logo" src={url()} alt="" draggable={false} onError={() => setFailed(true)} />}
+      {(url) => (
+        <img
+          class={props.class ? cx("ui-server-plush-logo", "server-uploaded-logo", props.class) : "server-rail-logo"}
+          src={url()}
+          alt=""
+          draggable={false}
+          onError={() => setFailed(true)}
+        />
+      )}
     </Show>
   );
 }

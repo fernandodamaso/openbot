@@ -10,6 +10,7 @@ export const messages = {
   "status.agent.mcpConsentAllowOnceDetail": "{name} için bu isteğe izin ver.",
   "status.agent.mcpConsentAllowAlways": "Her zaman izin ver",
   "status.agent.mcpConsentAllowAlwaysDetail": "Gelecekteki {name} istekleri için bu erişimi hatırla.",
+  "status.agent.mcpConsentAllowAlwaysToolDetail": "Bu araç için bir daha sorma. Diğer {name} araçları yine sorabilir.",
   "status.agent.mcpConsentDecline": "İzin verme",
   "status.agent.mcpConsentDeclineDetail": "Erişim engelli kalır.",
   "status.agent.claudeWriteOutside":

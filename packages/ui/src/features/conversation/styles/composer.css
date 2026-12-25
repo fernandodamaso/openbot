@@ -1313,3 +1313,29 @@
 .composer[data-rows-resizing] > .composer-input-label {
   align-self: start;
 }
+
+.agent-thread-model {
+  min-width: 0;
+}
+
+.agent-thread-model .provider-model-trigger {
+  max-width: 220px;
+  border-color: transparent;
+  background: transparent;
+  box-shadow: none;
+  color: var(--openbot-text-secondary);
+}
+
+.agent-thread-model .provider-model-trigger:is(:hover, [aria-expanded="true"]):not(:disabled) {
+  border-color: transparent;
+  background: var(--openbot-border);
+  color: var(--openbot-text-primary);
+}
+
+.agent-thread-model .provider-model-trigger :is(.provider-model-trigger-name, .provider-model-trigger-effort) {
+  font-size: var(--openbot-text-sm);
+}
+
+.composer[data-compact] .agent-thread-model :is(.provider-model-trigger-name, .provider-model-trigger-effort) {
+  display: none;
+}

@@ -96,6 +96,8 @@ export const messages = {
     "{name} : l’historique des exécutions de la routine « {routine} » n’est pas importé.",
   "error.import.transferSharedSkillsSkipped":
     "Impossible de lire les compétences partagées, elles ne sont donc pas dans le fichier.",
+  "error.import.transferThreadModelMissing":
+    "{name} : le modèle « {model} » du fil « {thread} » n’est pas encore disponible ici. Le fil utilise le modèle de l’agent.",
   "error.import.transferSharedSkillsNotAdded":
     "Les compétences partagées du fichier n’ont pas pu être ajoutées à ce serveur.",
   "error.import.transferMemberPreferencesSkipped": {

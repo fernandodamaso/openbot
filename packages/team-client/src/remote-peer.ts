@@ -2244,7 +2244,7 @@ export function createRemoteTeamPeer(
             status,
             body: sideRoute
               ? yield* peerDecode(() =>
-                  withWireSideRouteExtensions(
+                  withWireBlockExtensions(
                     state,
                     sideRoute.response(pending.path, status, body, {
                       historyExtent: true,
@@ -2269,6 +2269,7 @@ export function createRemoteTeamPeer(
                       providerAccountUsage: "receive",
                       routineResultsWhatsApp: true,
                       storageWorkflowFiles: true,
+                      storageShared: true,
                     }),
                     body,
                   ),
@@ -3500,19 +3501,6 @@ function withWireBlockExtensions<T>(state: PeerState, decoded: T, wire: unknown)
     addPromptCloseReasons(decoded, wire);
     addPromptAnsweringAgents(decoded, wire);
     addRecipientThreads(decoded, wire);
-  }
-  return withWireAttachmentDimensions(decoded, wire);
-}
-
-function withWireSideRouteExtensions<T>(state: PeerState, decoded: T, wire: unknown): T {
-  if (sendsBlockExtensions(state)) {
-    addPromptQuestionDetails(decoded, wire);
-    addPromptCloseReasons(decoded, wire);
-    addPromptAnsweringAgents(decoded, wire);
-    addRecipientThreads(decoded, wire);
-    addUiBlockAdminActions(decoded, wire);
-    addUiBlockArchiveThreads(decoded, wire);
-    addReplySteps(decoded, wire);
   }
   return withWireAttachmentDimensions(decoded, wire);
 }

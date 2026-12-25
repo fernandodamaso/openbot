@@ -112,6 +112,7 @@ export const messages = {
     "Vorgeschlagene Nachricht: {text}. Drücke Tab, um sie zu verwenden, oder Esc, um sie zu entfernen.",
   "composer.add.label": "Zur Anweisung hinzufügen",
   "composer.add.files": "Dateien anhängen",
+  "composer.add.tooltip": "Dateien anhängen und mehr",
   "composer.add.teach": "Aufgabe beibringen",
   "composer.add.skill": "Fähigkeit verwenden",
   "composer.upload.cancel": "Upload abbrechen",

@@ -87,6 +87,7 @@ export const messages = {
   "onboarding.toast.connecting": "{provider}에 연결하는 중이에요. 브라우저 창이 열리면 로그인을 마쳐 주세요.",
   "onboarding.progress": "온보딩 {total}단계 중 {step}단계",
   "onboarding.choice.startFreeInstead": "대신 무료로 시작",
+  "onboarding.choice.join": "초대를 받았나요? 서버 참여",
   "onboarding.existing.title": "다시 오신 것을 환영합니다.",
   "onboarding.existing.description": "계정에서 이미 OpenBot을 사용 중입니다. 서버를 열어 여기서 계속하세요.",
   "onboarding.existing.open": "{name} 열기",

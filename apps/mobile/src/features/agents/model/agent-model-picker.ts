@@ -56,6 +56,16 @@ export function withAccountModels(
   ];
 }
 
+export function currentProviderFirst(
+  options: readonly AgentModelOption[],
+  provider: AgentProviderId,
+): AgentModelOption[] {
+  return [
+    ...options.filter((option) => option.provider === provider),
+    ...options.filter((option) => option.provider !== provider),
+  ];
+}
+
 export function poolAccountModels(
   host: HostProviderAccounts | null,
   provider: AgentProviderId,

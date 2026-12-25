@@ -85,6 +85,9 @@ export const messages = {
     "压缩此对话超时，因此 OpenBot 已停止它。对话没有变化。等待中的消息现在会发送给智能体。",
   "error.backend.providerModelAtCapacity":
     "该模型已满载。提供方会在几分钟后重试。要立即继续，请停止本轮并选择其他模型。",
+  "error.backend.providerModelRerouted": "OpenAI 使用 {toModel} 而不是 {fromModel} 进行了回复。你的助手设置没有改变。",
+  "error.backend.providerModelReroutedCyber":
+    "OpenAI 将该账号标记为可能存在高风险网络安全活动，因此使用 {toModel} 而不是 {fromModel} 进行了回复。要再次使用所选模型，请在 OpenAI 验证该账号。",
   "error.backend.providerRetrying":
     "提供方已 {attempts} 次未能完成这个请求，正在重试。如果智能体没有继续，请停止本轮。",
   "error.backend.providerRetryingNetwork":
@@ -562,6 +565,9 @@ export const messages = {
   "error.backend.browserInputProtected": "认证期间，浏览器输入受到保护。",
   "error.backend.browserScreenshotViewportCut":
     "截图无法显示完整的模拟视口，因为浏览器视图在截取时改变了大小。重新截图。",
+  "error.backend.browserTypingValueRefused": "该字段未接受此文本，其值保持不变。请使用格式 {format}。",
+  "error.backend.browserTypingReadOnly": "该字段为只读，其值保持不变。",
+  "error.backend.browserTypingValueChanged": "输入后，页面更改了该值。继续之前，请读取该字段的值。",
   "error.backend.mcpServerHttpCredentials": "该服务器返回了 {status}。请检查 API 密钥或其他凭据。",
   "error.backend.mcpServerHttpUrl": "该服务器返回了 {status}。请检查 URL。链接可能有误、已过期或已被删除。",
   "error.backend.mcpServerTemporaryFailure": "{host} 当前出现问题。请几分钟后再试。",

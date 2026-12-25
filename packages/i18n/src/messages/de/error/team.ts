@@ -87,6 +87,7 @@ export const messages = {
     "Prüfskripte für Routinen werden von dieser Verbindung nicht unterstützt.",
   "error.team.routineEndTimesUnsupported": "Endzeiten für Routinen werden von dieser Verbindung nicht unterstützt.",
   "error.team.routineModelsUnsupported": "Modelle für Routinen werden von dieser Verbindung nicht unterstützt.",
+  "error.team.threadModelsUnsupported": "Modelle für Threads werden von dieser Verbindung nicht unterstützt.",
   "error.team.historyDeleteUnsupported": "Diese Verbindung unterstützt das Löschen des Verlaufs nicht.",
   "error.team.channelTaskCancelUnsupported": "Diese Verbindung unterstützt das Abbrechen von Kanalaufgaben nicht.",
   "error.team.membersCannotDeleteChannels": "Mitglieder können keine Kanäle löschen.",

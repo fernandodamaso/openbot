@@ -102,6 +102,7 @@ export interface WhatsAppIntegrationPanelProps extends IntegrationPageSlots, Mes
   hostName?: string | undefined;
   connections: MessagingConnection[];
   accounts: WhatsAppAccount[];
+  keepsOrchestrator?: boolean | undefined;
   busy: boolean;
   models?: WhatsAppOrchestratorModels | undefined;
   link: WhatsAppLinkState;
@@ -166,6 +167,11 @@ const WHATSAPP_TEXT = {
 const WHATSAPP_HOST_TEXT = {
   ...WHATSAPP_TEXT,
   description: "connector.whatsapp.descriptionHost",
+} as const satisfies ChannelText;
+
+const WHATSAPP_LAST_NUMBER_TEXT = {
+  ...WHATSAPP_TEXT,
+  removeEffectKept: "connector.whatsapp.removeEffectKeptLast",
 } as const satisfies ChannelText;
 
 const STATE_HELP: Partial<Record<MessagingConnection["state"], AppTextKey>> = {
@@ -286,7 +292,9 @@ export function WhatsAppIntegrationPanel(props: WhatsAppIntegrationPanelProps) {
     t(
       orchestrator() === null
         ? "connector.whatsapp.disconnectAllSummary"
-        : "connector.whatsapp.disconnectAllSummaryOrchestrator",
+        : props.keepsOrchestrator
+          ? "connector.whatsapp.disconnectAllSummaryKept"
+          : "connector.whatsapp.disconnectAllSummaryOrchestrator",
     );
   const note = (connection: MessagingConnection) => {
     if (connection.retryAt)
@@ -307,6 +315,7 @@ export function WhatsAppIntegrationPanel(props: WhatsAppIntegrationPanelProps) {
     const connection = disconnecting();
     return connection ? numberName(connection) : "";
   };
+  const disconnectsOrchestrator = () => props.connections.length === 1 && orchestrator() !== null;
   const openDialog = (start: DialogStart) => {
     setDialogStart(start);
     setDialogOpen(true);
@@ -528,13 +537,13 @@ export function WhatsAppIntegrationPanel(props: WhatsAppIntegrationPanelProps) {
         onClose={() => setAddingGroup(null)}
       />
       <ChannelDisconnectDialog
-        text={WHATSAPP_TEXT}
+        text={disconnectsOrchestrator() ? WHATSAPP_LAST_NUMBER_TEXT : WHATSAPP_TEXT}
         logo={<WhatsAppTile />}
         connection={disconnecting()}
         title={t("connector.whatsapp.disconnectTitle", { number: disconnectingName() })}
         description={t("connector.whatsapp.disconnectDescription", { number: disconnectingName() })}
         effect={t("connector.whatsapp.disconnectEffect", { number: disconnectingName() })}
-        deletesOrchestrator={props.connections.length === 1 && orchestrator() !== null}
+        deletesOrchestrator={!props.keepsOrchestrator && disconnectsOrchestrator()}
         onConfirm={(workspaceId) => {
           setDisconnecting(null);
           props.onDisconnectNumber(workspaceId);

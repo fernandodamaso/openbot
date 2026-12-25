@@ -110,6 +110,7 @@ export const messages = {
   "composer.suggestion.description": "提案されたメッセージ: {text}。Tab キーで使用、Esc キーで削除します。",
   "composer.add.label": "プロンプトに追加",
   "composer.add.files": "ファイルを添付",
+  "composer.add.tooltip": "ファイルの添付など",
   "composer.add.teach": "タスクを教える",
   "composer.add.skill": "スキルを使う",
   "composer.upload.cancel": "アップロードをキャンセル",

@@ -234,6 +234,7 @@ import { STUDIO_HISTORY_CODEC, STUDIO_HISTORY_ROUTE } from "./studio-history-v1"
 import { STUDIO_SHARE_CODEC, STUDIO_SHARE_ROUTE } from "./studio-share-v1";
 import { T3_CODE_CODECS } from "./t3-code-v1";
 import { THREAD_MESSAGE_SEARCH_CODECS } from "./thread-message-search-v1";
+import { THREAD_MODELS_CODECS } from "./thread-models-v1";
 import { USAGE_CREDITS_CODECS } from "./usage-credits-v1";
 import { USAGE_REFRESH_CODECS } from "./usage-refresh-v1";
 import { VAULT_IMPORT_CODECS } from "./vault-import-v1";
@@ -256,6 +257,7 @@ import { WHATSAPP_EVERY_MESSAGE_CODECS } from "./whatsapp-every-message-v1";
 import { WHATSAPP_FAILURE_NOTICES_CODECS } from "./whatsapp-failure-notices-v1";
 import { WHATSAPP_READ_ONLY_CODECS } from "./whatsapp-read-only-v1";
 import { WHATSAPP_STATUS_REACTIONS_CODECS } from "./whatsapp-status-reactions-v1";
+import { WHATSAPP_UNLINK_CODECS } from "./whatsapp-unlink-v1";
 import { WHATSAPP_WORKING_MESSAGE_CODECS } from "./whatsapp-working-message-v1";
 import { WORKFLOW_BUILDER_CODECS } from "./workflow-builder-v1";
 import { WORKFLOW_FOLDERS_CODECS } from "./workflow-folders-v1";
@@ -435,6 +437,7 @@ const CODECS: ReadonlyMap<string, OptionalRouteCodec> = new Map([
   ...ROUTINE_CHECK_SCRIPTS_CODECS,
   ...ROUTINE_END_TIMES_CODECS,
   ...ROUTINE_MODELS_CODECS,
+  ...THREAD_MODELS_CODECS,
   ...ROUTINE_PAUSE_REASONS_CODECS,
   ...ROUTINE_RESULTS_CODECS,
   ...WEBHOOK_TESTS_CODECS,
@@ -464,6 +467,7 @@ const CODECS: ReadonlyMap<string, OptionalRouteCodec> = new Map([
   ...CHAT_COLORS_CODECS,
   ...AGENT_VOICES_CODECS,
   ...WHATSAPP_CONNECTOR_CODECS,
+  ...WHATSAPP_UNLINK_CODECS,
   ...WHATSAPP_WORKING_MESSAGE_CODECS,
   ...MESSAGING_STATUS_CODECS,
   ...WHATSAPP_STATUS_REACTIONS_CODECS,

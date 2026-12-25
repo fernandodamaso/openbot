@@ -10,3 +10,7 @@ export function useNotificationTaps(
 export function installNotificationHandler(): void {}
 
 export function dismissChatNotifications(_chat: NotificationTarget): void {}
+
+export async function shownReplyNotifications(): Promise<NotificationTarget[]> {
+  return [];
+}

@@ -127,6 +127,10 @@ export function isNoResponseRequestedAnswer(text: string): boolean {
   return fillerPhrase(text) === NO_RESPONSE_REQUESTED;
 }
 
+export function isEmptyRunAnswer(text: string): boolean {
+  return isNoUpdateAnswer(text) || isNoResponseRequestedAnswer(text);
+}
+
 function visibleText(text: string): string {
   return text.replace(INVISIBLE_CHARACTERS, "").trim();
 }

@@ -91,6 +91,9 @@ export const messages = {
     "דחיסת הצ'אט הזה נמשכה יותר מדי זמן, ולכן OpenBot עצר אותה. הצ'אט לא השתנה. הודעות ממתינות נשלחות עכשיו לסוכן.",
   "error.backend.providerModelAtCapacity":
     "המודל בעומס מלא. הספק ינסה שוב בעוד כמה דקות. כדי להמשיך עכשיו, עצור את התור ובחר מודל אחר.",
+  "error.backend.providerModelRerouted": "OpenAI ענה עם {toModel} במקום {fromModel}. הגדרות הסוכן לא השתנו.",
+  "error.backend.providerModelReroutedCyber":
+    "OpenAI ענה עם {toModel} במקום {fromModel}, כי הוא סימן את החשבון הזה בשל פעילות סייבר אפשרית בסיכון גבוה. כדי להשתמש שוב במודל שנבחר, יש לאמת את החשבון ב-OpenAI.",
   "error.backend.providerRetrying":
     "הספק נכשל בבקשה הזו {attempts} פעמים ומנסה שוב. אם הסוכן אינו ממשיך, יש לעצור את התור.",
   "error.backend.providerRetryingNetwork":
@@ -608,6 +611,9 @@ export const messages = {
     "השדה מוסתר, ולכן לא הוקלד דבר. יש ללחוץ על הפקד שמציג אותו, למשל השורה או הכפתור סביבו, לצלם snapshot חדש ואז להקליד שוב.",
   "error.backend.browserTypingTargetNotFocusable":
     "השדה לא יכול לקבל מוקד כעת, ולכן לא הוקלד דבר. ייתכן שהוא מושבת או מאחורי חלון דו-שיח פתוח. יש לצלם snapshot חדש.",
+  "error.backend.browserTypingValueRefused": "השדה לא קיבל את הטקסט ושמר על ערכו. יש להשתמש בתבנית {format}.",
+  "error.backend.browserTypingReadOnly": "השדה הוא לקריאה בלבד ושמר על ערכו.",
+  "error.backend.browserTypingValueChanged": "הדף שינה את הערך לאחר שהוזן. יש לקרוא את ערך השדה לפני שממשיכים.",
   "error.backend.browserTargetNoMatch": "אין רכיב שמתאים ל-{target}. אם הרכיב מוסתר, יש ללחוץ קודם על הפקד שמציג אותו.",
   "error.backend.mcpServerHttpCredentials": "השרת ענה {status}. יש לבדוק את מפתח ה-API או פרטי גישה אחרים.",
   "error.backend.mcpServerHttpUrl": "השרת ענה {status}. יש לבדוק את ה-URL. ייתכן שהקישור שגוי, פג תוקפו או נמחק.",

@@ -87,6 +87,7 @@ export const messages = {
   "onboarding.toast.connecting": "מחבר את {provider}. אם נפתח חלון דפדפן, יש להשלים בו את ההתחברות.",
   "onboarding.progress": "שלב {step} מתוך {total} בהכנה",
   "onboarding.choice.startFreeInstead": "להתחיל בחינם במקום",
+  "onboarding.choice.join": "יש לך הזמנה? הצטרפות לשרת",
   "onboarding.existing.title": "ברוכים השבים.",
   "onboarding.existing.description": "בחשבון שלך כבר יש OpenBot. יש לפתוח שרת כדי להמשיך כאן.",
   "onboarding.existing.open": "פתיחת {name}",

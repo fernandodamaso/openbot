@@ -105,6 +105,7 @@ export const messages = {
   "composer.suggestion.description": "추천 메시지: {text}. Tab 키를 누르면 사용하고, Esc 키를 누르면 지워요.",
   "composer.add.label": "프롬프트에 추가",
   "composer.add.files": "파일 첨부",
+  "composer.add.tooltip": "파일 첨부 및 기타",
   "composer.add.teach": "작업 가르치기",
   "composer.add.skill": "스킬 사용",
   "composer.upload.cancel": "업로드 취소",

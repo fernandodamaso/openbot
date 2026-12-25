@@ -485,6 +485,7 @@ export type TeamApiAgentTasks = Pick<
   | "markTaskRead"
   | "branchTask"
   | "runQueuedMessageAsTask"
+  | "setTaskModel"
 >;
 
 export type TeamApiBrowserProfiles = BrowserProfileService;

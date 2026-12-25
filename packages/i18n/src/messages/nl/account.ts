@@ -104,6 +104,7 @@ export const messages = {
   "account.login.spamHint": "Geen code ontvangen? Kijk in je spammap of map met ongewenste e-mail.",
   "account.login.checkingDelivery": "Bezorging controleren…",
   "account.login.sendingCode": "Code versturen…",
+  "account.login.inviteCorner": "Uitnodigingscode",
   "account.login.localData": "Je chats en bestanden blijven op de computer waarop OpenBot draait.",
   "account.login.sendFailed": "Er ging iets mis bij het versturen van de code. Probeer het opnieuw.",
   "account.login.codeIncomplete": "Vul de volledige code van 8 tekens in.",

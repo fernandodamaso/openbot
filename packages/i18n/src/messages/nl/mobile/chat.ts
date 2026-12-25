@@ -726,6 +726,7 @@ export const messages = {
   "mobile.chat.pullInfo.channel": "Kanaalinfo",
   "mobile.chat.threads.draftNote": "Je eerste bericht start een nieuwe thread. De hoofdchat met {name} verandert niet.",
   "mobile.chat.threads.draftPlaceholder": "Nieuwe thread met {name}",
+  "mobile.chat.threads.modelScope": "Alleen deze thread",
   "mobile.chat.threads.rename": "Hernoemen",
   "mobile.chat.threads.renameTitle": "Thread hernoemen",
   "mobile.chat.threads.renameSave": "Bewaren",

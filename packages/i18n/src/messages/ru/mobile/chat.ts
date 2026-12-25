@@ -882,6 +882,7 @@ export const messages = {
   "mobile.chat.pullInfo.channel": "О канале",
   "mobile.chat.threads.draftNote": "Первое сообщение начнёт новую ветку. Основной чат с {name} не изменится.",
   "mobile.chat.threads.draftPlaceholder": "Новая ветка с {name}",
+  "mobile.chat.threads.modelScope": "Только эта ветка",
   "mobile.chat.threads.rename": "Переименовать",
   "mobile.chat.threads.renameTitle": "Переименовать ветку",
   "mobile.chat.threads.renameSave": "Сохранить",

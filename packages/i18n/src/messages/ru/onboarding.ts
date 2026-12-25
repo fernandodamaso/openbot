@@ -91,6 +91,7 @@ export const messages = {
   "onboarding.toast.connecting": "Идёт подключение {provider}. Если откроется окно браузера, завершите вход в нём.",
   "onboarding.progress": "Шаг {step} из {total}",
   "onboarding.choice.startFreeInstead": "Лучше начать бесплатно",
+  "onboarding.choice.join": "Есть приглашение? Вступите на сервер",
   "onboarding.existing.title": "С возвращением.",
   "onboarding.existing.description": "Ваш аккаунт уже использует OpenBot. Откройте сервер, чтобы продолжить здесь.",
   "onboarding.existing.open": "Открыть {name}",

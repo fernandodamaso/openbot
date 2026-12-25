@@ -10,6 +10,7 @@ export const TASK_SCENARIOS = [
   "upload-quota",
   "typing-at-focus",
   "late-draw",
+  "page-part-proxy",
   "site-data",
   "takeover-stuck-page",
   "typing-focus",

@@ -2,7 +2,7 @@ import { type ChildProcess, execFileSync, spawn } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import { once } from "node:events";
 import { existsSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
-import { createServer } from "node:net";
+import { connect, createServer } from "node:net";
 import { type NetworkInterfaceInfo, networkInterfaces } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -121,7 +121,7 @@ export function createDevelopmentServiceSpec(
       executable: process.execPath,
       args: ["run", "--cwd", join(projectRoot, "apps", "auth-api"), "dev"],
       cwd: projectRoot,
-      env: { ...childEnvironment },
+      env: { ...childEnvironment, VITE_CONFIG_NATIVE_IGNORE_WARNING: "true" },
     };
   }
 
@@ -514,6 +514,8 @@ async function runDevelopmentServices(
   const processes = new Map<DevelopmentService, ChildProcess>();
   const publishedInstances: DevInstanceRecord[] = [];
   const apps = usedDevApps(specs);
+  const holdAppsForApiReply =
+    specs.some((spec) => spec.name === "test-client") || developmentProfileToSeed(specs) !== null;
   let stopping = false;
   let idleStop: { cancel(): void } | undefined;
   let removalStop: { cancel(): void } | undefined;
@@ -585,7 +587,8 @@ async function runDevelopmentServices(
         process.exitCode = code ?? 1;
       });
     });
-    if (spec.name === "api") await waitForDevelopmentApi(spec.env.OPENBOT_API_PORT, child);
+    if (spec.name === "api")
+      await waitForDevelopmentApi(spec.env.OPENBOT_API_PORT, child, holdAppsForApiReply ? apiReplies : apiPortIsOpen);
     if (spec.name === "remote") await waitForDevelopmentRemote(spec.env.REMOTE_HEALTH_PORT, child);
   };
 
@@ -639,6 +642,9 @@ async function runDevelopmentServices(
       );
       void stopAll("SIGTERM").then(() => process.exit(0));
     });
+    const api = specs.find((spec) => spec.name === "api");
+    const apiProcess = processes.get("api");
+    if (api && apiProcess) await waitForDevelopmentApi(api.env.OPENBOT_API_PORT, apiProcess, apiReplies);
   } catch (error) {
     await stopAll("SIGTERM");
     throw error;
@@ -720,18 +726,39 @@ function hasStopped(child: ChildProcess): boolean {
   return child.exitCode !== null || child.signalCode !== null;
 }
 
-async function waitForDevelopmentApi(portValue: string | undefined, child: ChildProcess): Promise<void> {
+function apiPortIsOpen(port: number): Promise<boolean> {
+  return new Promise((settle) => {
+    const socket = connect({ host: "127.0.0.1", port });
+    const finish = (open: boolean): void => {
+      socket.destroy();
+      settle(open);
+    };
+    socket.once("connect", () => finish(true));
+    socket.once("error", () => finish(false));
+    socket.setTimeout(1_000, () => finish(false));
+  });
+}
+
+async function apiReplies(port: number): Promise<boolean> {
+  try {
+    const response = await fetch(`http://127.0.0.1:${port}/health/live`, { signal: AbortSignal.timeout(1_000) });
+    return response.ok;
+  } catch {
+    return false;
+  }
+}
+
+async function waitForDevelopmentApi(
+  portValue: string | undefined,
+  child: ChildProcess,
+  isReady: (port: number) => Promise<boolean>,
+): Promise<void> {
   const port = readPort(portValue);
   if (!port) throw new Error("The development API port is missing.");
   const deadline = Date.now() + SERVICE_START_LIMIT_MS;
   while (Date.now() < deadline) {
     if (hasStopped(child)) throw new Error("The development Auth API stopped before it became ready.");
-    try {
-      const response = await fetch(`http://127.0.0.1:${port}/health/live`, {
-        signal: AbortSignal.timeout(1_000),
-      });
-      if (response.ok) return;
-    } catch {}
+    if (await isReady(port)) return;
     await new Promise((resolveDelay) => setTimeout(resolveDelay, 100));
   }
   throw new Error(`The development Auth API did not become ready on port ${port}.`);

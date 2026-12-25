@@ -3,6 +3,7 @@ import { dirname, join, resolve } from "node:path";
 import { convertV4MiniflareOptions, Miniflare } from "miniflare";
 import { unstable_readConfig, unstable_splitSqlQuery } from "wrangler";
 import { z } from "zod";
+import { restoreMigratedDatabase } from "./local-d1-snapshot.ts";
 
 const CREATE_MIGRATIONS_TABLE = `CREATE TABLE IF NOT EXISTS "d1_migrations"(
 		id         INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -65,8 +66,26 @@ export async function applyLocalD1Migrations({
     (entry) => only === undefined || entry.database_name === only || entry.binding === only,
   );
   if (selected.length === 0) throw new Error(`No D1 database matches ${only ?? "any name"} in ${config}.`);
+  const restored = await Promise.all(
+    selected.map((entry) => {
+      const migrationsDirectory = resolve(dirname(config), entry.migrations_dir);
+      return restoreMigratedDatabase(persistTo, {
+        databaseId: entry.database_id,
+        migrationsDirectory,
+        build: (snapshotState) =>
+          withLocalWorkerStorage({ config, persistTo: snapshotState }, async (storage) => {
+            await applyMigrations(await storage.database(entry.database_name), migrationsDirectory);
+          }),
+      });
+    }),
+  );
+  for (const [index, entry] of selected.entries()) {
+    if (restored[index]) process.stdout.write(`${entry.database_name}: restored a migrated copy\n`);
+  }
+  const remaining = selected.filter((_, index) => !restored[index]);
+  if (remaining.length === 0) return;
   await withLocalWorkerStorage({ config, persistTo }, async (storage) => {
-    for (const entry of selected) {
+    for (const entry of remaining) {
       const database = await storage.database(entry.database_name);
       const applied = await applyMigrations(database, resolve(dirname(config), entry.migrations_dir));
       process.stdout.write(

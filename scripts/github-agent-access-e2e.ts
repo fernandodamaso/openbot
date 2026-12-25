@@ -7,6 +7,8 @@ import { join, resolve } from "node:path";
 import {
   AGENT_PROVIDERS,
   type AgentSummary,
+  COMPUTER_USE_MCP_SERVER_ID,
+  COMPUTER_USE_MCP_SERVER_NAME,
   DEFAULT_MCP_SERVER_ACCESS,
   defaultProviderModel,
   GITHUB_CONNECTOR_MCP_SERVER_ID,
@@ -15,7 +17,7 @@ import {
 } from "@openbot/contracts/ipc";
 import { Effect } from "effect";
 import type { AgentBrowserHost } from "../src/backend/agent/turn-lifecycle";
-import { readJsonl, waitForProvider } from "./provider-fakes/host";
+import { linkedServerSender, readJsonl, waitForProvider } from "./provider-fakes/host";
 
 const OUT = resolve(import.meta.dirname, "../.openbot-build/github-agent-access-e2e");
 const root = await mkdtemp(join(tmpdir(), "openbot-github-agent-access-"));
@@ -189,11 +191,15 @@ lines((message) => {
   if (message.type === "control_request")
     return write({ type: "control_response", response: { subtype: "success", request_id: message.request_id, response: { commands: [], agents: [], models: [{ value: ${JSON.stringify(MODELS.claude)}, displayName: "Claude", description: "Stand-in" }], account: {} } } });
   if (message.type !== "user") return;
+  if (args.includes("--no-session-persistence")) return finish(message);
   log({ provider: "claude", marker: marker(JSON.stringify(message.message)), servers });
+  finish(message);
+});
+function finish(message) {
   const usage = { input_tokens: 1, output_tokens: 1 };
   write(frame({ type: "assistant", user_message_uuid: message.uuid, message: { id: "msg_" + randomUUID(), type: "message", role: "assistant", model: ${JSON.stringify(MODELS.claude)}, content: [{ type: "text", text: "Done." }], stop_reason: "end_turn", usage } }));
   write(frame({ type: "result", subtype: "success", is_error: false, result: "Done.", user_message_uuid: message.uuid, user_message_uuids: [message.uuid], terminal_reason: "completed", duration_ms: 1, duration_api_ms: 1, num_turns: 1, total_cost_usd: 0, usage, permission_denials: [] }));
-});
+}
 `,
 };
 
@@ -214,9 +220,24 @@ interface Seen {
   githubSignIn: boolean;
 }
 
-const report: { passed: boolean; turns: Seen[]; suggestion?: string; stopped?: string; error?: string } = {
+interface TaskSession {
+  step: string;
+  provider: Tested;
+  process: number;
+  apps: string[];
+}
+
+const report: {
+  passed: boolean;
+  turns: Seen[];
+  tasks: TaskSession[];
+  suggestion?: string;
+  stopped?: string;
+  error?: string;
+} = {
   passed: false,
   turns: [],
+  tasks: [],
 };
 
 const unused = () => Effect.die(new Error("Not used by this check."));
@@ -279,6 +300,12 @@ const githubServer: McpServerConfig = {
   headers: [],
 };
 
+const computerUseServer: McpServerConfig = {
+  ...githubServer,
+  id: COMPUTER_USE_MCP_SERVER_ID,
+  name: COMPUTER_USE_MCP_SERVER_NAME,
+};
+
 const database = new OpenBotDatabase(userData);
 const store = new AgentStore(userData, home, database);
 const mailbox = new MailboxStore(userData, store.sharedRoot, store.database);
@@ -292,6 +319,7 @@ const agents = new AgentService({
   offProviders: AGENT_PROVIDERS.filter((provider) => !PROVIDERS.some((tested) => tested === provider)),
   busyMessageMode: () => "queue",
   mcpAgentAccess: (mcpServerId, agentId) => access.allowsAgent(mcpServerId, agentId),
+  computerUseMcpServer: () => computerUseServer,
   githubConnector: { mcpServer: () => githubServer, mcpAuthorization: () => Effect.succeed("stand-in") },
   listedMarketplaceApps: () => ["github"],
   credentials: {
@@ -328,6 +356,49 @@ async function turn(step: string, agent: AgentSummary, provider: Tested, text = 
   });
   if (!text.includes("HOLD")) await waitForProvider(`"${step}" to end`, () => idle(agent.id), 20_000);
   return entry;
+}
+
+async function taskTurn(
+  step: string,
+  agent: AgentSummary,
+  provider: Tested,
+  send: (text: string) => Promise<unknown>,
+): Promise<TaskSession> {
+  const mark = `MARK-${++marks}-end`;
+  await send(`Hello. ${mark}`);
+  const entry = await waitForProvider(
+    `${provider} to get "${step}"`,
+    async () => (await readJsonl<Entry>(logPath)).find((candidate) => candidate.marker === mark),
+    20_000,
+  );
+  await waitForProvider(`"${step}" to end`, () => idle(agent.id), 20_000);
+  const apps = entry.servers.filter((name) => name.includes("github") || name.includes(COMPUTER_USE_MCP_SERVER_NAME));
+  const session = { step, provider, process: entry.pid, apps };
+  report.tasks.push(session);
+  return session;
+}
+
+async function checkLinkedServerTask(agent: AgentSummary, provider: Tested): Promise<void> {
+  const own = await taskTurn("a task of the user", agent, provider, (text) =>
+    runCauseEffect(agents.startTask({ agentId: agent.id, text })),
+  );
+  assert.equal(own.apps.length, 2, `${provider}: a task of the user has Computer Use and GitHub: ${own.apps}`);
+
+  const sender = await linkedServerSender(store.mcpRoot, agent.id);
+  let taskId = "";
+  const linked = await taskTurn("a task from a linked server", agent, provider, async (text) => {
+    taskId = (await runCauseEffect(agents.startTask({ agentId: agent.id, text }, sender))).id;
+  });
+  assert.deepEqual(linked.apps, [], `${provider}: a task from a linked server has no Computer Use and no apps`);
+
+  await runCauseEffect(agents.refreshAllAgentRuntimes("now"));
+  const reopened = await taskTurn("the reopened task from a linked server", agent, provider, (text) =>
+    runCauseEffect(agents.sendMessage({ agentId: agent.id, taskId, text }, sender)),
+  );
+  assert.deepEqual(reopened.apps, [], `${provider}: a reopened task from a linked server has no apps`);
+
+  await turn("the agent's own chat after a task from a linked server", agent, provider);
+  expectGitHub(true);
 }
 
 function expectGitHub(on: boolean): void {
@@ -382,6 +453,7 @@ try {
     await turn("open to all agents", reader, provider);
     expectGitHub(true);
   }
+  for (const { provider, coder } of pairs) await checkLinkedServerTask(coder, provider);
 
   await allow(pairs.map(({ coder }) => coder.id));
   for (const { provider, coder, reader } of pairs) {

@@ -15,6 +15,7 @@ export const messages = {
   "status.agent.mcpConsentAllowOnceDetail": "อนุญาตคำขอนี้ของ {name}",
   "status.agent.mcpConsentAllowAlways": "อนุญาตเสมอ",
   "status.agent.mcpConsentAllowAlwaysDetail": "จดจำสิทธิ์นี้สำหรับคำขอของ {name} ครั้งต่อไป",
+  "status.agent.mcpConsentAllowAlwaysToolDetail": "ไม่ต้องถามอีกสำหรับเครื่องมือนี้ เครื่องมืออื่นของ {name} อาจยังถามอยู่",
   "status.agent.mcpConsentDecline": "ไม่อนุญาต",
   "status.agent.mcpConsentDeclineDetail": "การเข้าถึงยังถูกบล็อกอยู่",
   "status.agent.planApprovalHeader": "อนุมัติแผน",

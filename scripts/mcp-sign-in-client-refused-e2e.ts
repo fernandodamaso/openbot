@@ -1402,6 +1402,48 @@ async function main(): Promise<void> {
     const link = "openbot://mcp-auth";
     const tries = (...addresses: string[]) =>
       addresses.flatMap((address) => [`register ${address}`, `page ${address}`]).concat(`token ${addresses.at(-1)}`);
+    const spacemail = { mcpUrl: "https://mcp.spacemail.com/mcp", issuer: "https://id.service.spaceship.com" };
+    const spacemailTries = tries(newRelicCallback, newRelicLocalhost, newRelicCallback);
+    const spacemailCases = [
+      {
+        entry: await newRelicCase("spacemail-tries-after-a-cancelled-one-never-use-the-link", {
+          ...spacemail,
+          attempts: 3,
+          offeredRedirect: link,
+          openedHere: true,
+        }),
+        expected: spacemailTries,
+      },
+      {
+        entry: await newRelicCase("spacemail-opened-elsewhere-never-uses-the-link", {
+          ...spacemail,
+          attempts: 3,
+          offeredRedirect: link,
+        }),
+        expected: spacemailTries,
+      },
+      {
+        entry: await newRelicCase("spacemail-web-client-skips-hosted-return", {
+          ...spacemail,
+          offeredRedirect: MCP_SIGN_IN_RETURN_URLS.web,
+        }),
+        expected: tries(newRelicCallback),
+      },
+      {
+        entry: await newRelicCase("spacemail-phone-skips-hosted-return", {
+          ...spacemail,
+          offeredRedirect: MCP_SIGN_IN_RETURN_URLS.app,
+        }),
+        expected: tries(newRelicCallback),
+      },
+    ];
+    for (const { entry, expected } of spacemailCases) {
+      check(entry, entry.attempts.at(-1)?.error === null, `the sign-in failed: ${entry.attempts.at(-1)?.error}`);
+      check(entry, entry.redirects.join() === expected.join(), `the addresses were ${entry.redirects.join()}`);
+      check(entry, entry.signedIn, "no token is stored after the sign-in");
+      report.cases.push(entry);
+    }
+
     const octoparseCases = [
       {
         entry: await newRelicCase("octoparse-second-try-uses-the-link", {

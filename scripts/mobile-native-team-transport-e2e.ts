@@ -7,7 +7,13 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { TextDecoder as NodeTextDecoder } from "node:util";
-import type { AgentEvent, ClientAgentSummary } from "@openbot/contracts/ipc";
+import {
+  type AgentEvent,
+  type ClientAgentSummary,
+  isQueuedMessageReceipt,
+  type QueuedMessageReceipt,
+  type SendMessageInput,
+} from "@openbot/contracts/ipc";
 import { isDynamicRecord, isString } from "@openbot/contracts/runtime-values";
 import { SIGNAL_PROTOCOL_VERSION, SIGNAL_TEAM_RELAY_CAPABILITY } from "@openbot/contracts/signal-protocol/messages";
 import { TEAM_API_ROUTES } from "@openbot/contracts/team-api-routes";
@@ -1009,6 +1015,31 @@ function isDecoderModule(value: unknown): value is {
   return isDynamicRecord(value) && typeof value.StrictUtf8Decoder === "function";
 }
 
+interface PhoneOutbox {
+  load(): Promise<void>;
+  subscribe(listener: () => void): () => void;
+  snapshot(): { messages: readonly { state: string }[] };
+  setOnline(serverIds: ReadonlySet<string>): void;
+  add(
+    target: { kind: "agent"; serverId: string; agentId: string },
+    input: { text: string; replyToMessageId: null; files: readonly never[] },
+  ): unknown;
+}
+
+type CreatePhoneOutbox = new (options: {
+  storage: null;
+  randomId: () => string;
+  describeError: (error: unknown) => string;
+  deliver: (
+    message: { text: string; clientMessageId: string },
+    delivery: { beforeStore: (repeatSafe: boolean) => Promise<void> },
+  ) => Promise<{ messageId: string }>;
+}) => PhoneOutbox;
+
+function isOutboxModule(value: unknown): value is { OutboxStore: CreatePhoneOutbox } {
+  return isDynamicRecord(value) && typeof value.OutboxStore === "function";
+}
+
 function isAgentList(value: unknown): value is ClientAgentSummary[] {
   return Array.isArray(value) && value.every((agent) => isDynamicRecord(agent) && isString(agent.id));
 }
@@ -1507,6 +1538,79 @@ try {
     assert.equal(counts.tickets, before + 1);
     assert.equal([...tickets.values()].at(-1)?.sessionId, session);
     return { agentCount: await loadAgents(), reply: await streamReply("after-resume", 12) };
+  });
+
+  await step("Confirm a delivered message by itself when a failed connection lost its answer", async () => {
+    const outboxModule = await import(join(MOBILE, "features", "chat", "model", "outbox-store.ts"));
+    if (!isOutboxModule(outboxModule)) throw new Error("outbox-store.ts has no OutboxStore.");
+    const { sendMessage } = service;
+    const receipts = new Map<string, QueuedMessageReceipt>();
+    let deliveries = 0;
+    const storeOnce = Effect.fn(function* (input: SendMessageInput) {
+      deliveries += 1;
+      const key = input.clientMessageId ?? "";
+      const receipt = receipts.get(key) ?? {
+        messageId: randomUUID(),
+        deliveries: [{ id: randomUUID(), recipientAgentId: agentId, status: "queued", position: 1 }],
+      };
+      receipts.set(key, receipt);
+      yield* Effect.sync(changed);
+      return receipt;
+    });
+    Object.assign(service, { sendMessage: storeOnce });
+    const states: string[] = [];
+    const store = new outboxModule.OutboxStore({
+      storage: null,
+      randomId: randomUUID,
+      describeError: (error) => (error instanceof Error ? error.message : String(error)),
+      deliver: async (message, delivery) => {
+        await delivery.beforeStore(true);
+        const receipt = await transport.client.request(
+          "POST",
+          TEAM_API_ROUTES.agent.messages(agentId),
+          (value) => {
+            assert.ok(isQueuedMessageReceipt(value), "The host did not answer with a message receipt.");
+            return value;
+          },
+          {
+            text: message.text,
+            attachmentDraftIds: [],
+            replyToMessageId: null,
+            timezone: "UTC",
+            clientMessageId: message.clientMessageId,
+          },
+        );
+        return { messageId: receipt.messageId };
+      },
+    });
+    store.subscribe(() => {
+      const state = store.snapshot().messages[0]?.state;
+      if (state && states.at(-1) !== state) states.push(state);
+      changed();
+    });
+    try {
+      await store.load();
+      store.setOnline(new Set([serverId]));
+      const previous = phoneConnection;
+      const link = [...links.values()].at(-1);
+      assert.ok(previous && link);
+      link.send = () => undefined;
+      store.add({ kind: "agent", serverId, agentId }, { text: "Synthetic message", replyToMessageId: null, files: [] });
+      await until(() => receipts.size === 1);
+      store.setOnline(new Set());
+      transport.setActive(false);
+      previous.failed = true;
+      transport.setActive(true);
+      store.setOnline(new Set([serverId]));
+      assert.equal((await transport.client.connect(serverId, hostPublicKey)).kept, false);
+      await until(() => ["sent", "failed"].includes(states.at(-1) ?? ""));
+      assert.deepEqual(states, ["waiting", "sending", "waiting", "sending", "sent"]);
+      assert.equal(receipts.size, 1, "The repeat used another client message ID.");
+      return { states, deliveries, storedMessages: receipts.size };
+    } finally {
+      Object.assign(service, { sendMessage });
+      store.setOnline(new Set());
+    }
   });
 
   await step("Send the offer before candidates that arrive during local setup", async () => {

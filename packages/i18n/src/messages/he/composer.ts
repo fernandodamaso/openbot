@@ -103,6 +103,7 @@ export const messages = {
   "composer.suggestion.description": "הודעה מוצעת: {text}. יש ללחוץ על Tab כדי להשתמש בה, או על Esc כדי להסיר אותה.",
   "composer.add.label": "הוספה להנחיה",
   "composer.add.files": "צירוף קבצים",
+  "composer.add.tooltip": "צירוף קבצים ועוד",
   "composer.add.teach": "לימוד משימה",
   "composer.add.skill": "שימוש במיומנות",
   "composer.upload.cancel": "ביטול ההעלאה",

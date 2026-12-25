@@ -544,10 +544,16 @@ export const messages = {
     "אין קרדיט API במפתח Anthropic API. מינוי Claude לא משלם על בקשות עם מפתח API. אפשר להוסיף קרדיט ב-Anthropic Console, או להתחבר ל-Claude בהגדרות ולבחור את חשבון Claude בתפריט המודל של הסוכן.",
   "error.provider.claudeAccountNoCredit":
     "יתרת הקרדיט בחשבון Claude שלך נמוכה מדי. חלק מהבקשות, כמו המצב המהיר, משתמשות בקרדיטים לשימוש גם כשנשאר שימוש במינוי Claude. אפשר להוסיף קרדיטים לשימוש בחשבון Claude, או לבחור מודל אחר בתפריט המודל של הסוכן.",
+  "error.provider.claudeSpendLimitReached":
+    "הארגון שלך ב-Claude הגדיר מגבלת הוצאות לחשבון Claude שלך, והגעת אליה. אפשר לבקש ממנהל הארגון שלך ב-Claude להעלות את המגבלה. כדי להמשיך עכשיו, אפשר לבחור בתפריט המודל של הסוכן מודל של ספק אחר או של חשבון Claude אחר.",
   "error.provider.claudeEnvTokenRefused":
     "Claude דחה את אסימון ההתחברות ב-CLAUDE_CODE_OAUTH_TOKEN. התחברות מחדש לא מחליפה אותו. הסר או החלף את המשתנה בסביבה או בהגדרות Claude Code של המחשב שמריץ את OpenBot, ואז הפעל מחדש את OpenBot.",
   "error.provider.claudeEnvTokenRefusedSetting":
     "Claude דחה את אסימון ההתחברות ב-CLAUDE_CODE_OAUTH_TOKEN, בקטע הסביבה של הגדרות Claude. התחברות מחדש לא מחליפה אותו. הסר או החלף שם את המשתנה, ואז שלח את ההודעה שוב.",
+  "error.provider.codexWorkspaceNoCredit":
+    "נגמרו הקרדיטים בסביבת העבודה שלך ב-ChatGPT. אלה קרדיטים של ChatGPT, לא קרדיטים של OpenBot. הוסף קרדיטים לסביבת העבודה בחשבון ChatGPT שלך, או בחר מודל אחר בתפריט המודלים של הסוכן.",
+  "error.provider.codexWorkspaceMemberNoCredit":
+    "נגמרו הקרדיטים בסביבת העבודה שלך ב-ChatGPT. אלה קרדיטים של ChatGPT, לא קרדיטים של OpenBot. בקש מהבעלים של סביבת העבודה ב-ChatGPT להוסיף קרדיטים, או בחר מודל אחר בתפריט המודלים של הסוכן.",
   "error.provider.claudeExternalApiKeyRefused":
     "Claude Code משתמש במפתח API של Anthropic שאינו תקף במקום בתוכנית Claude שלך. הסר את המפתח מההגדרות של Claude Code או ממשתני הסביבה, ואז הפעל מחדש את OpenBot.",
   "error.provider.claudeCustomEndpointBilling":

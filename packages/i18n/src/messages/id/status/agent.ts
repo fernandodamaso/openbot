@@ -16,6 +16,8 @@ export const messages = {
   "status.agent.mcpConsentAllowOnceDetail": "Izinkan permintaan {name} ini.",
   "status.agent.mcpConsentAllowAlways": "Selalu izinkan",
   "status.agent.mcpConsentAllowAlwaysDetail": "Ingat akses ini untuk permintaan {name} berikutnya.",
+  "status.agent.mcpConsentAllowAlwaysToolDetail":
+    "Jangan tanya lagi untuk alat ini. Alat {name} lainnya masih dapat bertanya.",
   "status.agent.mcpConsentDecline": "Jangan izinkan",
   "status.agent.mcpConsentDeclineDetail": "Akses tetap diblokir.",
   "status.agent.planApprovalHeader": "Persetujuan rencana",

@@ -361,6 +361,7 @@ const FramesResult = Schema.Struct({
 interface VideoReaderOptions {
   runtimeDirectory: string;
   target: RuntimeTarget | null;
+  server: boolean;
   systemCertificatesFile?: string;
   transcribe: (wav: Uint8Array) => Effect.Effect<{ text: string }, { readonly cause: unknown }>;
 }
@@ -766,7 +767,11 @@ export class VideoReader implements VideoReaderHost {
             ? "The speech in the video could not be understood."
             : "Some speech in the video could not be understood.";
       if (!transcriptNote && samples > 0 && transcript.length === 0)
-        transcriptNote = "No speech was heard in the video.";
+        transcriptNote = `The voice model wrote no words for the sound. This does not prove that the video has no speech: the selected model can miss speech in a language that it does not know. ${
+          this.#options.server
+            ? "An owner or an admin can select another model in the server settings, in Speech recognition."
+            : "Another model can be selected in Settings → Voice."
+        }`;
     }
     return { duration, frames, framesNote, transcript, transcriptNote };
   });

@@ -250,7 +250,6 @@ export function AppStudioProject(
       sending={messages.sending()}
       attachmentMedia={props.runtime?.attachmentMedia}
       working={messages.working()}
-      helpers={messages.helpers()}
       limit={limit()}
       step={step()}
       canStop={messages.canStop()}

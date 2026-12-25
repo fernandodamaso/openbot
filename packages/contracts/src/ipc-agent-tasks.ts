@@ -1,5 +1,6 @@
 import { type AgentProviderId, agentProviderDescriptor } from "./agent-providers";
 import { INPUT_LIMITS } from "./input-limits";
+import { type AgentBackupModelChoice, isAgentBackupModelChoice } from "./ipc-agent-model-choice";
 import { integerInRange, isBoundedString, isIdentifier, isNullableBoundedString } from "./ipc-bounded-values";
 import {
   type ConversationReadState,
@@ -117,6 +118,7 @@ export interface AgentTask {
   liveMeeting?: boolean;
   startedByAgentId?: string;
   continuedAnswerId?: string;
+  model?: AgentBackupModelChoice;
 }
 
 export interface AgentTaskBranch {
@@ -138,6 +140,7 @@ export interface StartAgentTaskInput {
   text: string;
   attachmentDraftIds?: string[];
   clientMessageId?: string;
+  model?: AgentBackupModelChoice;
 }
 
 export interface RunQueuedMessageAsTaskInput {
@@ -277,7 +280,8 @@ export function isAgentTask(value: unknown): value is AgentTask {
     (value.naming === undefined || typeof value.naming === "boolean") &&
     (value.liveMeeting === undefined || typeof value.liveMeeting === "boolean") &&
     (value.startedByAgentId === undefined || isIdentifier(value.startedByAgentId)) &&
-    (value.continuedAnswerId === undefined || isIdentifier(value.continuedAnswerId))
+    (value.continuedAnswerId === undefined || isIdentifier(value.continuedAnswerId)) &&
+    (value.model === undefined || isAgentBackupModelChoice(value.model))
   );
 }
 

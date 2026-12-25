@@ -130,6 +130,7 @@ import {
   SERVER_RECAP_EDITION,
   type ServerRecap,
   SIGNED_OUT_CHANNEL_MEMBER_ID,
+  decodeStorageUsage,
   STORAGE_CAPABILITY,
   type StorageUsage,
   type StoredFileRow,
@@ -159,6 +160,7 @@ import {
   DISCONNECTED_GITHUB_CONNECTOR,
   type GitHubConnectorStatus,
   type RoutineModelChoice,
+  type ThreadModelChoice,
 } from "@openbot/contracts/ipc";
 import { mcpAccountUrl } from "@openbot/contracts/mcp-accounts";
 import { decodeMcpManagementState, MCP_LINK_CHECK_CAPABILITY } from "@openbot/contracts/openbot-mcp";
@@ -799,6 +801,7 @@ import {
   PROVIDER_DOWNLOAD_ROUTES,
 } from "@openbot/contracts/team-protocol/provider-download-v1";
 import {
+  decodeDiscoveredModels,
   PROVIDER_DETECTION_CAPABILITY,
   PROVIDER_DETECTION_ROUTES,
 } from "@openbot/contracts/team-protocol/provider-detection-v1";
@@ -855,6 +858,7 @@ import {
   ROUTINE_END_TIMES_ROUTES,
 } from "@openbot/contracts/team-protocol/routine-end-times-v1";
 import { ROUTINE_MODELS_CAPABILITY, ROUTINE_MODELS_ROUTES } from "@openbot/contracts/team-protocol/routine-models-v1";
+import { THREAD_MODELS_CAPABILITY, THREAD_MODELS_ROUTES } from "@openbot/contracts/team-protocol/thread-models-v1";
 import { decodeEventRoutineRuns } from "@openbot/contracts/ipc-events";
 import { ROUTINE_QUIET_RUNS_CAPABILITY } from "@openbot/contracts/team-protocol/routine-quiet-runs-v1";
 import {
@@ -918,7 +922,8 @@ import {
   STORAGE_USER_FILES_CAPABILITY,
   STORAGE_USER_FILES_ROUTES,
 } from "@openbot/contracts/team-protocol/storage-user-files-v1";
-import { STORAGE_ROUTES } from "@openbot/contracts/team-protocol/storage-v1";
+import { STORAGE_SHARED_CAPABILITY } from "@openbot/contracts/team-protocol/storage-shared-v1";
+import { STORAGE_ROUTES, storageResponse } from "@openbot/contracts/team-protocol/storage-v1";
 import {
   THREAD_MESSAGE_SEARCH_CAPABILITY,
   THREAD_MESSAGE_SEARCH_ROUTES,
@@ -1010,6 +1015,11 @@ import {
   MESSAGING_STATUS_ROUTE,
 } from "@openbot/contracts/team-protocol/messaging-status-v1";
 import {
+  WHATSAPP_UNLINK_CAPABILITY,
+  WHATSAPP_UNLINK_CODECS,
+  WHATSAPP_UNLINK_ROUTES,
+} from "@openbot/contracts/team-protocol/whatsapp-unlink-v1";
+import {
   WHATSAPP_WORKING_MESSAGE_CAPABILITY,
   WHATSAPP_WORKING_MESSAGE_CODECS,
   WHATSAPP_WORKING_MESSAGE_ROUTES,
@@ -1033,6 +1043,7 @@ import { RoutineInputError } from "@openbot/team-client/routine-schedule";
 import { updateCustomProvider } from "@openbot/team-client/team-admin-requests";
 import { Deferred, Effect } from "effect";
 import { strFromU8, strToU8, unzipSync, zipSync } from "fflate";
+import { AgentSettingsRefused } from "../src/backend/agent/agent-settings-refused";
 import { OpenedChromeTabs, runClientBrowserTool, withClientTabs, withOpenedTabs } from "../src/backend/agent/client-browser-tools";
 import { runUserComputerTool } from "../src/backend/agent/client-computer-tools";
 import { compactsOnRequest } from "../src/backend/agent/context-compaction";
@@ -1539,6 +1550,7 @@ const OPENCODE_CATALOG = {
 const SPENT_WEEK = { usedPercent: 100, windowDurationMins: 10_080, resetsAt: 1_900_000_000 };
 
 const THREAD_LIMIT_START_TEXT = "A new topic";
+const THREAD_MODEL_START_TEXT = "Check the invoices on the small model";
 
 function installFailure(id: string): Error {
   if (id === "known") return new Error(sourceText("error.marketplace.differentListing"));
@@ -1948,7 +1960,10 @@ function libraryScan(): StorageUsage {
     conversationId: null,
     scannedAt,
     freeBytes: null,
-    breakdown: [],
+    breakdown: [
+      { category: "workspaces", bytes: 4_096, removable: false },
+      { category: "shared", bytes: 54 * 1024 ** 3, removable: false },
+    ],
     agents: [],
     conversations: [],
     files: [...libraryScannedFiles].map(
@@ -2001,6 +2016,7 @@ const customWidgetStore = new CustomWidgetStore(join(root, CUSTOM_WIDGETS_FILE),
 });
 const customWidgetRefresher = new CustomWidgetRefresher({
   store: customWidgetStore,
+  startSpacingMs: 50,
   context: () => Effect.succeed({ cwd: root, env: dashboardCommandEnvironment(null) }),
 });
 customWidgetStore.bindRefresher((widgetId) => customWidgetRefresher.runNow(widgetId));
@@ -2024,6 +2040,28 @@ dashboardPages.bindRoutines(dashboardPageRoutines);
 const routineRecordTimes = { createdAt: "2026-11-01T08:00:00.000Z", updatedAt: "2026-11-01T08:00:00.000Z" };
 const mainChatRoutines = new Set(["routine-ada", "routine-hook", "routine-once"]);
 const routineModels = new Map<string, RoutineModelChoice>();
+let threadModel: ThreadModelChoice | null = null;
+
+function modelTask(agentId: string, model: ThreadModelChoice | undefined): AgentTask {
+  return {
+    id: "task-model",
+    agentId,
+    threadId: "thread-task-model",
+    origin: "user",
+    title: THREAD_MODEL_START_TEXT,
+    state: "queued",
+    outcome: null,
+    hold: null,
+    activeTurnId: null,
+    progress: null,
+    error: null,
+    queuedMessages: [],
+    createdAt: "2026-12-24T09:00:00.000Z",
+    updatedAt: "2026-12-24T09:00:00.000Z",
+    closedAt: null,
+    ...(model ? { model } : {}),
+  };
+}
 let routineRecords: OwnedRoutineRecord[] = [
   {
     id: "routine-ada",
@@ -3282,6 +3320,10 @@ const fakeAgentTasks: TeamApiAgentTasks = {
     };
   },
   startTask: (input, sender) => {
+    if (input.text === THREAD_MODEL_START_TEXT) {
+      record("startTask", input, sender);
+      return Effect.succeed(modelTask(input.agentId, input.model));
+    }
     if (input.text !== THREAD_LIMIT_START_TEXT) return unused("startTask")();
     record("startTask", input, sender);
     return Effect.fail(new AgentLifecycleFailed({ operation: "start task", cause: new AgentThreadLimitError() }));
@@ -3353,6 +3395,11 @@ const fakeAgentTasks: TeamApiAgentTasks = {
   },
   markTaskRead: unused("markTaskRead"),
   branchTask: unused("branchTask"),
+  setTaskModel: ({ taskId, model }) => {
+    if (taskId !== "task-model") throw new AgentSettingsRefused(sourceText("error.backend.threadNotFound"));
+    threadModel = model;
+    return model;
+  },
 };
 
 const mailbox: TeamApiMailbox = {
@@ -3721,7 +3768,8 @@ const whatsappMessaging: TeamApiConnectors["messaging"] = {
       };
     }),
   cancelWhatsAppLink: () => Effect.sync(() => record("whatsapp.cancelLink")),
-  disconnectWhatsAppNumber: (workspaceId) => Effect.sync(() => record("whatsapp.disconnect", workspaceId)),
+  disconnectWhatsAppNumber: (workspaceId, keepOrchestrator = false) =>
+    Effect.sync(() => record(keepOrchestrator ? "whatsapp.unlink" : "whatsapp.disconnect", workspaceId)),
   addWhatsAppOrchestrator: (input) =>
     Effect.sync(() => {
       record("whatsapp.addOrchestrator", input);
@@ -4003,9 +4051,13 @@ class ObservedClientBrowserHub extends ClientBrowserHub {
   }
 }
 
-const clientBrowser = new ObservedClientBrowserHub({ commandMs: 1_500, presenceMs: 60_000, reconnectMs: 3_000 });
+const RECONNECT_IN_TIME_MS = 3_000;
+const RECONNECT_TOO_LATE_MS = 300;
+const clientBrowserTiming = { commandMs: 1_500, presenceMs: 60_000, reconnectMs: RECONNECT_IN_TIME_MS };
+const clientBrowser = new ObservedClientBrowserHub(clientBrowserTiming);
+const clientComputerTiming = { presenceMs: 60_000, reconnectMs: RECONNECT_IN_TIME_MS, waitMs: () => 1_500 };
 const clientComputer = new ClientComputerHub(
-  { presenceMs: 60_000, reconnectMs: 3_000, waitMs: () => 1_500 },
+  clientComputerTiming,
   (agentId) => (agentId === "agent-ada" ? "#3B82F6" : null),
 );
 
@@ -5065,7 +5117,7 @@ try {
           discoverModels: (input) =>
             Effect.sync(() => {
               record("discoverModels", input);
-              return { models: [{ id: "llama3" }] };
+              return { baseUrl: "http://127.0.0.1:11434/v1", models: [{ id: "llama3" }] };
             }),
         },
         settings: {
@@ -5495,7 +5547,7 @@ try {
       headers["Content-Type"] = "application/json";
       body = JSON.stringify(options.json);
     } else if (options.bytes) body = options.bytes;
-    const response = await fetch(`${options.base ?? base}${path}`, { method, headers, body });
+    const response = await fetch(`${options.base ?? base}${path}`, { method, headers, body, keepalive: false });
     const text = await response.text();
     let parsed: Json = null;
     if (response.headers.get("content-type")?.startsWith("application/json")) parsed = parseJson(text);
@@ -21906,6 +21958,25 @@ try {
         isDeepStrictEqual(callsOf("whatsapp.disconnect"), [[WHATSAPP_NUMBER]]),
       [summary(pause), summary(reconnect), summary(disconnect)],
     );
+    const unlinkInput = { json: { workspaceId: WHATSAPP_NUMBER }, protocol: TEAM_PROTOCOL_V10 };
+    const withUnlink = { ...unlinkInput, capabilities: [WHATSAPP_UNLINK_CAPABILITY] };
+    const unlinkUnsupported = await call("POST", WHATSAPP_UNLINK_ROUTES.unlink, { ...unlinkInput, token: adaToken });
+    const memberUnlink = await call("POST", WHATSAPP_UNLINK_ROUTES.unlink, { ...withUnlink, token: bobToken });
+    const refusedUnlinks = callsOf("whatsapp.unlink").length;
+    const unlink = await call("POST", WHATSAPP_UNLINK_ROUTES.unlink, { ...withUnlink, token: adaToken });
+    const unlinkCodec = WHATSAPP_UNLINK_CODECS.get(WHATSAPP_UNLINK_ROUTES.unlink);
+    assert(unlinkCodec, WHATSAPP_UNLINK_ROUTES.unlink);
+    unlinkCodec.response(unlink.status, unlink.body);
+    check(
+      "an admin unlinks a number and keeps the orchestrator; the released disconnect still deletes it (#10993)",
+      errorIs(unlinkUnsupported, 400, sourceText("error.team.connectorsUnsupported")) &&
+        errorIs(memberUnlink, 403, sourceText("error.team.adminRequired")) &&
+        refusedUnlinks === 0 &&
+        unlink.status === 200 &&
+        isDeepStrictEqual(callsOf("whatsapp.unlink"), [[WHATSAPP_NUMBER]]) &&
+        isDeepStrictEqual(callsOf("whatsapp.disconnect"), [[WHATSAPP_NUMBER]]),
+      [summary(unlinkUnsupported), summary(memberUnlink), summary(unlink)],
+    );
     const telegramLink = await call("POST", CONNECTORS_ROUTES.messagingConnect, {
       token: adaToken,
       json: { platform: "telegram", place: "direct" },
@@ -24638,6 +24709,78 @@ try {
   }
 
   {
+    const capabilities = [AGENT_HIDDEN_CAPABILITY, THREAD_MODELS_CAPABILITY];
+    const small = { provider: "codex", model: "gpt-6-luna", reasoningEffort: "low" } as const;
+    const compatibility = await call("GET", TEAM_API_ROUTES.compatibility, { protocol: TEAM_PROTOCOL_V10 });
+    const older = await call("GET", TEAM_API_ROUTES.compatibility, { protocol: TEAM_PROTOCOL_V9 });
+    check(
+      "the host advertises thread-models-v1 to a protocol 10 peer and not to a protocol 9 peer",
+      list(field(compatibility.body, "capabilities")).includes(THREAD_MODELS_CAPABILITY) &&
+        !list(field(older.body, "capabilities")).includes(THREAD_MODELS_CAPABILITY),
+      [summary(compatibility), summary(older)],
+    );
+    const send = (path: string, token: string, json: object, peer = capabilities) =>
+      call("POST", path, { token, json, capabilities: peer });
+    const start = {
+      agentId: "agent-ada",
+      text: THREAD_MODEL_START_TEXT,
+      attachmentDraftIds: [],
+      model: small,
+      clientMessageId: "client-thread-model",
+    };
+    const set = { agentId: "agent-ada", taskId: "task-model", model: small };
+    const unsupported = await send(THREAD_MODELS_ROUTES.start, adaToken, start, [AGENT_HIDDEN_CAPABILITY]);
+    check(
+      "the thread model routes without the capability get 400 threadModelsUnsupported",
+      errorIs(unsupported, 400, sourceText("error.team.threadModelsUnsupported")),
+      summary(unsupported),
+    );
+    accessLevels = { revision: 313, everyone: { "agent-ada": "chat" }, roles: [] };
+    const startsBefore = callsOf("startTask").length;
+    const memberStart = await send(THREAD_MODELS_ROUTES.start, bobToken, start);
+    const memberSet = await send(THREAD_MODELS_ROUTES.set, bobToken, set);
+    const memberStarts = callsOf("startTask").length - startsBefore;
+    accessLevels = { revision: 314, everyone: {}, roles: [] };
+    check(
+      "a member who can only use the agent gets 403 on start and set, and no thread starts",
+      memberStart.status === 403 && memberSet.status === 403 && memberStarts === 0 && threadModel === null,
+      [summary(memberStart), summary(memberSet)],
+    );
+    const started = await send(THREAD_MODELS_ROUTES.start, adaToken, start);
+    check(
+      "an admin starts a thread on its own model, and the reply has that model",
+      started.status === 200 && isDeepStrictEqual(field(started.body, "model"), small),
+      summary(started),
+    );
+    const saved = await send(THREAD_MODELS_ROUTES.set, adaToken, set);
+    const savedModel = threadModel;
+    const cleared = await send(THREAD_MODELS_ROUTES.set, adaToken, { ...set, model: null });
+    check(
+      "an admin sets the model of a thread and clears it again",
+      isDeepStrictEqual(saved.body, { model: small }) &&
+        isDeepStrictEqual(savedModel, small) &&
+        isDeepStrictEqual(cleared.body, { model: null }) &&
+        threadModel === null,
+      [summary(saved), summary(cleared)],
+    );
+    const invalid = await send(THREAD_MODELS_ROUTES.set, adaToken, {
+      ...set,
+      model: { provider: "codex", model: "not a model" },
+    });
+    const withoutModel = await send(THREAD_MODELS_ROUTES.start, adaToken, { ...start, model: null });
+    const gone = await send(THREAD_MODELS_ROUTES.set, adaToken, { ...set, taskId: "task-none" });
+    const missing = await send(THREAD_MODELS_ROUTES.set, adaToken, { ...set, agentId: "agent-none" });
+    check(
+      "an invalid model and a start with no model get 400, an unknown thread gets 409 and an unknown agent gets 404",
+      invalid.status === 400 &&
+        withoutModel.status === 400 &&
+        errorIs(gone, 409, sourceText("error.backend.threadNotFound")) &&
+        errorIs(missing, 404, sourceText("error.team.agentNotFound")),
+      [summary(invalid), summary(withoutModel), summary(gone), summary(missing)],
+    );
+  }
+
+  {
     const capabilities = [AGENT_HIDDEN_CAPABILITY, ROUTINE_END_TIMES_CAPABILITY];
     const unchanged = routineRecords;
     const cutoff = { at: "2026-11-20T09:00:00.000Z", reason: "cutoff" } as const;
@@ -26204,6 +26347,8 @@ try {
       };
       const pageSix: LiveVoiceReply = { success: true, text: "Page six is empty." };
       const longText = "word ".repeat(140).trim();
+      const longChinese = "报告已经完成。".repeat(42);
+      const shortPolish = "Zażółć gęślą jaźń. ".repeat(30).trim();
       const continued = [
         await askContinued(
           "later-1",
@@ -26243,6 +26388,8 @@ try {
           "turn-16",
           { success: true, text: "Page seven has one file." },
         ),
+        await askShared("later-8", "Read the Chinese page", "turn-17", { success: true, text: longChinese }),
+        await askShared("later-9", "Read the Polish page", "turn-18", { success: true, text: shortPolish }),
       ];
       for (const answer of continued) answer();
       geminiVoice.observe({ type: "queue-changed", snapshot: queueSnapshot("agent-ada") });
@@ -26255,8 +26402,13 @@ try {
           ["later-3", "Page four is empty."],
           ["later-4", "Page five is empty."],
           ["later-5", "Page six is empty."],
-          ["later-6", `[long answer]\n${longText}\n\nThe end.`],
+          ["later-6", `[long answer]\nEnd with one sentence that says that the full answer is in the chat.\n${longText}\n\nThe end.`],
           ["later-7", "Page seven has one file."],
+          [
+            "later-8",
+            `[long answer]\nEnd with one sentence that says that the full answer is in the chat.\n${longChinese}`,
+          ],
+          ["later-9", shortPolish],
         ]),
         sharedAnswers().slice(answeredBefore),
       );
@@ -27786,6 +27938,7 @@ try {
     );
     const limit = sourceText("error.backend.threadOpenLimitReached", { count: INPUT_LIMITS.agentTasks });
     const loggedBeforeLimit = logged.length;
+    const startsBeforeLimit = callsOf("startTask").length;
     const fullMove = await call("POST", AGENT_QUEUE_TASK_ROUTES.run, {
       token: bobToken,
       ...v9,
@@ -27814,7 +27967,7 @@ try {
         errorIs(fullStart, 409, limit) &&
         errorIs(fullFilesStart, 409, limit) &&
         errorIs(fullRestore, 409, limit) &&
-        callsOf("startTask").length === 2 &&
+        callsOf("startTask").length === startsBeforeLimit + 2 &&
         callsOf("reopenTask").length === 1 &&
         logged.slice(loggedBeforeLimit).every((line) => !line.includes("Team API request failed")),
       [summary(fullMove), summary(fullStart), summary(fullFilesStart), summary(fullRestore)],
@@ -28503,6 +28656,36 @@ try {
         field(notNaming.body, "tasks", 1, "naming") === undefined,
       [summary(naming), summary(notNaming)],
     );
+    const listWith = (model: DynamicRecord) => {
+      const listed = isDynamicRecord(naming.body) ? naming.body : {};
+      const tasks = Array.isArray(listed.tasks) ? listed.tasks : [];
+      return { ...listed, tasks: tasks.map((task, index) => (index === 0 && isDynamicRecord(task) ? { ...task, model } : task)) };
+    };
+    const threadModels = [
+      { provider: "codex", model: "gpt-next", reasoningEffort: "low" },
+      { provider: "provider-of-tomorrow", model: "model-of-tomorrow" },
+      { provider: "codex", model: "gpt-next", reasoningEffort: "effort-of-tomorrow" },
+    ].map((model) => {
+      const listed = listWith(model);
+      const event = agentTasksEvent({ type: "agent-tasks-changed", snapshot: listed });
+      const response = teamSideRouteCodec(AGENT_TASKS_ROUTES.list)?.response(AGENT_TASKS_ROUTES.list, 200, listed);
+      return {
+        event: event?.type === "agent-tasks-changed" ? event.snapshot.tasks.map((task) => task.model ?? null) : null,
+        response: [field(response, "tasks", 0, "model") ?? null, field(response, "tasks", 1, "id")],
+      };
+    });
+    check(
+      "a thread list with a model from a newer provider or effort still opens, and that thread shows no own model",
+      isDeepStrictEqual(threadModels, [
+        {
+          event: [{ provider: "codex", model: "gpt-next", reasoningEffort: "low" }, null],
+          response: [{ provider: "codex", model: "gpt-next", reasoningEffort: "low" }, "task-idle"],
+        },
+        { event: [null, null], response: [null, "task-idle"] },
+        { event: [null, null], response: [null, "task-idle"] },
+      ]),
+      threadModels,
+    );
   }
 
   {
@@ -28848,6 +29031,11 @@ try {
       ...v9,
       json: discover,
     });
+    const readsAddress = await call("POST", PROVIDER_DETECTION_ROUTES.discoverModels, {
+      token: adaToken,
+      ...v9,
+      json: { ...discover, readsBaseUrl: true },
+    });
     const answers = JSON.stringify([read.body, updated.body, servers.body, found.body, models.body]);
     check(
       "an admin reads and sets where the host looks, scans its model servers and agents, and lists the models of one address; no answer carries a key or a header value",
@@ -28861,8 +29049,10 @@ try {
         found.status === 200 &&
         isDeepStrictEqual(found.body, { agents: [DETECTED_AGENT] }) &&
         models.status === 200 &&
-        isDeepStrictEqual(models.body, { models: [{ id: "llama3" }] }) &&
-        isDeepStrictEqual(callsOf("discoverModels"), [[discover]]) &&
+        isDeepStrictEqual(models.body, { baseUrl: "http://127.0.0.1:11434/v1", models: [{ id: "llama3" }] }) &&
+        decodeDiscoveredModels(models.body).baseUrl === "http://127.0.0.1:11434/v1" &&
+        readsAddress.status === 200 &&
+        isDeepStrictEqual(callsOf("discoverModels"), [[discover], [{ ...discover, readsBaseUrl: true }]]) &&
         !answers.includes("sk-detection-secret") &&
         !answers.includes("header-secret"),
       [summary(read), summary(updated), summary(servers), summary(found), summary(models)],
@@ -30290,6 +30480,7 @@ try {
         !adaSharedAfterLogout,
       [summary(adaShared), hostSawAdaDrop, adaKeptOverDrop, summary(adaLogout), adaSharedAfterLogout],
     );
+    clientBrowserTiming.reconnectMs = RECONNECT_TOO_LATE_MS;
     const bobLongLost = clientBrowser.nextConnectionLost(bobId);
     await socketClosed(bobBack.socket);
     const hostSawLongDrop = await bobLongLost;
@@ -30302,6 +30493,7 @@ try {
         resolveEnded(true);
       }, 20);
     });
+    clientBrowserTiming.reconnectMs = RECONNECT_IN_TIME_MS;
     const afterLongDrop = await runTool([bobId], "snapshot", { tabId: chromeTabId });
     const chromeMessagesBefore = callsOf("taskMessageFromChrome").length;
     const sentBeforeSharing = await call("POST", AGENT_THREAD_REPLIES_ROUTES.send, {
@@ -30387,6 +30579,7 @@ try {
       keptAfterLateList && offIsNoDrop && dropKeptPerChrome,
       { keptAfterLateList, offIsNoDrop, dropKeptPerChrome },
     );
+    clientBrowserTiming.reconnectMs = RECONNECT_TOO_LATE_MS;
     bobAgain.socket.close();
     adaSocket.socket.close();
     const closed = await new Promise<boolean>((resolveClosed) => {
@@ -30717,6 +30910,7 @@ try {
 
     await call("POST", CLIENT_COMPUTER_ROUTES.presence, { token: bobToken, ...v10, json: { sharing: true, computer } });
     const sharedAgain = sharedComputer(bobId) !== null;
+    clientComputerTiming.reconnectMs = RECONNECT_TOO_LATE_MS;
     bobSocket.socket.close();
     bobOld.socket.close();
     adaSocket.socket.close();
@@ -31352,6 +31546,45 @@ try {
     );
     libraryHostFiles.delete("file-gone-1");
     libraryHostFiles.delete("file-loose-1");
+
+    const categoriesOf = (reply: Reply) =>
+      list(field(reply.body, "breakdown")).map((row) => [field(row, "category"), field(row, "bytes")]);
+    const sharedUsage = await call("POST", STORAGE_ROUTES.usage, {
+      protocol: TEAM_PROTOCOL_V10,
+      capabilities: [STORAGE_CAPABILITY, STORAGE_SHARED_CAPABILITY],
+      token: adaToken,
+      json: { scope: "host" },
+    });
+    const noSharedUsage = await call("POST", STORAGE_ROUTES.usage, {
+      protocol: TEAM_PROTOCOL_V10,
+      capabilities: [STORAGE_CAPABILITY],
+      token: adaToken,
+      json: { scope: "host" },
+    });
+    const releasedDecoderAccepts = (reply: Reply) => {
+      try {
+        storageResponse(STORAGE_ROUTES.usage, reply.status, reply.body);
+        return true;
+      } catch {
+        return false;
+      }
+    };
+    check(
+      "a peer with storage-shared-v1 gets the Shared folder row; a peer without it and a protocol 9 peer get a breakdown that the released decoder reads",
+      sharedUsage.status === 200 &&
+        isDeepStrictEqual(categoriesOf(sharedUsage), [
+          ["workspaces", 4_096],
+          ["shared", 54 * 1024 ** 3],
+        ]) &&
+        decodeStorageUsage(sharedUsage.body).breakdown.length === 2 &&
+        noSharedUsage.status === 200 &&
+        isDeepStrictEqual(categoriesOf(noSharedUsage), [["workspaces", 4_096]]) &&
+        releasedDecoderAccepts(noSharedUsage) &&
+        isDeepStrictEqual(categoriesOf(adminUsage), [["workspaces", 4_096]]) &&
+        releasedDecoderAccepts(adminUsage) &&
+        !releasedDecoderAccepts(sharedUsage),
+      [summary(sharedUsage), summary(noSharedUsage), summary(adminUsage)],
+    );
 
     const onDisk: Json = JSON.parse(readFileSync(libraryStorePath, "utf8"));
     const reopened = new LibraryFoldersStore(libraryStorePath);

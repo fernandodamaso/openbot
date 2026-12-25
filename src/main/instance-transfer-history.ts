@@ -8,8 +8,10 @@ import {
   type ChannelMessage,
   type ConversationMessage,
   fitAgentTaskTitle,
+  isAgentBackupModelChoice,
   isChannelMessage,
   isConversationMessage,
+  type ThreadModelChoice,
 } from "@openbot/contracts/ipc";
 import { isDynamicRecord } from "@openbot/contracts/runtime-values";
 import { sourceText } from "@openbot/i18n/source";
@@ -39,7 +41,7 @@ export interface TransferHistoryAgents {
   importTransferHistory(
     input: ImportHistoryThreadInput,
     readerId: string,
-  ): Effect.Effect<void, AgentHistoryTransferFailed>;
+  ): Effect.Effect<{ modelKept: boolean }, AgentHistoryTransferFailed>;
 }
 
 export type HistoryEntry = TransferZipEntry;
@@ -54,6 +56,7 @@ interface IndexThread {
   routineKey: string | null;
   parts: string[];
   preview?: string;
+  model?: ThreadModelChoice;
 }
 
 interface IndexFile {
@@ -107,6 +110,7 @@ export const exportHistory = Effect.fn("InstanceTransfer.exportHistory")(functio
       routineKey: thread.routineId,
       parts,
       ...(thread.preview ? { preview: thread.preview } : {}),
+      ...(thread.model ? { model: withoutAccount(thread.model) } : {}),
     });
   }
   const index = `${folder}/index.json`;
@@ -114,6 +118,10 @@ export const exportHistory = Effect.fn("InstanceTransfer.exportHistory")(functio
   entries.push({ name: index, read: () => Promise.resolve(data) });
   return { index, bytes: bytes + data.byteLength };
 });
+
+function withoutAccount({ provider, model, reasoningEffort }: ThreadModelChoice): ThreadModelChoice {
+  return { provider, model, ...(reasoningEffort ? { reasoningEffort } : {}) };
+}
 
 function exportedMessage(message: ConversationMessage, agentKeys: ReadonlyMap<string, string>): ConversationMessage {
   const { delivery: _delivery, reaction: _reaction, reactions: _reactions, senderAgentId, ...rest } = message;
@@ -160,7 +168,7 @@ export const importHistory = Effect.fn("InstanceTransfer.importHistory")(functio
                 messages.push(...decodePart(bytes).map(keepAvailableFiles));
               }
               if (messages.length === 0) return;
-              yield* agents
+              const { modelKept } = yield* agents
                 .importTransferHistory(
                   {
                     agentId: input.agentId,
@@ -173,6 +181,14 @@ export const importHistory = Effect.fn("InstanceTransfer.importHistory")(functio
                   input.readerId,
                 )
                 .pipe(Effect.mapError((failure) => archiveFailure(failure.cause)));
+              if (thread.model && !modelKept)
+                warnings.push(
+                  sourceText("error.import.transferThreadModelMissing", {
+                    name: input.agentName,
+                    thread: thread.title,
+                    model: thread.model.model,
+                  }),
+                );
             }),
           );
           if (Result.isFailure(result)) failed += 1;
@@ -285,6 +301,7 @@ function decodeIndexValue(value: unknown, folder: string): { threads: IndexThrea
         routineKey: typeof item.routineKey === "string" ? item.routineKey : null,
         parts: item.parts,
         ...(item.main === true && typeof item.preview === "string" ? { preview: item.preview } : {}),
+        ...(isAgentBackupModelChoice(item.model) ? { model: withoutAccount(item.model) } : {}),
       },
     ];
   });

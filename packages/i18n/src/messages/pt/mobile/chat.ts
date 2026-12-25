@@ -761,6 +761,7 @@ export const messages = {
   "mobile.chat.pullInfo.channel": "Info do canal",
   "mobile.chat.threads.draftNote": "Sua primeira mensagem inicia um novo tópico. O chat principal com {name} não muda.",
   "mobile.chat.threads.draftPlaceholder": "Novo tópico com {name}",
+  "mobile.chat.threads.modelScope": "Apenas este tópico",
   "mobile.chat.threads.rename": "Renomear",
   "mobile.chat.threads.renameTitle": "Renomear tópico",
   "mobile.chat.threads.renameSave": "Salvar",

@@ -10,6 +10,7 @@ export const messages = {
   "status.agent.mcpConsentAllowOnceDetail": "אישור הבקשה הזו של {name}.",
   "status.agent.mcpConsentAllowAlways": "אישור תמיד",
   "status.agent.mcpConsentAllowAlwaysDetail": "לזכור את הגישה הזו לבקשות הבאות של {name}.",
+  "status.agent.mcpConsentAllowAlwaysToolDetail": "לא לשאול שוב על הכלי הזה. כלים אחרים של {name} עדיין יכולים לשאול.",
   "status.agent.mcpConsentDecline": "לא לאשר",
   "status.agent.mcpConsentDeclineDetail": "הגישה תישאר חסומה.",
   "status.agent.claudeWriteOutside": "כתיבה אל {path}, מחוץ לסביבת העבודה של הסוכן, לתיקייה המשותפת ולתיקיות הזמניות.",

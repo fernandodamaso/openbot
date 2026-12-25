@@ -7,6 +7,7 @@ import type { AgentStore } from "../agent-store";
 import { causeHelpers } from "../effect-boundary";
 import type { ModelAccountUsage } from "./account-usage";
 import { ModelRecovery, type ReturnCheck, refusedWindowReset, spentWindowReset } from "./model-recovery";
+import { codexWorkspaceCreditsText } from "./provider-diagnostics";
 import { agentProviderAccount as accountOf, providerForAgent } from "./thread-items";
 
 export const USAGE_LIMIT_METHOD = "openbot/usageLimit";
@@ -335,7 +336,8 @@ export class UsageLimitGate {
     const held = this.#limits.get(key);
     if (held) return held.providerTexts.get(agentId) ?? null;
     const reason = (this.#ownFailure(limit, agentId) ?? this.#failureFor(limit, agentId))?.reason;
-    return reason?.agentId === agentId ? reason.text : null;
+    if (reason?.agentId !== agentId) return null;
+    return (limit.provider === "codex" ? codexWorkspaceCreditsText(reason.text) : null) ?? reason.text;
   }
 
   fixedReturnMinutes(limit: UsageLimitKey, agentId: string): number | null {

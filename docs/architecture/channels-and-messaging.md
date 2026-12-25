@@ -239,8 +239,8 @@ the preview from the task through `/v1/agent-tasks/read`. The web client notifie
 tells the phone. A host does not send the event of another side thread, and a client without the
 capability gets nothing, as before.
 
-The notification data has the thread of the event, not a task id, and the phone does not know the
-thread of an agent's own chat. So the app (`outside-target.ts`, used by `(app)/_layout.tsx`) opens
+The notification data has the thread of the event, not a task id, and a tap can come before the phone
+has the agent. So the app (`outside-target.ts`, used by `(app)/_layout.tsx`) opens
 the channel whose thread it is, or the side thread when the phone has read the agent's thread list.
 Else it opens the agent's chat at once and reads the thread list from the host
 (`agent-tasks-v1`); when the thread is a side thread, it opens on top of that chat. While the app is
@@ -276,10 +276,38 @@ that shows, ignores an update older than the last one, and opens the seal with t
 active host that the app writes into `live-update-keys.json`. A seal that it cannot open shows the
 fallback view as stale. A host advertises the capability only when it has an Android sender.
 
+Android has no time limit for the view, so the host does not apply the limits of an iPhone activity
+(8 hours for updates, 12 hours for the registration). It sends updates while there is something to
+show, and an idle state ends the view. The registration also ends when the phone removes it, when the
+session closes, when the member loses access, and when the Worker answers `410` for a closed session
+or a Firebase token that no longer reaches the app. The phone thus keeps a removal that did not reach
+the host until the host gets it or leaves the server list. Each update can start a background refresh
+of the app, which registers again. While the phone stays away, that registration does not send an
+unchanged view again before 4 minutes after the last update. A view that the phone publishes itself in
+the background is stale after 5 minutes. The phone renews that time when it publishes again after 30
+seconds or more (`renewedStaleDate`), so the host update comes first.
+
+A reply shows as a notification or on the Live Update, not on both. The Live Update is silent and the
+host does not know if it shows, so on Android the notification comes first. While the first send of a
+reply notification runs, `LiveActivityPushService` holds a view that would show that reply. When the
+relay takes the notification, `PushNotificationService` keeps the unread count and the first unread
+message of that agent for the phone session (`notifiedReplies`, in memory), and the Live Update does
+not count these replies. With nothing else to show, the host sends an urgent `end`. When the send
+fails, or the host sends no notification for the reply, the Live Update shows the reply. Work,
+questions, approvals, browser steps, failed turns and side threads do not use this rule. After an
+`end`, the Live Update comes back when the app runs and has something to show.
+
+The app uses the same rule, because each push starts a background refresh that could show the Live
+Update again. Before `use-live-activity.ts` shows a message view on Android, it reads the reply
+notifications of the main chats that Android shows now. It keeps the unread replies of their agents in
+`live-activity-dismissals.json` (`notifiedUnread`), so they stay off the Live Update after the user
+swipes the notification away or the app restarts. A new reply without a notification shows again.
+
 ## Android notifications
 
 An Android phone gets the same notifications in the same conditions, through Firebase Cloud
-Messaging. The host does not check the Android Live Update before it sends a notification. The phone registers with
+Messaging. The host does not check the Android Live Update before it sends a notification; a reply that
+sent a notification stays off the Live Update ([Android Live Updates](#android-live-updates)). The phone registers with
 every connected server that supports `push-notifications-android-v1`
 (`POST /v1/push-notifications/android-registration`): the Firebase token of the app, the secret of
 that host, the language, the level, a mute end, the preview switch, and the sound. A registration
@@ -1092,8 +1120,9 @@ transport for its events. `messaging-types.ts` is the seam; the core never reads
   lane, other work first in the queue (also a request from an earlier chat message), or a drain
   scheduler hold for other work. It goes in the
   sidebar's Integrations section, which `MessagingService` creates the first time; the renderer shows
-  that section collapsed. A disconnect deletes the orchestrator that no other connected place uses
-  (`AgentService.deleteAgent`, which also removes its links), and then the section when no agent is
+  that section collapsed. A WhatsApp unlink keeps the orchestrator (`disconnectWhatsAppNumber` with
+  `keepOrchestrator`), and the next linked number uses it. Every other disconnect deletes the orchestrator
+  that no other connected place uses (`AgentService.deleteAgent`, which also removes its links), and then the section when no agent is
   assigned to it. It checks first that the agent can be deleted, so a busy orchestrator stops the
   disconnect before the token is revoked or the place unlinked.
 - **Execution threads.** Each Slack thread is a link with its own execution thread in

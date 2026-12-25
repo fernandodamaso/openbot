@@ -929,6 +929,7 @@ export const messages = {
   "mobile.chat.pullInfo.channel": "معلومات القناة",
   "mobile.chat.threads.draftNote": "تبدأ رسالتك الأولى سلسلة جديدة. لا تتغير الدردشة الرئيسية مع {name}.",
   "mobile.chat.threads.draftPlaceholder": "سلسلة جديدة مع {name}",
+  "mobile.chat.threads.modelScope": "هذه السلسلة فقط",
   "mobile.chat.threads.rename": "إعادة التسمية",
   "mobile.chat.threads.renameTitle": "إعادة تسمية السلسلة",
   "mobile.chat.threads.renameSave": "حفظ",

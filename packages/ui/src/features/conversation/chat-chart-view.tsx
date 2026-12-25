@@ -12,7 +12,12 @@ export type ChatChartFit = Readonly<{
   spreadLabels?: boolean;
 }>;
 
-export type ChatChartViewProps = Readonly<{ spec: ChatChartSpec; title: string; fit?: ChatChartFit | undefined }>;
+export type ChatChartViewProps = Readonly<{
+  spec: ChatChartSpec;
+  title: string;
+  fit?: ChatChartFit | undefined;
+  takeArrival?: (() => boolean) | undefined;
+}>;
 
 export type ChatChartView = (props: ChatChartViewProps) => JSX.Element;
 

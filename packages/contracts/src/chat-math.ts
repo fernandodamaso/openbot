@@ -9,6 +9,7 @@ const DISPLAY_DELIMITERS = [
   ["\\[", "\\]"],
 ] as const;
 
+const FORMULA_END = /[A-Za-zα-ωΑ-Ω\d)\]}!]'*$/u;
 const SENTENCE_AFTER_AMOUNT = /^(?:[,.;:!?…)"'’”»*]+\s|[，。、；：！？）–—]|\/\p{L}|\][^[\]]+$)/u;
 
 export function chatMathStart(source: string): number | undefined {
@@ -36,7 +37,8 @@ export function inlineChatMath(source: string): ChatMath | null {
     const after = source[index + 1] ?? "";
     if (/\s/u.test(before) || /\d/u.test(after)) return null;
     const tex = source.slice(1, index);
-    if (!tex.includes("\\") && SENTENCE_AFTER_AMOUNT.test(tex)) return null;
+    const nextVariable = /\w/u.test(after) && !FORMULA_END.test(tex);
+    if (!tex.includes("\\") && (nextVariable || SENTENCE_AFTER_AMOUNT.test(tex))) return null;
     return { raw: source.slice(0, index + 1), tex, display: false };
   }
   return null;

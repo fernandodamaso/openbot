@@ -483,6 +483,7 @@ export const messages = {
   "mobile.server.route.storage": "Stockage",
   "mobile.server.route.storageFiles": "Tous les fichiers",
   "mobile.server.storage.group.workspaces": "Espaces de travail des agents",
+  "mobile.server.storage.group.shared": "Dossier partagé",
   "mobile.server.storage.group.files": "Fichiers des discussions",
   "mobile.server.storage.group.chats": "Historique des discussions",
   "mobile.server.storage.group.downloads": "Téléchargements",
@@ -1251,6 +1252,8 @@ export const messages = {
   "mobile.server.connectors.whatsapp.disconnectEffect": "Personne ne peut plus joindre vos agents via {number}.",
   "mobile.server.connectors.whatsapp.removeEffectKept":
     "Les conversations et le WhatsApp Orchestrator restent dans OpenBot.",
+  "mobile.server.connectors.whatsapp.removeEffectKeptLast":
+    "Les conversations et le WhatsApp Orchestrator restent dans OpenBot. Vous pouvez supprimer l’agent si vous n’en avez plus besoin.",
   "mobile.server.connectors.whatsapp.removeEffectDeleted":
     "C’est le dernier numéro : le WhatsApp Orchestrator et ses conversations sont supprimés d’OpenBot.",
   "mobile.server.connectors.whatsapp.keep": "Rester associé",

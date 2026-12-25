@@ -113,6 +113,7 @@ export const messages = {
     "Message suggéré : {text}. Appuyez sur Tab pour l’utiliser ou sur Échap pour le retirer.",
   "composer.add.label": "Ajouter à la demande",
   "composer.add.files": "Joindre des fichiers",
+  "composer.add.tooltip": "Joindre des fichiers et plus",
   "composer.add.teach": "Enseigner une tâche",
   "composer.add.skill": "Utiliser une compétence",
   "composer.upload.cancel": "Annuler l’envoi",

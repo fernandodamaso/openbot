@@ -1,6 +1,7 @@
-import { type ChildProcessWithoutNullStreams, spawn } from "node:child_process";
+import { type ChildProcessWithoutNullStreams, execFile, spawn } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { EventEmitter } from "node:events";
+import { readFile } from "node:fs/promises";
 import type { KeyOnlyProviderId } from "@openbot/contracts/agent-providers";
 import { type DynamicRecord, isDynamicRecord } from "@openbot/contracts/runtime-values";
 import { sourceText } from "@openbot/i18n/source";
@@ -9,6 +10,7 @@ import { userErrorMessage } from "@openbot/user-errors";
 import { Effect } from "effect";
 import { RequestTimeoutError } from "./agent-client";
 import { LineSplitter } from "./jsonl";
+import { PI_MCP_SERVER_VARIABLE } from "./pi-mcp-names";
 import { isDeniedWriteLine, type SpawnTarget, WORKSPACE_ONLY_HINT, withWorkspaceOnlyHint } from "./process-confinement";
 import { limitProcessOutputDrain } from "./process-launch";
 import {
@@ -32,6 +34,71 @@ function piRecord(line: string): DynamicRecord | null {
     return null;
   }
   return isDynamicRecord(value) && typeof value.type === "string" ? value : null;
+}
+
+const PROCESS_READ_TIMEOUT_MS = 5_000;
+const PROCESS_TABLE_LIMIT_BYTES = 32 * 1024 * 1024;
+const EXITED_CHILD_CODES = new Set<unknown>(["ENOENT", "ESRCH", 1]);
+const MCP_SERVER_ENTRY = `${PI_MCP_SERVER_VARIABLE}=1`;
+
+function commandOutput(file: string, args: readonly string[]): Promise<string> {
+  return new Promise((resolve, reject) => {
+    execFile(
+      file,
+      [...args],
+      { timeout: PROCESS_READ_TIMEOUT_MS, maxBuffer: PROCESS_TABLE_LIMIT_BYTES },
+      (error, stdout) => (error ? reject(error) : resolve(stdout)),
+    );
+  });
+}
+
+interface PiChild {
+  pid: number;
+  command: string;
+}
+
+const PROCESS_ROW = /^\s*(\d+)\s+(\d+)\s+([^\sZ]\S*)\s+(.*)$/u;
+
+async function liveChildren(parent: number): Promise<PiChild[]> {
+  const table = await commandOutput("ps", ["-A", "-ww", "-o", "pid=,ppid=,stat=,command="]);
+  return table.split("\n").flatMap((line) => {
+    const [, pid, ppid, , command] = PROCESS_ROW.exec(line) ?? [];
+    return Number(ppid) === parent && command !== undefined ? [{ pid: Number(pid), command: command.trim() }] : [];
+  });
+}
+
+async function runsMcpServer(pid: number): Promise<boolean> {
+  if (process.platform === "linux") {
+    const environment = await readFile(`/proc/${pid}/environ`, "latin1");
+    return `\0${environment}\0`.includes(`\0${MCP_SERVER_ENTRY}\0`);
+  }
+  const command = await commandOutput("ps", ["-ww", "-E", "-o", "command=", "-p", String(pid)]);
+  return ` ${command.trim()} `.includes(` ${MCP_SERVER_ENTRY} `);
+}
+
+function exitedBeforeRead(error: unknown): boolean {
+  return error instanceof Error && "code" in error && EXITED_CHILD_CODES.has(error.code);
+}
+
+class SessionChildren {
+  readonly #pids: ReadonlySet<number>;
+  readonly #commands = new Set<string>();
+
+  constructor(children: readonly PiChild[]) {
+    this.#pids = new Set(children.map((child) => child.pid));
+    this.startedLater(children);
+  }
+
+  startedLater(children: readonly PiChild[]): PiChild[] {
+    for (const child of children) if (this.#pids.has(child.pid)) this.#commands.add(child.command);
+    return children.filter((child) => !this.#pids.has(child.pid) && !this.#commands.has(child.command));
+  }
+}
+
+async function runsBackgroundChild(parent: number, session: SessionChildren): Promise<boolean> {
+  for (const child of session.startedLater(await liveChildren(parent)))
+    if (!(await runsMcpServer(child.pid).catch(exitedBeforeRead))) return true;
+  return false;
 }
 
 const PI_EXTENSION_FAILURE = /^(?:Error:\s*)?(Failed to load extension\b.*)$/u;
@@ -75,6 +142,7 @@ export class PiRpc extends EventEmitter<{ record: [DynamicRecord]; diagnostic: [
   readonly #pending = new Map<string, (result: Effect.Effect<DynamicRecord, ProviderClientOperationError>) => void>();
   #child: ChildProcessWithoutNullStreams | null = null;
   #stopping = false;
+  #sessionChildren = new SessionChildren([]);
   constructor(
     private readonly redact: (text: string) => string,
     private readonly provider: "pi" | KeyOnlyProviderId = "pi",
@@ -211,6 +279,27 @@ export class PiRpc extends EventEmitter<{ record: [DynamicRecord]; diagnostic: [
     const child = this.#child;
     if (!child || child.stdin.destroyed || child.stdin.writableEnded) throw new Error("Pi is not running.");
     child.stdin.write(`${JSON.stringify(record)}\n`);
+  }
+
+  keepSessionChildren(): Effect.Effect<void> {
+    const pid = this.#child?.pid;
+    if (pid === undefined || process.platform === "win32") return Effect.void;
+    return Effect.tryPromise(() => liveChildren(pid)).pipe(
+      Effect.orElseSucceed(() => []),
+      Effect.flatMap((children) =>
+        Effect.sync(() => {
+          this.#sessionChildren = new SessionChildren(children);
+        }),
+      ),
+    );
+  }
+
+  runsBackgroundChild(): Effect.Effect<boolean> {
+    const pid = this.#child?.pid;
+    if (pid === undefined || process.platform === "win32") return Effect.succeed(false);
+    return Effect.tryPromise(() => runsBackgroundChild(pid, this.#sessionChildren)).pipe(
+      Effect.orElseSucceed(() => false),
+    );
   }
 
   readonly stop = Effect.fn("PiRpc.stop")(function* (this: PiRpc) {

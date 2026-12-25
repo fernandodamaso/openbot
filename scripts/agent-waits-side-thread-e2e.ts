@@ -32,6 +32,7 @@ import { MailboxStore } from "../src/backend/mailbox-store";
 import { OpenBotDatabase } from "../src/backend/openbot-database";
 import { RoutineTimer } from "../src/backend/routine-timer";
 import { parseCreateRoutine } from "../src/main/ipc/agent-inputs";
+import { agentThreadModels } from "./agent-thread-models";
 
 interface DesktopRow {
   body: string;
@@ -110,6 +111,7 @@ const tasks = new AgentTasks({
   store: threads,
   mailbox,
   conversation,
+  models: agentThreadModels(store),
   hooks: {
     emit: (event) => events.push(event),
     agent: (agentId) => store.list().find((agent) => agent.id === agentId),

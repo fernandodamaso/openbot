@@ -104,6 +104,8 @@ export const messages = {
   "error.import.transferRunsSkipped": "{name}: de rungeschiedenis van routine “{routine}” is niet geïmporteerd.",
   "error.import.transferSharedSkillsSkipped":
     "De gedeelde vaardigheden konden niet worden gelezen, dus ze staan niet in het bestand.",
+  "error.import.transferThreadModelMissing":
+    "{name}: het model “{model}” van thread “{thread}” is hier nog niet beschikbaar. De thread gebruikt het model van de agent.",
   "error.import.transferSharedSkillsNotAdded":
     "De gedeelde skills in het bestand konden niet aan deze server worden toegevoegd.",
   "error.import.transferMemberPreferencesSkipped": {

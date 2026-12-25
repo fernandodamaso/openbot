@@ -765,6 +765,7 @@ export const messages = {
   "mobile.chat.pullInfo.channel": "מידע על הערוץ",
   "mobile.chat.threads.draftNote": "ההודעה הראשונה שלך מתחילה שרשור חדש. הצ'אט הראשי עם {name} לא משתנה.",
   "mobile.chat.threads.draftPlaceholder": "שרשור חדש עם {name}",
+  "mobile.chat.threads.modelScope": "רק השרשור הזה",
   "mobile.chat.threads.rename": "שינוי שם",
   "mobile.chat.threads.renameTitle": "שינוי שם השרשור",
   "mobile.chat.threads.renameSave": "שמירה",

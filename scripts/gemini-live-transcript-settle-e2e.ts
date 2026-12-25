@@ -25,13 +25,18 @@ const GEMINI_LIVE_STORE = resolve(
 );
 
 let keptNotices = 0;
+const shownErrors: string[] = [];
 plugin({
   name: "gemini-live-transcript-settle-shared-ui",
   setup(build) {
     build.module("@openbot/ui", () => ({
       loader: "object",
       exports: {
-        toast: { error: () => undefined, info: () => (keptNotices += 1), dismiss: () => undefined },
+        toast: {
+          error: (text: string) => shownErrors.push(text),
+          info: () => (keptNotices += 1),
+          dismiss: () => undefined,
+        },
       },
     }));
   },
@@ -1147,6 +1152,134 @@ check(
   "the voice's goodbye does not drop words",
   wordsBeforeGoodbye.join() === "Rename the report.",
   wordsBeforeGoodbye,
+);
+
+const setupHandle = (of: SocketStub) => field(JSON.parse(of.sent[0] ?? "null"), "setup", "sessionResumption", "handle");
+const nextSocket = () =>
+  new Promise<SocketStub>((resolveSocket) => {
+    socketOpened = resolveSocket;
+  });
+async function closed(call: SocketStub, code: number, reason: string): Promise<SocketStub> {
+  const next = nextSocket();
+  call.emit("close", { code, reason });
+  const opened = await next;
+  opened.open();
+  return opened;
+}
+const SESSION_GONE = "BidiGenerateContent session not found or expired";
+async function resumeAfterDrop(call: SocketStub): Promise<SocketStub> {
+  call.receive({ sessionResumptionUpdate: { newHandle: "resume-gone", resumable: true } });
+  const resumed = await closed(call, 1011, "Internal error encountered.");
+  assert.equal(setupHandle(resumed), "resume-gone");
+  return resumed;
+}
+
+let freshCall:
+  | {
+      handle: Json | undefined;
+      phase: string | undefined;
+      error: string | null | undefined;
+      heard: string | undefined;
+    }
+  | undefined;
+const errorsBeforeFresh = shownErrors.length;
+const wordsAfterFresh = await keptBy(async (call) => {
+  say(call, "Rename the report.");
+  const fresh = await closed(await resumeAfterDrop(call), 1008, SESSION_GONE);
+  fresh.receive({ setupComplete: {} });
+  freshCall = {
+    handle: setupHandle(fresh),
+    phase: conversation?.phase(),
+    error: conversation?.error(),
+    heard: undefined,
+  };
+  say(fresh, "Then send it to Tom.");
+  fresh.receive(toolCall("call-40", "Then send it to Tom."));
+  advance(2_000);
+  await Bun.sleep(0);
+  freshCall.heard = heardUser(asks.at(-1));
+});
+check(
+  "a resume that Google refuses starts a new session, and the call keeps its words",
+  freshCall?.handle === undefined &&
+    freshCall?.phase === "listening" &&
+    freshCall.error === null &&
+    freshCall.heard === "Rename the report. Then send it to Tom." &&
+    wordsAfterFresh.length === 0 &&
+    shownErrors.length === errorsBeforeFresh,
+  { freshCall, wordsAfterFresh, shownErrors },
+);
+
+let retriedHandles: (Json | undefined)[] = [];
+await keptBy(async (call) => {
+  const first = await resumeAfterDrop(call);
+  const second = await closed(first, 1011, "Internal error encountered.");
+  const third = await closed(second, 1011, "Internal error encountered.");
+  const fresh = await closed(third, 1011, "Internal error encountered.");
+  fresh.receive({ setupComplete: {} });
+  retriedHandles = [first, second, third, fresh].map(setupHandle);
+});
+check(
+  "a short Google error retries the same session three times before a new session starts",
+  retriedHandles.slice(0, 3).every((handle) => handle === "resume-gone") && retriedHandles[3] === undefined,
+  retriedHandles,
+);
+
+let askedBeforeStop: { asks: number; stops: number } | undefined;
+await keptBy(async (call) => {
+  const stopsBefore = stops.length;
+  let hostTakes: () => void = () => undefined;
+  holdAsk = new Promise((resolveAsk) => {
+    hostTakes = resolveAsk;
+  });
+  say(call, "Water the plants.");
+  call.receive(toolCall("call-41", "Water the plants."));
+  const resumed = await resumeAfterDrop(call);
+  const next = nextSocket();
+  resumed.emit("close", { code: 1008, reason: SESSION_GONE });
+  await Bun.sleep(0);
+  askedBeforeStop = { asks: asks.length, stops: stops.length - stopsBefore };
+  hostTakes();
+  holdAsk = undefined;
+  const fresh = await next;
+  fresh.open();
+  fresh.receive({ setupComplete: {} });
+  assert.equal(conversation?.phase(), "listening");
+});
+check(
+  "a waiting request reaches the host before the old session ends",
+  askedBeforeStop?.asks === 1 && askedBeforeStop.stops === 0,
+  askedBeforeStop,
+);
+
+let failedTwice: { phase: string | undefined; toast: string | undefined } | undefined;
+const wordsAfterTwoFailures = await keptBy(async (call) => {
+  say(call, "Feed the cat.");
+  const fresh = await closed(await resumeAfterDrop(call), 1008, SESSION_GONE);
+  fresh.emit("close", { code: 1008, reason: SESSION_GONE });
+  await Bun.sleep(0);
+  failedTwice = { phase: conversation?.phase(), toast: shownErrors.at(-1) };
+});
+check(
+  "when the new session fails too, the call ends with the unmute text and keeps the words once",
+  failedTwice?.phase === "ended" &&
+    failedTwice.toast === "Gemini live voice lost its connection. Unmute the microphone to start it again." &&
+    wordsAfterTwoFailures.join() === "Feed the cat.",
+  { failedTwice, wordsAfterTwoFailures },
+);
+
+const endingsBeforeGone = endings;
+for (const handOff of [[toolCall("call-42", "Bye!")], []])
+  await keptBy(async (call) => {
+    say(call, "Bye!");
+    for (const message of handOff) call.receive(message);
+    (await resumeAfterDrop(call)).emit("close", { code: 1008, reason: SESSION_GONE });
+    await Bun.sleep(0);
+  });
+check(
+  "a goodbye, with or without a hand-off, ends the call and starts no new session",
+  endings === endingsBeforeGone + 2,
+  endings - endingsBeforeGone,
 );
 
 await mkdir(OUT, { recursive: true });

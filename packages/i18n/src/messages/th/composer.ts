@@ -101,6 +101,7 @@ export const messages = {
   "composer.suggestion.description": "ข้อความที่แนะนำ: {text} กด Tab เพื่อใช้ หรือกด Esc เพื่อลบออก",
   "composer.add.label": "เพิ่มในพรอมต์",
   "composer.add.files": "แนบไฟล์",
+  "composer.add.tooltip": "แนบไฟล์และอื่นๆ",
   "composer.add.teach": "สอนงาน",
   "composer.add.skill": "ใช้สกิล",
   "composer.upload.cancel": "ยกเลิกการอัปโหลด",

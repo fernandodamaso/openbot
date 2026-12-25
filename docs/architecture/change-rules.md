@@ -95,7 +95,7 @@ safe to replay. Keep domain retry and recovery rules at their existing owners.
     differ from one shell to the next, so every command reads the registry the stack wrote to. The
     file in which a dev host hands its test client the connection is there too, one for each stack.
     Automation resolves the record of the worktree it runs in, verifies the renderer port and the `window.openbot` preload bridge before driving a
-    page, and refuses `click` or `type` on an instance it only inferred. A second registry beside it
+    page, and refuses `click`, `type` or `run` on an instance it only inferred. A second registry beside it
     (`scripts/dev-automation/stack-registry.ts`) records every port and pid a whole dev stack holds,
     Storybook included, and `scripts/dev-automation/port-allocation.ts` serializes read, choose and
     publish behind one machine-wide lock: probing a port and binding it seconds later is a check

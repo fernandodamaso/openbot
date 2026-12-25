@@ -759,6 +759,7 @@ export const messages = {
   "mobile.chat.pullInfo.channel": "Kanal bilgisi",
   "mobile.chat.threads.draftNote": "İlk mesajınız yeni bir mesaj dizisi başlatır. {name} ile ana sohbet değişmez.",
   "mobile.chat.threads.draftPlaceholder": "{name} ile yeni mesaj dizisi",
+  "mobile.chat.threads.modelScope": "Yalnızca bu mesaj dizisi",
   "mobile.chat.threads.rename": "Yeniden adlandır",
   "mobile.chat.threads.renameTitle": "Diziyi yeniden adlandır",
   "mobile.chat.threads.renameSave": "Kaydet",

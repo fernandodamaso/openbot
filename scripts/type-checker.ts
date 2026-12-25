@@ -8,6 +8,7 @@ import { takeWorkSlot } from "./work-slots";
 const ROOT = resolve(import.meta.dirname, "..");
 const DECLARATION_ONLY_ERRORS = new Set(["TS2742", "TS2883", "TS4023", "TS4029", "TS4058", "TS7056"]);
 const LOW_CPU_OPTIONS = ["--checkers", "1", "--checkerAssignment", "go"];
+const PROJECTS_WITH_COSTLY_DECLARATIONS = new Set(["apps/auth-api/tsconfig.json"]);
 
 function hasTsrsBinary(): boolean {
   const platformPackage = `@tsrs/${process.platform}-${process.arch}`;
@@ -20,6 +21,10 @@ export function typeCheckerScript(): string {
   if (!hasTsrsBinary()) return resolve(ROOT, "node_modules/typescript/bin/tsc");
   const packageFolder = dirname(createRequire(import.meta.url).resolve("tsrs/package.json"));
   return join(packageFolder, tsrsPackage.bin.tsrs);
+}
+
+export function localTypeCheckerOptions(): string[] {
+  return process.env.CI || !hasTsrsBinary() ? [] : LOW_CPU_OPTIONS;
 }
 
 function runTypeChecker(args: string[]): number {
@@ -83,7 +88,12 @@ if (import.meta.main) {
   if (process.env.CI || !hasTsrsBinary()) process.exit(runTypeChecker(args));
   const slot = await takeWorkSlot("typecheck");
   const project = plainProject(args);
-  const status = project === null ? runTypeChecker([...LOW_CPU_OPTIONS, ...args]) : checkWithSignatures(project);
+  const status =
+    project === null
+      ? runTypeChecker([...LOW_CPU_OPTIONS, ...args])
+      : PROJECTS_WITH_COSTLY_DECLARATIONS.has(relative(ROOT, resolve(project)))
+        ? runTypeChecker([...LOW_CPU_OPTIONS, "--incremental", "false", ...args])
+        : checkWithSignatures(project);
   slot.release();
   process.exit(status);
 }

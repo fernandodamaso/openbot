@@ -99,6 +99,10 @@ export const messages = {
     "このチャットの圧縮に時間がかかりすぎたため、OpenBot が停止しました。チャットは変更されていません。待機中のメッセージは今エージェントに送られます。",
   "error.backend.providerModelAtCapacity":
     "モデルが混雑しています。プロバイダーは数分後に再試行します。今すぐ続けるには、ターンを停止して別のモデルを選んでください。",
+  "error.backend.providerModelRerouted":
+    "OpenAI は {fromModel} ではなく {toModel} で応答しました。エージェントの設定は変わっていません。",
+  "error.backend.providerModelReroutedCyber":
+    "OpenAI はこのアカウントに高リスクのサイバー活動の可能性があると判定したため、{fromModel} ではなく {toModel} で応答しました。選択したモデルをもう一度使うには、OpenAI でアカウントを確認してください。",
   "error.backend.providerRetrying":
     "プロバイダーでこのリクエストが{attempts}回失敗し、再試行しています。エージェントが続かない場合は、ターンを停止してください。",
   "error.backend.providerRetryingNetwork":
@@ -662,6 +666,11 @@ export const messages = {
   "error.backend.browserInputProtected": "認証中はブラウザーへの入力が保護されています。",
   "error.backend.browserScreenshotViewportCut":
     "キャプチャ中にブラウザービューのサイズが変わったため、スクリーンショットにエミュレートしたビューポート全体を表示できませんでした。もう一度スクリーンショットを撮ってください。",
+  "error.backend.browserTypingValueRefused":
+    "フィールドはテキストを受け付けず、値は変わっていません。{format} の形式を使ってください。",
+  "error.backend.browserTypingReadOnly": "フィールドは読み取り専用で、値は変わっていません。",
+  "error.backend.browserTypingValueChanged":
+    "入力後にページが値を変更しました。続ける前にフィールドの値を確認してください。",
   "error.backend.mcpServerHttpCredentials":
     "サーバーは {status} を返しました。API キーまたはその他の認証情報を確認してください。",
   "error.backend.mcpServerHttpUrl":

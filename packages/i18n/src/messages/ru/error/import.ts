@@ -94,6 +94,8 @@ export const messages = {
     "{name}: модель «{model}» регулярной задачи «{routine}» здесь пока недоступна, поэтому задача использует модель агента.",
   "error.import.transferRunsSkipped": "{name}: история запусков регулярной задачи «{routine}» не импортирована.",
   "error.import.transferSharedSkillsSkipped": "Не удалось прочитать общие навыки, поэтому их нет в файле.",
+  "error.import.transferThreadModelMissing":
+    "{name}: модель «{model}» ветки «{thread}» здесь пока недоступна, поэтому ветка использует модель агента.",
   "error.import.transferSharedSkillsNotAdded": "Не удалось добавить на этот сервер общие навыки из файла.",
   "error.import.transferMemberPreferencesSkipped": {
     one: "Не удалось сохранить выбор {count} участника.",

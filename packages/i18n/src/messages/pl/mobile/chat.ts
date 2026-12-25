@@ -891,6 +891,7 @@ export const messages = {
   "mobile.chat.pullInfo.channel": "Informacje o kanale",
   "mobile.chat.threads.draftNote": "Pierwsza wiadomość rozpoczyna nowy wątek. Główny czat z {name} się nie zmienia.",
   "mobile.chat.threads.draftPlaceholder": "Nowy wątek z {name}",
+  "mobile.chat.threads.modelScope": "Tylko ten wątek",
   "mobile.chat.threads.rename": "Zmień nazwę",
   "mobile.chat.threads.renameTitle": "Zmień nazwę wątku",
   "mobile.chat.threads.renameSave": "Zapisz",

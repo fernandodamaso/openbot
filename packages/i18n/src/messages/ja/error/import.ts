@@ -90,6 +90,8 @@ export const messages = {
     "{name}: ルーティン「{routine}」のモデル「{model}」はここではまだ利用できないため、エージェントのモデルを使用します。",
   "error.import.transferRunsSkipped": "{name}: ルーティン「{routine}」の実行履歴はインポートされません。",
   "error.import.transferSharedSkillsSkipped": "共有スキルを読み込めなかったため、ファイルに含まれていません。",
+  "error.import.transferThreadModelMissing":
+    "{name}: スレッド「{thread}」のモデル「{model}」はここではまだ利用できないため、エージェントのモデルを使用します。",
   "error.import.transferSharedSkillsNotAdded": "ファイル内の共有スキルをこのサーバーに追加できませんでした。",
   "error.import.transferMemberPreferencesSkipped": {
     other: "{count} 人のメンバーの選択を保存できませんでした。",

@@ -412,6 +412,8 @@ export const messages = {
   "connector.whatsapp.disconnectAllSummary": "כל המספרים מתנתקים. אי אפשר עוד להגיע לסוכנים שלך דרך WhatsApp.",
   "connector.whatsapp.disconnectAllSummaryOrchestrator":
     "כל המספרים מתנתקים. מתזמר WhatsApp והשיחות שלו נמחקים מ-OpenBot.",
+  "connector.whatsapp.disconnectAllSummaryKept":
+    "כל המספרים מתנתקים. השיחות ומתזמר WhatsApp נשארים ב-OpenBot. אפשר למחוק את הסוכן אם אין בו עוד צורך.",
   "connector.whatsapp.rowAction": "{action}: {name}",
   "connector.whatsapp.ownNumber": "מספר אישי",
   "connector.whatsapp.ownNumberDescription":
@@ -487,6 +489,8 @@ export const messages = {
     "OpenBot מתנתק מ-WhatsApp ב-{number}. אם OpenBot היה כבוי, יש להסיר את המכשיר גם ב-WhatsApp > מכשירים מקושרים.",
   "connector.whatsapp.disconnectEffect": "אי אפשר עוד להגיע לסוכנים שלך דרך {number}.",
   "connector.whatsapp.removeEffectKept": "השיחות ומתזמר WhatsApp נשארים ב-OpenBot.",
+  "connector.whatsapp.removeEffectKeptLast":
+    "השיחות ומתזמר WhatsApp נשארים ב-OpenBot. אפשר למחוק את הסוכן אם אין בו עוד צורך.",
   "connector.whatsapp.removeEffectDeleted": "זה המספר האחרון, ולכן מתזמר WhatsApp והשיחות שלו נמחקים מ-OpenBot.",
   "connector.whatsapp.keep": "השארת הקישור",
   "connector.whatsapp.close": "סגירה",

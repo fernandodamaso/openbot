@@ -108,6 +108,7 @@ export type BrowserDockAction =
   | { type: "dismiss-reply"; id: string }
   | { type: "answer-prompt"; requestId: string | number; answers: Record<string, string[]> }
   | { type: "respond-approval"; requestId: string | number; decision: "accept" | "decline" }
+  | { type: "secret-answer"; requestId: string | number; state: "sent" | "failed" }
   | { type: "open-chat" }
   | { type: "select-agent"; agentId: string }
   | { type: "open-link"; url: string }
@@ -180,6 +181,8 @@ export function isBrowserDockAction(value: unknown): value is BrowserDockAction 
       return isRequestId(value.requestId) && isPromptAnswers(value.answers);
     case "respond-approval":
       return isRequestId(value.requestId) && isOneOf(["accept", "decline"] as const, value.decision);
+    case "secret-answer":
+      return isRequestId(value.requestId) && isOneOf(["sent", "failed"] as const, value.state);
     case "select-agent":
       return isIdentifier(value.agentId);
     case "open-link":

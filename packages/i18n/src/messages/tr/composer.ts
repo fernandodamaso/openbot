@@ -112,6 +112,7 @@ export const messages = {
     "Önerilen mesaj: {text}. Kullanmak için Tab tuşuna, kaldırmak için Esc tuşuna basın.",
   "composer.add.label": "İstemine ekle",
   "composer.add.files": "Dosya ekle",
+  "composer.add.tooltip": "Dosya ekle ve daha fazlası",
   "composer.add.teach": "Görev öğret",
   "composer.add.skill": "Beceri kullan",
   "composer.upload.cancel": "Yüklemeden vazgeç",

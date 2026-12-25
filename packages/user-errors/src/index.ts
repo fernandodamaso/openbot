@@ -1,10 +1,5 @@
-import {
-  localizeSourceText,
-  matchingSourceKeys,
-  type SourceMessages,
-  sourceTranslateFor,
-  type TranslatedLocale,
-} from "@openbot/i18n/source";
+import { matchingSourceKeys, type SourceMessages, type TranslatedLocale } from "@openbot/i18n/source";
+import { localizeSourceText, sourceTranslateFor } from "@openbot/i18n/source-languages";
 import { redactText } from "@openbot/logging";
 import { errnoCode, errorReference, NETWORK_MESSAGE, normalizeMessage } from "./reference";
 

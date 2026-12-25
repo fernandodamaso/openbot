@@ -578,6 +578,7 @@ function AuthenticatedStack() {
         />
         <Stack.Screen name="section-form" listeners={refocusNameField} options={formSheet([0.85])} />
         <Stack.Screen name="library-folders" listeners={refocusNameField} options={formSheet([0.85])} />
+        <Stack.Screen name="thread-model" options={formSheet([0.85])} />
         <Stack.Screen name="thread-rename" listeners={refocusNameField} options={formSheet([0.85])} />
         <Stack.Screen
           name="new-task"

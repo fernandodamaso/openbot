@@ -388,6 +388,14 @@ export function geminiRefusedAccount(reason: string | null | undefined): boolean
   );
 }
 
+export function geminiRefusedSignIn(reason: string): boolean {
+  return (
+    reason === sourceText("error.provider.geminiSignInVerifyAccount") ||
+    reason === sourceText("error.provider.geminiSignInAccountRefused") ||
+    geminiRefusedAccount(reason)
+  );
+}
+
 export function geminiAccountWithoutModels(reason: string | null | undefined): reason is string {
   return reason === sourceText("error.provider.geminiNoModels") || geminiRefusedAccount(reason);
 }

@@ -8,6 +8,7 @@ import type {
   WorkflowNotificationOpenedEvent,
 } from "@openbot/contracts/ipc";
 import { LOCAL_SERVER_ID } from "@openbot/contracts/ipc";
+import { classifyFailure } from "@openbot/telemetry";
 import { MAIN_THREAD_ID } from "@openbot/ui/features/conversation/threads/thread-types";
 import { currentText } from "@openbot/ui/text";
 import { onSettled } from "solid-js";
@@ -38,7 +39,7 @@ const ServerSelection = createSimpleContext({
   name: "Server selection",
   init: () => {
     const { servers, setServers, beginServerSelection, hostStatus } = useServers();
-    const { pendingInviteUrl, setPendingInviteUrl, saveSetup } = useSetup();
+    const { pendingInviteUrl, setPendingInviteUrl, setJoiningServer, saveSetup } = useSetup();
     const { setSkillsMarketplaceOpen } = useSettings();
     const { disconnectRemoteDesktopWorkspace } = useRemoteDesktop();
     const {
@@ -304,8 +305,20 @@ const ServerSelection = createSimpleContext({
     }
 
     async function joinRemoteDuringSetup(input: { inviteUrl: string }, provider: AgentProviderId): Promise<void> {
-      await joinServer(input);
-      await saveSetup(provider);
+      const previousServerId = servers().find((server) => server.active)?.id;
+      setJoiningServer(true);
+      try {
+        await joinServer(input);
+        await saveSetup(provider);
+      } catch (error) {
+        if (servers().find((server) => server.active)?.id !== previousServerId)
+          actionToast.error(currentText().t("onboarding.setup.saveFailed"), {
+            report: { operation: "team", source: "action", cause_code: classifyFailure(error) },
+          });
+        throw error;
+      } finally {
+        setJoiningServer(false);
+      }
     }
 
     async function serverAnswers(serverId: string): Promise<boolean> {

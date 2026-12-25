@@ -16,7 +16,8 @@ import {
   HOSTED_SITE_UNLINKED_LIMIT,
 } from "@openbot/contracts/hosted-sites";
 import { TRANSLATED_LOCALES } from "@openbot/i18n/locale";
-import { sourceText, sourceTranslateFor } from "@openbot/i18n/source";
+import { sourceText } from "@openbot/i18n/source";
+import { sourceTranslateFor } from "@openbot/i18n/source-languages";
 import { userErrorMessage } from "@openbot/user-errors";
 import { Effect } from "effect";
 import { z } from "zod";

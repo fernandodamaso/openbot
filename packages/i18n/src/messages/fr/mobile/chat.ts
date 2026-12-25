@@ -772,6 +772,7 @@ export const messages = {
   "mobile.chat.threads.draftNote":
     "Votre premier message démarre un nouveau fil. Le chat principal avec {name} ne change pas.",
   "mobile.chat.threads.draftPlaceholder": "Nouveau fil avec {name}",
+  "mobile.chat.threads.modelScope": "Ce fil uniquement",
   "mobile.chat.threads.rename": "Renommer",
   "mobile.chat.threads.renameTitle": "Renommer le fil",
   "mobile.chat.threads.renameSave": "Enregistrer",

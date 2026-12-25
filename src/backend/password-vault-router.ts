@@ -23,6 +23,7 @@ export function passwordVaultRouter(sources: ReadonlyArray<PasswordVaultSource>)
     const skipped: SkippedVaultLogin[] = [];
     const unreadable: string[] = [];
     const checked: string[] = [];
+    const notRefreshed: string[] = [];
     for (const { prefix, name, vault } of sources) {
       const list = yield* Effect.result(vaultLoginReport(vault, origin, agentId));
       if (Result.isFailure(list)) {
@@ -37,15 +38,16 @@ export function passwordVaultRouter(sources: ReadonlyArray<PasswordVaultSource>)
       checked.push(name);
       found.push(...list.success.logins.map((login) => ({ ...login, id: `${prefix}${login.id}` })));
       skipped.push(...list.success.skipped);
+      notRefreshed.push(...(list.success.notRefreshed ?? []));
     }
     if (unreadable.length > 0)
       return yield* new PasswordVaultError({
         cause: new Error(`Unreadable password sources: ${unreadable.join(", ")}.`),
-        sources: unreadable,
+        sources: found.length === 0 ? [...unreadable, ...notRefreshed] : unreadable,
         logins: found,
         skipped,
       });
-    return checked.length > 0 ? { logins: found, skipped, checked } : null;
+    return checked.length > 0 ? { logins: found, skipped, checked, notRefreshed } : null;
   });
   return {
     connected: () => sources.some(({ vault }) => vault.connected()),

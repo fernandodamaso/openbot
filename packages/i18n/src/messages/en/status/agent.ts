@@ -16,6 +16,7 @@ export const messages = defineMessages("status.agent", {
   "status.agent.mcpConsentAllowOnceDetail": "Allow this {name} request.",
   "status.agent.mcpConsentAllowAlways": "Always allow",
   "status.agent.mcpConsentAllowAlwaysDetail": "Remember this access for future {name} requests.",
+  "status.agent.mcpConsentAllowAlwaysToolDetail": "Don't ask again for this tool. Other {name} tools can still ask.",
   "status.agent.mcpConsentDecline": "Don't allow",
   "status.agent.mcpConsentDeclineDetail": "Keep access blocked.",
   "status.agent.planApprovalHeader": "Plan approval",

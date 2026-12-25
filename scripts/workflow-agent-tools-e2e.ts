@@ -319,6 +319,18 @@ try {
     extraKey,
   );
 
+  const helper = { name: "Helper", description: "Checks parallel calls.", initialMessage: "Hello." };
+  const helperWithCallKeys = { ...helper, toolSummary: "Agent creation", waitForPreviousTools: false };
+  const createHelper = params("tool_call", { name: "openbot.create_agent", arguments: helperWithCallKeys });
+  const geminiHelper = resolveDeferredTool(createHelper, "antigravity");
+  const claudeHelper = resolveDeferredTool(createHelper, "claude");
+  check(
+    "tool_call drops the Antigravity call keys that the tool does not declare, only for Antigravity",
+    JSON.stringify(geminiHelper?.arguments) === JSON.stringify(helper) &&
+      JSON.stringify(claudeHelper?.arguments) === JSON.stringify(helperWithCallKeys),
+    [geminiHelper, claudeHelper],
+  );
+
   const built = await call("create", "edit_workflow", {
     title: "Morning news",
     ops: [

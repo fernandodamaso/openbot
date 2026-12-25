@@ -1,5 +1,27 @@
 [
   {
+    "version": "0.96.3",
+    "date": "2026-12-24",
+    "notices": ["Perbarui server yang Anda ikuti ke versi 0.96.3 untuk menggunakan fitur dan perbaikan server baru."],
+    "groups": [
+      {
+        "type": "changed",
+        "items": [
+          "File yang dilampirkan agen ke balasan kini muncul di bawah teks. Sebelumnya, file muncul di atasnya."
+        ]
+      },
+      {
+        "type": "fixed",
+        "items": [
+          "Gambar di obrolan, gambar agen, dan logo server muncul lagi setelah OpenBot dimulai. Sebelumnya, gambar bisa tidak muncul sampai jendela dimuat ulang.",
+          "Pesan yang Anda kirim tepat saat agen Claude selesai kini mendapat jawaban. Sebelumnya, pesan bisa tampak terkirim tetapi tidak dijawab.",
+          "Agen dapat membaca Kalender Apple lagi di Mac dengan banyak kalender. macOS bertanya sekali apakah OpenBot boleh menggunakan kalender Anda: izinkan akses penuh.",
+          "Agen mengisi nilai yang benar di kolom tanggal, waktu, dan warna di situs web. Sebelumnya, agen bisa mengisi tanggal yang salah lalu melanjutkan."
+        ]
+      }
+    ]
+  },
+  {
     "version": "0.96.2",
     "date": "2026-12-24",
     "notices": [

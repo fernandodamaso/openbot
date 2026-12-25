@@ -20,7 +20,14 @@ import {
 import { useServerSettings } from "../servers/server-settings";
 import { useServers } from "../servers/servers-context";
 import { useSettings } from "../settings/settings-context";
-import { navItem, navItems, type SettingsTab, settingsRowShown, settingsTabShown } from "../settings/settings-tabs";
+import {
+  navItem,
+  navItems,
+  networkRouteSettingShown,
+  type SettingsTab,
+  settingsRowShown,
+  settingsTabShown,
+} from "../settings/settings-tabs";
 import {
   openFirstSettingsSection,
   PersonalSettingsLink,
@@ -150,7 +157,7 @@ export function SettingsPage(props: { kind: SettingsKind; followUps: FollowUpSea
   const serverSettings = useServerSettings();
   const platform = usePlatform();
   const connectors = useConnectors();
-  const { activeServer } = useServers();
+  const { activeServer, servers } = useServers();
   const { signedInAccount } = useAuth();
   const [personalQuery, setPersonalQuery] = createSignal("");
   const query = () => (props.kind === "personal" ? personalQuery() : windowPage.serverSettingsQuery());
@@ -170,6 +177,7 @@ export function SettingsPage(props: { kind: SettingsKind; followUps: FollowUpSea
         tabShown(row.tab) &&
         (row.anchor !== "computerUse.browserProfileAccess.title" || !platform.secondaryWindow) &&
         (row.anchor !== "followUps.primary" || props.followUps?.hasAssistance) &&
+        (row.anchor !== "settings.mobileConnect.route.title" || networkRouteSettingShown(servers())) &&
         settingsRowShown(row, platform.appInfo()?.platform, platform.appInfo()?.meetEnabled),
     );
     if (!server) return personal;

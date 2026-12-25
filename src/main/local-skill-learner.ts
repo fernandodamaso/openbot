@@ -4,9 +4,9 @@ import { Effect } from "effect";
 import { type Zippable, zipSync } from "fflate";
 import { parse as parseYaml, stringify as stringifyYaml } from "yaml";
 import type { LearnedSkillDraft, SkillLearner } from "../backend/agent/skill-learning";
-import { LocalSkillFailure, type LocalSkillLibrary, withQuotedFrontmatter } from "./local-skill-library";
+import { LocalSkillFailure, type LocalSkillLibrary } from "./local-skill-library";
 import type { SkillMarketplaceService } from "./skill-marketplace-service";
-import { readSkillArchive, SKILL_FRONTMATTER, skillZippable } from "./skill-package";
+import { readSkillArchive, SKILL_FRONTMATTER, skillZippable, withQuotedFrontmatter } from "./skill-package";
 
 export function localSkillLearner(skills: SkillMarketplaceService): SkillLearner {
   const library = skills.requireLocalLibrary();

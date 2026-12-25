@@ -98,6 +98,7 @@ export const messages = {
   "account.login.spamHint": "コードが届きませんか？迷惑メールフォルダを確認してください。",
   "account.login.checkingDelivery": "配信を確認中…",
   "account.login.sendingCode": "コードを送信中…",
+  "account.login.inviteCorner": "招待コード",
   "account.login.localData": "チャットとファイルは、OpenBot を実行しているコンピューターに残ります。",
   "account.login.sendFailed": "コードの送信中に問題が発生しました。もう一度お試しください。",
   "account.login.codeIncomplete": "8 文字のコードをすべて入力してください。",

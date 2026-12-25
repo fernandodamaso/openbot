@@ -15,7 +15,7 @@ export type ProcessGroup = (typeof PROCESS_GROUPS)[number];
 const RESOURCE_PROVIDERS = [...AGENT_PROVIDERS, "local_server", "other"] as const;
 export type ResourceProvider = (typeof RESOURCE_PROVIDERS)[number];
 
-const GONE_REASONS = ["crashed", "oom", "killed", "abnormal_exit", "launch_failed", "other"] as const;
+export const GONE_REASONS = ["crashed", "oom", "killed", "abnormal_exit", "launch_failed", "other"] as const;
 export type GoneReason = (typeof GONE_REASONS)[number];
 
 const CHILD_TYPES = ["gpu", "database_host", "voice_host", "network", "utility_other", "other"] as const;

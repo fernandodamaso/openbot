@@ -9,6 +9,7 @@ import {
 } from "../acp-agent";
 
 const SEND_STEPS = "send steps: ";
+const SEND_STEPS_AND_WAIT = "send steps and wait: ";
 const MODELS = [
   { modelId: "fake-alpha", name: "Fake Alpha" },
   { modelId: "fake-beta", name: "Fake Beta" },
@@ -239,12 +240,18 @@ serveFakeAcpAgent(
         });
         return;
       }
-      const steps: (string | SessionUpdate)[] = text.startsWith(SEND_STEPS)
-        ? JSON.parse(text.slice(SEND_STEPS.length))
-        : [`ok ${models.get(sessionId) ?? ""}`];
+      const waits = text.startsWith(SEND_STEPS_AND_WAIT);
+      const steps: (string | SessionUpdate)[] =
+        waits || text.startsWith(SEND_STEPS)
+          ? JSON.parse(text.slice((waits ? SEND_STEPS_AND_WAIT : SEND_STEPS).length))
+          : [`ok ${models.get(sessionId) ?? ""}`];
       for (const step of steps) {
         if (typeof step === "string") peer.say(sessionId, step);
         else peer.update(sessionId, step);
+      }
+      if (waits) {
+        waiting.set(sessionId, () => peer.reply(request, { stopReason: "cancelled" }));
+        return;
       }
       peer.reply(request, { stopReason: "end_turn" });
     },

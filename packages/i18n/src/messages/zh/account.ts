@@ -98,6 +98,7 @@ export const messages = {
   "account.login.spamHint": "没有收到验证码？请查看垃圾邮件文件夹。",
   "account.login.checkingDelivery": "正在检查投递情况…",
   "account.login.sendingCode": "验证码发送中…",
+  "account.login.inviteCorner": "邀请码",
   "account.login.localData": "你的对话和文件保存在运行 OpenBot 的电脑上。",
   "account.login.sendFailed": "发送验证码时出错。请重试。",
   "account.login.codeIncomplete": "请填写完整的 8 位验证码。",

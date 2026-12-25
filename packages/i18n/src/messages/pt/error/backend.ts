@@ -103,6 +103,10 @@ export const messages = {
     "A compactação deste chat demorou demais, então o OpenBot a interrompeu. O chat não mudou. As mensagens em espera vão agora para o agente.",
   "error.backend.providerModelAtCapacity":
     "O modelo está no limite da capacidade. O provedor vai tentar de novo em alguns minutos. Para continuar agora, pare o turno e escolha outro modelo.",
+  "error.backend.providerModelRerouted":
+    "A OpenAI respondeu com {toModel} em vez de {fromModel}. As configurações do seu agente não mudaram.",
+  "error.backend.providerModelReroutedCyber":
+    "A OpenAI respondeu com {toModel} em vez de {fromModel} porque marcou esta conta por possível atividade cibernética de alto risco. Para usar o modelo selecionado de novo, verifique a conta com a OpenAI.",
   "error.backend.providerRetrying":
     "O provedor falhou nesta solicitação {attempts} vezes e tenta novamente. Se o agente não continuar, pare o turno.",
   "error.backend.providerRetryingNetwork":
@@ -663,6 +667,10 @@ export const messages = {
   "error.backend.browserInputProtected": "A entrada do navegador fica protegida durante a autenticação.",
   "error.backend.browserScreenshotViewportCut":
     "A captura de tela não pôde mostrar toda a área de visualização emulada, porque a visualização do navegador mudou de tamanho durante a captura. Faça a captura de tela de novo.",
+  "error.backend.browserTypingValueRefused": "O campo não aceitou o texto e manteve o valor. Use o formato {format}.",
+  "error.backend.browserTypingReadOnly": "O campo é somente leitura e manteve o valor.",
+  "error.backend.browserTypingValueChanged":
+    "A página alterou o valor depois que ele foi inserido. Leia o valor do campo antes de continuar.",
   "error.backend.mcpServerHttpCredentials":
     "O servidor respondeu {status}. Verifique a chave de API ou outras credenciais.",
   "error.backend.mcpServerHttpUrl":

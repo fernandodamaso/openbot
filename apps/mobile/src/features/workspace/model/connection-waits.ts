@@ -16,7 +16,7 @@ export function stoppedInBackground(error: unknown): error is Error {
   return error instanceof Error && error.message === sourceText("error.remote.appInBackground");
 }
 
-export function stoppedBeforeSend(error: unknown): boolean {
+function stoppedBeforeSend(error: unknown): boolean {
   return error instanceof Error && error.message === sourceText("error.remote.selectedServerOffline");
 }
 

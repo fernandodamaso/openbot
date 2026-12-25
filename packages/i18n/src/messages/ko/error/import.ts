@@ -94,6 +94,8 @@ export const messages = {
     '{name}: 루틴 "{routine}"의 모델 "{model}"을(를) 아직 여기서 사용할 수 없어서 에이전트의 모델을 사용해요.',
   "error.import.transferRunsSkipped": '{name}: 루틴 "{routine}"의 실행 기록은 가져오지 않아요.',
   "error.import.transferSharedSkillsSkipped": "공유 스킬을 읽을 수 없어서 파일에 포함되지 않았어요.",
+  "error.import.transferThreadModelMissing":
+    '{name}: 스레드 "{thread}"의 모델 "{model}"을(를) 아직 여기서 사용할 수 없어서 에이전트의 모델을 사용해요.',
   "error.import.transferSharedSkillsNotAdded": "파일의 공유 스킬을 이 서버에 추가할 수 없었어요.",
   "error.import.transferMemberPreferencesSkipped": {
     other: "멤버 {count}명의 선택을 저장할 수 없었어요.",

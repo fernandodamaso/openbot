@@ -94,6 +94,8 @@ export const messages = {
   "error.import.transferRunsSkipped": "{name}: Der Ausführungsverlauf der Routine „{routine}“ wird nicht importiert.",
   "error.import.transferSharedSkillsSkipped":
     "Die gemeinsamen Fähigkeiten konnten nicht gelesen werden und sind daher nicht in der Datei.",
+  "error.import.transferThreadModelMissing":
+    "{name}: Das Modell „{model}“ des Threads „{thread}“ ist hier noch nicht verfügbar. Er verwendet das Modell des Agenten.",
   "error.import.transferSharedSkillsNotAdded":
     "Die geteilten Skills in der Datei konnten nicht zu diesem Server hinzugefügt werden.",
   "error.import.transferMemberPreferencesSkipped": {

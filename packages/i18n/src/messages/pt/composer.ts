@@ -110,6 +110,7 @@ export const messages = {
   "composer.suggestion.description": "Mensagem sugerida: {text}. Pressione Tab para usá-la ou Esc para removê-la.",
   "composer.add.label": "Adicionar ao comando",
   "composer.add.files": "Anexar arquivos",
+  "composer.add.tooltip": "Anexar arquivos e mais",
   "composer.add.teach": "Ensinar uma tarefa",
   "composer.add.skill": "Usar habilidade",
   "composer.upload.cancel": "Cancelar o envio",

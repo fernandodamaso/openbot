@@ -1,9 +1,8 @@
 import { type AppLanguage, formatLocale, type TranslatedLocale } from "@openbot/i18n";
 import { LanguageWheel } from "@openbot/ui/features/account/LanguageWheel";
-import { TextProvider } from "@openbot/ui/text";
 import { createSignal, onSettled } from "solid-js";
 import { desktopAnalytics } from "../../analytics";
-import { useI18n } from "../../i18n-context";
+import { StaticI18nProvider, useI18n } from "../../i18n-context";
 import { SignInScene } from "./SignInScene";
 
 export function LanguageStep(props: { reopened: boolean; signedIn?: boolean; onDone: () => void }) {
@@ -23,7 +22,7 @@ export function LanguageStep(props: { reopened: boolean; signedIn?: boolean; onD
   }
 
   return (
-    <TextProvider
+    <StaticI18nProvider
       locale={language()}
       formatLocale={formatLocale(formatLanguage(), navigator.language, i18n.hourCycle())}
     >
@@ -35,6 +34,6 @@ export function LanguageStep(props: { reopened: boolean; signedIn?: boolean; onD
         onChange={setChosen}
         onContinue={finish}
       />
-    </TextProvider>
+    </StaticI18nProvider>
   );
 }

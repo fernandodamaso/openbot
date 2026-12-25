@@ -5,6 +5,7 @@ import { AGENT_THREADS_ARCHIVE_CAPABILITY } from "@openbot/contracts/team-protoc
 import { MESSAGE_DELETE_CAPABILITY } from "@openbot/contracts/team-protocol/message-delete-v1";
 import { MESSAGE_PINS_CAPABILITY } from "@openbot/contracts/team-protocol/message-pins-v1";
 import { ROUTINE_CARDS_CAPABILITY } from "@openbot/contracts/team-protocol/routine-cards-v1";
+import { THREAD_MODELS_CAPABILITY } from "@openbot/contracts/team-protocol/thread-models-v1";
 import { untrack } from "solid-js";
 import { createSimpleContext } from "../../simple-context";
 import { useAgents } from "../agents/agents-context";
@@ -39,6 +40,7 @@ const AgentTasks = createSimpleContext({
       archivedPageable: () => local() || activeServerSupportsCapability(AGENT_ARCHIVED_THREADS_CAPABILITY),
       archivable: () => local() || activeServerSupportsCapability(AGENT_THREADS_ARCHIVE_CAPABILITY),
       queuesListed: () => local() || activeServerSupportsCapability(AGENT_THREAD_QUEUE_CAPABILITY),
+      modelsChoosable: () => local() || activeServerSupportsCapability(THREAD_MODELS_CAPABILITY),
       reloadKey: () => {
         const server = activeServer();
         return `${server?.id ?? ""}:${server?.state ?? ""}:${agentStatus().phase}`;

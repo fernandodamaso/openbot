@@ -16,7 +16,7 @@ import {
   type ServerSummary,
 } from "@openbot/contracts/ipc";
 import { createFormat, localeDirection, resolveLocale, translateFor, withHourCycle } from "@openbot/i18n";
-import { localizeSourceText } from "@openbot/i18n/source";
+import { localizeSourceText } from "@openbot/i18n/source-languages";
 import { createOpenBotLogger, toLogValue } from "@openbot/logging";
 import { ACCOUNT_LIVE_CHECK_INTERVAL_MS } from "@openbot/team-client/account-live";
 import { createRemoteDirectoryRefresh, REMOTE_ACCOUNT_CHECK_INTERVAL_MS } from "@openbot/team-client/remote-directory";
@@ -225,6 +225,7 @@ import {
   configureContentSecurityPolicy,
   configureRendererPermissions,
   RENDERER_ROOT,
+  reserveServiceProtocols,
 } from "./session-configuration";
 import { OWNER_PIN_KEY } from "./sidebar-pin-store";
 import { singleInstanceExitMessage, singleInstanceOwnerPid } from "./single-instance-owner";
@@ -248,6 +249,7 @@ import { TeardownRegistry } from "./teardown-registry";
 import type { TraceFile } from "./trace-file";
 import { setIpcCallObserver } from "./trusted-ipc";
 import { macShipItDirectory, shipItInstallInProgress } from "./update-install-guard";
+import { holdWakeOverUpdateRestart } from "./update-restart-wake-hold";
 import { UPDATE_INSTALL_TIMEOUT_MS } from "./update-service";
 import { setInitialNativeFrameTheme, setInitialWindowGlass, setWindowAppearance } from "./window-appearance";
 import { placeWindowButtons } from "./window-buttons";
@@ -270,6 +272,7 @@ let previousStartHalt: StartHaltRecord | null = null;
 let startHaltExitCode: number | null = null;
 let serverSafeMode: ServerSafeMode | null = null;
 let openStartRecovery: StartRecovery | null = null;
+let activeKeepAwake: KeepAwake | null = null;
 const SERVER_SAFE_MODE_LIFETIME_MS = 60 * 60 * 1_000;
 process.on("unhandledRejection", (reason) => reportMainProcessFailure("unhandledRejection", reason));
 process.on("uncaughtExceptionMonitor", (error, origin) => reportMainProcessFailure(origin, error));
@@ -1857,6 +1860,7 @@ if (!hasSingleInstanceLock) {
         !localServerChild && !serverMode && !hostedServer && !process.env.ELECTRON_RENDERER_URL;
       const rendererEntryHold = loadsRendererEarly ? await Effect.runPromise(holdRendererEntry(RENDERER_ROOT)) : null;
       configureApplicationProtocol(rendererEntryHold);
+      if (rendererEntryHold) reserveServiceProtocols();
       const earlyRenderer = rendererEntryHold && windows.loadRendererEarly(mainWindow, rendererEntryHold);
 
       const built = await createApplicationServices({
@@ -2369,6 +2373,7 @@ if (!hasSingleInstanceLock) {
         stop: (id) => powerSaveBlocker.stop(id),
         log: (message) => logger.info(message),
       });
+      activeKeepAwake = keepAwake;
       const syncKeepAwake = () => keepAwake.sync();
       syncKeepAwake();
       const unsubscribeKeepAwake = appBehavior.subscribe(syncKeepAwake);
@@ -2600,7 +2605,16 @@ function holdRoutinesOverUpdateRestart(): void {
   }
 }
 
+function holdWakeOverUpdateRestartWhenKeptAwake(): void {
+  holdWakeOverUpdateRestart({
+    platform: process.platform,
+    keptAwake: activeKeepAwake?.holding === true,
+    onError: (error) => logger.warn("The wake hold for the update restart did not start.", toLogValue(error)),
+  });
+}
+
 async function prepareForUpdateInstall(deadlineMs = UPDATE_INSTALL_TIMEOUT_MS): Promise<void> {
+  holdWakeOverUpdateRestartWhenKeptAwake();
   holdRoutinesOverUpdateRestart();
   recordExit("update");
   if (services) await runCauseEffect(services.browser.flushPersistentStorage());

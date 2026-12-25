@@ -243,6 +243,16 @@ serveFakeAcpAgent(
         }, quietMs);
         return;
       }
+      if (text === "hidden-wait") {
+        const toolCallId = "background-job-1";
+        peer.update(sessionId, openStep(toolCallId, "`long-job.sh &`", "execute"));
+        peer.update(sessionId, { sessionUpdate: "tool_call_update", toolCallId, status: "completed" });
+        setTimeout(() => {
+          peer.say(sessionId, "job done");
+          peer.reply(request, { stopReason: "end_turn" });
+        }, quietMs);
+        return;
+      }
       if (text === "tool-hang") {
         peer.update(sessionId, {
           sessionUpdate: "tool_call",

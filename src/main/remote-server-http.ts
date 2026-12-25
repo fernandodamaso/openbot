@@ -212,6 +212,7 @@ const SIDE_ROUTE_RESPONSE_OPTIONS: TeamSideRouteOptions = {
   providerAccountUsage: "receive",
   routineResultsWhatsApp: true,
   storageWorkflowFiles: true,
+  storageShared: true,
 };
 
 export function decodeRemoteBody<T>(

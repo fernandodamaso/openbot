@@ -12,7 +12,7 @@ import {
   uiBlockOutcomeText,
   uiConfirmAnswersWithPreview,
 } from "@openbot/contracts/ui-blocks";
-import { localizeHostCard } from "@openbot/i18n/source";
+import { localizeHostCard } from "@openbot/i18n/source-languages";
 import { ArchiveThreadsCard } from "@openbot/ui/features/conversation/ArchiveThreadsCard";
 import { HealthRequestCard } from "@openbot/ui/features/conversation/HealthRequestCard";
 import { MarkdownMessageText } from "@openbot/ui/features/conversation/MarkdownMessageText";
@@ -103,7 +103,7 @@ function createSubmission(props: UiBlockPromptProps) {
   };
   const busy = () => submission()?.phase === "sending";
   let sending = false;
-  async function send(answers: Parameters<PromptAnswer>[0], state: UiBlockState, vault = false) {
+  async function send(answers: Parameters<PromptAnswer>[0], state: UiBlockState, vault = false, skipped = false) {
     if (sending || !props.onAnswer || current().status !== "pending") return;
     sending = true;
     change({ phase: "sending" });
@@ -111,6 +111,7 @@ function createSubmission(props: UiBlockPromptProps) {
     let accepted = false;
     try {
       accepted = await props.onAnswer(answers, {
+        skipped,
         onError(cause) {
           failure = cause;
         },
@@ -176,7 +177,7 @@ export function UiBlockPrompt(props: UiBlockPromptProps) {
   function skip() {
     const cancelled: Parameters<PromptAnswer>[0] = {};
     for (const { id } of uiBlockFallbackQuestions(props.block.spec)) cancelled[id] = [];
-    void send(cancelled, { status: "closed" });
+    void send(cancelled, { status: "closed" }, false, true);
   }
   const decline = () => (props.onAnswer ? skip : undefined);
   const apiKeyRequest = createMemo(() => apiKeyRequestOf(props.block));

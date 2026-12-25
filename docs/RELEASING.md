@@ -766,9 +766,10 @@ The publish jobs wait for every platform job, so a failed attempt publishes noth
 - The `nix-sources` job opens a `build(nix)` PR and turns on auto-merge. Only some maintainers can
   push to `main`, and GitHub cannot add GitHub Actions to that list, so a maintainer merges the PR
   when its checks pass. First compare its hashes with the `SHA256SUMS*.txt` files of the release.
-- When the release changed the database schema, run `bun scripts/released-schema-fixtures.ts` with
-  the tags fetched, and open a PR with `src/backend/released-schemas/releases.json` and the
-  `no-changelog` label. Until it merges, the `Released database schemas` job fails on each push to
+- When the release changed the database schema, the `released-schemas` job opens a PR with
+  `src/backend/released-schemas/releases.json` and turns on auto-merge. When the job fails, run
+  `bun scripts/released-schema-fixtures.ts` with the tags fetched, and open the PR with the
+  `no-changelog` label yourself. Until the PR merges, the `Released database schemas` job fails on each push to
   `main` and on each PR that changes the database schema. It does not stop `Deploy Cloudflare
   production`.
 
@@ -884,23 +885,22 @@ such as the SHA-512 or the size of a file.
 ### Release to all installs
 
 1. Push the tag. The release goes to 10% of the installs.
-2. Wait about one day. Then examine the release:
-   - Run the [release regression report](../.agents/skills/openpanel/SKILL.md#release-regression-report):
-     `gh workflow run release-regression.yml`. It posts to the private Discord channel. It compares
-     the two newest releases that each have 30 computers in the last 14 days. For some hours, a
-     10% stage can have fewer. When the report says that there is nothing to compare, or it does not
-     name the new release, wait and run it again.
-   - With the `openpanel` skill, compare `system_unclean_exit` (by `previous_app_version`) and
-     `system_startup` of the new and the previous version. The report does not show unclean exits.
-   - Read the new crash reports and feedback for the new version.
-3. When the numbers are good, release to all installs:
+2. Wait for the decision in the private release regression Discord channel. It comes about 6 hours
+   after the release:
+   - **GO**: read the in-app bug reports that the message lists. When none of them is a serious
+     regression, release to all installs with the command in the message:
 
-   ```sh
-   gh workflow run release-rollout.yml --ref main -f tag=vX.Y.Z -f percentage=100
-   ```
+     ```sh
+     gh workflow run release-rollout.yml --ref main -f tag=vX.Y.Z -f percentage=100
+     ```
 
-   You can go to 50 first. Add `-f dry-run=true` to see the change in the run summary and upload
-   nothing.
+   - **HOLD**: do not raise the percentage. Find the cause, then [pause](#pause-a-release) the
+     release or [ship a patch](#ship-a-patch-over-a-paused-release).
+
+There is no 50% step. The check measures the computers that updated in the first 2 hours, so a
+second step gives no new data. Add `-f dry-run=true` to see the change in the run summary and upload
+nothing. [Release health after publishing](#release-health-after-publishing) says how the decision
+is made.
 
 Decide the rollout of a release before you push the next tag. electron-updater reads only the
 latest release, so a percentage change on an older release has no effect after a newer one is out.
@@ -1039,57 +1039,58 @@ service routes. Use it on a pull request that changes the extension.
 
 ## Release health after publishing
 
-Before a staged rollout goes to 100%, run the release health check. It compares how the new release
-starts and keeps running with the release before it, over the same hours after each GitHub Release was
-published, from production analytics. Run it with the read-only ClickHouse access of the `openpanel`
-skill (`.agents/skills/openpanel/SKILL.md`):
+`scripts/release-health.ts` decides if a staged release can go from 10% to 100%.
+`.github/workflows/release-health.yml` runs it two times each hour in the first 24 hours of the newest
+release and posts each GO or HOLD once to the private release regression Discord channel. To run it by
+hand, use the read-only ClickHouse access of the `openpanel` skill
+(`.agents/skills/openpanel/SKILL.md`):
 
 ```sh
 MAIN="$(dirname "$(git rev-parse --path-format=absolute --git-common-dir)")"
 GH_TOKEN="$(gh auth token)" ./node_modules/.bin/dotenvx run -q -f apps/auth-api/.env.dev -fk "$MAIN/.env.keys" -- \
-  bun scripts/release-health.ts <version>
+  bun scripts/release-health.ts <version | latest>
 ```
 
-It prints a table per platform and for servers, and writes `.openbot-build/release-health/report.json`.
-The metrics are finished starts (only starts with a known start kind: the first start after a fresh install has the kind `unknown`, mostly stops at sign-in, and a new Latest release gets all new installs at once), the share of the computers with a crash, with a startup crash and
-with a quit hang, and update arrivals: the share of the computers that started an update install and
-then started a version other than the one that installed it, before the end of the window. The crash
-and hang metrics count each computer once, so one computer that crashes again and again does not stop
-a rollout. They skip an unclean exit when the next start has a different version: on Windows the
-installer stops a running OpenBot that did not start the install, and that is not a crash of the
-release. The table also shows crashes, startup crashes and quit hangs per 100 starts, for
-information only. An install of an older release that a computer downloaded
-earlier counts for the window in which it started. The thresholds are in the script header.
+| Decision | Exit code | Meaning |
+| --- | --- | --- |
+| GO | 0 | No signal is clearly worse. Read the bug reports, then go to 100% |
+| HOLD | 1 | A signal is clearly worse, or too few computers got the release. Do not raise |
+| WAIT | 3 | The 6 hours are not over, or there are too few computers. It shows the time of the next decision |
 
-The check removes three causes of false alarms:
+**What it compares.** The computers that updated to the release in its first 2 hours, each followed for
+4 hours, against the same group of the last 5 releases together. New installs do not count. A computer
+whose first start crashed before it could report counts from its crash report. The group
+is fixed, so a later run gives the same answer, and a rollout that goes faster does not change it. A
+release that a newer one replaced in less than 6 hours is not in the comparison.
 
-- New installs. Only computers that were seen in the 60 days before the window can fail the check.
-  The number and the mix of new installs change with each release (0.82.0 turned analytics on by
-  default outside Europe, so many more new installs became visible), and a new install that closes
-  OpenBot during onboarding sends an unclean exit but no start. New installs have their own crash
-  row, which shows only "?". Finished starts count computers that are not new, and weight the new
-  release by the start kinds (`cold`, `warm`, `updated`) of the previous one.
-- Rollout speed. Each computer counts for the same hours after its first start of the release: half
-  the window, from 1 to 12 hours. Only computers that started early enough for all of these hours
-  count ("computers measured"). A rollout that reaches most computers early would otherwise give
-  them more time to crash. OpenBot reports a crash at its next start, so a crash counts when that
-  report comes in these hours. The rule is the same for both releases.
-- Calendar events. The previous release is scaled by how much the same share changed for the
-  computers that ran neither of the two releases in the same hours ("other versions", measured from
-  their first start in the window). A problem that hits all versions at once, such as the Windows
-  crash dumps of 25 November, then does not count. A row marked `*` is not scaled, because fewer
-  than 200 other computers were measured.
+| Signal | What it finds | Smallest rise that can hold |
+| --- | --- | --- |
+| Update installs with no new start | A broken installer or updater, or a start that fails before analytics | 10 points |
+| First starts that did not finish | The window opens but the workspace does not load | 2 points |
+| Computers with a failed turn | Agents do not work. Limits, sign-in, network and provider outages do not count | 0.3 points |
+| Computers with a crash | The main process stops | 0.3 points |
+| Computers with a window crash | An OpenBot window stops (`system_window_gone`) | 0.3 points |
 
-- Exit code 0: no metric is clearly worse. Raise the rollout.
-- Exit code 1: a metric is clearly worse. Keep the rollout where it is, find the cause, and publish a
-  patch version if the release is bad.
-- Exit code 3: not enough data yet. Run it again later. The previous release gets the same number of
-  hours, so a check soon after the release is fair, but it needs 200 starts in each group, and 200
-  computers that are not new and started the release early enough for the crash and hang shares.
+**When it holds.** The share for all desktop computers must be at least 1.5 times the earlier share and
+not be chance (z of 2.33 or more). One platform, or the servers, must be at least 2 times the earlier
+share with a z of 3.09 or more. At least 5 computers must have the problem. Until an earlier release has
+`system_window_gone`, a window crash on 1% of the computers holds. A "-" means that no release in the
+comparison sent the event, so the check says nothing about window crashes.
 
-`.github/workflows/release-health.yml` runs the check for the newest release every two hours in its
-first 72 hours. When a metric is worse, or the check fails, it posts to the private release regression
-Discord channel, not to the public release channel.
+**Too few computers.** A decision needs 1,000 desktop computers, and 300 of them with a turn. When there
+are fewer, the group grows to the first 4 and then the first 6 hours, and the decision moves to 8 and
+then 10 hours after the release. If there are still too few, the decision is HOLD: a release that
+computers do not reach can be broken in a way that sends nothing. If more than half of at least 20
+update installs have no new start, the decision is HOLD from 2 hours after the release.
+
+**What it cannot find.** A replay of the 14 releases from 0.83.0 to 0.95.0 gave GO for each one, also for
+0.93.0, which had a window crash loop: `system_window_gone` did not exist then. In a simulation, a release with no change got HOLD in about 1% of the runs, a desktop crash share 2 times
+higher in about 74%, and 3 times higher in more than 99%. A fault that sends no event, such as a wrong
+picture or a lost setting, does not change a signal. A stop that hangs on quit does not count:
+read `phase` of `system_unclean_exit` for it. That is why the message lists the in-app bug reports
+that name the version, with the `regression` label first. The
+[release regression report](../.agents/skills/openpanel/SKILL.md#release-regression-report) continues to
+compare speed and resource use each day after the rollout.
 
 Before working this checklist, audit the changes since the last released tag with the
 `.agents/skills/release-upgrade-safety/` skill: it covers the upgrade and data-loss hazards an

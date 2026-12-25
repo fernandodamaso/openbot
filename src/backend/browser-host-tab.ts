@@ -130,6 +130,11 @@ export function restoreWebContentsFocus(previous: WebContents | null, controlled
   }
 }
 
+export function restoreFocusTakenByPage(previous: WebContents | null, page: WebContents): void {
+  if (previous && !page.isDestroyed() && page.isFocused() && BrowserWindow.getFocusedWindow())
+    restoreWebContentsFocus(previous, page);
+}
+
 export function hasHistoryEntry(contents: WebContents, offset: -1 | 1): boolean {
   const history = contents.navigationHistory;
   return history.canGoToOffset(offset) && Boolean(history.getEntryAtIndex(history.getActiveIndex() + offset)?.url);

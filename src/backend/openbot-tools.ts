@@ -242,8 +242,8 @@ export const acknowledgeRequestToolSchema = z.object({
     )
     .min(1)
     .max(4),
-  startLabel: uiLabelSchema.describe("The start button."),
-  cancelLabel: uiLabelSchema.describe("The cancel button."),
+  startLabel: uiLabelSchema,
+  cancelLabel: uiLabelSchema,
   alternativeLabel: uiLabelSchema
     .optional()
     .describe("A smaller option that the user may prefer, such as Only find the cause."),
@@ -290,7 +290,7 @@ export const requestApiKeyToolSchema = z.strictObject({
     "What the key is for, in the user's language, such as OpenAI API key for the image script.",
   ),
   placeholder: uiLabelSchema.optional().describe("A hint for the field, such as sk-…. Never a real key."),
-  submit: uiLabelSchema.optional().describe("The submit button label."),
+  submit: uiLabelSchema.optional(),
 });
 
 export const removeApiKeyToolSchema = z.strictObject({ name: apiKeyNameSchema });
@@ -844,13 +844,13 @@ export const OPENBOT_TOOL_DEFINITIONS: readonly OpenBotToolDefinition[] = [
   {
     name: START_TASK_TOOL,
     description:
-      "Start a task: a thread of yours, with its own context, that the user sees in Threads. Use it for background work and topics the user comes back to, not your own subagents. Its brief must stand alone: it does not see this chat. Its final answer shows here. Only your own chat can start a task.",
+      "Start a task: your thread with its own context, shown in Threads. Use it for background work and topics the user comes back to, not your own subagents. Its brief must stand alone: it does not see this chat. Its final answer shows here. Only your own chat can start one. Set provider, model or reasoningEffort (see list_models) only when asked.",
     shape: startTaskToolSchema.shape,
   },
   {
     name: MESSAGE_TASK_TOOL,
     description:
-      "Send a follow-up to a task you started, such as more work on its topic. It runs after its current turn; its answer shows here. An archived task opens again.",
+      "Send a follow-up to a task you started. It runs after its current turn; its answer shows here. An archived task opens again.",
     shape: messageTaskToolSchema.shape,
   },
   {

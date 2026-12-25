@@ -149,6 +149,7 @@ export function createWhatsAppConnector(
   } | null>(null);
   const [link, setLink] = createSignal<WhatsAppLinkState>(WHATSAPP_LINK_IDLE);
   const overview = () => loaded()?.overview ?? null;
+  const keepsOrchestrator = () => overview()?.keepsOrchestrator === true;
   const actions = createConnectorActions("connector.whatsapp.actionFailed", "whatsapp");
   let reads = 0;
   let agentReads = 0;
@@ -299,6 +300,9 @@ export function createWhatsAppConnector(
         get connections() {
           return connections();
         },
+        get keepsOrchestrator() {
+          return keepsOrchestrator();
+        },
         get accounts() {
           return overview()?.accounts ?? [];
         },
@@ -327,12 +331,16 @@ export function createWhatsAppConnector(
         get statusServer() {
           return options.serverId?.();
         },
-        onDisconnectNumber: (workspaceId) =>
-          run(() => port().disconnectWhatsAppNumber({ workspaceId }), "disconnected"),
+        onDisconnectNumber: (workspaceId) => {
+          const keepOrchestrator = untrack(keepsOrchestrator);
+          run(() => port().disconnectWhatsAppNumber({ workspaceId, keepOrchestrator }), "disconnected");
+        },
         onDisconnectAll: () => {
+          const keepOrchestrator = untrack(keepsOrchestrator);
           const workspaceIds = untrack(connections).map((connection) => connection.workspaceId);
           run(async () => {
-            for (const workspaceId of workspaceIds) await port().disconnectWhatsAppNumber({ workspaceId });
+            for (const workspaceId of workspaceIds)
+              await port().disconnectWhatsAppNumber({ workspaceId, keepOrchestrator });
           }, "disconnected");
         },
         onReconnect: (workspaceId) => run(() => port().reconnectWhatsAppNumber({ workspaceId }), "connect_started"),

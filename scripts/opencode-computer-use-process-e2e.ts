@@ -20,15 +20,17 @@ const OUT = resolve(import.meta.dirname, "../.openbot-build/opencode-computer-us
 const FAKE_SERVER = resolve(import.meta.dirname, "provider-fakes/stdio-mcp-server.ts");
 const ENDPOINT = "spark";
 const MODEL = "agent-model";
-const COMPUTER_CATALOG = `- ${COMPUTER_USE_MCP_SERVER_NAME} (`;
 const COMPUTER_CALL = `return await tools.${COMPUTER_USE_MCP_SERVER_NAME}.screenshot({})`;
 const ERROR_LINE = /Maximum reconnection|ECONNREFUSED|Failed to reconnect/i;
 const run = promisify(execFile);
+
+const APP_SERVER_NAME = "notes";
 
 interface Step {
   label: string;
   threadId: string;
   computerTools: boolean;
+  appTools: boolean;
   history: string[];
   toolResult: string | null;
   openCodeProcesses: number;
@@ -48,6 +50,7 @@ const report: Report = { passed: false, steps: [], openCodeErrorLines: [], liveC
 
 interface Seen {
   computerTools: boolean;
+  appTools: boolean;
   history: string[];
   toolResult: string | null;
 }
@@ -85,12 +88,15 @@ async function readChatRequest(request: IncomingMessage): Promise<ChatRequest> {
   };
 }
 
-function catalogUpdate(available: boolean, userText: string): boolean {
-  if (!userText.includes("<system-update>")) return available;
-  if (userText.includes("no longer available") && userText.includes(`\`${COMPUTER_USE_MCP_SERVER_NAME}\``))
-    return false;
-  if (userText.includes("New tools are available") && userText.includes(COMPUTER_CATALOG)) return true;
-  return available;
+function listsServer(name: string, systemText: string, userTexts: string[]): boolean {
+  const catalog = new RegExp(`^- ${name}(?: \\(|$)`, "m");
+  return userTexts.reduce((available, userText) => {
+    if (!userText.includes("<system-update>")) return available;
+    if (/no longer available|no longer listed|removed/i.test(userText) && userText.includes(`\`${name}\``))
+      return false;
+    if (/New tools are available|Added or updated namespaces/.test(userText) && catalog.test(userText)) return true;
+    return available;
+  }, catalog.test(systemText));
 }
 
 function sse(response: ServerResponse, delta: unknown, finish: string): void {
@@ -105,13 +111,14 @@ function sse(response: ServerResponse, delta: unknown, finish: string): void {
 const model = createServer((request, response) => {
   void (async () => {
     const { systemText, userTexts: history, lastRole, lastText } = await readChatRequest(request);
-    const computerTools = history.reduce(catalogUpdate, systemText.includes(COMPUTER_CATALOG));
+    const computerTools = listsServer(COMPUTER_USE_MCP_SERVER_NAME, systemText, history);
+    const appTools = listsServer(APP_SERVER_NAME, systemText, history);
     const marker = history.at(-1)?.match(/step-[a-z0-9-]+/)?.[0];
     if (!marker) {
       sse(response, { role: "assistant", content: "Title" }, "stop");
       return;
     }
-    const entry = seen.get(marker) ?? { computerTools, history, toolResult: null };
+    const entry = seen.get(marker) ?? { computerTools, appTools, history, toolResult: null };
     seen.set(marker, entry);
     if (lastRole === "tool") {
       entry.toolResult = lastText;
@@ -119,6 +126,7 @@ const model = createServer((request, response) => {
       return;
     }
     entry.computerTools = computerTools;
+    entry.appTools = appTools;
     entry.history = history;
     if (history.at(-1)?.includes("use the computer") && computerTools) {
       sse(
@@ -187,7 +195,7 @@ function openCodeErrorLines(root: string): string[] {
         lines.push(
           ...readFileSync(path, "utf8")
             .split("\n")
-            .filter((line) => ERROR_LINE.test(line)),
+            .filter((line) => ERROR_LINE.test(line) && !line.includes(`server=${APP_SERVER_NAME}`)),
         );
     }
   };
@@ -251,6 +259,8 @@ try {
     headers: [],
   };
 
+  const app: McpServerConfig = { ...computerUse, id: "app-notes", name: APP_SERVER_NAME, env: [] };
+
   const cli = await runCauseEffect(resolveOpencodeCli({ bundledExecutable: process.env.OPENCODE_CLI }));
   report.openCodeVersion = cli.version;
   cliPath = cli.executable;
@@ -266,13 +276,13 @@ try {
   const client = requireProviderDriver("opencode").createClient(cli, 120_000, {
     apiKey: () => null,
     customProviders: () => [endpoint],
-    mcpServers: () => [computerUse],
+    mcpServers: () => [computerUse, app],
     providerStateDirectory: join(root, "provider-state"),
   });
   clients.push(client);
   client.start();
 
-  const open = async (computer: boolean, threadId?: string) => {
+  const open = async (computer: boolean, threadId?: string, withoutMcpServers = false) => {
     const response = await runCauseEffect(
       client.request(
         threadId ? "thread/resume" : "thread/start",
@@ -281,6 +291,7 @@ try {
           model: `${ENDPOINT}/${MODEL}`,
           openbotAgentId: "agent-1",
           computerUse: computer,
+          ...(withoutMcpServers ? { withoutMcpServers } : {}),
           ...(threadId ? { threadId } : {}),
         },
         (value) => value,
@@ -297,6 +308,7 @@ try {
       label,
       threadId,
       computerTools: entry?.computerTools ?? false,
+      appTools: entry?.appTools ?? false,
       history: (entry?.history ?? []).map((line) => line.match(/step-[a-z0-9-]+/)?.[0] ?? line),
       toolResult: entry?.toolResult ?? null,
       openCodeProcesses: openCodeProcesses(),
@@ -351,6 +363,18 @@ try {
     ["step-b1", "step-b2", "step-b3", "step-b4"],
     "Turning Computer Use off must keep the history.",
   );
+
+  assert.ok(b4.appTools, "A chat with Computer Use off must still list the tools of the app.");
+
+  const task = await open(true, undefined, true);
+  const t1 = await step("step-t1", task, "use the computer");
+  assert.equal(t1.computerTools, false, "A task without MCP servers must not list the Computer Use tools.");
+  assert.equal(t1.appTools, false, "A task without MCP servers must not list the app of a chat in the same folder.");
+  if (!client.releaseIdleThreads) throw new Error("The OpenCode client cannot release idle chats.");
+  await runCauseEffect(client.releaseIdleThreads());
+  const t2 = await step("step-t2", task, "use the computer");
+  assert.equal(t2.computerTools || t2.appTools, false, "A released task must open again without MCP servers.");
+  assert.ok(t2.history.includes("step-t1"), "A released task must keep its history.");
 
   await stopClients(clients);
   clients.length = 0;

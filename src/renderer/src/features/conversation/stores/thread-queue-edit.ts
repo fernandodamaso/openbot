@@ -298,7 +298,7 @@ export function createThreadQueue(deps: ThreadQueueDeps) {
       editingDeliveryId: edit?.deliveryId ?? null,
       editBusy: busy(),
       onSteer:
-        agent && agentSteersTurns(agent, deps.props.modelOptions)
+        agent && agentSteersTurns(task.model ?? agent, deps.props.modelOptions)
           ? (deliveryId) => actions.steer(task, deliveryId)
           : undefined,
       onCancel: (deliveryId) => actions.cancel(deliveryId),

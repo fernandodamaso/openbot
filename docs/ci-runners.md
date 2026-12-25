@@ -11,7 +11,7 @@ self-hosted runners with the label `openbot-ci`. The files are in
 | Runners | Jobs |
 | --- | --- |
 | `openbot-ci` (self-hosted, Linux VMs) | All CI jobs except `detect`, `all-checks-pass`, `mobile-runtime`, `lint` and `deploy-production`, and except the overflow lanes when the self-hosted queue is long (see below). Also Changelog, and Vulnerability scan except its daily run and its `track` job |
-| `ubuntu-latest` (GitHub) | `detect`, `all-checks-pass` and `mobile-runtime` (each takes less than 20 s, and a self-hosted queue before the first and after the last job adds to each run), `lint` (one of the longest jobs of most runs: on 2026-12-23 it waited 193 s for a big slot and then ran for 130 s), `deploy-production` (production secrets), CLA and Contribution policy (`pull_request_target`), the NorbiAI `authorize` job, scheduled runs, all other workflows |
+| `ubuntu-latest` (GitHub) | `detect` and `all-checks-pass` (each takes less than 20 s, and a self-hosted queue before the first and after the last job adds to each run), `mobile-runtime` (it starts only for a change to a native build input, and then does two installs), `lint` (one of the longest jobs of most runs: on 2026-12-23 it waited 193 s for a big slot and then ran for 130 s), `deploy-production` (production secrets), CLA and Contribution policy (`pull_request_target`), the NorbiAI `authorize` job, scheduled runs, all other workflows |
 | `self-hosted` Macs | NorbiAI review, Provider live E2E |
 
 The `detect` job in `.github/workflows/ci.yml` runs on `ubuntu-latest`. It sets the output
@@ -96,10 +96,16 @@ Macs.
   their lane, so a change to other files does not run them again. Pull requests from forks cannot save or use these
   entries. The key does not use the merge
   commit: `main` changes many times each hour, so a merge-commit key almost never repeats. Thus a
-  skipped job does not test the newest `main` again; each push to `main` runs all jobs. A job that
+  skipped job does not test the newest `main` again; the push to `main` does, except for the three
+  jobs below, which `main` can skip until the next UTC day. A job that
   passes saves an empty cache entry `ci-pass-<job>-<hash>-<shard>` (`.github/actions/ci-pass`).
   On the next push, `detect` lists these entries and skips each job that has an entry for each
-  shard. A push to `main` runs all jobs. When the lookup fails, no job is skipped.
+  shard. A push to `main` runs all jobs except `released-schemas`, `browser` and `signal-e2e` when
+  they already passed on `main` on the same UTC day with the same files of their lanes and the same
+  `v*` tags. From 2026-12-21 to 2026-12-24, 93%, 55% and 64% of their runs on `main` repeated the
+  inputs of an earlier run. The day in the key gives at least one real run each day that has a push.
+  When the lookup fails, no job is skipped. Add a job to this list only when `check:ci-lanes`
+  compares its lane with the imports of its tests.
 - **Warm image.** The image has Node from `.nvmrc` in `/opt/hostedtoolcache`, the Bun version of
   `setup-bun`, a Bun package cache and the Electron cache from a `bun install` of `main`, Google
   Chrome, the Docker CLI with the compose plugin, and a clone of the repository at

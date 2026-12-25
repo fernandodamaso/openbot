@@ -89,6 +89,7 @@ export const messages = {
   "onboarding.toast.connecting": "Menghubungkan {provider}. Jika jendela browser terbuka, selesaikan proses masuk.",
   "onboarding.progress": "Penyiapan langkah {step} dari {total}",
   "onboarding.choice.startFreeInstead": "Mulai gratis saja",
+  "onboarding.choice.join": "Punya undangan? Gabung ke server",
   "onboarding.existing.title": "Selamat datang kembali.",
   "onboarding.existing.description": "Akun Anda sudah menggunakan OpenBot. Buka server untuk melanjutkan di sini.",
   "onboarding.existing.open": "Buka {name}",

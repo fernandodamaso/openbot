@@ -768,6 +768,7 @@ export const messages = {
   "mobile.chat.pullInfo.channel": "Info del canal",
   "mobile.chat.threads.draftNote": "Tu primer mensaje inicia un hilo nuevo. El chat principal con {name} no cambia.",
   "mobile.chat.threads.draftPlaceholder": "Nuevo hilo con {name}",
+  "mobile.chat.threads.modelScope": "Solo este hilo",
   "mobile.chat.threads.rename": "Renombrar",
   "mobile.chat.threads.renameTitle": "Renombrar hilo",
   "mobile.chat.threads.renameSave": "Guardar",

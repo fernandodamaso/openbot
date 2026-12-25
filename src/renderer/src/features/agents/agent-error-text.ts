@@ -20,6 +20,11 @@ const RETRY_NOTICE_KEYS: ReadonlySet<string> = new Set([
   "error.backend.turnStartUnconfirmed",
 ]);
 
+const REROUTE_NOTICE_KEYS: ReadonlySet<string> = new Set([
+  "error.backend.providerModelRerouted",
+  "error.backend.providerModelReroutedCyber",
+]);
+
 const MCP_WAIT_KEYS: ReadonlySet<string> = new Set([
   "error.backend.mcpServerRateLimitedInProvider",
   "error.backend.mcpServerTimedOutInProvider",
@@ -46,8 +51,16 @@ export function isCompactionRefusal(message: string): boolean {
 
 const ERRORS_KEPT_THROUGH_NEXT_TURN: ReadonlySet<string> = new Set(["pending_runtime_switch_failed"]);
 
-export function isRetryNotice(message: string): boolean {
+function isRetryNotice(message: string): boolean {
   return matchingSourceKeys(message.trim()).some((sourceKey) => RETRY_NOTICE_KEYS.has(sourceKey));
+}
+
+function isRerouteNotice(message: string): boolean {
+  return matchingSourceKeys(message.trim()).some((sourceKey) => REROUTE_NOTICE_KEYS.has(sourceKey));
+}
+
+export function isWarningNotice(message: string): boolean {
+  return isRetryNotice(message) || isRerouteNotice(message);
 }
 
 function isCompactionRetryNotice(message: string): boolean {
@@ -65,6 +78,13 @@ export function createTurnErrorBanners() {
   >();
   const keptThroughNextTurn = new Set<string>();
   return {
+    forgetErrors(): void {
+      errors.clear();
+      errorsBeforeTurn.clear();
+    },
+    userClosedReroute(key: string, message: string, readable: string, shown: string | undefined): boolean {
+      return shown === undefined && errors.get(key) === readable && isRerouteNotice(message);
+    },
     noteError(key: string, message: string, readable: string, code?: string): void {
       errors.set(key, readable);
       errorsBeforeTurn.delete(key);

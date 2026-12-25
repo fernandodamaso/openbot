@@ -6,12 +6,22 @@ import {
   ROUTINE_REPORTED_ANSWER_ITEM_TYPE,
 } from "@openbot/contracts/ipc";
 
+function latestTurnOfRun(messages: readonly ConversationMessage[], request: ConversationMessage) {
+  const turn = (turnId: string | undefined) =>
+    turnId ? messages.filter((message) => message.turnId === turnId && message.author === "assistant") : [];
+  const first = turn(request.turnId);
+  const answer = first.findLast(isAgentAnswer);
+  if (!answer || answer.itemType === ROUTINE_REPORTED_ANSWER_ITEM_TYPE) return first;
+  const after = messages.slice(messages.indexOf(request) + 1);
+  const nextRequest = after.findIndex((message) => message.author === "user" && message.turnId !== request.turnId);
+  const ofRun = nextRequest < 0 ? after : after.slice(0, nextRequest);
+  return turn(ofRun.findLast((message) => message.author === "assistant" && message.turnId)?.turnId);
+}
+
 export function routineRunDetails(messages: readonly ConversationMessage[], runId: string) {
   const request = messages.find((message) => message.routine?.runId === runId);
   if (!request) return undefined;
-  const turn = request.turnId
-    ? messages.filter((message) => message.turnId === request.turnId && message.author === "assistant")
-    : [];
+  const turn = latestTurnOfRun(messages, request);
   const steps = new Map<string, string>();
   for (const message of turn) {
     for (const step of message.trace?.steps ?? []) {

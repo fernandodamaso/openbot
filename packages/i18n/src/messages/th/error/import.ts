@@ -87,6 +87,8 @@ export const messages = {
     "{name}: โมเดล “{model}” ของงานประจำ “{routine}” ยังใช้ที่นี่ไม่ได้ งานประจำจึงใช้โมเดลของเอเจนต์",
   "error.import.transferRunsSkipped": "{name}: ไม่ได้นำเข้าประวัติการทำงานของงานประจำ “{routine}”",
   "error.import.transferSharedSkillsSkipped": "อ่านสกิลที่แชร์ไม่สำเร็จ จึงไม่มีอยู่ในไฟล์",
+  "error.import.transferThreadModelMissing":
+    "{name}: โมเดล “{model}” ของเธรด “{thread}” ยังใช้ที่นี่ไม่ได้ เธรดจึงใช้โมเดลของเอเจนต์",
   "error.import.transferSharedSkillsNotAdded": "เพิ่มสกิลที่แชร์ในไฟล์ลงในเซิร์ฟเวอร์นี้ไม่สำเร็จ",
   "error.import.transferMemberPreferencesSkipped": {
     other: "บันทึกตัวเลือกของสมาชิก {count} คนไม่สำเร็จ",

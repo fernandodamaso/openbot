@@ -10,6 +10,7 @@ export const messages = {
   "status.agent.mcpConsentAllowOnceDetail": "السماح بهذا الطلب من {name}.",
   "status.agent.mcpConsentAllowAlways": "السماح دائمًا",
   "status.agent.mcpConsentAllowAlwaysDetail": "تذكّر هذا الوصول لطلبات {name} القادمة.",
+  "status.agent.mcpConsentAllowAlwaysToolDetail": "لا تسأل مرة أخرى عن هذه الأداة. قد تسأل أدوات {name} الأخرى.",
   "status.agent.mcpConsentDecline": "عدم السماح",
   "status.agent.mcpConsentDeclineDetail": "يبقى الوصول محظورًا.",
   "status.agent.claudeWriteOutside": "الكتابة إلى {path}، خارج مساحة عمل الوكيل والمجلد المشترك والمجلدات المؤقتة.",

@@ -104,6 +104,7 @@ export const messages = defineMessages("composer", {
   "composer.suggestion.description": "Suggested message: {text}. Press Tab to use it or Esc to remove it.",
   "composer.add.label": "Add to prompt",
   "composer.add.files": "Attach files",
+  "composer.add.tooltip": "Attach files and more",
   "composer.add.teach": "Teach a task",
   "composer.add.skill": "Use a skill",
   "composer.upload.cancel": "Cancel upload",

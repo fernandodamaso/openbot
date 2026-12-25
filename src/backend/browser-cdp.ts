@@ -18,7 +18,7 @@ import {
 } from "@openbot/contracts/team-protocol/browser-view-v1";
 import { sourceText } from "@openbot/i18n/source";
 import { redactText } from "@openbot/logging";
-import { Deferred, Effect, Exit, Fiber, Option, Result, Scope } from "effect";
+import { Deferred, Effect, Exit, Fiber, Option, Result, Scope, Semaphore } from "effect";
 import { type NativeImage, nativeImage, type WebContents } from "electron";
 import { type CaptchaArea, findCaptchaArea, sameCaptchaArea } from "./browser-captcha-area";
 import {
@@ -128,6 +128,13 @@ import {
   waitForLoading,
 } from "./browser-navigation";
 import { BrowserPageRequests } from "./browser-page-requests";
+import {
+  dateBeforeKeys,
+  ENTER_PICKER_VALUE_FUNCTION,
+  MAX_PICKER_TABS,
+  partsBetweenKeys,
+  pickerValueEntered,
+} from "./browser-picker-fields";
 import { guardedPress } from "./browser-press-guard";
 import { createFramePacer } from "./browser-screencast-pacing";
 import {
@@ -288,6 +295,34 @@ export interface BrowserScreencastFrame {
   width: number;
   height: number;
   image: Uint8Array;
+}
+
+interface ScreencastPicture {
+  data: string;
+  width: number;
+  height: number;
+}
+
+interface ScreencastView {
+  readonly options: BrowserScreencastOptions;
+  readonly show: (picture: ScreencastPicture) => void;
+  rejoin: () => void;
+}
+
+type ScreencastLimits = Pick<BrowserScreencastOptions, "quality" | "maxWidth" | "maxHeight">;
+
+function limitsForEveryView(views: ReadonlySet<ScreencastView>): ScreencastLimits | undefined {
+  if (views.size === 0) return undefined;
+  const options = [...views].map((view) => view.options);
+  return {
+    quality: Math.min(...options.map((option) => option.quality)),
+    maxWidth: Math.min(...options.map((option) => option.maxWidth)),
+    maxHeight: Math.min(...options.map((option) => option.maxHeight)),
+  };
+}
+
+function sameLimits(left: ScreencastLimits, right: ScreencastLimits): boolean {
+  return left.quality === right.quality && left.maxWidth === right.maxWidth && left.maxHeight === right.maxHeight;
 }
 
 export type BrowserViewportInput =
@@ -627,6 +662,9 @@ export class BrowserCdpEngine {
   readonly #viewViewports: Array<{ width: number; height: number }> = [];
   #userPanel: { width: number; height: number } | null = null;
   #liveViews = 0;
+  readonly #screencastViews = new Set<ScreencastView>();
+  readonly #screencastChange = Semaphore.makeUnsafe(1);
+  #screencastLimits: ScreencastLimits | undefined;
   #sentScale = 1;
   #sentScaleDrawn = true;
   #navigationGeneration = 0;
@@ -1665,6 +1703,24 @@ export class BrowserCdpEngine {
             }),
           ),
         );
+        const submit = Effect.gen(function* () {
+          if (options.submit !== true) return;
+          yield* checkFocus("error.backend.browserTypingSubmitSkipped");
+          const total = [...text].length;
+          yield* browserSync(() => assertTypingProgressBeforeDeadline(deadline, total, total));
+          yield* dispatchShortcut(send, "Enter", resolved.sessionId);
+        });
+        if (mode === "replace" || text !== "") {
+          yield* browserSync(() => assertBeforeDeadline(deadline));
+          const outcome = yield* this.#callOnNode(
+            send,
+            targetNodeId,
+            ENTER_PICKER_VALUE_FUNCTION,
+            [text],
+            resolved.sessionId,
+          );
+          if (yield* pickerValueEntered(outcome)) return yield* submit;
+        }
         const useEndKey = yield* this.#callOnNode(
           send,
           resolved.backendNodeId,
@@ -1721,12 +1777,7 @@ export class BrowserCdpEngine {
                 Effect.andThen(checkFocus("error.backend.browserTypingFocusMovedWhileTyping")),
               ),
           });
-        if (options.submit === true) {
-          yield* checkFocus("error.backend.browserTypingSubmitSkipped");
-          const total = [...text].length;
-          yield* browserSync(() => assertTypingProgressBeforeDeadline(deadline, total, total));
-          yield* dispatchShortcut(send, "Enter", resolved.sessionId);
-        }
+        yield* submit;
       }),
     );
   });
@@ -1847,22 +1898,28 @@ export class BrowserCdpEngine {
         if (field) return yield* this.#insertAtFocus(send, field, typed, submit, deadline, onDispatch);
         onDispatch?.();
         let sent = 0;
-        const pieces = focusedTextPieces(typed);
-        for (const [index, piece] of pieces.entries()) {
-          const richText = piece.combining ? yield* this.#focusedRichText(send) : undefined;
-          if (richText) {
-            yield* browserSync(() => assertTypingProgressBeforeDeadline(deadline, sent, characters.length));
-            yield* dispatchComposition(send, piece.text, richText.sessionId);
-            if (/^(?:[\n\t]|$)/.test(pieces[index + 1]?.text ?? "")) yield* this.#compositionApplied(send, richText);
-            sent += [...piece.text].length;
-            continue;
-          }
-          for (const character of piece.text) {
-            yield* browserSync(() => assertTypingProgressBeforeDeadline(deadline, sent, characters.length));
-            if (character === "\n") yield* dispatchShortcut(send, "Enter");
-            else if (character === "\t") yield* dispatchShortcut(send, "Tab");
-            else yield* dispatchTextKey(send, character);
-            sent += 1;
+        for (const part of partsBetweenKeys(typed)) {
+          yield* browserSync(() => assertTypingProgressBeforeDeadline(deadline, sent, characters.length));
+          const date = dateBeforeKeys(part);
+          const entered = date === undefined ? 0 : yield* this.#enterPickerValueAtFocus(send, date, part);
+          sent += [...part.slice(0, entered)].length;
+          const pieces = focusedTextPieces(part.slice(entered));
+          for (const [index, piece] of pieces.entries()) {
+            const richText = piece.combining ? yield* this.#focusedRichText(send) : undefined;
+            if (richText) {
+              yield* browserSync(() => assertTypingProgressBeforeDeadline(deadline, sent, characters.length));
+              yield* dispatchComposition(send, piece.text, richText.sessionId);
+              if (/^(?:[\n\t]|$)/.test(pieces[index + 1]?.text ?? "")) yield* this.#compositionApplied(send, richText);
+              sent += [...piece.text].length;
+              continue;
+            }
+            for (const character of piece.text) {
+              yield* browserSync(() => assertTypingProgressBeforeDeadline(deadline, sent, characters.length));
+              if (character === "\n") yield* dispatchShortcut(send, "Enter");
+              else if (character === "\t") yield* dispatchShortcut(send, "Tab");
+              else yield* dispatchTextKey(send, character);
+              sent += 1;
+            }
           }
         }
         if (submit) {
@@ -1871,6 +1928,31 @@ export class BrowserCdpEngine {
         }
       }),
     );
+  });
+
+  readonly #enterPickerValueAtFocus = Effect.fn("BrowserCdp.enterPickerValueAtFocus")(function* (
+    this: BrowserCdpEngine,
+    send: SendCommand,
+    date: string,
+    part: string,
+  ) {
+    const { contextId, sessionId } = yield* this.#focusedWorld(send);
+    const atFocus = (body: string) =>
+      send(
+        "Runtime.evaluate",
+        { expression: `(() => {${FOCUSED_SELECTION}${body}})()`, contextId, returnByValue: true },
+        sessionId,
+      ).pipe(Effect.map((answer) => recordValue(answer.result)?.value));
+    const outcome = yield* atFocus(`
+      globalThis.openbotPicker = active;
+      return active ? (${ENTER_PICKER_VALUE_FUNCTION}).call(active, ${JSON.stringify(date)}) : null;`);
+    if (!(yield* pickerValueEntered(outcome))) return 0;
+    if (part[date.length] !== "\t") return date.length;
+    for (let presses = 0; presses < MAX_PICKER_TABS; presses += 1) {
+      yield* dispatchShortcut(send, "Tab");
+      if ((yield* atFocus("return active === globalThis.openbotPicker;")) !== true) break;
+    }
+    return date.length + 1;
   });
 
   readonly #focusedRichText = Effect.fn("BrowserCdp.focusedRichText")(function* (
@@ -3382,6 +3464,72 @@ export class BrowserCdpEngine {
     });
   });
 
+  readonly #showScreencastFrame = (
+    _event: unknown,
+    method: string,
+    params?: DynamicRecord | unknown,
+    sessionId?: string,
+  ): void => {
+    if (method !== "Page.screencastFrame" || !isDynamicRecord(params)) return;
+    const metadata = recordValue(params.metadata);
+    const data = stringValue(params.data);
+    const frameSessionId = numberValue(params.sessionId);
+    void this.#contents.debugger
+      .sendCommand("Page.screencastFrameAck", { sessionId: frameSessionId }, sessionId || undefined)
+      .catch(() => undefined);
+    if (!data) return;
+    const picture = {
+      data,
+      width: Math.max(1, Math.round(numberValue(metadata?.deviceWidth))),
+      height: Math.max(1, Math.round(numberValue(metadata?.deviceHeight))),
+    };
+    for (const view of [...this.#screencastViews]) view.show(picture);
+  };
+
+  #addScreencastView(view: ScreencastView): void {
+    if (this.#screencastViews.size === 0) this.#contents.debugger.on("message", this.#showScreencastFrame);
+    this.#screencastViews.add(view);
+  }
+
+  #removeScreencastView(view: ScreencastView): void {
+    this.#screencastViews.delete(view);
+    if (this.#screencastViews.size === 0) this.#contents.debugger.off("message", this.#showScreencastFrame);
+  }
+
+  readonly #restartScreencast = Effect.fn("BrowserCdp.restartScreencast")(function* (
+    this: BrowserCdpEngine,
+    send: SendCommand,
+  ): Effect.fn.Return<void, BrowserOperationError> {
+    this.#screencastLimits = undefined;
+    yield* send("Page.stopScreencast");
+    const limits = limitsForEveryView(this.#screencastViews);
+    if (!limits) return;
+    yield* send("Page.startScreencast", { format: "jpeg", ...limits, everyNthFrame: 1 });
+    this.#screencastLimits = limits;
+  });
+
+  #joinScreencast(send: SendCommand): Effect.Effect<void, BrowserOperationError> {
+    return this.#screencastChange.withPermits(1)(this.#restartScreencast(send));
+  }
+
+  #leaveScreencast(send: SendCommand): Effect.Effect<void> {
+    return this.#screencastChange
+      .withPermits(1)(
+        Effect.suspend(() => {
+          const limits = limitsForEveryView(this.#screencastViews);
+          const keeps = limits && this.#screencastLimits && sameLimits(limits, this.#screencastLimits);
+          return keeps ? Effect.void : this.#restartScreencast(send);
+        }),
+      )
+      .pipe(
+        Effect.catch(() =>
+          Effect.sync(() => {
+            for (const view of [...this.#screencastViews]) view.rejoin();
+          }),
+        ),
+      );
+  }
+
   readonly startScreencast = Effect.fn("BrowserCdp.startScreencast")(function* (
     this: BrowserCdpEngine,
     options: BrowserScreencastOptions,
@@ -3422,25 +3570,11 @@ export class BrowserCdpEngine {
       this.#viewDialogWatches -= 1;
     };
     let sequence = 0;
-    const pacer = createFramePacer<{ data: string; width: number; height: number }>(({ data, width, height }) => {
+    const pacer = createFramePacer<ScreencastPicture>(({ data, width, height }) => {
       sequence += 1;
       onFrame({ image: Buffer.from(data, "base64"), width, height, sequence });
     });
-    const listener = (_event: unknown, method: string, params?: DynamicRecord | unknown, sessionId?: string): void => {
-      if (method !== "Page.screencastFrame" || !isDynamicRecord(params)) return;
-      const metadata = recordValue(params.metadata);
-      const data = stringValue(params.data);
-      const frameSessionId = numberValue(params.sessionId);
-      void this.#contents.debugger
-        .sendCommand("Page.screencastFrameAck", { sessionId: frameSessionId }, sessionId || undefined)
-        .catch(() => undefined);
-      if (!data) return;
-      pacer.offer({
-        data,
-        width: Math.max(1, Math.round(numberValue(metadata?.deviceWidth))),
-        height: Math.max(1, Math.round(numberValue(metadata?.deviceHeight))),
-      });
-    };
+    const view: ScreencastView = { options, show: pacer.offer, rejoin: () => {} };
     const running = yield* Effect.forkIn(
       Effect.gen({ self: this }, function* () {
         yield* Effect.gen({ self: this }, function* () {
@@ -3449,22 +3583,19 @@ export class BrowserCdpEngine {
             const onDetach = () => {
               Deferred.doneUnsafe(detached, Effect.void);
             };
+            view.rejoin = onDetach;
+            let joined = false;
             const cancellationsAtStart = this.#cancellations;
             const cancelledByAction = () =>
               live && !stopRequested && !this.#tabClosed() && this.#cancellations !== cancellationsAtStart;
             yield* this.#leaseEffect(
               (send) =>
                 Effect.gen({ self: this }, function* () {
-                  this.#contents.debugger.on("message", listener);
                   this.#contents.debugger.on("detach", onDetach);
+                  this.#addScreencastView(view);
                   yield* Effect.gen({ self: this }, function* () {
-                    yield* send("Page.startScreencast", {
-                      format: "jpeg",
-                      quality: options.quality,
-                      maxWidth: options.maxWidth,
-                      maxHeight: options.maxHeight,
-                      everyNthFrame: 1,
-                    });
+                    yield* this.#joinScreencast(send);
+                    joined = true;
                     live = true;
                     started();
                     const ended = Effect.raceFirst(Deferred.await(stopped), Deferred.await(detached));
@@ -3473,10 +3604,11 @@ export class BrowserCdpEngine {
                   }).pipe(
                     Effect.ensuring(
                       Effect.gen({ self: this }, function* () {
-                        this.#contents.debugger.off("message", listener);
                         this.#contents.debugger.off("detach", onDetach);
+                        this.#removeScreencastView(view);
+                        if (joined && !stopRequested) return;
+                        yield* this.#leaveScreencast(send);
                         if (!stopRequested) return;
-                        yield* send("Page.stopScreencast").pipe(Effect.ignore);
                         const viewportReleased = releaseViewport();
                         if (!releaseLiveView() && !viewportReleased) return;
                         const environment = this.#appliedEnvironment(this.#environment);

@@ -6,7 +6,9 @@ import {
   parseFinishedChatMarkdown,
   parseStreamingChatMarkdown,
 } from "../apps/mobile/src/features/chat/model/chat-markdown-parser";
+import { decodeHtmlEntities } from "../apps/mobile/src/features/chat/model/html-entities";
 import { messageChipFileNames } from "../apps/mobile/src/features/chat/model/message-file-target";
+import { markdownCopyText } from "../packages/contracts/src/markdown-preview-text";
 import { dockStoryOptions } from "./browser-fixture";
 import { updateStoryArgs } from "./storybook-args";
 
@@ -263,6 +265,46 @@ async function checkWrapperTags(page: Page) {
   report.checks.push("The mobile parser hides the same tags in agent replies, also while a reply arrives.");
 }
 
+function checkMessageCopy() {
+  const codeInList = "1. s\n   ```\n   a&#41;\n   ```\n   b&#41; then\n2. c&#41;";
+  const codeInQuote = "> ```\n> a&#41;\n> ```\n> b&#41;";
+  const nestedCode = "```markdown\n```bash\nls\n```\n1&#41;\n```\n\n2&#41;";
+  const cases: { body: string; desktop: string; phone?: string; sent?: string }[] = [
+    { body: "1&#41; First\n2&#x29; Second", desktop: "1) First\n2) Second" },
+    { body: "**a&#41;** `b&#41;` \\&#41; [c&#41;](u)", desktop: "**a)** `b&#41;` \\&#41; [c&#41;](u)" },
+    { body: codeInList, desktop: codeInList.replace("b&#41;", "b)").replace("c&#41;", "c)") },
+    { body: codeInQuote, desktop: codeInQuote.replace("b&#41;", "b)") },
+    { body: nestedCode, desktop: nestedCode.replace("2&#41;", "2)") },
+    { body: "a\r\nb&#41;\r\n\r\n`c&#41;`", desktop: "a\r\nb)\r\n\r\n`c&#41;`" },
+    {
+      body: "| Command | Use |\n|---|---|\n| ps &#124; grep&#41; | Find&#10;one&#92; |",
+      desktop: "| Command | Use |\n|---|---|\n| ps \\| grep) | Find&#10;one\\\\ |",
+    },
+    {
+      body: '<div dir="rtl">\n1&#41; hi\n</div>',
+      desktop: '<div dir="rtl">\n1) hi\n</div>',
+      sent: '<div dir="rtl">\n1&#41; hi\n</div>',
+    },
+    {
+      body: "Write <code>It&#39;s</code>",
+      desktop: "Write <code>It&#39;s</code>",
+      phone: "Write <code>It's</code>",
+    },
+    { body: "[a][b&#41;] &#41;\n\n[b&#41;]: https://x.test", desktop: "[a][b&#41;] )\n\n[b&#41;]: https://x.test" },
+    { body: "Tom &#38; Jerry &lt;3", desktop: "Tom &amp; Jerry &lt;3", phone: "Tom & Jerry <3" },
+  ];
+  const tokens = (author: "agent" | "user") => (text: string) =>
+    parseFinishedChatMarkdown(text, true, author === "agent");
+  for (const { body, desktop, phone = desktop, sent = desktop } of cases) {
+    assert.equal(markdownCopyText(body, tokens("agent")), desktop);
+    assert.equal(markdownCopyText(body, tokens("agent"), decodeHtmlEntities), phone);
+    assert.equal(markdownCopyText(body, tokens("user")), sent);
+  }
+  report.checks.push(
+    "A copied message has the characters that the chat shows. Code, links and tables keep their form.",
+  );
+}
+
 async function checkLongStreams(page: Page) {
   const wrapper = '<div dir="rtl">';
   const prose = ["First **bold** text.", "Second `code` text.", "Third text.", "Fourth text."].join("\n\n");
@@ -512,6 +554,7 @@ try {
       },
     });
   });
+  checkMessageCopy();
   await checkReview(page);
   await checkStreaming(page);
   await checkTableBoundaries(page);

@@ -27,6 +27,7 @@ const LOAD_ERRORS: Readonly<Partial<Record<string, (sessionId: string) => AcpErr
     },
   }),
   "damaged-store-bare": () => ({ code: -32603, message: "Internal error" }),
+  "stack-overflow": () => ({ code: -32603, message: "Maximum call stack size exceeded" }),
   "internal-classified": () => ({
     code: -32603,
     message: "Internal error",

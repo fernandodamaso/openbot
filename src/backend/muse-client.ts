@@ -30,14 +30,14 @@ import { runCauseEffect } from "./effect-boundary";
 import { type DynamicToolNamespace, LocalMcpBridge, type LocalMcpSession } from "./local-mcp-bridge";
 import {
   acpMcpServers,
-  agentMcpServers,
-  computerUseParam,
   type McpDropReporter,
   type McpEndpointSource,
   type McpServerSource,
   type McpToolRuntimeSource,
   mcpAgentParam,
   providerMcpServerName,
+  sessionMcpScope,
+  sessionMcpServers,
   usableMcpServers,
 } from "./mcp-provider-shapes";
 import {
@@ -659,10 +659,7 @@ export class MuseAgentClient extends EventEmitter<ClientEvents> implements Agent
       .pipe(toProviderClientOperationError);
     const setup = Effect.gen({ self: this }, function* () {
       const resolved = yield* usableMcpServers(
-        agentMcpServers(
-          this.#options.profileGeneration ? [] : (this.#options.mcpServers?.(mcpAgentParam(params)) ?? []),
-          computerUseParam(params),
-        ),
+        this.#options.profileGeneration ? [] : sessionMcpServers(this.#options.mcpServers, sessionMcpScope(params)),
         this.#options.mcpToolRuntimes?.(),
         this.#options.mcpEndpoint,
         mcpAgentParam(params),

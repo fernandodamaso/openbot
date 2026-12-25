@@ -424,6 +424,8 @@ export const messages = {
     "Tüm numaraların bağlantısı kesilir. Kimse ajanlarınıza artık WhatsApp üzerinden ulaşamaz.",
   "connector.whatsapp.disconnectAllSummaryOrchestrator":
     "Tüm numaraların bağlantısı kesilir. WhatsApp Düzenleyicisi ve sohbetleri OpenBot'tan silinir.",
+  "connector.whatsapp.disconnectAllSummaryKept":
+    "Tüm numaraların bağlantısı kesilir. Konuşmalar ve WhatsApp Düzenleyicisi OpenBot'ta kalır. Artık ihtiyacın yoksa ajanı silebilirsin.",
   "connector.whatsapp.rowAction": "{action}: {name}",
   "connector.whatsapp.ownNumber": "Kişisel numara",
   "connector.whatsapp.ownNumberDescription":
@@ -504,6 +506,8 @@ export const messages = {
     "OpenBot {number} üzerinde WhatsApp oturumunu kapatır. OpenBot kapalıysa cihazı WhatsApp > Bağlı cihazlar bölümünden de kaldırın.",
   "connector.whatsapp.disconnectEffect": "Kişiler artık {number} üzerinden ajanlarınıza ulaşamaz.",
   "connector.whatsapp.removeEffectKept": "Konuşmalar ve WhatsApp Düzenleyicisi OpenBot'ta kalır.",
+  "connector.whatsapp.removeEffectKeptLast":
+    "Konuşmalar ve WhatsApp Düzenleyicisi OpenBot'ta kalır. Artık ihtiyacın yoksa ajanı silebilirsin.",
   "connector.whatsapp.removeEffectDeleted":
     "Bu son numara olduğundan WhatsApp Düzenleyicisi ve konuşmaları OpenBot'tan silinir.",
   "connector.whatsapp.keep": "Bağlı tut",

@@ -630,6 +630,7 @@ export class CreditMediaService {
         yield* this.#settle(hold, { outcome: "refused", reason: error.code });
         return yield* error.status === 429 ? busy() : unavailable();
       }
+      trace.submitUnclear = true;
       yield* this.#spending.endSubmit(hold.jobId);
       return yield* busy();
     }

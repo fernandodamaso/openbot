@@ -101,6 +101,7 @@ export const messages = {
   "account.login.spamHint": "Não recebeu o código? Verifique a pasta de spam ou lixo eletrônico.",
   "account.login.checkingDelivery": "Verificando a entrega…",
   "account.login.sendingCode": "Enviando o código…",
+  "account.login.inviteCorner": "Código de convite",
   "account.login.localData": "Suas conversas e arquivos ficam no computador que executa o OpenBot.",
   "account.login.sendFailed": "Algo deu errado ao enviar o código. Tente novamente.",
   "account.login.codeIncomplete": "Insira o código completo de 8 caracteres.",

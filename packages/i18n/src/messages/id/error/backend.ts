@@ -100,6 +100,10 @@ export const messages = {
     "Waktu pemadatan obrolan ini habis sehingga OpenBot menghentikannya. Obrolan tidak berubah. Pesan yang menunggu kini dikirim ke agen.",
   "error.backend.providerModelAtCapacity":
     "Kapasitas model sudah penuh. Penyedia akan mencoba lagi dalam beberapa menit. Untuk langsung melanjutkan, hentikan giliran dan pilih model lain.",
+  "error.backend.providerModelRerouted":
+    "OpenAI menjawab dengan {toModel}, bukan {fromModel}. Pengaturan agen Anda tidak berubah.",
+  "error.backend.providerModelReroutedCyber":
+    "OpenAI menjawab dengan {toModel}, bukan {fromModel}, karena akun ini ditandai atas kemungkinan aktivitas siber berisiko tinggi. Untuk menggunakan lagi model yang dipilih, verifikasi akun di OpenAI.",
   "error.backend.providerRetrying":
     "Penyedia sudah {attempts} kali gagal memproses permintaan ini dan sedang mencoba lagi. Jika agen tidak melanjutkan, hentikan giliran.",
   "error.backend.providerRetryingNetwork":
@@ -681,6 +685,11 @@ export const messages = {
     "Kolom ini tersembunyi, jadi tidak ada yang diketik. Klik kontrol yang menampilkannya, misalnya baris atau tombol di sekitarnya, ambil snapshot baru, lalu ketik lagi.",
   "error.backend.browserTypingTargetNotFocusable":
     "Kolom ini tidak dapat menerima fokus sekarang, jadi tidak ada yang diketik. Kolom mungkin nonaktif atau berada di belakang dialog yang terbuka. Ambil snapshot baru.",
+  "error.backend.browserTypingValueRefused":
+    "Kolom ini tidak menerima teks tersebut dan nilainya tetap. Gunakan format {format}.",
+  "error.backend.browserTypingReadOnly": "Kolom ini hanya dapat dibaca dan nilainya tetap.",
+  "error.backend.browserTypingValueChanged":
+    "Halaman mengubah nilai setelah dimasukkan. Baca nilai kolom sebelum melanjutkan.",
   "error.backend.browserTargetNoMatch":
     "Tidak ada elemen yang cocok dengan {target}. Jika elemen tersembunyi, klik dulu kontrol yang menampilkannya.",
   "error.backend.mcpServerHttpCredentials":

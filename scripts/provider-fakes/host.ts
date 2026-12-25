@@ -1,8 +1,10 @@
+import { createHash } from "node:crypto";
 import { chmod, mkdir, readFile, writeFile } from "node:fs/promises";
 import { createServer } from "node:http";
 import { dirname, resolve } from "node:path";
 import { Effect } from "effect";
 import type { MemoryContext } from "../../src/backend/agent/developer-instructions";
+import { mcpTaskSenderId } from "../../src/backend/agent/mcp-task-access";
 import type { AgentBrowserHost } from "../../src/backend/agent/turn-lifecycle";
 import type { AgentClient } from "../../src/backend/agent-client";
 import type { ClaudeAgentClient } from "../../src/backend/claude-client";
@@ -34,6 +36,19 @@ export function providerExited(pid: number) {
     if (getString(error, "code") !== "ESRCH") throw error;
     return true;
   }
+}
+
+export async function linkedServerSender(mcpRoot: string, agentId: string): Promise<{ id: string; name: string }> {
+  const name = `peer-${agentId.slice(-8)}`;
+  const token = `linked-server-token-${agentId}`;
+  const grantId = createHash("sha256").update(token).digest("hex");
+  for (const folder of ["clients", "grants"]) await mkdir(resolve(mcpRoot, folder), { recursive: true });
+  await writeFile(resolve(mcpRoot, "clients", name), token);
+  await writeFile(
+    resolve(mcpRoot, "grants", `${grantId}.json`),
+    JSON.stringify({ name, agentIds: [agentId], expiresAt: null }),
+  );
+  return { id: mcpTaskSenderId(grantId), name: `MCP · ${name}` };
 }
 
 type TestResult = { passed: boolean } | { ok: boolean };

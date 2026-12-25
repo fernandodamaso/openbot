@@ -74,6 +74,7 @@ const PROFILE_LONGER_STALL_FACTOR = 10;
 const PS_TIMEOUT_MS = 5_000;
 const PS_MAX_BUFFER = 8 * 1024 * 1024;
 const MAX_ACTIVE_TURNS = 1_000;
+const WINDOW_GONE_WAIT_MS = 10_000;
 const MAX_PENDING_GONE = 1_000;
 const MAX_PENDING_RENDERER_COUNT = 1_000_000;
 const MAX_PENDING_INPUT_DELAYS = 1_000;
@@ -107,6 +108,11 @@ export interface MainLoopStallProfile extends MainLoopProfileSummary {
 }
 
 export interface RendererStallProfile extends RendererLongTaskProfile {
+  hostKind: DeviceClass["hostKind"];
+}
+
+export interface WindowGone {
+  reason: GoneReason;
   hostKind: DeviceClass["hostKind"];
 }
 
@@ -145,6 +151,7 @@ export class ResourceMonitor implements AnalyticsResourceSource {
   #onStallProfile: (profile: MainLoopStallProfile) => void = () => {};
   readonly #rendererProfiler = new RendererProfiler();
   #onRendererProfile: (profile: RendererStallProfile) => void = () => {};
+  #onWindowGone: (gone: WindowGone) => void = () => {};
   readonly #loop = new EventLoopDelayMonitor(LOOP_RESOLUTION_MS);
   readonly #activeTurns = new Set<string>();
   readonly #writes = Semaphore.makeUnsafe(1);
@@ -168,6 +175,7 @@ export class ResourceMonitor implements AnalyticsResourceSource {
   #persistedAt = 0;
   #timer: NodeJS.Timeout | null = null;
   #sampling = false;
+  #windowGoneTimer: NodeJS.Timeout | null = null;
   #closed = false;
   #loaded = false;
   #onDayClosed: () => void = () => {};
@@ -194,10 +202,12 @@ export class ResourceMonitor implements AnalyticsResourceSource {
     onDayClosed: () => void,
     onStallProfile: (profile: MainLoopStallProfile) => void = () => {},
     onRendererProfile: (profile: RendererStallProfile) => void = () => {},
+    onWindowGone: (gone: WindowGone) => void = () => {},
   ): void {
     if (this.#closed || this.#timer) return;
     this.#onStallProfile = onStallProfile;
     this.#onRendererProfile = onRendererProfile;
+    this.#onWindowGone = onWindowGone;
     this.#onDayClosed = onDayClosed;
     app.on("render-process-gone", this.#rendererGone);
     app.on("child-process-gone", this.#childGone);
@@ -285,6 +295,7 @@ export class ResourceMonitor implements AnalyticsResourceSource {
     if (this.#closed) return;
     this.#closed = true;
     this.#unschedule();
+    if (this.#windowGoneTimer) clearTimeout(this.#windowGoneTimer);
     app.off("render-process-gone", this.#rendererGone);
     app.off("child-process-gone", this.#childGone);
     powerMonitor.off("suspend", this.#suspend);
@@ -369,6 +380,12 @@ export class ResourceMonitor implements AnalyticsResourceSource {
     this.#options.trace.record({ kind: "crash", name, durationMs: 0, outcome: known });
     Effect.runFork(this.#options.trace.flush());
     if (this.#gone.length < MAX_PENDING_GONE) this.#gone.push({ kind, reason: known, type, appWindow });
+    if (appWindow) this.#reportWindowGoneUnlessClosing({ reason: known, hostKind: this.#device.hostKind });
+  }
+
+  #reportWindowGoneUnlessClosing(gone: WindowGone): void {
+    this.#windowGoneTimer ??= setTimeout(() => this.#onWindowGone(gone), WINDOW_GONE_WAIT_MS);
+    this.#windowGoneTimer.unref();
   }
 
   #countGone(day: ResourceDay): void {

@@ -1,5 +1,25 @@
 [
   {
+    "version": "0.96.3",
+    "date": "2026-12-24",
+    "notices": ["Update your joined server to 0.96.3 to use the new server features and fixes."],
+    "groups": [
+      {
+        "type": "changed",
+        "items": ["Files that an agent attaches to a reply now show below the text. Before, they showed above it."]
+      },
+      {
+        "type": "fixed",
+        "items": [
+          "Pictures in chats, agent pictures and server logos show again after OpenBot starts. Before, they could be missing until the window loaded again.",
+          "A message that you send at the moment when a Claude agent finishes now gets its answer. Before, it could show as delivered and get no answer.",
+          "Agents can read Apple Calendar again on a Mac with many calendars. macOS asks once if OpenBot can use your calendars: allow full access.",
+          "Agents enter the correct value in date, time and color fields on websites. Before, an agent could enter a wrong date and continue."
+        ]
+      }
+    ]
+  },
+  {
     "version": "0.96.2",
     "date": "2026-12-24",
     "notices": [

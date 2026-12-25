@@ -1,10 +1,12 @@
 import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
 import { mkdirSync, readdirSync, writeFileSync } from "node:fs";
 import { mkdtemp, rm } from "node:fs/promises";
 import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
-import { AGENT_PROVIDERS } from "@openbot/contracts/ipc";
+import { AGENT_PROVIDERS, agentProviderDescriptor, isNoAnswerNotice } from "@openbot/contracts/ipc";
+import { sourceText } from "@openbot/i18n/source";
 import { redactPostText } from "@openbot/logging";
 import { Effect } from "effect";
 import type { AgentBrowserHost } from "../src/backend/agent/turn-lifecycle";
@@ -23,21 +25,48 @@ const SENDER = 'This message is from "Alice" (member member-alice).';
 const SKILL_MARKER = "SHIP-SKILL-BODY";
 const COMPACTION_PROMPT = "Respond with TEXT ONLY";
 const SUGGESTION_PROMPT = "[SUGGESTION MODE:";
+const NO_TEXT_PROMPT = "Your previous response had no visible output";
+const ANSWER_PROMPT = "but you wrote no answer after them";
+const REACTION_TOOL = "mcp__openbot__react_to_user_message";
+const NO_ANSWER_AFTER_STEPS = sourceText("error.provider.stepsWithoutAnswer", {
+  provider: agentProviderDescriptor("claude").displayName,
+});
+
+interface ToolStep {
+  tool: string;
+  input: { emoji?: string };
+  text?: string;
+}
+type ModelStep = ToolStep | { text: string };
+
+const REACT: ToolStep = { tool: REACTION_TOOL, input: { emoji: "👍" } };
+const REACT_WITH_TEXT: ModelStep = { tool: REACTION_TOOL, input: { emoji: "thanks" } };
+const LIST_AGENTS: ToolStep = { tool: "mcp__openbot__list_agents", input: {} };
+const NO_TEXT: ModelStep = { text: "" };
 
 interface ModelRequest {
   text: string;
   compaction: boolean;
 }
 
+interface ReactionTurn {
+  askedForText: boolean;
+  askedForAnswer: number;
+  answers: string[];
+  notices: string[];
+  reactions: string[];
+}
+
 interface Report {
   claude: string;
   checks: { name: string; requests: ModelRequest[] }[];
+  reactions: Record<string, ReactionTurn>;
   imported: string[];
   passed: boolean;
   error?: string;
 }
 
-const report: Report = { claude: CLAUDE, checks: [], imported: [], passed: false };
+const report: Report = { claude: CLAUDE, checks: [], reactions: {}, imported: [], passed: false };
 const root = await mkdtemp(join(tmpdir(), "openbot-claude-slash-"));
 const home = join(root, "home");
 const config = join(home, ".claude");
@@ -46,6 +75,8 @@ mkdirSync(config, { recursive: true });
 writeFileSync(join(config, "settings.json"), "{}");
 
 const requests: ModelRequest[] = [];
+const modelSteps: ModelStep[] = [];
+let reactionToolLoaded = false;
 const heldTurn: { release: (() => void) | null } = { release: null };
 
 function contentText(content: unknown): string {
@@ -61,6 +92,35 @@ function newestPrompt(body: unknown): string {
     .slice(answered + 1)
     .map((message) => contentText(message.content))
     .join("\n");
+}
+
+function offersLoadedTool(body: unknown, name: string): boolean {
+  if (!isRecord(body) || !Array.isArray(body.tools)) return false;
+  return body.tools.some((tool) => isRecord(tool) && tool.name === name && tool.defer_loading !== true);
+}
+
+type ContentBlock = { type: "text"; text: string } | { type: "tool_use"; id: string; name: string; input: object };
+type BlockDelta = { type: "text_delta"; text: string } | { type: "input_json_delta"; partial_json: string };
+
+function blockEvents(index: number, block: ContentBlock, delta: BlockDelta) {
+  return [
+    { type: "content_block_start", index, content_block: block },
+    { type: "content_block_delta", index, delta },
+    { type: "content_block_stop", index },
+  ];
+}
+
+function stepEvents(step: ModelStep) {
+  const text = step.text ? blockEvents(0, { type: "text", text: "" }, { type: "text_delta", text: step.text }) : [];
+  if (!("tool" in step)) return text;
+  return [
+    ...text,
+    ...blockEvents(
+      text.length > 0 ? 1 : 0,
+      { type: "tool_use", id: `toolu_${randomUUID()}`, name: step.tool, input: {} },
+      { type: "input_json_delta", partial_json: JSON.stringify(step.input) },
+    ),
+  ];
 }
 
 const api = createServer((request, response) => {
@@ -79,14 +139,19 @@ const api = createServer((request, response) => {
     if (!suggestion && (fromChat || compaction)) requests.push({ text, compaction });
     if (fromChat && !suggestion && !compaction && text.includes("Hold this turn."))
       await new Promise<void>((done) => (heldTurn.release = done));
+    const chatTurn = fromChat && !suggestion && !compaction;
+    if (chatTurn) reactionToolLoaded = offersLoadedTool(body, REACTION_TOOL);
+    const step = (chatTurn ? modelSteps.shift() : undefined) ?? { text: "<summary>Done.</summary>" };
     const usage = { input_tokens: 50, output_tokens: 5 };
     const message = { id: `msg_${requests.length}`, type: "message", role: "assistant", model: MODEL, content: [] };
     const events = [
       { type: "message_start", message: { ...message, stop_reason: null, stop_sequence: null, usage } },
-      { type: "content_block_start", index: 0, content_block: { type: "text", text: "" } },
-      { type: "content_block_delta", index: 0, delta: { type: "text_delta", text: "<summary>Done.</summary>" } },
-      { type: "content_block_stop", index: 0 },
-      { type: "message_delta", delta: { stop_reason: "end_turn", stop_sequence: null }, usage },
+      ...stepEvents(step),
+      {
+        type: "message_delta",
+        delta: { stop_reason: "tool" in step ? "tool_use" : "end_turn", stop_sequence: null },
+        usage,
+      },
       { type: "message_stop" },
     ];
     response.writeHead(200, { "content-type": "text/event-stream" });
@@ -104,6 +169,7 @@ process.env.OPENBOT_CLAUDE_PATH = CLAUDE;
 process.env.ANTHROPIC_BASE_URL = `http://127.0.0.1:${address.port}`;
 process.env.ANTHROPIC_API_KEY = "sk-ant-fake";
 process.env.CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC = "1";
+process.env.ENABLE_TOOL_SEARCH = "true";
 
 const { AgentService } = await import("../src/backend/agent-service");
 const { AgentStore } = await import("../src/backend/agent-store");
@@ -328,6 +394,88 @@ try {
     "A queued command runs in its own turn.",
   );
 
+  const reactionTurn = async (text: string, steps: ModelStep[]): Promise<ReactionTurn> => {
+    modelSteps.push(...steps);
+    let id = "";
+    const seen = await check(text, async () => {
+      id = await send(text);
+      await settled(id);
+    });
+    modelSteps.length = 0;
+    const { messages } = await runCauseEffect(agents.readConversation(agent.id));
+    const after = messages.slice(messages.findLastIndex((message) => message.text === text) + 1);
+    const reaction = mailbox.reactionFor(agent.id, id, { kind: "agent", agentId: agent.id });
+    const turn: ReactionTurn = {
+      askedForText: seen.some((request) => request.text.includes(NO_TEXT_PROMPT)),
+      askedForAnswer: seen.filter((request) => request.text.includes(ANSWER_PROMPT)).length,
+      answers: after
+        .filter((message) => message.author === "assistant" && message.text.trim() !== "")
+        .map((message) => message.text),
+      notices: after.filter(isNoAnswerNotice).map((message) => message.text),
+      reactions: reaction ? [reaction] : [],
+    };
+    report.reactions[text] = turn;
+    return turn;
+  };
+  const onlyReaction = await reactionTurn("Answer with a reaction only.", [REACT, NO_TEXT]);
+  assert.deepEqual(
+    onlyReaction,
+    { askedForText: false, askedForAnswer: 0, answers: [], notices: [], reactions: ["👍"] },
+    "A reaction alone ends the turn.",
+  );
+  const reactionAndAnswer = await reactionTurn("React and answer.", [REACT, { text: "Here is the answer." }]);
+  assert.deepEqual(
+    reactionAndAnswer,
+    { askedForText: false, askedForAnswer: 0, answers: ["Here is the answer."], notices: [], reactions: ["👍"] },
+    "An answer after a reaction shows.",
+  );
+  const refusedReaction = await reactionTurn("React with a word.", [REACT_WITH_TEXT, NO_TEXT, { text: "Thanks." }]);
+  assert.deepEqual(
+    refusedReaction,
+    { askedForText: true, askedForAnswer: 0, answers: ["Thanks."], notices: [], reactions: [] },
+    "After a refused reaction, the agent still has to answer.",
+  );
+  const answeredStep = await reactionTurn("React, do a step and answer.", [
+    REACT,
+    LIST_AGENTS,
+    { text: "Two agents." },
+  ]);
+  assert.deepEqual(
+    answeredStep,
+    { askedForText: false, askedForAnswer: 0, answers: ["Two agents."], notices: [], reactions: ["👍"] },
+    "An answer after a reaction and a step ends the turn.",
+  );
+  const reactionAfterAnswer = await reactionTurn("Do a step, answer and react.", [
+    LIST_AGENTS,
+    { text: "Two agents.", ...REACT },
+    NO_TEXT,
+  ]);
+  assert.deepEqual(
+    reactionAfterAnswer,
+    { askedForText: false, askedForAnswer: 0, answers: ["Two agents."], notices: [], reactions: ["👍"] },
+    "A reaction after the answer ends the turn.",
+  );
+  for (const [text, steps] of [
+    ["React and do a step.", [REACT, LIST_AGENTS]],
+    ["React, write a note and do a step.", [REACT, { text: "Let me look.", ...LIST_AGENTS }]],
+    ["Do a step and react.", [LIST_AGENTS, REACT]],
+  ] satisfies [string, ModelStep[]][]) {
+    const recovered = await reactionTurn(text, [...steps, NO_TEXT, { text: "Here are the agents." }]);
+    assert.equal(recovered.askedForAnswer, 1, `${text} The agent is asked once for its answer.`);
+    assert.equal(recovered.answers.at(-1), "Here are the agents.", `${text} The answer shows.`);
+    assert.deepEqual(recovered.notices, [], `${text} No notice shows.`);
+  }
+  const stepWithNoAnswer = await reactionTurn("React, do a step and stay silent.", [
+    REACT,
+    LIST_AGENTS,
+    NO_TEXT,
+    NO_TEXT,
+  ]);
+  assert.equal(stepWithNoAnswer.askedForAnswer, 1, "A silent agent is asked only once.");
+  assert.deepEqual(stepWithNoAnswer.notices, [NO_ANSWER_AFTER_STEPS], "A step with no answer shows the notice.");
+  for (const text of ["Say one.", "Say two."]) await reactionTurn(text, [{ text: "Said." }]);
+  assert.ok(reactionToolLoaded, "The agent can react with no tool search first.");
+
   const shown = (await runCauseEffect(agents.readConversation(agent.id))).messages
     .filter((message) => message.author === "user")
     .map((message) => message.text);
@@ -336,9 +484,14 @@ try {
   assert.equal(shown.filter((text) => text === "/ship order-42").length, 1);
 
   report.imported = await importedUserTexts(agent.id);
+  for (const text of ["Second queued.", "React and do a step.", "Say two."])
+    assert.ok(
+      report.imported.some((imported) => imported.endsWith(text)),
+      `The import reads "${text}".`,
+    );
   assert.ok(
-    report.imported.some((text) => text.includes("Second queued.")),
-    "The import reads the chat.",
+    !report.imported.some((text) => text.includes(ANSWER_PROMPT)),
+    "The import hides the request for an answer.",
   );
   assert.ok(
     !report.imported.some((text) => text.includes("<command-name>/compact")),

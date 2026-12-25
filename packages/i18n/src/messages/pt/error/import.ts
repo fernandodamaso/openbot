@@ -94,6 +94,8 @@ export const messages = {
   "error.import.transferRunsSkipped": '{name}: o histórico de execuções da rotina "{routine}" não é importado.',
   "error.import.transferSharedSkillsSkipped":
     "Não foi possível ler as habilidades compartilhadas, então elas não estão no arquivo.",
+  "error.import.transferThreadModelMissing":
+    '{name}: o modelo "{model}" do tópico "{thread}" ainda não está disponível aqui, então o tópico usa o modelo do agente.',
   "error.import.transferSharedSkillsNotAdded":
     "Não foi possível adicionar a este servidor as habilidades compartilhadas do arquivo.",
   "error.import.transferMemberPreferencesSkipped": {

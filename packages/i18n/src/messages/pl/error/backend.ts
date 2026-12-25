@@ -100,6 +100,10 @@ export const messages = {
     "Kompaktowanie tego czatu trwało zbyt długo, więc OpenBot je zatrzymał. Czat się nie zmienił. Oczekujące wiadomości trafiają teraz do agenta.",
   "error.backend.providerModelAtCapacity":
     "Model jest przeciążony. Dostawca spróbuje ponownie za kilka minut. Aby kontynuować od razu, zatrzymaj turę i wybierz inny model.",
+  "error.backend.providerModelRerouted":
+    "OpenAI odpowiedziało modelem {toModel} zamiast {fromModel}. Ustawienia agenta się nie zmieniły.",
+  "error.backend.providerModelReroutedCyber":
+    "OpenAI odpowiedziało modelem {toModel} zamiast {fromModel}, ponieważ oznaczyło to konto z powodu możliwej aktywności cybernetycznej wysokiego ryzyka. Aby znów używać wybranego modelu, zweryfikuj konto w OpenAI.",
   "error.backend.providerRetrying":
     "Dostawca nie wykonał tego żądania {attempts} razy i próbuje ponownie. Jeśli agent nie będzie kontynuować, zatrzymaj turę.",
   "error.backend.providerRetryingNetwork":
@@ -642,6 +646,11 @@ export const messages = {
   "error.backend.browserInputProtected": "Wprowadzanie w przeglądarce jest chronione podczas uwierzytelniania.",
   "error.backend.browserScreenshotViewportCut":
     "Zrzut ekranu nie mógł pokazać całego emulowanego obszaru widoku, ponieważ widok przeglądarki zmienił rozmiar podczas przechwytywania. Zrób zrzut ekranu ponownie.",
+  "error.backend.browserTypingValueRefused":
+    "Pole nie przyjęło tekstu i zachowało swoją wartość. Użyj formatu {format}.",
+  "error.backend.browserTypingReadOnly": "Pole jest tylko do odczytu i zachowało swoją wartość.",
+  "error.backend.browserTypingValueChanged":
+    "Strona zmieniła wartość po jej wprowadzeniu. Odczytaj wartość pola, zanim przejdziesz dalej.",
   "error.backend.mcpServerHttpCredentials":
     "Serwer odpowiedział {status}. Sprawdź klucz API lub inne dane uwierzytelniające.",
   "error.backend.mcpServerHttpUrl":

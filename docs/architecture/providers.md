@@ -37,6 +37,17 @@ teammate's request the agent wrote its result once more in the user's chat (#746
 of the tool (`shown`, or a refusal) reaches Claude as a failed call, so the CLI still asks for the
 answer that someone waits for.
 
+Every Claude session also names `react_to_user_message` in `CLAUDE_CODE_TERMINAL_MCP_TOOLS`. OpenBot
+accepts a turn that has only a reaction (#12401), but the CLI asked for a visible answer, and the agent
+wrote a text that nobody wanted (#13870). The variable does not end the turn, so an answer after a
+reaction still shows. A refused reaction is a failed call, and the CLI still asks for an answer. The tool
+is always loaded, because a tool search before the reaction counts as another step.
+The CLI looks at all calls of the turn, so after a reaction, other steps and no text it does not ask
+again. There the client asks (`#askForAnswer`): when a step came after the last text, it sends one hidden
+message and keeps the turn open. Do not use a Stop hook for this: with one, newer CLIs end each turn with a
+`stop_hook_summary` row, and the history reader then lost the turns after a compaction.
+When the agent still writes nothing, OpenBot shows its no-answer notice.
+
 `tool_search` uses local keyword matching. Exact names come first, then word matches, with stable
 catalog order for ties. It returns five results by default and at most ten. It accepts `queries`, or
 one `query` string, because models often send one string. Up to three strong results, an exact name or
@@ -864,11 +875,12 @@ that cannot be read blocks nothing.
 The `Provider CLI canary` workflow (`.github/workflows/provider-cli-canary.yml`) finds a broken
 release before many users install it. Every six hours it reads the newest release of each provider
 for each target, installs the newest OpenCode through `ProviderRuntimeManager`, and runs the
-conformance cases on it with the free `opencode/big-pickle` model and no account
+conformance cases on it with a fake model server on this computer and no account
 (`bun run test:provider-cli-canary`). The run fails when the install is not the version that an
-update installs now, so a failed release read cannot make it test the pinned CLI. Each turn fails
-after five minutes, so a hung CLI still writes the report. The second failed run in a row opens one
-issue, and a run that passes closes it. An issue that a person closes stays closed until the canary
+update installs now, so a failed release read cannot make it test the pinned CLI. A good run takes
+about 15 seconds, so the workflow stops the step after five minutes. The script prints each phase, and
+the last line in the log shows where a stopped run was. A stopped run counts as a failed run. The
+second failed run in a row opens one issue, and a run that passes closes it. An issue that a person closes stays closed until the canary
 passes and then fails two times again. The other
 providers need an account, so the canary only reads their releases; `test:provider-conformance` runs
 the same cases on each ACP driver over a fake agent.
@@ -1180,7 +1192,8 @@ OpenCode also has no way to remove a server from a directory: a new session with
 `mcpServers` list keeps the servers it got before. The ACP client records the server names it sent to
 the shared process for each directory and the agents that opened sessions there
 (`holdsRetiredMcpServers`). In the same step it leaves out a server that the agent lost while the
-session opened. A session with Computer Use has its own process, so it is not in the record. After an MCP
+session opened. A session with Computer Use, and a task from a linked server or an
+MCP client, has its own process, so it is not in the record. After an MCP
 change (access narrowed, a server turned off or removed), `AgentService` asks `ProviderRuntime` to
 restart each provider that still holds a server none of those agents may use, with
 `restartProviderWhenIdle`: running turns finish, new turns wait, and the new process gets only the
@@ -1943,6 +1956,14 @@ or `deadline_exceeded` (Google does not answer, seen with 1.5.32, 1.6.1 and 1.6.
 `outcome=canceled`, and Cancel at Google writes `error_stage=callback`: both keep the sign-in open,
 as does a line that OpenBot does not know. No log text reaches the user.
 
+When Google refuses a new added account (`geminiRefusedSignIn`), its row stays, signed out, with the reason
+(#30377). OpenBot empties the account's folder, so no saved sign-in is left. A later account check keeps the
+reason, also after OpenBot starts again: the accounts file keeps it (`refusedSignIn`) until the account signs
+in. The next refused new account updates that row and is not kept, so refused tries do not add more rows, and
+an agent on that row keeps its account ID. The row does not count as an added account (`hasAddedAccounts`):
+if it did, a start with no sign-in of the first account would skip its rechecks. Each other failure, and
+Cancel, removes a new account. `scripts/antigravity-accounts-e2e.ts` checks these cases.
+
 CLI 1.5.4 writes no `[auth-login]` line. When Google does not answer its token request, it says only
 "Sign-in timed out", 30 to 60 s after the callback. It says the same after 300 s when the browser never
 comes back. So an answer more than 15 s before the end of the 300 s gives the network text, and a later
@@ -2226,6 +2247,13 @@ peer cannot create an agent, or add one from a template, the marketplace or an i
 would start it on a hidden provider (`newAgentProvider`). A custom endpoint saved with the id
 `cursor` before the provider existed stays visible. Team API v6 carries Cursor, and `providers-v4`
 lets an owner or admin download the host's Cursor runtime and sign it in from another device.
+
+Cursor has a tool that waits for a background job or a subagent. Its ACP adapter does not report this
+tool (`summarizeToolCall` has no case for `awaitToolCall`; read in 2026.12.15 and 2026.12.23), so
+OpenBot sees a turn with no open step and no output. A wait and a hung turn look the same. With the
+plain 5-minute stall limit, OpenBot ended turns that waited for a job (#38537). `turnStallMs` of
+`CURSOR_ACP_FLAVOR` and of the custom `cursor-agent` agent is 30 minutes. A silent wait of more than
+30 minutes still ends the turn. A Cursor step that ACP reports has no limit while it is open.
 
 ### Cline
 
@@ -2775,6 +2803,16 @@ account folder variable). `ProviderClientContext.providerEnvironment` gives each
 OpenBot's own, so they replace a saved key or an inherited value of the same name. A change restarts
 the provider when its turns end (`ProviderRuntime.spawnSettingsChanged`), and an agent's own process,
 such as one of an account after the first, before the agent's next turn.
+
+An agent's own process has two keys (`ProviderRuntime.#ownProcessKeys`). The settings key has the
+account, the folder access, the GitHub access and a count of changed variables, keys, endpoints and
+sign-ins. When it differs, new turns wait until the agent's other work ends (`agent-client-changing`).
+The process key has the CLI version and a count of new shared processes. When only that differs, such
+as after a CLI update or an exit of the shared process, new turns join the own process that runs. The
+first turn that starts with no other work of the agent replaces it (#38611). There is no time limit: an
+agent that always has work stays on the earlier version. A changed sign-in of the provider's first
+account holds only an own process that uses that sign-in. The version cleanup keeps
+the CLI folder that an own process runs from (`ProviderRuntimeManager.setRunningExecutables`).
 
 A proxy such as [CLIProxyAPI](https://github.com/router-for-me/CLIProxyAPI), which signs in to many
 accounts and shares the requests between them, is one use:

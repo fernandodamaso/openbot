@@ -92,6 +92,8 @@ export const messages = {
   "error.import.transferRunsSkipped": "{name}: no se importa el historial de ejecuciones de la rutina «{routine}».",
   "error.import.transferSharedSkillsSkipped":
     "No se pudieron leer las habilidades compartidas, así que no están en el archivo.",
+  "error.import.transferThreadModelMissing":
+    "{name}: el modelo «{model}» del hilo «{thread}» aún no está disponible aquí, así que el hilo usa el modelo del agente.",
   "error.import.transferSharedSkillsNotAdded":
     "No se pudieron añadir a este servidor las habilidades compartidas del archivo.",
   "error.import.transferMemberPreferencesSkipped": {

@@ -83,6 +83,7 @@ const LOAD_ERRORS = [
   ["model-list-failed", BOTH_KEPT],
   ["damaged-store", BOTH_REPLACED],
   ["damaged-store-bare", CUSTOM_AGENT_ONLY],
+  ["stack-overflow", BOTH_REPLACED],
   ["internal-classified", BOTH_KEPT],
   ["unreadable-store", BOTH_REPLACED],
   ["other-31002", BOTH_KEPT],

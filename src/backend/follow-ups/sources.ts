@@ -182,6 +182,16 @@ export function canReviewText(text: string): boolean {
   return !acknowledgements.has(words) && !words.split(" ").every((word) => acknowledgements.has(word));
 }
 
+export function followUpMemberActive(
+  memberId: string,
+  actorId: string,
+  member: { disabled?: boolean | undefined } | null,
+  accountlessServer: boolean,
+): boolean {
+  if (accountlessServer && memberId === SIGNED_OUT_CHANNEL_MEMBER_ID) return false;
+  return memberId === actorId || (!!member && !member.disabled);
+}
+
 export function messageOwner(message: ConversationMessage): string | null {
   if (
     message.author !== "user" ||

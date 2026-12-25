@@ -14,7 +14,7 @@ import {
   type CreditMediaSubmission,
   readCreditMediaSubmission,
 } from "../src/server/credit-media-service";
-import { CREDIT_HOLD_FIRST_CHECK_MS } from "../src/server/credit-spending";
+import { CREDIT_HOLD_FIRST_CHECK_MS, CREDIT_HOLD_START_GRACE_MS } from "../src/server/credit-spending";
 import { HttpMediaGateway, mediaGatewayFromBinding } from "../src/server/media-gateway";
 import { sqliteD1 } from "./sqlite-d1";
 
@@ -1697,6 +1697,168 @@ async function welcomeRouteFlow() {
   );
 }
 
+function recordTimeLimits() {
+  const limits = new WeakMap<AbortSignal, number>();
+  const timeout = AbortSignal.timeout;
+  AbortSignal.timeout = (ms) => {
+    const signal = timeout.call(AbortSignal, ms);
+    limits.set(signal, ms);
+    return signal;
+  };
+  return {
+    of: (signal: AbortSignal | null | undefined) => (signal ? (limits.get(signal) ?? 0) : 0),
+    restore: () => {
+      AbortSignal.timeout = timeout;
+    },
+  };
+}
+
+async function submitWaitFlow() {
+  const limits = recordTimeLimits();
+  try {
+    const database = migratedDatabase();
+    addModels(database);
+    const upstream = routedGateway();
+    let clock = 1_000_000;
+    let submitSeconds = 0;
+    let disconnected = false;
+    const used: { call: string; ms: number }[] = [];
+    const service = new CreditMediaService({
+      database: sqliteD1(database),
+      billing: sqliteD1(database),
+      gateway: new HttpMediaGateway(async (input, init) => {
+        const ms = limits.of(init?.signal);
+        const { pathname } = new URL(input);
+        const submitting = init?.method === "POST";
+        const read = pathname.endsWith("/result") ? "result" : pathname === "/v1/models" ? "models" : "status";
+        used.push({ call: submitting ? "submit" : pathname.includes("/outputs/") ? "output" : read, ms });
+        const response = await upstream.fetch(input, init);
+        if (submitting && disconnected) throw new TypeError("The connection closed");
+        if (submitting && submitSeconds * 1_000 > ms) throw new DOMException("The time limit ended", "TimeoutError");
+        return response;
+      }),
+      now: () => clock,
+    });
+    const owner: CreditMediaPayer = { wallet: "personal", userId: OWNER };
+    const available = async () => (await run(service.balance(owner))).available;
+    const holdOf = (jobId: string) =>
+      database
+        .prepare("SELECT status, outcome, provider_job_id, submitted_at FROM credit_holds WHERE job_id = ?")
+        .get(jobId);
+    const recordsOf = (jobId: string) =>
+      database
+        .prepare(
+          "SELECT code, detail FROM credit_audit WHERE event = 'media_submit' AND result = 'failed' AND reference = ?",
+        )
+        .all(jobId)
+        .map((row) => ({ code: row.code, detail: typeof row.detail === "string" ? JSON.parse(row.detail) : null }));
+    const spends = () =>
+      Number(database.prepare("SELECT COUNT(*) AS count FROM credit_ledger WHERE kind = 'spend'").get()?.count);
+    const start = await available();
+
+    submitSeconds = 75;
+    const slow = submission("image-one");
+    const slowResult = await Effect.runPromise(Effect.result(service.submit(owner, OWNER, slow)));
+    const slowProvider = upstream.lastJobId();
+    const slowHold = holdOf(slow.request.jobId);
+    check(
+      "a job that the gateway accepts after 75 seconds starts and keeps its provider job",
+      slowResult._tag === "Success" &&
+        slowHold?.status === "held" &&
+        slowHold.provider_job_id === slowProvider &&
+        recordsOf(slow.request.jobId).length === 0,
+      { slowResult: slowResult._tag, slowHold, slowProvider },
+    );
+
+    upstream.complete(slowProvider, 1);
+    const slowDone = await run(service.job(owner, slow.request.jobId));
+    const limitsOf = (call: string) => [...new Set(used.filter((entry) => entry.call === call).map(({ ms }) => ms))];
+    check(
+      "only a submit waits 80 seconds; the models, status and result reads keep 30 seconds, and a slow job is charged once",
+      JSON.stringify(["submit", "models", "status", "result", "output"].map(limitsOf)) ===
+        JSON.stringify([[80_000], [30_000], [30_000], [30_000], [150_000]]) &&
+        slowDone.status === "completed" &&
+        spends() === 1 &&
+        (await available()) === start - 1.5,
+      { used, slowDone: slowDone.status },
+    );
+
+    const unclear = async (prepare: () => void) => {
+      submitSeconds = 0;
+      disconnected = false;
+      upstream.setSubmitStatus(200);
+      prepare();
+      const sent = submission("image-one");
+      const error = await failure(service.submit(owner, OWNER, sent));
+      return {
+        jobId: sent.request.jobId,
+        error,
+        hold: holdOf(sent.request.jobId),
+        records: recordsOf(sent.request.jobId),
+      };
+    };
+    const late = await unclear(() => {
+      submitSeconds = 100;
+    });
+    const dropped = await unclear(() => {
+      disconnected = true;
+    });
+    const broken = await unclear(() => upstream.setSubmitStatus(502, "network"));
+    const unclearJobs = [late, dropped, broken];
+    check(
+      "the audit marks a submit with an unclear result, with its job and its cause",
+      JSON.stringify(unclearJobs.map(({ records }) => records)) ===
+        JSON.stringify(
+          [
+            { upstream_status: 0, upstream_code: "timeout" },
+            { upstream_status: 0, upstream_code: "network" },
+            { upstream_status: 502, upstream_code: "network" },
+          ].map((cause) => [
+            { code: "media_busy", detail: { operation: "submit", ...cause, submit_result: "unclear" } },
+          ]),
+        ),
+      unclearJobs,
+    );
+    const refused = await unclear(() => upstream.setSubmitStatus(422));
+    const limited = await unclear(() => upstream.setSubmitStatus(429));
+    check(
+      "the audit does not mark a definite refusal as unclear, and the refusal releases its hold at once",
+      [refused, limited].every(
+        ({ hold, records }) =>
+          hold?.status === "released" &&
+          hold.outcome === "refused" &&
+          records.length === 1 &&
+          records[0]?.detail.operation === "submit" &&
+          records[0].detail.submit_result === undefined,
+      ),
+      { refused, limited },
+    );
+
+    const accepted = clock;
+    const heldBalance = await available();
+    clock = accepted + CREDIT_HOLD_START_GRACE_MS - 1;
+    await run(service.sweep());
+    const before = unclearJobs.map(({ jobId }) => holdOf(jobId)?.status);
+    clock = accepted + CREDIT_HOLD_START_GRACE_MS;
+    await run(service.sweep());
+    const after = unclearJobs.map(({ jobId }) => holdOf(jobId));
+    check(
+      "an unclear job keeps its hold until the start grace ends",
+      unclearJobs.every(
+        ({ error, hold }) => error.code === "media_busy" && hold?.status === "held" && hold.provider_job_id === null,
+      ) &&
+        heldBalance === start - 1.5 * 4 &&
+        before.every((status) => status === "held") &&
+        after.every((hold) => hold?.status === "released" && hold.outcome === "abandoned") &&
+        spends() === 1 &&
+        (await available()) === start - 1.5,
+      { heldBalance, before, after },
+    );
+  } finally {
+    limits.restore();
+  }
+}
+
 let passed = false;
 try {
   await mkdir(OUT, { recursive: true });
@@ -1706,6 +1868,7 @@ try {
   await personalServerFlow();
   await personalFundingFlow();
   await welcomeRouteFlow();
+  await submitWaitFlow();
   passed = checks.every((item) => item.passed);
 } finally {
   console.error = consoleError;

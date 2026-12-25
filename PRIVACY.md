@@ -643,6 +643,9 @@ The local host also records how the agents are used:
   and column), the number of long tasks, whether it was the main window, and whether this computer
   is a server. It holds no URL, directory, argument, value or text of the user. At most one profile
   starts in 30 minutes, and at most one is sent in 6 hours.
+- **Window crash.** When the process of an OpenBot window stops without a clean exit, the host sends
+  one event, at most once per app start: the kind of stop from a fixed list (such as `crashed` or
+  `oom`) and whether this computer is a server. It holds no address, path, text or crash dump.
 - **Startup time.** Once per start, the host sends how long the start took, rounded: until the
   window could show, until the services were ready, and until the workspace loaded; the name of the
   slowest startup step from a fixed list, and how long each step of that list took; and whether it was the first start since the computer
@@ -1138,8 +1141,9 @@ update server.
 
 Mobile chat, like desktop and web chat, shows the icon of the linked site beside a web link. To get
 it, the phone requests `/favicon.ico` from the site of the link when it shows the message. The request
-contains no conversation text. When the site has no icon, a local symbol shows. Mobile chat does not
-fetch Markdown images when displaying a conversation.
+contains no conversation text. When the site has no icon, a local symbol shows. For a link to
+`github.com`, `www.github.com` or `gist.github.com`, the phone shows a GitHub icon from the app and
+makes no such request. Mobile chat does not fetch Markdown images when displaying a conversation.
 
 Mobile chat can send selected files to the conversation's desktop host through the existing encrypted
 team connection. Text pasted into the input is processed only after the user pastes it. A text paste
@@ -2176,7 +2180,8 @@ Network traffic can also occur when:
   a voice conversation. While the microphone records, OpenBot streams the audio and the chosen
   language to `api.elevenlabs.io` with the user's own API key. When a voice conversation turn ends,
   OpenBot sends the recorded audio of the turn and the chosen language to `api.elevenlabs.io` in one
-  request with the same key. In both cases it receives the text. Nothing else is sent: no
+  request with the same key. It sends the sound of a video that an agent reads in the same way, as
+  described for `openbot.read_video`. In each case it receives the text. Nothing else is sent: no
   conversation, file or agent instruction. ElevenLabs handles the audio and the text under its own
   policy and the user's ElevenLabs plan. The local models send nothing;
 - the user selects Groq Whisper large-v3 turbo or Groq Whisper large-v3 in **Settings → Voice** and
@@ -2288,9 +2293,11 @@ Network traffic can also occur when:
   link, as a browser does, with no cookies or sign-in. The file goes to a temporary folder on this
   computer and is deleted after the read. A hidden OpenBot window takes still frames and the sound on
   this computer. Only a speech recognition model that the user set up in **Settings → Voice**
-  transcribes the sound: a local model keeps it on this computer, and Groq or a voice server gets the
-  sound in parts of 60 seconds as described for dictation. The agent gets the title, the author, the
-  counts, the description, the transcript and the frames;
+  transcribes the sound: a local model keeps it on this computer, and ElevenLabs, Groq or a voice
+  server gets the sound of the first 30 minutes at most, in parts of 60 seconds, with the user's own
+  API key when there is one. ElevenLabs or Groq can bill the user for it. A video with captions that
+  OpenBot can read sends no sound. The agent gets the title, the author, the counts, the description,
+  the transcript and the frames;
 - the user connects Bitwarden. OpenBot runs the installed `bw` CLI to sync with the server already
   configured in that CLI, including a self-hosted server. It syncs before listing or filling logins.
   These calls send no OpenBot conversations, files, or agent instructions to Bitwarden. For a

@@ -1,4 +1,4 @@
-import type { AttachmentSummary, ConversationMessage } from "@openbot/contracts/ipc";
+import type { AttachmentSummary, ConversationMessage, ThreadModelChoice } from "@openbot/contracts/ipc";
 import { parseRoutineRunConversationEventItemType, routineRunConversationEventItemType } from "@openbot/contracts/ipc";
 import { Effect, Schema } from "effect";
 import type { AgentThreadRecord, AgentThreadStore } from "./agent-threads/agent-thread-store";
@@ -20,6 +20,7 @@ export interface HistoryThread {
   routineId: string | null;
   messages: ConversationMessage[];
   preview?: string;
+  model?: ThreadModelChoice;
 }
 
 export interface HistoryFile {
@@ -51,6 +52,7 @@ export interface AgentHistoryTransferOptions {
   >;
   mainThread(agentId: string): string;
   registerTaskThread(agentId: string, threadId: string): void;
+  threadModel(threadId: string): ThreadModelChoice | null;
 }
 
 export class AgentHistoryTransfer {
@@ -81,7 +83,7 @@ export class AgentHistoryTransfer {
       if (messages.length === 0) continue;
       const listed =
         !this.#options.threads.hiddenUntilOpened(record.threadId) || this.#options.threads.wasOpened(record.threadId);
-      threads.push(sideThread(record, listed, messages));
+      threads.push(sideThread(record, listed, messages, this.#options.threadModel(record.threadId)));
     }
     return threads;
   }
@@ -159,7 +161,12 @@ export class AgentHistoryTransfer {
   }
 }
 
-function sideThread(record: AgentThreadRecord, listed: boolean, messages: ConversationMessage[]): HistoryThread {
+function sideThread(
+  record: AgentThreadRecord,
+  listed: boolean,
+  messages: ConversationMessage[],
+  model: ThreadModelChoice | null,
+): HistoryThread {
   return {
     main: false,
     title: record.title,
@@ -169,6 +176,7 @@ function sideThread(record: AgentThreadRecord, listed: boolean, messages: Conver
     listed,
     routineId: record.routineId,
     messages,
+    ...(model ? { model } : {}),
   };
 }
 

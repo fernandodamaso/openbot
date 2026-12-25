@@ -474,6 +474,7 @@ export const messages = {
   "mobile.server.route.storage": "ストレージ",
   "mobile.server.route.storageFiles": "すべてのファイル",
   "mobile.server.storage.group.workspaces": "エージェントのワークスペース",
+  "mobile.server.storage.group.shared": "共有フォルダー",
   "mobile.server.storage.group.files": "チャットのファイル",
   "mobile.server.storage.group.chats": "チャット履歴",
   "mobile.server.storage.group.downloads": "ダウンロード",
@@ -1206,6 +1207,8 @@ export const messages = {
     "OpenBot は {number} の WhatsApp からログアウトします。OpenBot がオフだった場合は、WhatsApp の「リンク済みデバイス」からもデバイスを削除してください。",
   "mobile.server.connectors.whatsapp.disconnectEffect": "{number} からあなたのエージェントに連絡できなくなります。",
   "mobile.server.connectors.whatsapp.removeEffectKept": "会話と WhatsApp Orchestrator は OpenBot に残ります。",
+  "mobile.server.connectors.whatsapp.removeEffectKeptLast":
+    "会話と WhatsApp Orchestrator は OpenBot に残ります。エージェントが不要になったら削除できます。",
   "mobile.server.connectors.whatsapp.removeEffectDeleted":
     "これが最後の番号のため、WhatsApp Orchestrator とその会話は OpenBot から削除されます。",
   "mobile.server.connectors.whatsapp.keep": "リンクを維持",

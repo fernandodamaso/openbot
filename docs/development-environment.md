@@ -11,24 +11,39 @@ the smoke test rules are in the [smoke skill](../.agents/skills/smoke/SKILL.md).
   patch, the new process does not get the single-instance lock, exits, and the full stack stops. Run
   `bun install` if the patch is not applied. The patch also adds the CommonJS shim without a parse of
   the main bundle. When you update `electron-vite`, keep both changes or confirm that upstream has them.
+- **You do not know if the stack is ready.** Run `bun run dev:wait`. It waits for the stacks of this
+  worktree and prints their ports. When a service stopped, or when no stack started, it ends with exit
+  code 1 and the cause.
 - **The log stops after "electron preload scripts built successfully".** `scripts/dev-services.ts`
   starts the Auth API, Signal, the app build, the profile seed and the voice runtime at the same time.
-  Electron starts only when all of them are ready: the renderer dev server waits for the file
-  `.openbot-build/dev-services-ready-<supervisor pid>`
-  (`scripts/dev-services-ready-vite-plugin.ts`). Look in the log for the service that is not ready.
+  The renderer dev server holds Electron until the file
+  `.openbot-build/dev-services-ready-<supervisor pid>` exists
+  (`scripts/dev-services-ready-vite-plugin.ts`). For the Auth API, an open port is sufficient: the app
+  opens before the API gives its first reply. A new profile and `dev:test-client` wait for the reply of
+  `/health/live`, because the first sign-in and the second client need the API. Look in the log for the
+  service that is not ready.
 - **The CDP port accepts a connection but sends no reply, and Electron uses 0% CPU.** After an
   Electron upgrade, a macOS Keychain prompt for the new binary can block the main process. Run
   `ps -axo pid,etime,command | grep SecurityAgent`. If it started with the app, click "Always Allow".
-  When nobody can click it, add `app.commandLine.appendSwitch("use-mock-keychain");` to the
-  development branch of `src/main/index.ts` for the test only, and do not commit it. The saved account
-  sessions then cannot be decrypted, so sign in again.
+  When nobody can click it, start the stack with a wrapper for the Electron binary. Do not change
+  `src/main/index.ts` for this. The saved account sessions then cannot be decrypted, so use the
+  wrapper only with the profile of a worktree:
+
+  ```bash
+  mkdir -p .openbot-build
+  printf '#!/bin/sh\nexec "%s" --use-mock-keychain "$@"\n' \
+    "$(node -p 'require("electron")')" > .openbot-build/electron-mock-keychain.sh
+  chmod +x .openbot-build/electron-mock-keychain.sh
+  ELECTRON_EXEC_PATH="$PWD/.openbot-build/electron-mock-keychain.sh" bun run dev
+  ```
+
 - **macOS says that it cannot find a keychain to store "OpenBot".** The app runs with a `HOME` that has
   no `Library/Keychains/login.keychain-db`. The dev app then uses the Chromium mock keychain, so the
   dialog does not show. A branch without this check still shows it: click "Cancel", not "Reset To
   Defaults", and merge `main` into the branch.
 - **A Chromium switch has no effect.** `ELECTRON_CLI_ARGS` does not reach the dev app: the
   `electron-vite` CLI replaces it with the arguments after `--`, and `scripts/dev-services.ts`
-  removes `ELECTRON_EXTRA_LAUNCH_ARGS`. Add a temporary switch in the main process code.
+  removes `ELECTRON_EXTRA_LAUNCH_ARGS`. Use an `ELECTRON_EXEC_PATH` wrapper as in the Keychain item.
 - **An Electron script never gets `ready`.** In an ESM main script, do not `await app.whenReady()`
   at the top level. Electron sends `ready` only after the entry module has loaded, so the await waits
   for itself. Use `app.whenReady().then(...)`.
@@ -39,6 +54,10 @@ the smoke test rules are in the [smoke skill](../.agents/skills/smoke/SKILL.md).
   shared `OpenBot Dev` profile, but the local D1 in `apps/auth-api/.wrangler/state/` belongs to each
   checkout, and a new worktree's D1 is empty. The profile's host then has no membership there. Use
   the default profile of the worktree.
+- **A new local D1 database is a copy.** `applyLocalD1Migrations` migrates an empty database once and
+  keeps the file in `~/.cache/openbot/local-d1/`. Later runs with the same migrations, database ID and
+  Miniflare version copy that file. An existing database always gets its pending migrations. Set
+  `CI=1` to run the migrations without the copy. It is safe to delete the folder.
 - **localStorage values are lost after a restart.** First compare the renderer port: a new port is a
   new origin. Start with `OPENBOT_DEV_RENDERER_PORT=<old port>` to keep it. If the port is the same,
   read `Local Storage/leveldb/LOG` in the profile. `Corruption: checksum mismatch` shows a torn
@@ -89,6 +108,10 @@ the smoke test rules are in the [smoke skill](../.agents/skills/smoke/SKILL.md).
   `electron-vite` each have a heap limit of 1536 MB (`scripts/dev-server-command.ts`). Set
   `OPENBOT_DEV_SERVER_HEAP_MB` to a larger number and start the server again. The limit does not
   apply to Electron or to the provider CLIs.
+- **An agent command stops at `remove <file>?` or `overwrite <file>?` until its timeout.** Claude Code
+  copies the aliases of your shell, and `rm -i`, `cp -i` or `mv -i` asks a question that no one can
+  answer. The `SessionStart` hook in `.claude/settings.json` removes these three aliases from the
+  agent shell. Your own terminal keeps them. A session that started before the hook needs a restart.
 - **On Linux, builds and tests use much system CPU time.** Vite, Vitest, Storybook and `electron-vite`
   use Rolldown, whose memory allocator asks the kernel for huge pages. When the free memory is in small
   parts, the kernel tries to move memory for each request and usually fails. The scripts of this

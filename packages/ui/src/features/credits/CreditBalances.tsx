@@ -6,7 +6,7 @@ import { createMemo, createSignal, For, onCleanup, Show } from "solid-js";
 import { matchByName } from "../../components/name-match";
 import { CreditAmount } from "./CreditIcon";
 import { CREDIT_ROLE_LABEL, type CreditTarget, CreditTargetLogo, creditTargets } from "./CreditTargetSelect";
-import { type CreditsRailMenu, creditMoveDirection, movablePersonalCredits } from "./credits-store";
+import { type CreditsRailMenu, creditMoveDirection, personalCreditsBeside } from "./credits-store";
 
 const PREVIEW_LIMIT = 3;
 
@@ -27,11 +27,13 @@ export function createCreditBalances(
     const open = onMove();
     const move = direction && open ? () => open(direction) : undefined;
     const moveFrom = direction === "to_personal" ? menu.serverId : null;
-    const all: Balance[] = creditTargets(menu.credits, t("billing.credits.yours")).map((target) => ({
-      ...target,
-      current: target.serverId === menu.serverId,
-      action: target.serverId === moveFrom ? move : target.serverId ? menu.switches.get(target.serverId) : undefined,
-    }));
+    const all: Balance[] = creditTargets(menu.credits, t("billing.credits.yours"), menu.serverPictures).map(
+      (target) => ({
+        ...target,
+        current: target.serverId === menu.serverId,
+        action: target.serverId === moveFrom ? move : target.serverId ? menu.switches.get(target.serverId) : undefined,
+      }),
+    );
     all.sort((a, b) => {
       if (a.serverId === b.serverId) return 0;
       if (a.serverId === null) return -1;
@@ -41,8 +43,9 @@ export function createCreditBalances(
     const other = all.find(
       (target) => target.serverId !== menu.primary.serverId && (target.current || target.serverId === null),
     );
-    const movableOnly = other?.serverId === null && Boolean(menu.welcome);
-    const amount = movableOnly ? movablePersonalCredits(menu.credits) : other?.balance;
+    const personal = personalCreditsBeside(menu);
+    const movableOnly = other?.serverId === null && personal.movableOnly;
+    const amount = movableOnly ? personal.balance : other?.balance;
     const secondary = other && amount ? { ...other, balance: amount, movableOnly, action: move } : undefined;
     const funded = all.filter((target) => target.serverId !== null && !target.current && target.balance > 0);
     const servers = funded.slice(0, secondary ? PREVIEW_LIMIT - 1 : PREVIEW_LIMIT);

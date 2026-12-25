@@ -734,6 +734,7 @@ export const messages = {
   "mobile.chat.pullInfo.channel": "頻道資訊",
   "mobile.chat.threads.draftNote": "你的第一條訊息會開始一個新討論串。與 {name} 的主聊天不會改變。",
   "mobile.chat.threads.draftPlaceholder": "與 {name} 的新討論串",
+  "mobile.chat.threads.modelScope": "僅此討論串",
   "mobile.chat.threads.rename": "重新命名",
   "mobile.chat.threads.renameTitle": "重新命名討論串",
   "mobile.chat.threads.renameSave": "儲存",

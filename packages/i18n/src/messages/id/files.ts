@@ -10,6 +10,7 @@ export const messages = {
   "files.category.caches": "File server dalam cache",
   "files.category.runtimes": "Runtime penyedia",
   "files.category.logs": "Log",
+  "files.category.shared": "Folder bersama",
   "files.group.workspaces": "Ruang kerja agen",
   "files.group.files": "File obrolan",
   "files.group.chats": "Riwayat obrolan",

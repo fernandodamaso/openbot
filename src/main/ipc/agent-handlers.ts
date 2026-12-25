@@ -283,6 +283,11 @@ import {
 } from "@openbot/contracts/team-protocol/sidebar-pins-v1";
 import { SKILL_LEARNING_CAPABILITY, SKILL_LEARNING_ROUTES } from "@openbot/contracts/team-protocol/skill-learning-v1";
 import { SPOKEN_MESSAGE_CAPABILITY, SPOKEN_MESSAGE_ROUTES } from "@openbot/contracts/team-protocol/spoken-message-v1";
+import {
+  decodeThreadModel,
+  THREAD_MODELS_CAPABILITY,
+  THREAD_MODELS_ROUTES,
+} from "@openbot/contracts/team-protocol/thread-models-v1";
 import { USAGE_CREDITS_CAPABILITY, USAGE_CREDITS_ROUTES } from "@openbot/contracts/team-protocol/usage-credits-v1";
 import {
   decodeUsageRefreshResult,
@@ -397,6 +402,7 @@ import {
   parseSetAgentAvatar,
   parseSetChannelImage,
   parseSetMessagePinned,
+  parseSetThreadModel,
   parseSidebarFolderAction,
   parseStartAgentTask,
   parseSteerQueuedMessage,
@@ -424,6 +430,10 @@ const modelLogger = createOpenBotLogger("provider-models");
 const colorLogger = createOpenBotLogger("agent-colors");
 const createOperationId = retryOperationIds(randomUUID);
 const accountLogger = createOpenBotLogger("provider-accounts");
+
+function threadModelsUnsupported(): never {
+  throw new Error(sourceText("error.team.threadModelsUnsupported"));
+}
 
 function taskRemoteUnsupported(): never {
   throw new Error(sourceText("error.backend.threadRemoteUnsupported"));
@@ -2014,6 +2024,16 @@ export function agentIpcHandlers({
       startTask: scopedHandler(parseStartAgentTask, {
         local: (input) => runCauseEffect(service.startTask(input, host.conversationSender())),
         remote: (input, serverId) => {
+          if (input.model) {
+            if (!remoteServers.supportsCapability(serverId, THREAD_MODELS_CAPABILITY)) threadModelsUnsupported();
+            const { attachmentDraftIds = [], ...started } = input;
+            return runCauseEffect(
+              remoteServers.request(serverId, THREAD_MODELS_ROUTES.start, decodeRemoteAgentTask, {
+                method: "POST",
+                body: { ...started, attachmentDraftIds },
+              }),
+            );
+          }
           const files = input.attachmentDraftIds?.length ? { attachmentDraftIds: input.attachmentDraftIds } : null;
           return remoteTaskRequest(
             serverId,
@@ -2025,6 +2045,18 @@ export function agentIpcHandlers({
               ...files,
               ...(input.clientMessageId === undefined ? {} : { clientMessageId: input.clientMessageId }),
             },
+          );
+        },
+      }),
+      setTaskModel: scopedHandler(parseSetThreadModel, {
+        local: (input) => service.setTaskModel(input),
+        remote: (input, serverId) => {
+          if (!remoteServers.supportsCapability(serverId, THREAD_MODELS_CAPABILITY)) threadModelsUnsupported();
+          return runCauseEffect(
+            remoteServers.request(serverId, THREAD_MODELS_ROUTES.set, decodeThreadModel, {
+              method: "POST",
+              body: input,
+            }),
           );
         },
       }),

@@ -38,6 +38,7 @@ export type RemoteAgent = Pick<
       | "avatarUrl"
       | "notifications"
       | "workspacePath"
+      | "threadId"
       | "marketplaceSource"
     >
   > & { foreignProvider?: ForeignProviderId | undefined };
@@ -60,6 +61,7 @@ export function projectAgent(serverId: string, agent: RemoteAgent, avatarColor: 
     pendingRuntime: agent.pendingRuntime,
     notifications: agent.notifications,
     workspacePath: agent.workspacePath,
+    threadId: agent.threadId,
     avatarUrl: agent.avatarUrl ?? null,
     avatarSeed: agent.avatarSeed,
     avatarHue: agent.avatarHue,
@@ -149,6 +151,7 @@ export function decodeAgent(value: unknown): RemoteAgent {
     pendingRuntime: isAgentPendingRuntime(value.pendingRuntime) ? value.pendingRuntime : undefined,
     notifications: isBoolean(value.notifications) ? value.notifications : undefined,
     workspacePath: isString(value.workspacePath) && value.workspacePath ? value.workspacePath : undefined,
+    threadId: isString(value.threadId) && value.threadId ? value.threadId : null,
     avatarUrl: isString(value.avatarUrl) ? value.avatarUrl : null,
     avatarSeed: value.avatarSeed,
     avatarHue: value.avatarHue,

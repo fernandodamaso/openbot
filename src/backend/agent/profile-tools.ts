@@ -16,6 +16,7 @@ import {
   type UpdateAgentInput,
   workspaceAccessEnforced,
 } from "@openbot/contracts/ipc";
+import { redactSecrets } from "@openbot/logging";
 import { z } from "zod";
 import { agentFoldersArgument } from "./agent-folders-tool";
 import {
@@ -242,6 +243,17 @@ export function restrictionInput(
 }
 
 const UNSUPPORTED_PROFILE_FIELDS = "Remove unsupported profile fields.";
+const NAMED_REFUSED_FIELDS = 5;
+const NAMEABLE_FIELD = /^[A-Za-z_][A-Za-z0-9_]{0,63}$/;
+
+function refusedFieldsText(keys: readonly string[]): string {
+  const named = keys
+    .filter((key) => NAMEABLE_FIELD.test(key) && redactSecrets(key) === key)
+    .slice(0, NAMED_REFUSED_FIELDS);
+  const others = keys.length - named.length;
+  if (named.length === 0) return `Refused fields: ${others} (names hidden).`;
+  return `Refused fields: ${named.join(", ")}${others > 0 ? ` and ${others} more` : ""}.`;
+}
 
 export function profileToolErrorMessage(
   error: unknown,
@@ -251,7 +263,7 @@ export function profileToolErrorMessage(
   const details: string[] = [];
   for (const issue of error.issues) {
     if (issue.code === "unrecognized_keys") {
-      details.push(unsupportedFields(issue.path));
+      details.push(unsupportedFields(issue.path), refusedFieldsText(issue.keys));
       continue;
     }
     const field = issue.path.join(".") || "arguments";

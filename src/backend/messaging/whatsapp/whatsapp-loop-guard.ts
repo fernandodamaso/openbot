@@ -1,5 +1,5 @@
 import { TRANSLATED_LOCALES } from "@openbot/i18n/locale";
-import { fixedErrorTexts, sourceTranslateOnce } from "@openbot/i18n/source";
+import { fixedErrorTexts, sourceTranslateOnce } from "@openbot/i18n/source-languages";
 import { CANCEL_TEXT, chatFailureReason, FREE_LIMIT_RESET_KEYS } from "../messaging-types";
 import { whatsAppText } from "./whatsapp-render";
 

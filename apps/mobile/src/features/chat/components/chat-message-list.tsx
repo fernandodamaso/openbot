@@ -12,7 +12,7 @@ import {
   type BrowserTakeoverRequest,
   type TurnRetryOffer,
 } from "@openbot/contracts/ipc";
-import { markdownInlinePlainText, markdownPlainText } from "@openbot/contracts/markdown-preview-text";
+import { markdownCopyText, markdownInlinePlainText, markdownPlainText } from "@openbot/contracts/markdown-preview-text";
 import { type MeetAction, meetLine } from "@openbot/team-client/meet-transcript";
 import * as Crypto from "expo-crypto";
 import { router, useIsFocused } from "expo-router";
@@ -121,6 +121,7 @@ import {
   indexChatMessages,
   stoppedReplyFailed,
 } from "@/features/chat/model/chat-messages";
+import { decodeHtmlEntities } from "@/features/chat/model/html-entities";
 import type { TurnStepsSummary } from "@/features/chat/model/turn-thinking";
 import { ChatCustomWidgetCard } from "@/features/custom-widgets/components/chat-custom-widget-card";
 import { readableOn } from "@/features/onboarding/model/onboarding-colors";
@@ -153,7 +154,7 @@ import { END_X, lineDirectionStyle, MIRROR_IN_RTL } from "@/shared/lib/text-dire
 import { CirclePause, CircleX, Clock, CornerUpRight, GitFork, MessageCircleX, TriangleAlert } from "@/shared/ui/icons";
 import { attachmentGroups, isStackImage } from "../model/attachment-groups";
 import { type BubbleTone, bubbleTone } from "../model/bubble-tone";
-import { preloadChatMarkdown } from "../model/chat-markdown-parser";
+import { parseFinishedChatMarkdown, preloadChatMarkdown } from "../model/chat-markdown-parser";
 import { mentionDraft } from "../model/chat-mentions";
 import type { ChatTarget } from "../model/chat-target";
 import {
@@ -735,6 +736,7 @@ const MessageRow = memo(function MessageRow({
         {
           messageId: bubble.id,
           copyText: () => messageCopyText(bubble),
+          sourceText: () => messageSourceText(bubble).trim(),
           createdAt: bubble.createdAt,
           onSelectText: selectable ? () => shared.actions.selectText(bubble) : undefined,
           readAloudId: bubble.id,
@@ -743,6 +745,7 @@ const MessageRow = memo(function MessageRow({
         ? {
             messageId: bubble.id,
             copyText: () => messageCopyText(bubble),
+            sourceText: () => messageSourceText(bubble).trim(),
             createdAt: bubble.createdAt,
             reactions: bubble.reactions,
             onReact: shared.canReact ? (emoji) => shared.actions.react(bubble, emoji) : undefined,
@@ -1730,10 +1733,18 @@ const LIST_FOOTER = <ChatListFooter />;
 const LIST_STYLE = { flex: 1 } as const;
 const CONCEALED = { opacity: 0 } as const;
 
-function messageCopyText(message: ChatBubbleMessage): string {
+function messageSourceText(message: ChatBubbleMessage): string {
   const attachmentNames = new Map((message.attachments ?? []).map((attachment) => [attachment.id, attachment.name]));
   return expandAttachmentReferences(expandChatTagReferences(withChatPageTitles(message.body)), (reference) =>
     attachmentNames.get(reference.attachmentId),
+  );
+}
+
+function messageCopyText(message: ChatBubbleMessage): string {
+  return markdownCopyText(
+    messageSourceText(message),
+    (body) => parseFinishedChatMarkdown(body, true, message.author === "agent"),
+    decodeHtmlEntities,
   ).trim();
 }
 

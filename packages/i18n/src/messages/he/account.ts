@@ -104,6 +104,7 @@ export const messages = {
   "account.login.spamHint": "לא קיבלתם את הקוד? בדקו בתיקיית הספאם או דואר הזבל.",
   "account.login.checkingDelivery": "בודק את המשלוח…",
   "account.login.sendingCode": "שולח קוד…",
+  "account.login.inviteCorner": "קוד הזמנה",
   "account.login.localData": "הצ'אטים והקבצים שלך נשארים במחשב שמריץ את OpenBot.",
   "account.login.sendFailed": "אירעה שגיאה בשליחת הקוד. יש לנסות שוב.",
   "account.login.codeIncomplete": "יש להזין את הקוד המלא בן 8 התווים.",

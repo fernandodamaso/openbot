@@ -88,6 +88,8 @@ export const messages = {
     "{name}：自动化任务“{routine}”的模型“{model}”在此处尚不可用，因此该任务使用智能体的模型。",
   "error.import.transferRunsSkipped": "{name}：自动化任务“{routine}”的运行历史未导入。",
   "error.import.transferSharedSkillsSkipped": "无法读取共享技能，因此文件中不包含它们。",
+  "error.import.transferThreadModelMissing":
+    "{name}：话题“{thread}”的模型“{model}”在此处尚不可用，因此该话题使用智能体的模型。",
   "error.import.transferSharedSkillsNotAdded": "无法将文件中的共享技能添加到此服务器。",
   "error.import.transferMemberPreferencesSkipped": {
     one: "无法保存 {count} 位成员的选择。",

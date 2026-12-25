@@ -19,6 +19,7 @@ type SmokeTask = { name: string; run: (app: RunApp) => Promise<number> };
 const FIRST_DISPLAY = 100;
 const DISPLAYS_PER_LANE = 50;
 const skipSlowScriptPage = process.argv.includes("--skip-slow-script-page");
+const ownHostScenarios = ["page-part-proxy", ...(skipSlowScriptPage ? [] : ["slow-script-page"])];
 const jobs = jobCount();
 const outputRoot = await mkdtemp(join(tmpdir(), "openbot-browser-build-"));
 try {
@@ -35,7 +36,7 @@ try {
   ]);
   if (buildCode !== 0) throw new Error("Unable to build browser smoke test.");
 
-  const electron = join(projectRoot, "node_modules", ".bin", "electron");
+  const electron = join(projectRoot, "scripts", "electron-with-deadline.ts");
   const electronFlags = process.platform === "linux" ? ["--no-sandbox"] : [];
   const runApp: RunApp = (args) => run(electron, [...electronFlags, outputPath, ...args], "filter-stderr");
   if (jobs !== null) {
@@ -65,11 +66,8 @@ try {
       process.exitCode = exitCode;
     } else if (!process.argv.some((argument) => argument.startsWith("--scenario="))) {
       process.exitCode = await runPersistencePhases(runApp, persistenceRoot);
-      if (!skipSlowScriptPage && process.exitCode === 0) {
-        process.exitCode = await runApp([
-          `--smoke-root=${join(outputRoot, "slow-script-page")}`,
-          "--scenario=slow-script-page",
-        ]);
+      for (const task of ownHostScenarios.map((scenario) => scenarioTask(scenario))) {
+        if (process.exitCode === 0) process.exitCode = await task.run(runApp);
       }
     }
   }
@@ -248,7 +246,7 @@ function run(
     const collected = Array.isArray(output) ? output : null;
     const child = spawn(executable, arguments_, {
       stdio: ["inherit", collected ? "pipe" : "inherit", output === "inherit" ? "inherit" : "pipe"],
-      env: withoutElectronRuntimeFlags(environment),
+      env: { ...withoutElectronRuntimeFlags(environment), ELECTRON_DISABLE_SECURITY_WARNINGS: "true" },
     });
     for (const stream of [child.stdout, child.stderr]) {
       if (!stream) continue;

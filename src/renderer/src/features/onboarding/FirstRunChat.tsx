@@ -76,6 +76,7 @@ interface FirstRunChatPlan {
   downloading: boolean;
   progress: number | null;
   onChoose: (choice: FirstRunPlan, continued: boolean) => void;
+  onJoinServer: () => void;
 }
 
 const TYPING_MS = 360;
@@ -743,6 +744,18 @@ export function FirstRunChat(props: FirstRunChatProps) {
                       return true;
                     }}
                   />
+                )}
+              </Show>
+              <Show when={state.step === "plan" && props.plan}>
+                {(plan) => (
+                  <Button
+                    variant="link"
+                    class="first-run-join"
+                    disabled={skipDisabled()}
+                    onClick={() => plan().onJoinServer()}
+                  >
+                    {t("onboarding.choice.join")}
+                  </Button>
                 )}
               </Show>
               <Show when={preparingAgents()}>

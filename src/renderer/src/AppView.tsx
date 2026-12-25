@@ -61,6 +61,8 @@ export function AppAccessGate() {
       ? target
       : undefined;
   });
+  const startedDuringJoin = untrack(setup.joiningServer);
+  const openingJoinedServer = () => startedDuringJoin && setup.joiningServer();
   const accountServers = createMemo(() =>
     servers().filter((server) => server.kind === "remote" && server.thisComputer !== true),
   );
@@ -85,6 +87,23 @@ export function AppAccessGate() {
   const [splashOpen, setSplashOpen] = createSignal(false);
   const splashMoving = () => splashShown() && !splashOpen();
   const [workspaceReady, setWorkspaceReady] = createSignal(false);
+  const JoinSetup = (props: { accountEmail: string; onBack?: () => void }) => (
+    <Loading fallback={<LoadingScreen />}>
+      <InitialSetup
+        {...setupProviders}
+        state={setup.setupState() ?? { completed: false, preferredProvider: null, preferredModel: null }}
+        platform={platform.appInfo()?.platform ?? "darwin"}
+        accountEmail={props.accountEmail}
+        inviteUrl={setup.pendingInviteUrl()}
+        onSave={setup.saveSetup}
+        onPreviewInvite={setup.previewInvite}
+        onJoinRemote={joinRemoteDuringSetup}
+        onLogout={auth.logoutCentralAccount}
+        onRestartWhenIdle={updates.restartWhenIdle}
+        onBack={props.onBack}
+      />
+    </Loading>
+  );
   const workspaceShown = () =>
     !!auth.visibleSignedInAccount() && (setup.setupState()?.completed === true || !scope.connection.hasContent);
   const splashReady = () =>
@@ -170,7 +189,7 @@ export function AppAccessGate() {
         >
           {(account) => (
             <Show
-              when={setup.setupState()?.completed && !resume()}
+              when={(setup.setupState()?.completed || openingJoinedServer()) && !resume()}
               fallback={
                 <Show
                   when={scope.connection.hasContent}
@@ -206,26 +225,12 @@ export function AppAccessGate() {
                             logoVariant={platform.appInfo()?.variant ?? "production"}
                             existingServers={accountServers()}
                             onOpenServer={openServerDuringSetup}
+                            joinScreen={(onBack) => <JoinSetup accountEmail={account().email} onBack={onBack} />}
                           />
                         </Loading>
                       }
                     >
-                      <Loading fallback={<LoadingScreen />}>
-                        <InitialSetup
-                          {...setupProviders}
-                          state={
-                            setup.setupState() ?? { completed: false, preferredProvider: null, preferredModel: null }
-                          }
-                          platform={platform.appInfo()?.platform ?? "darwin"}
-                          accountEmail={account().email}
-                          inviteUrl={setup.pendingInviteUrl()}
-                          onSave={setup.saveSetup}
-                          onPreviewInvite={setup.previewInvite}
-                          onJoinRemote={joinRemoteDuringSetup}
-                          onLogout={auth.logoutCentralAccount}
-                          onRestartWhenIdle={updates.restartWhenIdle}
-                        />
-                      </Loading>
+                      <JoinSetup accountEmail={account().email} />
                     </Show>
                   </Show>
                 </Show>

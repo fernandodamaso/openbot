@@ -17,6 +17,7 @@ import {
   type VaultLogin,
   type VaultLoginReport,
   websiteMatchesOrigin,
+  websiteOnSite,
   websiteUrl,
 } from "../backend/password-vault";
 import { stopWindowsProcessTree } from "../backend/windows-process-tree";
@@ -218,16 +219,12 @@ function defaultMatch(match: number | null): boolean {
   return match === null || match === 0 || match === 1;
 }
 
-function sameSite(website: URL, origin: string): boolean {
-  return websiteMatchesOrigin({ url: `https://${website.host}`, autofill: "anywhere" }, origin);
-}
-
 function uriSkipReason(
   entry: { uri: string; match: number | null },
   origin: string,
 ): SkippedVaultLogin["reason"] | null {
   const website = websiteUrl(entry.uri);
-  if (!website || !isWebProtocol(website) || !sameSite(website, origin)) return null;
+  if (!website || !isWebProtocol(website) || !websiteOnSite(website, origin)) return null;
   if (entry.match === 2 || entry.match === 3 || entry.match === 4) return "matchRule";
   return website.protocol === "http:" && (entry.match === null || entry.match === 0) ? "httpWebsite" : null;
 }

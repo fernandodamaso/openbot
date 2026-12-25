@@ -99,6 +99,7 @@ export const messages = {
   "composer.suggestion.description": "建议的消息：{text}。按 Tab 使用，按 Esc 移除。",
   "composer.add.label": "添加到指令",
   "composer.add.files": "附加文件",
+  "composer.add.tooltip": "附加文件及更多",
   "composer.add.teach": "教一项任务",
   "composer.add.skill": "调用技能",
   "composer.upload.cancel": "放弃上传",

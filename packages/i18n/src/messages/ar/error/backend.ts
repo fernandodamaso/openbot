@@ -95,6 +95,9 @@ export const messages = {
     "استغرق ضغط هذه الدردشة وقتًا طويلًا، لذلك أوقفه OpenBot. لم تتغير الدردشة. تُرسل الرسائل المنتظرة إلى الوكيل الآن.",
   "error.backend.providerModelAtCapacity":
     "النموذج بلغ أقصى سعته. سيحاول المزوّد مرة أخرى خلال بضع دقائق. للمتابعة الآن، أوقف الدور واختر نموذجًا آخر.",
+  "error.backend.providerModelRerouted": "أجاب OpenAI باستخدام {toModel} بدلًا من {fromModel}. لم تتغير إعدادات الوكيل.",
+  "error.backend.providerModelReroutedCyber":
+    "أجاب OpenAI باستخدام {toModel} بدلًا من {fromModel}، لأنه وضع علامة على هذا الحساب بسبب نشاط سيبراني محتمل عالي الخطورة. لاستخدام النموذج المحدد مرة أخرى، تحقّق من الحساب لدى OpenAI.",
   "error.backend.providerRetrying":
     "فشل المزوّد في هذا الطلب {attempts} مرات ويحاول مرة أخرى. إذا لم يتابع الوكيل، فأوقف الدور.",
   "error.backend.providerRetryingNetwork":
@@ -617,6 +620,9 @@ export const messages = {
     "الحقل مخفي، لذا لم تتم كتابة أي شيء. انقر على عنصر التحكم الذي يُظهره، مثل الصف أو الزر المحيط به، ثم التقط لقطة جديدة واكتب مرة أخرى.",
   "error.backend.browserTypingTargetNotFocusable":
     "لا يمكن للحقل أن يستقبل التركيز الآن، لذا لم تتم كتابة أي شيء. قد يكون معطلًا أو خلف مربع حوار مفتوح. التقط لقطة جديدة.",
+  "error.backend.browserTypingValueRefused": "لم يقبل الحقل النص واحتفظ بقيمته. استخدم التنسيق {format}.",
+  "error.backend.browserTypingReadOnly": "الحقل للقراءة فقط واحتفظ بقيمته.",
+  "error.backend.browserTypingValueChanged": "غيّرت الصفحة القيمة بعد إدخالها. اقرأ قيمة الحقل قبل المتابعة.",
   "error.backend.browserTargetNoMatch":
     "لا يوجد عنصر يطابق {target}. إذا كان العنصر مخفيًا، فانقر أولًا على عنصر التحكم الذي يُظهره.",
   "error.backend.mcpServerHttpCredentials": "أجاب الخادم بـ {status}. تحقق من مفتاح API أو بيانات الاعتماد الأخرى.",

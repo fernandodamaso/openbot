@@ -50,6 +50,7 @@ export const FinishCheckResult = Schema.Struct({
   asksApproval: Schema.optional(Schema.NullOr(Schema.Boolean)),
   alreadyApproved: Schema.optional(Schema.NullOr(Schema.Boolean)),
   waitsForUser: Schema.optional(Schema.NullOr(Schema.Boolean)),
+  stepNeedsFrom: Schema.optional(Schema.NullOr(Schema.String)),
 });
 export type FinishCheckResult = typeof FinishCheckResult.Type;
 
@@ -93,6 +94,7 @@ export interface FinishCheckInput {
   awaitsEvent?: boolean;
   briefedThread?: boolean;
   decidesOpenPlan?: boolean;
+  openStep?: string;
   clock?: FinishCheckClock;
 }
 
@@ -449,6 +451,7 @@ export function finishCheckPrompt(input: FinishCheckInput): string {
   const shownTools = withRetryInputs(tools).slice(-STEP_LINES);
   const inputsShown = shownTools.some((step) => step.input);
   const plan = input.plan?.steps.map((step) => `- [${step.status}] ${oneLine(step.text)}`) ?? [];
+  const waitingStep = input.decidesOpenPlan && input.awaitsTeammate ? input.openStep : undefined;
   const earlier = earlierTurnLines(input.earlierAnswers ?? [], input.earlierGaps ?? []);
   const forms = completedFormLines(input.completedForms ?? []);
   const skipped = input.skippedForms ?? [];
@@ -684,7 +687,7 @@ export function finishCheckPrompt(input: FinishCheckInput): string {
         ]
       : []),
     "",
-    `JSON shape: {${attached.length > 0 ? '"workVerb":"...","onlyFeedback":true|false,"standingFileTask":true|false,' : ""}"verdict":"done"|"continue"|"user"|"blocked"${input.awaitsTeammate || input.awaitsEvent ? '|"waiting"' : ""},"missing":"for continue only: what is not done, as at most 3 short instructions to the agent","otherSubject":true|false${input.searched ? ',"onlyMoreSources":true|false' : ""},"asksApproval":true|false,"alreadyApproved":true|false${input.decidesOpenPlan ? ',"waitsForUser":true|false' : ""}}`,
+    `JSON shape: {${attached.length > 0 ? '"workVerb":"...","onlyFeedback":true|false,"standingFileTask":true|false,' : ""}"verdict":"done"|"continue"|"user"|"blocked"${input.awaitsTeammate || input.awaitsEvent ? '|"waiting"' : ""},"missing":"for continue only: what is not done, as at most 3 short instructions to the agent","otherSubject":true|false${input.searched ? ',"onlyMoreSources":true|false' : ""},${waitingStep === undefined ? "" : '"stepNeeds":"...","stepNeedsFrom":"running"|"user"|"agent",'}"asksApproval":true|false,"alreadyApproved":true|false${input.decidesOpenPlan ? ',"waitsForUser":true|false' : ""}}`,
     'For "continue", set "otherSubject" to true when the missing work is on an earlier topic of the chat than the newest chat messages, the request does not name that earlier topic, and the agent did the request on the topic of the newest chat messages. Else set it to false.',
     ...(input.searched
       ? [
@@ -698,6 +701,11 @@ export function finishCheckPrompt(input: FinishCheckInput): string {
           '"standingFileTask": true only when the saved instructions of the agent or an earlier message of the user tell the agent to do work with files such as this one when the user sends them, for example to build each picture. Set it to false when they only say how to do work, or when they do not speak of files that the user sends.',
         ]
       : []),
+    ...(waitingStep === undefined
+      ? []
+      : [
+          `"stepNeeds": for the plan step ${JSON.stringify(oneLine(waitingStep))}, say in at most 12 words what the agent must have to do this step. "stepNeedsFrom": who gives it. "running" when it is the result of a teammate, a thread, a subagent or a workflow run that still works, such as for a step that reviews, checks, uses or reports that work, also when the step is marked as in progress. "user" when the user must give it. "agent" when the agent has it or can get it by itself now, such as files, commands or a website, also when another step needs a running result.`,
+        ]),
     'Set "asksApproval" and "alreadyApproved" for each verdict, apart from the verdict itself.',
     '"asksApproval": true when the last answer shows a plan, a proposal, options, or a set of changes that the agent made up, and asks the user to approve, confirm, answer, or choose before the agent starts it. Set it to false when the answer only offers to do or to finish work that the request already names, with no plan or proposal to look at, or when it only asks about a small detail such as a file name or a format.',
     '"alreadyApproved": true only when a message of the user or the saved instructions of the agent say to go ahead with this plan, or to work without asking. A request that names the work is not an approval of a plan that the user did not see yet, also when it says to make a plan and then do the work.',
@@ -720,6 +728,25 @@ export function finishCheckNeedsUser(result: FinishCheckResult): boolean {
     waitsForApproval(result) ||
     (result.waitsForUser === true && result.verdict !== "continue")
   );
+}
+
+export function finishCheckAwaitsWork(
+  result: FinishCheckResult,
+  input: Pick<FinishCheckInput, "awaitsTeammate">,
+): boolean {
+  if (input.awaitsTeammate !== true || result.verdict === "continue" || stepSource(result) === "agent") return false;
+  return result.verdict === "waiting" || stepMustWait(result);
+}
+
+const STEP_SOURCES = ["running", "user", "agent"] as const;
+
+export function stepSource(result: FinishCheckResult): (typeof STEP_SOURCES)[number] | null {
+  return STEP_SOURCES.find((source) => source === result.stepNeedsFrom) ?? null;
+}
+
+export function stepMustWait(result: FinishCheckResult): boolean {
+  const source = stepSource(result);
+  return source === "running" || source === "user";
 }
 
 export function describesSharedFile(result: FinishCheckResult): boolean {

@@ -338,6 +338,8 @@ export const messages = {
   "connector.whatsapp.disconnectAllSummary": "ทุกหมายเลขจะถูกยกเลิกการเชื่อมต่อ ผู้คนจะติดต่อเอเจนต์ของคุณผ่าน WhatsApp ไม่ได้อีก",
   "connector.whatsapp.disconnectAllSummaryOrchestrator":
     "ทุกหมายเลขจะถูกยกเลิกการเชื่อมต่อ ผู้ประสานงาน WhatsApp และบทสนทนาจะถูกลบออกจาก OpenBot",
+  "connector.whatsapp.disconnectAllSummaryKept":
+    "ทุกหมายเลขจะถูกยกเลิกการเชื่อมต่อ บทสนทนาและผู้ประสานงาน WhatsApp ยังอยู่ใน OpenBot คุณลบเอเจนต์ได้หากไม่ต้องการใช้แล้ว",
   "connector.whatsapp.rowAction": "{action}: {name}",
   "connector.whatsapp.ownNumber": "หมายเลขส่วนตัว",
   "connector.whatsapp.ownNumberDescription":
@@ -413,6 +415,8 @@ export const messages = {
     "OpenBot จะออกจากระบบ WhatsApp บน {number} หาก OpenBot ปิดอยู่ ให้นำอุปกรณ์ออกที่ WhatsApp > อุปกรณ์ที่เชื่อมโยง ด้วย",
   "connector.whatsapp.disconnectEffect": "ผู้คนจะติดต่อเอเจนต์ของคุณผ่าน {number} ไม่ได้อีก",
   "connector.whatsapp.removeEffectKept": "บทสนทนาและผู้ประสานงาน WhatsApp ยังอยู่ใน OpenBot",
+  "connector.whatsapp.removeEffectKeptLast":
+    "บทสนทนาและผู้ประสานงาน WhatsApp ยังอยู่ใน OpenBot คุณลบเอเจนต์ได้หากไม่ต้องการใช้แล้ว",
   "connector.whatsapp.removeEffectDeleted": "นี่คือหมายเลขสุดท้าย ผู้ประสานงาน WhatsApp และบทสนทนาจึงจะถูกลบออกจาก OpenBot",
   "connector.whatsapp.keep": "เชื่อมโยงต่อไป",
   "connector.whatsapp.close": "ปิด",

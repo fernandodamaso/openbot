@@ -9,7 +9,12 @@ import type { ClaudeMcpServer } from "./mcp-provider-shapes";
 import { isInheritedProfileValue } from "./mcp-redaction";
 import { type StdioMcpRelay, startStdioMcpRelay } from "./mcp-stdio-relay";
 import { OPENBOT_DYNAMIC_TOOLS } from "./openbot-tools";
-import { COMPUTER_USE_GUIDE_URI, PI_OPENBOT_TOOL_PREFIX, piMcpServerName } from "./pi-mcp-names";
+import {
+  COMPUTER_USE_GUIDE_URI,
+  PI_MCP_SERVER_VARIABLE,
+  PI_OPENBOT_TOOL_PREFIX,
+  piMcpServerName,
+} from "./pi-mcp-names";
 import { providerCall } from "./provider-client-effects";
 
 export const PI_PREPARED_COMPACTION_COMMAND = "openbot-prepared-compaction";
@@ -438,7 +443,12 @@ export const createPiMcpExtension = Effect.fn("PiMcp.createExtension")(function*
       if (!relay)
         return {
           name: piMcpServerName("external", name),
-          config: { ...server, env: values(server.env), exposure: "deferred", description: name },
+          config: {
+            ...server,
+            env: { ...values(server.env), [PI_MCP_SERVER_VARIABLE]: "1" },
+            exposure: "deferred",
+            description: name,
+          },
         };
       const started = yield* startStdioMcpRelay({
         command: server.command,

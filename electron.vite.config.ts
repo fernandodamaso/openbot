@@ -11,6 +11,7 @@ import { holdElectronUntilServicesReady } from "./scripts/dev-services-ready-vit
 import { devWorktree } from "./scripts/dev-worktree-vite-plugin";
 import { latin1Source } from "./scripts/latin1-source-vite-plugin";
 import { studioStarterPages } from "./scripts/studio-starters-vite-plugin";
+import { thirdPartyLicenses } from "./scripts/third-party-licenses-vite-plugin";
 import { threeGameLibraryAsset } from "./scripts/three-game-library-vite-plugin";
 
 const rendererPort = readRendererPort(process.env.OPENBOT_DEV_RENDERER_PORT);
@@ -18,19 +19,9 @@ const rendererPort = readRendererPort(process.env.OPENBOT_DEV_RENDERER_PORT);
 delete process.env.MIMALLOC_PURGE_DELAY;
 delete process.env.MIMALLOC_ALLOW_THP;
 
-const UNBUNDLED_MAIN_PACKAGES = new Set([
-  "@1password/sdk",
-  "@anthropic-ai/claude-agent-sdk",
-  "@betteroffice/xlsx",
-  "@indutny/simple-windows-notifications",
-  "@jitl/quickjs-wasmfile-release-sync",
-  "@lydell/node-pty",
-  "@norbert_bodziony/bloub",
-  "@solidjs/web",
-  "electron-updater",
-  "koffi",
-  "solid-js",
-]);
+const BUNDLED_COPIES_OF_PACKAGED_LIBRARIES = ["effect", "ws"];
+
+const bundledLicenses = thirdPartyLicenses(resolve("."));
 
 const devWatch = { exclude: ["**/node_modules/**"] };
 
@@ -56,7 +47,8 @@ export default defineConfig({
       languageCatalogsOnDisk(),
       databaseHostImportsEffect(),
       latin1Source(),
-      externalizeDepsPlugin({ exclude: bundledMainPackages() }),
+      externalizeDepsPlugin({ exclude: BUNDLED_COPIES_OF_PACKAGED_LIBRARIES }),
+      bundledLicenses(),
     ],
     build: {
       watch: devWatch,
@@ -81,7 +73,7 @@ export default defineConfig({
     },
   },
   preload: {
-    plugins: [externalizeDepsPlugin({ exclude: ["@openbot/contracts"] })],
+    plugins: [externalizeDepsPlugin({ exclude: ["@openbot/contracts"] }), bundledLicenses()],
     build: {
       watch: devWatch,
       rollupOptions: {
@@ -108,6 +100,7 @@ export default defineConfig({
       }),
       tailwindcss({ optimize: false }),
       lazyLanguageCatalogs(),
+      bundledLicenses(),
       devWorktree(resolve(".")),
       markDevActivityOnEdit(process.env.OPENBOT_DEV_ACTIVITY_FILE),
       holdElectronUntilServicesReady(process.env.OPENBOT_DEV_SERVICES_READY_FILE),
@@ -155,13 +148,6 @@ function benchBuildMarker(): Plugin {
   };
 }
 
-function bundledMainPackages(): string[] {
-  const { dependencies }: { dependencies: Record<string, string> } = JSON.parse(
-    readFileSync(resolve("package.json"), "utf8"),
-  );
-  return Object.keys(dependencies).filter((name) => !UNBUNDLED_MAIN_PACKAGES.has(name));
-}
-
 function databaseHostImportsEffect(): Plugin {
   const host = normalizePath(resolve("src/backend/agent-data/agent-database-host.ts"));
   return {
@@ -180,6 +166,7 @@ function pdfCMapFiles(): Plugin {
     name: "openbot-pdf-cmap-files",
     apply: "build",
     generateBundle() {
+      if (this.meta.watchMode) return;
       for (const name of readdirSync(directory))
         this.emitFile({
           type: "asset",

@@ -40,6 +40,7 @@ import { nearWalletApi, useNearPaymentApproval } from "./near-payment-approval";
 import { createPlacedPages } from "./placed-pages";
 import { threadReadingPlaces } from "./reading-places";
 import { useThreadSettingLinkCard } from "./SettingLinkChatCard";
+import { SideThreadModelPicker } from "./SideThreadModelPicker";
 import { composerUploadFiles } from "./stores/attachment-upload-store";
 import { createThreadQuestionCard } from "./ThreadQuestionCard";
 import { linesUntilTrace } from "./turn-step-lines";
@@ -147,10 +148,11 @@ export function ConversationSideThread(props: {
   const messages = createProjection<AgentMessage[]>(() => convertedMessages(), [], { key: "id" });
   const streamHeld = createTurnStreamHold(() => thread()?.task.activeTurnId);
   const showAcpNotes = useShowAcpNotes();
+  const threadProvider = () => thread()?.task.model?.provider ?? agent()?.provider;
   const shownMessages = createMemo(() =>
     view.responseStyle === "natural"
-      ? naturalThreadRows(messages, agent()?.provider, streamHeld, showAcpNotes(), thread()?.channel !== undefined)
-      : classicThreadRows(messages, agent()?.provider, thread()?.channel !== undefined),
+      ? naturalThreadRows(messages, threadProvider(), streamHeld, showAcpNotes(), thread()?.channel !== undefined)
+      : classicThreadRows(messages, threadProvider(), thread()?.channel !== undefined),
   );
   const placedPages = createPlacedPages(
     shownMessages,
@@ -422,6 +424,11 @@ export function ConversationSideThread(props: {
                 current().thread.onRespondApproval("decline", failureToast("prompt.approval.answerFailed"));
               return nearPaymentCard(approval, accept, decline) ?? cardPaymentCard(approval, accept, decline);
             }}
+            modelPicker={
+              <Show when={current().thread.model}>
+                {(model) => <SideThreadModelPicker agent={current().agent} threadModel={model()} />}
+              </Show>
+            }
             context={contextUsageView(current().thread.contextState)}
             onCompactContext={current().thread.onCompactContext}
             waitsForAnswer={waitsForAnswer()}

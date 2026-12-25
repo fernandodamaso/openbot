@@ -45,11 +45,12 @@ import {
   type UiVaultRequestField,
   uiBlockFallbackQuestions,
 } from "@openbot/contracts/ui-blocks";
+import { vaultWebsiteAddresses } from "@openbot/contracts/vault-website";
 import { sourceText } from "@openbot/i18n/source";
 import type { SavedApiKey } from "../agent-api-keys";
 import type { BrowserToolArguments } from "../browser-tools";
 import { splitsSurrogatePair } from "../model-text-limit";
-import { isWebProtocol, websiteUrl } from "../password-vault";
+import { isWebProtocol, OPENBOT_VAULT_LOGIN_PREFIX, websiteUrl } from "../password-vault";
 import { type DynamicToolResult, getArray, getRecord, getString, isRecord } from "../protocol";
 
 const MCP_ELICITATION_ALLOW_ONCE = sourceText("status.agent.mcpConsentAllowOnce");
@@ -194,16 +195,17 @@ function elicitationConsentQuestion(params: unknown, serverName: string | null):
         description: sourceText("status.agent.mcpConsentAllowOnceDetail", { name: subject }),
       },
       ...(persistence.includes("always")
-        ? [
-            {
-              label: MCP_ELICITATION_ALLOW_ALWAYS,
-              description: sourceText("status.agent.mcpConsentAllowAlwaysDetail", { name: subject }),
-            },
-          ]
+        ? [{ label: MCP_ELICITATION_ALLOW_ALWAYS, description: allowAlwaysDetail(params, subject) }]
         : []),
       { label: MCP_ELICITATION_DECLINE, description: sourceText("status.agent.mcpConsentDeclineDetail") },
     ],
   };
+}
+
+function allowAlwaysDetail(params: unknown, subject: string): string {
+  return mcpToolCallConsent(params)
+    ? sourceText("status.agent.mcpConsentAllowAlwaysToolDetail", { name: subject })
+    : sourceText("status.agent.mcpConsentAllowAlwaysDetail", { name: subject });
 }
 
 function elicitationFieldQuestions(params: unknown, subject: string): AgentPromptQuestion[] {
@@ -1371,8 +1373,43 @@ const SAVED_LOGIN_SKIP_REASONS: Record<SavedLoginSkip, string> = {
   unreadable: "OpenBot could not read the password manager",
 };
 
+export interface OtherSiteLogin {
+  website: string;
+  fieldSite: string;
+}
+
+function otherSiteLoginReason({ website, fieldSite }: OtherSiteLogin): string {
+  const sites = vaultWebsiteAddresses(website).flatMap((address) => {
+    const url = websiteUrl(address);
+    return url && isWebProtocol(url) ? [url.origin] : [];
+  });
+  return `it is saved for ${sites.join(", ") || "another site"}, and the field is on ${fieldSite}. OpenBot does not fill it there`;
+}
+
+export function otherSiteLoginNote(loginId: string, login: OtherSiteLogin): string {
+  return `the id ${loginId} is correct, but ${otherSiteLoginReason(login)}. Tell the user this reason. With status completed, the user did this step in the password card instead. Use another login only when list_logins shows it for this page and it is the account for the task. Do not save this login for the other site yourself: the user decides that.`;
+}
+
+export function unknownLoginNote(loginId: string, fieldSite: string): string {
+  const wrongId = `no saved login for this site has the id ${loginId}. Call list_logins and give the id of a login exactly as list_logins shows it, with its prefix, for example ${OPENBOT_VAULT_LOGIN_PREFIX}.`;
+  if (loginId.startsWith(OPENBOT_VAULT_LOGIN_PREFIX)) return wrongId;
+  return `${wrongId} The field is on ${fieldSite}. When the id is already exact, the login can be saved for another site, and OpenBot does not fill it here.`;
+}
+
 export function savedLoginWaitNote(loginId: string, skip: SavedLoginSkip): string {
-  return `OpenBot did not fill saved login ${loginId}: ${SAVED_LOGIN_SKIP_REASONS[skip]}. The card stays open, and the user can type the value in it or cancel it. Tell the user this reason one time, in one short sentence, with what to check in the OpenBot Vault or in their password manager. Do not change the request while the card is open.`;
+  return loginWaitNote(loginId, SAVED_LOGIN_SKIP_REASONS[skip]);
+}
+
+export function unknownLoginWaitNote(loginId: string, fieldSite: string): string {
+  return loginWaitNote(loginId, `${SAVED_LOGIN_SKIP_REASONS.unavailable}. The field is on ${fieldSite}`);
+}
+
+export function otherSiteLoginWaitNote(loginId: string, login: OtherSiteLogin): string {
+  return loginWaitNote(loginId, otherSiteLoginReason(login));
+}
+
+function loginWaitNote(loginId: string, reason: string): string {
+  return `OpenBot did not fill saved login ${loginId}: ${reason}. The card stays open, and the user can type the value in it or cancel it. Tell the user this reason one time, in one short sentence, with what to check in the OpenBot Vault or in their password manager. Do not change the request while the card is open.`;
 }
 
 export function browserTakeoverWaitingResult(tool: string, tabId: string, vaultSkipped?: string): DynamicToolResult {

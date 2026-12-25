@@ -21,6 +21,7 @@ export interface CustomWidgetRefresherSources {
   store: Pick<CustomWidgetStore, "all" | "find" | "onChanged" | "recordRefresh">;
   context: (agentId: string, caller: LoginPathCaller) => Effect.Effect<CustomWidgetCommandContext>;
   runCommand?: (run: DashboardCommandRun) => Promise<string>;
+  startSpacingMs?: number;
 }
 
 interface Slot {
@@ -149,7 +150,7 @@ export class CustomWidgetRefresher {
       const slot = this.#slots.get(widget.id);
       if (slot && slot.command === scheduled.command && slot.everyMinutes === scheduled.everyMinutes) continue;
       slot?.controller?.abort();
-      delay += START_SPACING_MS;
+      delay += this.#sources.startSpacingMs ?? START_SPACING_MS;
       const last = lastRunAt(widget);
       this.#slots.set(widget.id, {
         ...scheduled,

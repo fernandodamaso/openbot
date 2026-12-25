@@ -1,6 +1,7 @@
 import type { MessagingStatusTexts } from "@openbot/contracts/ipc";
 import { createFormat } from "@openbot/i18n/format";
-import { localizeSourceText, sourceText, sourceTranslateFor } from "@openbot/i18n/source";
+import { sourceText } from "@openbot/i18n/source";
+import { localizeSourceText, sourceTranslateFor } from "@openbot/i18n/source-languages";
 import { redactSecrets } from "@openbot/logging";
 import { isJidGroup } from "@openbot/whatsapp/baileys";
 import type { PendingFinal } from "../messaging-status-posts";

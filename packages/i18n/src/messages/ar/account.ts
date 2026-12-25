@@ -118,6 +118,7 @@ export const messages = {
   "account.login.spamHint": "لم يصلك الرمز؟ تحقق من مجلد الرسائل غير المرغوب فيها.",
   "account.login.checkingDelivery": "جارٍ التحقق من التسليم…",
   "account.login.sendingCode": "جارٍ إرسال الرمز…",
+  "account.login.inviteCorner": "رمز الدعوة",
   "account.login.localData": "تبقى دردشاتك وملفاتك على الحاسوب الذي يشغّل OpenBot.",
   "account.login.sendFailed": "حدث خطأ أثناء إرسال الرمز. حاول مرة أخرى.",
   "account.login.codeIncomplete": "أدخل الرمز كاملًا المكوّن من 8 أحرف.",

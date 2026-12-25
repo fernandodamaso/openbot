@@ -1,3 +1,4 @@
+import type { AgentProviderRef } from "@openbot/contracts/agent-providers";
 import type { AgentTasksSnapshot, ConversationMessage, ConversationSnapshot } from "@openbot/contracts/ipc";
 import { skipToken, useQuery } from "@tanstack/react-query";
 import { Stack, useLocalSearchParams } from "expo-router";
@@ -251,6 +252,7 @@ interface TurnConversation extends FollowedReply {
   olderError: boolean;
   loadOlder: () => Promise<unknown>;
   agentId?: string;
+  threadProvider?: AgentProviderRef | undefined;
 }
 
 function useChannelTurnConversation(
@@ -369,6 +371,7 @@ function useTurnConversation(agentId: string, serverId: string, taskId: string |
   const activeTurnId = task?.activeTurnId ?? null;
   const messages = taskOlder.messages ?? NO_MESSAGES;
   return {
+    threadProvider: task?.model?.provider,
     messages,
     latestPage: "current",
     liveTurnId: activeTurnId,
@@ -438,7 +441,12 @@ export function TurnThinkingScreen() {
   const lines = useTurnStepLinesOf(serverId, shownTurnIds)[turnId];
   const ownAgents = useMemo(() => (agent ? [agent] : []), [agent]);
   const inChannel = channelConversation !== null;
-  const progressUpdates = useProgressUpdates(serverId, ownAgents, inChannel ? undefined : agentId);
+  const progressUpdates = useProgressUpdates(
+    serverId,
+    ownAgents,
+    inChannel ? undefined : agentId,
+    turnConversation.threadProvider,
+  );
   const bubbleIds = useMemo(
     () => progressUpdateIds(messages, progressUpdates, inChannel ? () => agentId : undefined),
     [messages, progressUpdates, inChannel, agentId],

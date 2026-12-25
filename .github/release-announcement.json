@@ -1,10 +1,10 @@
 {
-  "version": "0.96.2",
+  "version": "0.96.3",
   "highlights": [
-    "Update your joined server to 0.96.2 to use the new server features and fixes.",
-    "On a Mac with Mistral agents, sign in to Mistral one more time after the update.",
-    "Make your own app or game in the new App Studio: say what you want, play it, and share it with a link.",
-    "Start a thread in a channel, talk with your voice in a thread, and choose a model for each routine.",
-    "Long chats react faster, and the OpenBot window no longer stops and reloads again and again on some computers."
+    "Update your joined server to 0.96.3 to use the new server features and fixes.",
+    "Pictures in chats, agent pictures and server logos show again after OpenBot starts.",
+    "A message that you send at the moment when a Claude agent finishes now gets its answer.",
+    "Agents can read Apple Calendar again on a Mac with many calendars, and enter correct dates on websites.",
+    "Files that an agent attaches to a reply now show below the text."
   ]
 }

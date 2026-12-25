@@ -171,6 +171,7 @@ export class ProviderRuntimeManager extends EventEmitter<ProviderRuntimeManagerE
   readonly #isProviderOn: (provider: AgentProviderId) => boolean;
   readonly #prefersInstalledCli: (provider: ManagedProviderId) => boolean;
   readonly #providerFails: (runtime: ManagedRuntimeId) => boolean;
+  #runningExecutables: () => readonly string[] = () => [];
   readonly #root: string;
   readonly #downloads: string;
   readonly #target: RuntimeTarget | null;
@@ -425,6 +426,14 @@ export class ProviderRuntimeManager extends EventEmitter<ProviderRuntimeManagerE
     });
   }
 
+  setRunningExecutables(runningExecutables: () => readonly string[]): void {
+    this.#runningExecutables = runningExecutables;
+  }
+
+  #runsFrom(folder: string): boolean {
+    return this.#runningExecutables().some((executable) => executable.startsWith(folder + sep));
+  }
+
   #cliInUse(runtime: ManagedRuntimeId): boolean {
     if (isManagedToolRuntime(runtime)) return true;
     if (this.#isProviderOn(runtime) && !this.#systemVersions.has(runtime)) return true;
@@ -548,7 +557,10 @@ export class ProviderRuntimeManager extends EventEmitter<ProviderRuntimeManagerE
       const targetRoot = dirname(this.#installRoot(runtimeSpec(runtime, target, this.#lock)));
       const versions = yield* runtimeIO(async () => await readdir(targetRoot).catch(() => []));
       const blocked = versions.filter(
-        (version) => version !== this.#statuses[runtime].version && this.#isBlocked(runtime, version),
+        (version) =>
+          version !== this.#statuses[runtime].version &&
+          this.#isBlocked(runtime, version) &&
+          !this.#runsFrom(join(targetRoot, version)),
       );
       const unused = yield* Effect.forEach(blocked, (version) => {
         const path = join(targetRoot, version);
@@ -1838,7 +1850,10 @@ export class ProviderRuntimeManager extends EventEmitter<ProviderRuntimeManagerE
           ? [active, backup, ...versions.filter((version) => !olderVersion(version, active))]
           : [spec.version, ...versions.sort((a, b) => compareReleases(b, a)).slice(0, 1)],
       );
-      const paths = versions.filter((version) => !keep.has(version)).map((version) => join(targetRoot, version));
+      const paths = versions
+        .filter((version) => !keep.has(version))
+        .map((version) => join(targetRoot, version))
+        .filter((path) => !this.#runsFrom(path));
       const modified = yield* Effect.forEach(
         paths,
         (path) =>
@@ -1858,7 +1873,8 @@ export class ProviderRuntimeManager extends EventEmitter<ProviderRuntimeManagerE
       const entries = yield* runtimeIO(async () => await readdir(targetRoot, { withFileTypes: true }).catch(() => []));
       const paths = entries
         .filter((entry) => entry.isDirectory() && !entry.name.startsWith("."))
-        .map((entry) => join(targetRoot, entry.name));
+        .map((entry) => join(targetRoot, entry.name))
+        .filter((path) => !this.#runsFrom(path));
       const kept = yield* Effect.forEach(paths, (path) => this.#stampedBySiblingEffect(path), {
         concurrency: "unbounded",
       });

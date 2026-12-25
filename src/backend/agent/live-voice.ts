@@ -50,13 +50,15 @@ const CALL_NOT_FOUND = /\bstatus 404\b[\s\S]*(?:\/realtime\/calls\b|\brealtime w
 const FORBIDDEN = /^(?=[\s\S]*\brealtime\b)[\s\S]*(?:\bstatus 403\b|\b403 Forbidden\b)/;
 const CONNECTION_LOST =
   /^(?![\s\S]*\bcontent_filter\b)(?:[\s\S]*\bstream disconnected before completion\b|transport_closed$)/;
-const VERBATIM_BYTES = 600;
+const READ_IN_FULL_LENGTH = 600;
+const SLOW_SPOKEN_CHARACTERS = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}]/gu;
+const SLOW_SPOKEN_CHARACTER_LENGTH = 3;
 const SPEECH_LIMIT_BYTES = 4_000;
 const LINK_WITH_URL = /(?<!!)\[([^\]\n]+)\]\(https?:\/\/[^\s)]+\)/gu;
 const SUMMARY_RULES =
   "Give the key facts and any important limits in two short sentences in the language of the answer. " +
-  "Use plain sentences without links, lists, formatting or code. Never add or change a fact. " +
-  "End by saying that the full answer is in the chat.";
+  "Use plain sentences without links, lists, formatting or code. Never add or change a fact.";
+const CHAT_REMINDER = "End by saying that the full answer is in the chat.";
 const VOICE_ROUTING =
   "You are the voice of an OpenBot agent. The backend agent has the user's chat, memory, files and tools. " +
   "Listen to the complete turn before responding. Never talk over the user. A short pause or an extra instruction about how to answer is part of the same request. Act on it only once. " +
@@ -85,7 +87,7 @@ const VOICE_NAME_LIMIT = 80;
 const QUEUED_NOTICE = "Your request is in the queue.";
 const LONG_ANSWER_FALLBACK = "The agent gave a long answer. It is in the chat.";
 const summaryPrompt = (answer: string) =>
-  `A voice says your reply aloud. ${SUMMARY_RULES} Reply with the summary only.\n\nAnswer:\n${answer}`;
+  `A voice says your reply aloud. ${SUMMARY_RULES} ${CHAT_REMINDER} Reply with the summary only.\n\nAnswer:\n${answer}`;
 const RELAY_DELEGATION = /<realtime_delegation>\s*(?:<source>[^<]*<\/source>\s*)?<input>([^<]*)<\/input>/g;
 const RELAY_CONTEXT = /^(?:# AGENTS\.md instructions|<[A-Za-z_]+(?: [A-Za-z_]+)?>)/;
 
@@ -96,10 +98,15 @@ function relayRequest(text: string): string {
   return inputs.at(-1) || (RELAY_CONTEXT.test(text) ? "" : text);
 }
 
+export function isReadInFull(text: string): boolean {
+  const slowCharacters = text.match(SLOW_SPOKEN_CHARACTERS)?.length ?? 0;
+  const spokenLength = Array.from(text).length + slowCharacters * (SLOW_SPOKEN_CHARACTER_LENGTH - 1);
+  return spokenLength <= READ_IN_FULL_LENGTH;
+}
+
 function shortAnswer(text: string): string | null {
-  const short = Buffer.byteLength(text) <= VERBATIM_BYTES;
-  if (!short && (!text.includes("](http") || Buffer.byteLength(text.replace(LINK_WITH_URL, "$1")) > VERBATIM_BYTES))
-    return null;
+  const short = isReadInFull(text);
+  if (!short && (!text.includes("](http") || !isReadInFull(text.replace(LINK_WITH_URL, "$1")))) return null;
   const speech = speechTextFromMarkdown(text);
   if (!speech) return short ? text : null;
   return speech === `${text}.` ? text : speech;
@@ -216,7 +223,9 @@ interface SpokenLine {
 }
 
 function speechInput({ label, text }: SpokenLine): string {
-  return label ? `${label}: ${JSON.stringify(text)}` : text;
+  if (!label) return text;
+  const quoted = `${label}: ${JSON.stringify(text)}`;
+  return label === "Long answer" ? `${quoted} ${CHAT_REMINDER}` : quoted;
 }
 
 function spokenCard(questions: readonly AgentPromptQuestion[]): string {

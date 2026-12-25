@@ -43,12 +43,7 @@ import { isHeldTargetError, writeFileAtomically } from "../backend/atomic-json-f
 import { causeHelpers } from "../backend/effect-boundary";
 import type { CentralAuthManager } from "./central-auth-manager";
 import type { GithubSkillSourceReader } from "./github-skill-source";
-import {
-  isLocalSkillId,
-  type LocalSkillLibrary,
-  quotedSkillMarkdown,
-  withQuotedFrontmatter,
-} from "./local-skill-library";
+import { isLocalSkillId, type LocalSkillLibrary } from "./local-skill-library";
 import { listManagedSkillsForChat, MANAGED_SKILL_SLUGS } from "./managed-skill-service";
 import type { NewAgentSkillsStore } from "./new-agent-skills-store";
 import { listFolderSkills, listHomeFolderSkills, MAX_LISTED_SKILLS } from "./skill-folder-discovery";
@@ -61,7 +56,9 @@ import {
   isSkillSlugOfName,
   isUnsafeArchivePath,
   normalizedFiles,
+  quotedSkillMarkdown,
   readSkillArchive,
+  withQuotedFrontmatter,
 } from "./skill-package";
 
 const logger = createOpenBotLogger("skill-marketplace");

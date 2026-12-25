@@ -90,6 +90,7 @@ export const messages = {
   "onboarding.toast.connecting": "Connexion de {provider}. Terminez la connexion si une fenêtre du navigateur s’ouvre.",
   "onboarding.progress": "Étape {step} sur {total} de la prise en main",
   "onboarding.choice.startFreeInstead": "Commencer gratuitement",
+  "onboarding.choice.join": "Vous avez une invitation ? Rejoindre un serveur",
   "onboarding.existing.title": "Bon retour.",
   "onboarding.existing.description": "Votre compte utilise déjà OpenBot. Ouvrez un serveur pour continuer ici.",
   "onboarding.existing.open": "Ouvrir {name}",

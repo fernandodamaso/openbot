@@ -97,6 +97,7 @@ export const messages = {
   "account.login.spamHint": "코드를 받지 못했나요? 스팸 또는 정크 폴더를 확인하세요.",
   "account.login.checkingDelivery": "전송 확인 중…",
   "account.login.sendingCode": "코드를 보내는 중…",
+  "account.login.inviteCorner": "초대 코드",
   "account.login.localData": "채팅과 파일은 OpenBot을 실행하는 컴퓨터에 보관돼요.",
   "account.login.sendFailed": "코드를 보내는 중 문제가 발생했어요. 다시 시도해 주세요.",
   "account.login.codeIncomplete": "8자리 코드를 모두 입력해 주세요.",

@@ -985,30 +985,30 @@
   gap: var(--openbot-space-2);
   color: var(--openbot-text-secondary);
 }
-.studio-helpers {
-  display: grid;
-  flex: 1 0 100%;
-  gap: var(--openbot-space-1);
+.studio-subagents {
   min-width: 0;
+}
+.studio-subagents .subagents-row-chevron {
+  display: none;
+}
+.studio-subagents :is(.subagents-row-title, .subagents-live[data-state="failed"] .subagents-live-text) {
+  -webkit-line-clamp: none;
+}
+.studio-discussion > .subagents-dock {
+  position: absolute;
+  inset-block-start: var(--openbot-space-1);
+  inset-inline: var(--openbot-space-4);
+  width: auto;
+  max-width: none;
   margin: 0;
-  padding: 0;
-  list-style: none;
 }
-.studio-helpers li {
-  display: flex;
-  align-items: center;
-  gap: var(--openbot-space-2);
-  min-width: 0;
-  color: var(--openbot-text-primary);
+.studio-discussion > .subagents-dock .subagents-dock-bar {
+  inset-inline: auto 0;
+  width: auto;
+  max-width: 100%;
 }
-.studio-helpers li[data-state="completed"] {
-  color: var(--openbot-text-secondary);
-}
-.studio-helpers li > :last-child {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+.studio-discussion > .subagents-dock :is(.subagents-dock-live, .subagents-elapsed) {
+  display: none;
 }
 .studio-working-dots {
   display: inline-flex;

@@ -1,5 +1,4 @@
 import assert from "node:assert/strict";
-import { createHash } from "node:crypto";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -12,6 +11,7 @@ import {
 } from "@openbot/contracts/ipc";
 import { Effect } from "effect";
 import type { AgentBrowserHost } from "../src/backend/agent/turn-lifecycle";
+import { linkedServerSender } from "./provider-fakes/host";
 
 const OUT = resolve(import.meta.dirname, "../.openbot-build/computer-use-side-thread-e2e");
 const root = await mkdtemp(join(tmpdir(), "openbot-computer-use-side-thread-"));
@@ -27,7 +27,6 @@ mkdirSync(home, { recursive: true });
 
 const { AgentService } = await import("../src/backend/agent-service");
 const { AgentStore } = await import("../src/backend/agent-store");
-const { mcpTaskSenderId } = await import("../src/backend/agent/mcp-task-access");
 const { runCauseEffect } = await import("../src/backend/effect-boundary");
 const { MailboxStore } = await import("../src/backend/mailbox-store");
 const { OpenBotDatabase } = await import("../src/backend/openbot-database");
@@ -274,21 +273,8 @@ async function profileRead(label: string): Promise<ThreadRead> {
 }
 
 async function startLinkedTask(agentId: string, label: string) {
-  const token = "linked-server-test-token";
-  const grantId = createHash("sha256").update(token).digest("hex");
-  mkdirSync(join(store.mcpRoot, "grants"), { recursive: true });
-  mkdirSync(join(store.mcpRoot, "clients"), { recursive: true });
-  writeFileSync(join(store.mcpRoot, "clients", "peer"), token);
-  writeFileSync(
-    join(store.mcpRoot, "grants", `${grantId}.json`),
-    JSON.stringify({ name: "peer", agentIds: [agentId], expiresAt: null }),
-  );
-  const task = await runCauseEffect(
-    agents.startTask(
-      { agentId, text: `${CALL_MARK} <<LABEL${label}LABEL>>` },
-      { id: mcpTaskSenderId(grantId), name: "MCP · peer" },
-    ),
-  );
+  const sender = await linkedServerSender(store.mcpRoot, agentId);
+  const task = await runCauseEffect(agents.startTask({ agentId, text: `${CALL_MARK} <<LABEL${label}LABEL>>` }, sender));
   return { ...(await profileRead(label)), taskId: task.id };
 }
 

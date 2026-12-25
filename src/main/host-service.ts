@@ -79,6 +79,7 @@ import {
 } from "effect";
 import type { AgentService } from "../backend/agent-service";
 import type { ChannelService } from "../backend/channel-service";
+import { errorCode } from "../backend/database/database-rows";
 import type { TeamChatStore } from "../backend/team-chat-store";
 import type { AgentAccessStore } from "./agent-access-store";
 import { type AgentNotificationLevelStore, OWNER_NOTIFICATION_KEY } from "./agent-notification-level-store";
@@ -385,6 +386,7 @@ export class HostService extends EventEmitter<HostEvents> {
   readonly #localPublish = Semaphore.makeUnsafe(1);
   #webRtcOnline = false;
   #unreachedSignalUrl: string | null = null;
+  #loggedStartFailure: string | null = null;
   #boundAccountId: string | null | undefined = undefined;
   #legacyCredentialRemoved = false;
   #adoptedReaderKey: string | null = null;
@@ -500,6 +502,7 @@ export class HostService extends EventEmitter<HostEvents> {
             const agentIds = options.agents.listAgents().map((agent) => agent.id);
             return notificationRulesQuietAgents(rules, agentIds, "phone", Date.now());
           },
+          notifiedReplies: (sessionId) => this.#pushNotifications?.notifiedReplies(sessionId) ?? null,
           logger,
         })
       : undefined;
@@ -550,6 +553,7 @@ export class HostService extends EventEmitter<HostEvents> {
             },
             liveActivityShows: (sessionId, subject, alert, startedAt) =>
               this.#liveActivityPush?.showsEvent(sessionId, subject, alert, startedAt) ?? false,
+            replyNotificationSettled: (sessionId) => this.#liveActivityPush?.replyNotificationSettled(sessionId),
             channelForThread: (threadId) => this.channelForThread(threadId),
             logger,
           })
@@ -944,6 +948,7 @@ export class HostService extends EventEmitter<HostEvents> {
         enabledOnLaunch: identity.enabledOnLaunch,
       });
     } else {
+      this.#loggedStartFailure = null;
       this.#status = initialHostStatus(identity, this.#options.unattended ?? false);
       this.emit("changed", this.getStatus());
     }
@@ -1365,6 +1370,7 @@ export class HostService extends EventEmitter<HostEvents> {
       yield* this.#options.store.setEnabledOnLaunch(identity.serverId, true);
       if (yield* this.#cancelSupersededStartEffect(generation)) return this.getStatus();
       this.#setStatus({ phase: "online", enabledOnLaunch: true });
+      this.#noteStarted();
     }).pipe(Effect.result);
     if (Result.isFailure(attempt1)) {
       const error = attempt1.failure.cause;
@@ -1379,6 +1385,7 @@ export class HostService extends EventEmitter<HostEvents> {
         const serverId = this.#options.store.getIdentity()?.serverId;
         if (serverId) yield* this.#options.store.setEnabledOnLaunch(serverId, false);
         if (generation !== this.#runtimeGeneration) return this.getStatus();
+        this.#noteStartFailure(error);
         this.#setStatus({
           phase: "idle",
           enabledOnLaunch: false,
@@ -1388,15 +1395,31 @@ export class HostService extends EventEmitter<HostEvents> {
         });
         return this.getStatus();
       }
+      this.#noteStartFailure(error);
       this.#setStatus({
         phase: "error",
         apiOnline: false,
         apiUrl: null,
-        message: error instanceof Error ? error.message : sourceText("error.host.publishFailed"),
+        message: startFailureMessage(error),
       });
     } else if (attempt1.success !== undefined) return attempt1.success;
     return this.getStatus();
   });
+
+  #noteStartFailure(error: unknown): void {
+    const message = startFailureMessage(error);
+    const reason = errorCode(error) ?? message;
+    if (reason === this.#loggedStartFailure) return;
+    this.#loggedStartFailure = reason;
+    const code = startFailureCode(error);
+    logger.warn(`The server is offline because its start failed: ${message}${code === null ? "" : ` (${code})`}`);
+  }
+
+  #noteStarted(): void {
+    if (this.#loggedStartFailure === null) return;
+    this.#loggedStartFailure = null;
+    logger.info("The server is online after a failed start.");
+  }
 
   readonly startLoopbackOnly = Effect.fn("HostService.startLoopbackOnly")(
     function* (this: HostService): Effect.fn.Return<HostStatus, RemoteWorkflowError, HostApiRuntime> {
@@ -1520,6 +1543,7 @@ export class HostService extends EventEmitter<HostEvents> {
       this.#runtimeGeneration += 1;
       if (persistPreference)
         yield* remoteDecode(() => this.#options.store.assertOwnerAccount(this.#options.getSignedInUser()));
+      this.#loggedStartFailure = null;
       this.#setStatus({ phase: "stopping", message: sourceText("status.host.stopping") });
       yield* this.#stopRuntime();
       if (this.#startOperation) yield* Fiber.join(this.#startOperation);
@@ -2553,6 +2577,14 @@ function storedMemberMatches(member: TeamMemberSummary | null, role: TeamRole): 
 
 function membersChanged(before: readonly TeamMemberSummary[], after: readonly TeamMemberSummary[]): boolean {
   return JSON.stringify(before) !== JSON.stringify(after);
+}
+
+function startFailureMessage(error: unknown): string {
+  return error instanceof Error ? error.message : sourceText("error.host.publishFailed");
+}
+
+function startFailureCode(error: unknown): string | null {
+  return errorCode(error) ?? (error instanceof Error ? errorCode(error.cause) : null);
 }
 
 function isOwnerChangedRefusal(error: unknown): boolean {

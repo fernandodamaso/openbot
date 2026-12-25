@@ -2,7 +2,8 @@ import { createCipheriv, createHash, pbkdf2, randomBytes } from "node:crypto";
 import { promisify } from "node:util";
 import type { DashboardPageProtection } from "@openbot/contracts/ipc";
 import { TRANSLATED_LOCALES } from "@openbot/i18n";
-import { sourceText, sourceTranslateOnce } from "@openbot/i18n/source";
+import { sourceText } from "@openbot/i18n/source";
+import { sourceTranslateOnce } from "@openbot/i18n/source-languages";
 
 const derive = promisify(pbkdf2);
 

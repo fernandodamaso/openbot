@@ -86,6 +86,7 @@ export const messages = {
   "error.team.routineCheckScriptsUnsupported": "Это подключение не поддерживает скрипты проверки регулярных задач.",
   "error.team.routineEndTimesUnsupported": "Это подключение не поддерживает время окончания регулярных задач.",
   "error.team.routineModelsUnsupported": "Это подключение не поддерживает выбор модели для регулярных задач.",
+  "error.team.threadModelsUnsupported": "Это подключение не поддерживает модели для веток.",
   "error.team.historyDeleteUnsupported": "Это подключение не поддерживает удаление истории.",
   "error.team.channelTaskCancelUnsupported": "Это подключение не поддерживает отмену задач каналов.",
   "error.team.membersCannotDeleteChannels": "Удалять каналы участникам нельзя.",

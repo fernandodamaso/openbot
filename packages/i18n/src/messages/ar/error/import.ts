@@ -100,6 +100,8 @@ export const messages = {
     "{name}: النموذج «{model}» للمهمة الدورية «{routine}» غير متاح هنا بعد، لذا تستخدم نموذج الوكيل.",
   "error.import.transferRunsSkipped": "{name}: لا يُستورد سجل تشغيل المهمة الدورية «{routine}».",
   "error.import.transferSharedSkillsSkipped": "تعذّرت قراءة المهارات المشتركة، لذا فهي ليست في الملف.",
+  "error.import.transferThreadModelMissing":
+    "{name}: النموذج «{model}» للسلسلة «{thread}» غير متاح هنا بعد، لذا تستخدم السلسلة نموذج الوكيل.",
   "error.import.transferSharedSkillsNotAdded": "تعذّرت إضافة المهارات المشتركة في الملف إلى هذا الخادم.",
   "error.import.transferMemberPreferencesSkipped": {
     zero: "تعذّر حفظ اختيارات {count} عضو.",

@@ -4,6 +4,7 @@ import { WHATSAPP_EVERY_MESSAGE_CAPABILITY } from "@openbot/contracts/team-proto
 import { WHATSAPP_FAILURE_NOTICES_CAPABILITY } from "@openbot/contracts/team-protocol/whatsapp-failure-notices-v1";
 import { WHATSAPP_READ_ONLY_CAPABILITY } from "@openbot/contracts/team-protocol/whatsapp-read-only-v1";
 import { WHATSAPP_STATUS_REACTIONS_CAPABILITY } from "@openbot/contracts/team-protocol/whatsapp-status-reactions-v1";
+import { WHATSAPP_UNLINK_CAPABILITY } from "@openbot/contracts/team-protocol/whatsapp-unlink-v1";
 import { WHATSAPP_WORKING_MESSAGE_CAPABILITY } from "@openbot/contracts/team-protocol/whatsapp-working-message-v1";
 import { runTeamEffect } from "@openbot/team-client";
 import {
@@ -34,6 +35,7 @@ import {
   whatsappConnectorSetWorkingMessage,
   whatsappConnectorStartLink,
   whatsappConnectorStatusReactions,
+  whatsappConnectorUnlink,
   whatsappConnectorWorkingMessages,
 } from "@openbot/team-client/team-admin-requests";
 import type { TeamApiRequest } from "@openbot/team-client/team-api-requests";
@@ -79,13 +81,22 @@ export function webHostWhatsApp(
             has(WHATSAPP_FAILURE_NOTICES_CAPABILITY) ? whatsappConnectorFailureNotices(target) : Effect.succeed(null),
           ],
           { concurrency: "unbounded" },
-        ).pipe(Effect.map((settings) => withWhatsAppSettings(...settings))),
+        ).pipe(
+          Effect.map((settings) => ({
+            ...withWhatsAppSettings(...settings),
+            keepsOrchestrator: has(WHATSAPP_UNLINK_CAPABILITY),
+          })),
+        ),
       ),
     hostStartWhatsAppLink: (input, serverId) => run(serverId, (target) => whatsappConnectorStartLink(target, input)),
     hostGetWhatsAppLinkState: (serverId) => run(serverId, whatsappConnectorLinkState),
     hostCancelWhatsAppLink: (serverId) => run(serverId, whatsappConnectorCancelLink),
-    hostDisconnectWhatsAppNumber: (input, serverId) =>
-      run(serverId, (target) => whatsappConnectorDisconnect(target, input)),
+    hostDisconnectWhatsAppNumber: ({ workspaceId, keepOrchestrator }, serverId) =>
+      run(serverId, (target) =>
+        keepOrchestrator
+          ? whatsappConnectorUnlink(target, { workspaceId })
+          : whatsappConnectorDisconnect(target, { workspaceId }),
+      ),
     hostReconnectWhatsAppNumber: (input, serverId) =>
       run(serverId, (target) => whatsappConnectorReconnect(target, input)),
     hostSetWhatsAppEnabled: (input, serverId) => run(serverId, (target) => whatsappConnectorSetEnabled(target, input)),

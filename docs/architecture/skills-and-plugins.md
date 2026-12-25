@@ -162,6 +162,16 @@ loads. The same rules apply to `fill_card`, and
 with private suffixes such as `github.io` counted. Agents and providers never receive the token, a
 password or a code.
 
+OpenBot keeps the list of 1Password logins for five minutes. When no login fits a page and the list
+is more than 30 seconds old, the lookup reads the vault again before it answers. It tries this at most
+once every 30 seconds, also after a failure, because 1Password limits the requests of a service
+account per day. When that read fails or takes more than 10 seconds, the lookup uses the list it has.
+`list_logins` then names 1Password in `unreadable`, not in `checked`, and its text says that a new login
+can be missing, in place of the advice to check the website of the login. An entry for the same site that OpenBot does
+not use is in `skipped` with its title and the reason: an `http://` website, an autofill setting that
+does not permit the page, a website field that is not one full address, or an item that is not of the
+type Login. The answer does not name entries of other sites (#38711).
+
 The Bitwarden connector also implements `PasswordVault`. It uses an installed `bw` executable,
 resolved to an absolute path from absolute `PATH` entries or common installation directories.
 It runs fixed arguments without a shell and with an allowlisted environment. The user supplies a

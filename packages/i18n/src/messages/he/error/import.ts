@@ -93,6 +93,8 @@ export const messages = {
     '{name}: המודל "{model}" של השגרה "{routine}" עדיין לא זמין כאן, ולכן השגרה משתמשת במודל של הסוכן.',
   "error.import.transferRunsSkipped": '{name}: היסטוריית הריצות של השגרה "{routine}" לא מיובאת.',
   "error.import.transferSharedSkillsSkipped": "לא ניתן לקרוא את המיומנויות המשותפות, ולכן הן לא בקובץ.",
+  "error.import.transferThreadModelMissing":
+    '{name}: המודל "{model}" של השרשור "{thread}" עדיין לא זמין כאן, ולכן השרשור משתמש במודל של הסוכן.',
   "error.import.transferSharedSkillsNotAdded": "לא ניתן להוסיף לשרת הזה את המיומנויות המשותפות שבקובץ.",
   "error.import.transferMemberPreferencesSkipped": {
     one: "לא ניתן לשמור את הבחירות של חבר אחד.",

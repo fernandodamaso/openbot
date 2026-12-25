@@ -1,11 +1,16 @@
-import { resolve } from "node:path";
+import { relative, resolve } from "node:path";
 import solidPlugin from "@solidjs/vite-plugin";
 import tailwindcss from "@tailwindcss/vite";
 import type { StorybookConfig } from "storybook-solidjs-vite";
 import { mergeConfig, type PluginOption } from "vite";
+import { lazyLanguageCatalogs } from "../packages/i18n/src/vite-plugin";
 import { threeGameLibraryAsset } from "../scripts/three-game-library-vite-plugin";
 import { chatVisualPages } from "./chat-visual-pages";
 import { stopWhenIdle } from "./idle-stop";
+
+const REPOSITORY_ROOT = resolve(import.meta.dirname, "..");
+const GENERATED_PATH =
+  /^(?:\.openbot-build|\.claude\/worktrees|\.worktrees|storybook-static|out(?:-[^/]+)?|(?:apps\/[^/]+\/)?dist)(?:\/|$)/;
 
 const config = {
   stories: [
@@ -26,11 +31,15 @@ const config = {
   viteFinal: async (viteConfig) => {
     const mergedConfig = mergeConfig(viteConfig, {
       plugins: [
+        lazyLanguageCatalogs(),
         tailwindcss({ optimize: false }),
         chatVisualPages(),
         stopWhenIdle(),
-        threeGameLibraryAsset(resolve(import.meta.dirname, "..")),
+        threeGameLibraryAsset(REPOSITORY_ROOT),
       ],
+      server: {
+        watch: { ignored: [isGeneratedPath] },
+      },
       build: {
         chunkSizeWarningLimit: 1_200,
       },
@@ -56,4 +65,8 @@ export default config;
 function isLegacySolidPlugin(plugin: PluginOption): boolean {
   if (!plugin || Array.isArray(plugin) || "then" in plugin) return false;
   return "name" in plugin && plugin.name === "solid";
+}
+
+function isGeneratedPath(path: string): boolean {
+  return GENERATED_PATH.test(relative(REPOSITORY_ROOT, path).replaceAll("\\", "/"));
 }
