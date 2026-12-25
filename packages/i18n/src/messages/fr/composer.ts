@@ -175,6 +175,7 @@ export const messages = {
     "Ouvrez Paramètres → Système → Son et choisissez votre microphone sous Entrée.",
   "composer.voice.silentMicrophoneHelp.linux":
     "Ouvrez les réglages du son de l’ordinateur et choisissez votre microphone comme périphérique d’entrée.",
+  "composer.voice.dictationFailed": "Impossible de démarrer la dictée.",
   "composer.voice.readFailed": "Impossible de lire la réponse à voix haute.",
   "composer.voice.languageUnsupported":
     "Impossible de lire la réponse à voix haute. Cette langue n’est pas encore disponible.",

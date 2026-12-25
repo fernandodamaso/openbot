@@ -172,6 +172,7 @@ export const messages = {
     "Open Instellingen → Systeem → Geluid en kies je microfoon onder Invoer.",
   "composer.voice.silentMicrophoneHelp.linux":
     "Open de geluidsinstellingen van je computer en kies je microfoon als invoerapparaat.",
+  "composer.voice.dictationFailed": "Kan het dicteren niet starten.",
   "composer.voice.readFailed": "Kan het antwoord niet voorlezen.",
   "composer.voice.languageUnsupported": "Kan het antwoord niet voorlezen. Deze taal is nog niet beschikbaar.",
   "composer.error.saveEditTryAgain": "Kan deze wijziging niet opslaan op deze computer. Probeer het opnieuw.",

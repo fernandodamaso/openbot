@@ -254,6 +254,7 @@ const LOCAL_SKILL_TOOLS: LocalSkillTools = {
       files: ["SKILL.md"],
       instructions: "How the user wants release notes.",
     }),
+  staleOwnFolders: () => Effect.succeed({ older: [], changed: [] }),
   list: unused,
   get: unused,
   install: unused,

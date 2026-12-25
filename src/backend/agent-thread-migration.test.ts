@@ -1,6 +1,7 @@
 // @vitest-environment node
 import { DatabaseSync } from "node:sqlite";
 import { afterEach, describe, expect, it } from "vitest";
+import { schemaVersionsThatChange } from "./migration-harness";
 import { THREAD_EVENT_COMPACTION_TABLES_AFTER_MIGRATION } from "./migrations/0065-thread-event-compaction";
 import { LATEST_SCHEMA_VERSION, migrateOpenBotDatabase } from "./openbot-database-schema";
 
@@ -157,39 +158,42 @@ function insertThread(
 }
 
 describe("agent thread migration", () => {
-  it.each(Array.from({ length: 39 }, (_, index) => index + 8))(
-    "moves every task to a thread and keeps every other row from released schema %i",
-    (version) => {
-      const db = databaseAt(version);
-      seedThreads(db);
-      if (version < 38) migrateUpTo(db, 38);
-      seedTasks(db);
-      if (version < 46) migrateUpTo(db, 46);
-      const before = contents(db);
-      migrateOpenBotDatabase(db);
-      expect(withoutTasks(contents(db))).toEqual({
-        ...withoutTasks(before),
-        ...EMPTY_GITHUB_TABLES,
-        ...THREAD_EVENT_COMPACTION_TABLES_AFTER_MIGRATION,
-        thread_file_history: [],
-        proactive_follow_ups: [],
-        proactive_assistance: [],
-        agent_routine_models: [],
-        agent_thread_models: [],
-        proactive_assistance_accounts: [],
-      });
-      expect(threads(db)).toEqual(THREADS);
-      expect(agentTables(db)).toEqual([
-        { type: "table", name: "agent_thread_models" },
-        { type: "index", name: "agent_threads_agent" },
-        { type: "index", name: "agent_threads_open" },
-        { type: "index", name: "agent_threads_routine" },
-        { type: "index", name: "agent_threads_workflow" },
-        { type: "table", name: "projection_agent_threads" },
-      ]);
-      expectHealthy(db);
-    },
-  );
+  it.each(
+    schemaVersionsThatChange({
+      tables: ["projection_agent_tasks", "projection_threads", "projection_deliveries", "projection_mailbox_messages"],
+      from: 8,
+      through: 46,
+    }),
+  )("moves every task to a thread and keeps every other row from released schema %i", (version) => {
+    const db = databaseAt(version);
+    seedThreads(db);
+    if (version < 38) migrateUpTo(db, 38);
+    seedTasks(db);
+    if (version < 46) migrateUpTo(db, 46);
+    const before = contents(db);
+    migrateOpenBotDatabase(db);
+    expect(withoutTasks(contents(db))).toEqual({
+      ...withoutTasks(before),
+      ...EMPTY_GITHUB_TABLES,
+      ...THREAD_EVENT_COMPACTION_TABLES_AFTER_MIGRATION,
+      thread_file_history: [],
+      proactive_follow_ups: [],
+      proactive_assistance: [],
+      agent_routine_models: [],
+      agent_thread_models: [],
+      proactive_assistance_accounts: [],
+    });
+    expect(threads(db)).toEqual(THREADS);
+    expect(agentTables(db)).toEqual([
+      { type: "table", name: "agent_thread_models" },
+      { type: "index", name: "agent_threads_agent" },
+      { type: "index", name: "agent_threads_open" },
+      { type: "index", name: "agent_threads_routine" },
+      { type: "index", name: "agent_threads_workflow" },
+      { type: "table", name: "projection_agent_threads" },
+    ]);
+    expectHealthy(db);
+  });
 
   it("skips a task row whose conversation is gone, so the upgrade completes", () => {
     const db = databaseAt(46);

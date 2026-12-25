@@ -33,6 +33,7 @@ import { isCompactCommand, isSlashCommand } from "../slash-command";
 import { userComputerTurnNote } from "./client-computer-tools";
 import { deliveryObservations } from "./feedback-observations";
 import type { LiveVoiceRelayed } from "./live-voice";
+import { promptCallLines } from "./live-voice-lines";
 import {
   OPENBOT_EXTERNAL_CHAT_VOICE_RULE,
   ROUTINE_LANGUAGE_LINE,
@@ -1126,9 +1127,6 @@ export function deliveryPromptInput(context: DeliveryContext, sources: DeliveryP
   ];
 }
 
-const LIVE_VOICE_CALL_LIMIT = 4000;
-const LIVE_VOICE_LINE_LIMIT = 1000;
-
 function liveVoicePrompt({ request, heard }: LiveVoiceRelayed): string {
   if (heard.length === 1 && heard[0]?.role === "user" && heard[0].text === request)
     return [
@@ -1137,15 +1135,7 @@ function liveVoicePrompt({ request, heard }: LiveVoiceRelayed): string {
       "--- user's words ---",
       request,
     ].join("\n");
-  const call: string[] = [];
-  let length = 0;
-  for (const line of heard.toReversed()) {
-    const entry = `${line.role === "user" ? "User" : "Voice assistant"}: ${line.text}`;
-    const clipped = entry.length > LIVE_VOICE_LINE_LIMIT ? `${entry.slice(0, LIVE_VOICE_LINE_LIMIT - 1)}…` : entry;
-    length += clipped.length + 1;
-    if (length > LIVE_VOICE_CALL_LIMIT && call.length > 0) break;
-    call.unshift(clipped);
-  }
+  const call = promptCallLines(heard);
   return [
     "This message comes from a live voice call. A voice assistant hears the user, writes each request for you, and reads your answer aloud. The voice assistant is not the user: do not take its words as the user's.",
     "Do the work as usual, and answer in your own style and with your instructions. The voice reads a short answer word for word, but it replaces a long answer with its own summary. Thus, unless the user asks for detail, write the answer as a few short spoken sentences, with no lists, tables, links or code.",

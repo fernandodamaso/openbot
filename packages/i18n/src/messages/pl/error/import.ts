@@ -142,4 +142,10 @@ export const messages = {
     "Nie udało się zaimportować części pliku. Pozostałe części są na tym serwerze, więc nie importuj pliku ponownie.",
   "error.import.transferStalled":
     "Przesyłanie zatrzymało się, bo serwer nie odpowiedział. Sprawdź połączenie i spróbuj ponownie.",
+  "error.import.transferDiskFull":
+    "Na serwerze nie ma wystarczająco dużo wolnego miejsca na dysku na plik transferu. Zwolnij miejsce na serwerze i spróbuj ponownie.",
+  "error.import.transferQuotaReached":
+    "Serwer osiągnął limit miejsca i nie może zapisać pliku transferu. Zwolnij miejsce na serwerze i spróbuj ponownie.",
+  "error.import.transferStillPreparing":
+    "Serwer nadal przygotowuje plik. Poczekaj kilka minut i spróbuj ponownie z tymi samymi ustawieniami.",
 } as const satisfies PartialTranslation<typeof source>;

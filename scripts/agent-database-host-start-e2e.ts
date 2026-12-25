@@ -216,6 +216,38 @@ async function checkUserPages(tables: AgentTables) {
   return { rows: seen.length, longPageRows: long.rows.length, wide, refusals };
 }
 
+async function checkAddedColumns(execute: (agent: string, sql: string) => Promise<string>, otherAgent: string) {
+  const addDone = "ADD COLUMN done INTEGER NOT NULL DEFAULT 0 CHECK (done IN (0, 1))";
+  assert.equal(await execute("A", 'CREATE TABLE "Added ""columns""" (id INTEGER PRIMARY KEY)'), "ok");
+  assert.equal(await execute("A", 'INSERT INTO "Added ""columns""" (id) VALUES (1)'), "ok");
+  assert.match(await execute("B", `ALTER TABLE "Added ""columns""" ${addDone}`), new RegExp(otherAgent));
+  assert.equal(
+    await execute("A", `ALTER TABLE "added ""COLUMNS""" ${addDone}`),
+    "ok",
+    "an agent could not add a column with a CHECK to its own table",
+  );
+  assert.match(await execute("A", 'UPDATE "Added ""columns""" SET done = 2'), /CHECK constraint failed/);
+  assert.equal(
+    await execute(
+      "A",
+      'ALTER TABLE "Added ""columns""" ADD COLUMN next_id INTEGER NOT NULL GENERATED ALWAYS AS (id + 1)',
+    ),
+    "ok",
+  );
+  assert.match(
+    await execute("A", 'ALTER TABLE "Added ""columns""" ADD COLUMN bad INTEGER DEFAULT 5 CHECK (bad IN (0, 1))'),
+    /CHECK constraint failed/,
+    "rows that break the new CHECK did not give the reason",
+  );
+  for (const argument of ["", "(5)", "('Added \"columns\"')", "('b_table')", "('openbot_metadata')"])
+    assert.match(
+      await execute("A", `INSERT INTO "Added ""columns""" (id) SELECT 9 FROM pragma_quick_check${argument}`),
+      /PRAGMA/,
+      `an agent ran a database check: ${argument}`,
+    );
+  assert.equal(await execute("A", 'DROP TABLE "Added ""columns"""'), "ok");
+}
+
 async function checkDeletedOwner(tables: AgentTables, deletedAgents: Set<string>) {
   const call = async (agent: string, tool: string, args: Record<string, string>) => {
     const reply = await Effect.runPromise(handleDataTool(tool, args, agent, tables));
@@ -748,6 +780,7 @@ try {
     );
 
     assert.equal(await execute("B", "CREATE TABLE b_table (id INTEGER PRIMARY KEY)"), "ok");
+    await checkAddedColumns(execute, OTHER_AGENT);
     assert.equal(await execute("A", "CREATE TABLE parent (id INTEGER PRIMARY KEY)"), "ok");
     assert.equal(
       await execute(

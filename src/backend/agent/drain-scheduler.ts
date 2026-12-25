@@ -18,7 +18,7 @@ import type { ClientComputerInfo } from "@openbot/contracts/team-protocol/client
 import { isFixedSourceText, isPoolSignInText, matchingSourceKeys, sourceText } from "@openbot/i18n/source";
 import { createOpenBotLogger, redactText } from "@openbot/logging";
 import { classifyFailure } from "@openbot/telemetry";
-import { classifyUserError } from "@openbot/user-errors";
+import { classifyUserError, qoderSessionWriteError } from "@openbot/user-errors";
 import { Cause, Deferred, Effect, Exit, Result, Schema } from "effect";
 import {
   type AgentProvider,
@@ -97,6 +97,7 @@ import { REPLY_DELAYS_MS, RoutineStartRetry } from "./routine-start-retry";
 import { sessionSettingsOverrides } from "./session-settings";
 import {
   isCodexCompactionRefusal,
+  isCodexHistoryLocked,
   isCodexManagedPolicyRefusal,
   isCodexPolicyNetworkRefusal,
   isCodexThreadInUse,
@@ -357,7 +358,12 @@ export class DrainScheduler {
       },
       head: (key) => {
         const lane = laneOf(key);
-        return this.#mailbox.nextQueued(lane.agentId, lane.taskId)?.delivery ?? null;
+        const delivery = this.#mailbox.nextQueued(lane.agentId, lane.taskId)?.delivery;
+        if (!delivery) return null;
+        const fromPerson =
+          delivery.sender.kind === "user" &&
+          (laneChannelId(lane.taskId) === null || this.#channels?.deliveryAnswersPerson(delivery.id) !== false);
+        return { createdAt: delivery.createdAt, fromPerson };
       },
     });
   }
@@ -1698,6 +1704,10 @@ export class DrainScheduler {
             effort: agent.reasoningEffort,
             sessionSettings: sessionSettingsOverrides(ownRun ?? this.#store.get(agent.id) ?? agent),
             clientUserMessageId: delivery.id,
+            ...(client.provider === "claude" &&
+            (this.#routines.fromScheduledRun(delivery) || this.#channels?.fromScheduledRun(delivery.id))
+              ? { scheduledRoutine: true }
+              : {}),
             ...((context.resumeAfterUsageLimit || resendsPersonMessage || planNote !== undefined) &&
             client.provider !== "codex"
               ? { clientTurnId: randomUUID() }
@@ -1959,7 +1969,13 @@ export class DrainScheduler {
               : Effect.succeed(true);
           const failsOver = (modelNotOffered || modelLimited) && mayFailOver && (yield* staysInQueue());
           if (modelNotOffered)
-            this.#usageLimits.notOffered(delivery.recipientAgentId, requestedModel, error.message, requestedRun);
+            this.#usageLimits.notOffered(
+              delivery.recipientAgentId,
+              requestedModel,
+              error.message,
+              requestedRun,
+              error.temporary,
+            );
           if (failsOver) {
             if (modelLimited) {
               logger.warn("The provider refused the agent's model at a limit. The agent moves to its backup model.", {
@@ -2123,6 +2139,7 @@ export class DrainScheduler {
           const detail = this.#hooks.redactMcp(error instanceof Error ? error.message : String(error));
           const threadInUse = isCodexThreadInUse(error);
           const managedPolicyRefused = isCodexManagedPolicyRefusal(error);
+          const historyLocked = isCodexHistoryLocked(error);
           const stoppedKey =
             providerStopped && !signInUnreachable
               ? "error.provider.stoppedBeforeStart"
@@ -2136,11 +2153,17 @@ export class DrainScheduler {
             : stoppedKey && recipient
               ? sourceText(stoppedKey, { provider: providerLabel(providerForAgent(recipient)) })
               : null;
+          const sessionError =
+            recipient && providerForAgent(recipient) === "acp" && workspaceAccessEnforced(recipient)
+              ? qoderSessionWriteError(detail)
+              : null;
           const reason = threadInUse
             ? sourceText("error.provider.codexThreadInUse")
             : managedPolicyRefused
               ? sourceText("error.provider.codexManagedPolicyRefused")
-              : (stoppedReason ?? detail);
+              : historyLocked
+                ? sourceText("error.provider.codexHistoryBusy")
+                : (stoppedReason ?? sessionError ?? detail);
           if (!messagingDelivery && !isPoolSignInText(reason) && isPlanLimitDiagnostic(reason)) {
             if (!channelDelivery) {
               for (const item of batch)
@@ -2197,7 +2220,7 @@ export class DrainScheduler {
           else if (!reported)
             this.#hooks.emitError(
               "delivery_start_failed",
-              threadInUse || managedPolicyRefused || stoppedReason ? reason : error,
+              threadInUse || managedPolicyRefused || historyLocked || stoppedReason || sessionError ? reason : error,
               delivery.recipientAgentId,
             );
           this.scheduleDrain(delivery.recipientAgentId);
@@ -2767,6 +2790,7 @@ export class DrainScheduler {
   #startReason(recipient: AgentSummary | undefined, error: unknown): string | null {
     if (isCodexThreadInUse(error)) return sourceText("error.provider.codexThreadInUse");
     if (isCodexManagedPolicyRefusal(error)) return sourceText("error.provider.codexManagedPolicyRefused");
+    if (isCodexHistoryLocked(error)) return sourceText("error.provider.codexHistoryBusy");
     if (!recipient || !(error instanceof Error)) return null;
     if (error instanceof ProviderSignInUnreachableError || error instanceof WindowsBlockedStartError)
       return error.message;

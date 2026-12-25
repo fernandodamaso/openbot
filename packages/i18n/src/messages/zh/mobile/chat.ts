@@ -277,6 +277,7 @@ export const messages = {
   "mobile.chat.liveVoice.gptFailed": "无法启动 GPT Live Voice。取消静音以重试。",
   "mobile.chat.liveVoice.gptEnded": "GPT Live Voice 已停止。取消静音以重新开始。",
   "mobile.chat.liveVoice.gptFailedTitle": "无法启动 GPT Live Voice",
+  "mobile.chat.liveVoice.wordsKept": "助手没有收到你最后说的话。这些话在其聊天的消息框中。",
   "mobile.chat.liveVoice.gptEndedTitle": "GPT Live Voice 已停止",
   "mobile.chat.liveVoice.gptMicrophoneOff": "请在“设置”中允许 OpenBot 使用麦克风，然后取消静音以重试。",
   "mobile.chat.liveVoice.gptCodexMissingTitle": "此服务器上没有 GPT 实时语音",

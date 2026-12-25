@@ -83,13 +83,15 @@ const SETTING_LINKS: Record<SettingLinkId, SettingLinkEntry> = {
   "appearance.chat-color": {
     title: "Chat color",
     place: `${APP} > Appearance`,
-    about: "The color of the user's own message bubbles. People on the user's servers see it too.",
+    about:
+      "The color of the user's own message bubbles. People on the user's servers see it too. With None, the user's bubbles in a chat with an agent can take the agent's color.",
     words: "bubble color accent tint",
   },
   "appearance.bubble-style": {
     title: "Your bubbles",
     place: `${APP} > Appearance`,
-    about: "In a chat with an agent, the user's bubbles take the agent's color.",
+    about:
+      "The style of the user's bubbles in a chat with an agent. Solid and Tint use the user's Chat color, or the color of the agent's avatar when Chat color is None. Classic is the plain bubble with a light tint of the Chat color.",
     words: "bubble color agent color style",
   },
   "appearance.chat-background": {
@@ -781,6 +783,17 @@ const SERVER_PLACES: readonly ServerPlaceEntry[] = [
       query.some((term) => hits(term, OWN_COMPUTER_TERMS)) &&
       query.some((term) => hits(term, COMPUTER_SHARING_TERMS)) &&
       (query.some((term) => hits(term, ["agent"])) || !query.some((term) => hits(term, PEOPLE_TERMS))),
+    shownBesideOthers: true,
+  },
+  {
+    title: "WhatsApp: Personal number",
+    place:
+      "On a computer, in the OpenBot app (also in a browser at openbot.run/app): Marketplace > Apps > WhatsApp, then the Personal number switch under the linked number. On the phone app: Marketplace > Apps > WhatsApp > Personal number.",
+    about:
+      "Only the owner or an admin. On: only the user's “Message yourself” chat and the people that the user allowed reach the agents; unknown people get no reply and no code, and the waiting code requests are deleted. Off: each unknown person who writes gets a code (“This number answers only people that its owner allowed. Give the owner this code”), and the user approves them in Requests. To stop all replies of the number, also to allowed people: Pause on a computer, or turn off Answer messages on the phone app.",
+    words:
+      "code codes pairing pair unknown stranger strangers sender senders contact contacts reply replies answer automatic auto stop block ignore allow allowed people request requests private personal own",
+    matchesQuery: (query) => query.some((term) => term.startsWith("whatsapp")),
     shownBesideOthers: true,
   },
 ];

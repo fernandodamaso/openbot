@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import { DatabaseSync, type SQLOutputValue } from "node:sqlite";
 import { afterEach, describe, expect, it } from "vitest";
 import { CRM_TABLES_AFTER_MIGRATION } from "./crm/crm-schema";
+import { schemaVersionsThatChange } from "./migration-harness";
 import { THREAD_EVENT_COMPACTION_TABLES_AFTER_MIGRATION } from "./migrations/0065-thread-event-compaction";
 import { LATEST_SCHEMA_VERSION, migrateOpenBotDatabase } from "./openbot-database-schema";
 
@@ -142,19 +143,28 @@ function expectHealthy(db: DatabaseSync): void {
 const PROFILE_ID = "0123456789abcdef0123456789abcdef";
 
 describe("browser profile migration", () => {
-  it.each(Array.from({ length: 37 }, (_, index) => index + 8))(
-    "preserves every row from released schema %i",
-    (version) => {
-      const db = databaseAt(version);
-      seed(db, version);
-      if (version < 44) migrateUpTo(db, 44);
-      if (version < 25) seedConnection(db);
-      const before = contents(db);
-      migrateOpenBotDatabase(db);
-      expect(contents(db)).toEqual({ ...withNoMemorySite(before), ...NEW_TABLES });
-      expectHealthy(db);
-    },
-  );
+  it.each(
+    schemaVersionsThatChange({
+      tables: [
+        "projection_agent_memories",
+        "projection_agents",
+        "projection_messaging_allowed_roles",
+        "projection_messaging_connections",
+        "projection_messaging_memories",
+      ],
+      from: 8,
+      through: 44,
+    }),
+  )("preserves every row from released schema %i", (version) => {
+    const db = databaseAt(version);
+    seed(db, version);
+    if (version < 44) migrateUpTo(db, 44);
+    if (version < 25) seedConnection(db);
+    const before = contents(db);
+    migrateOpenBotDatabase(db);
+    expect(contents(db)).toEqual({ ...withNoMemorySite(before), ...NEW_TABLES });
+    expectHealthy(db);
+  });
 
   it.each([
     ["v0.1.12", 3],

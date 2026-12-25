@@ -27,6 +27,7 @@ import {
   voiceServerModelLists,
   voiceServerSpeechInputs,
   voiceServerVoiceNames,
+  voiceTranscriptionLanguageHint,
   voiceTranscriptionPrompt,
 } from "@openbot/contracts/voice-server";
 import { sourceText } from "@openbot/i18n/source";
@@ -263,7 +264,7 @@ export function transcribeRecording(
   form.set("model", model);
   form.set("response_format", "json");
   const hint = language === AUTOMATIC_VOICE_LANGUAGE ? null : language;
-  if (hint) form.set("language", hint);
+  if (hint) form.set(...voiceTranscriptionLanguageHint(model, hint));
   const prompt = voiceTranscriptionPrompt(model, hint);
   if (prompt) form.set("prompt", prompt);
   const startedAt = Date.now();

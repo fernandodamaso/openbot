@@ -68,8 +68,13 @@ export function ServerStatusDialog(props: ServerStatusDialogProps) {
   };
   const stepDetail = (step: Step): string => {
     if (step === "connect" && current() === "connect") {
-      if (props.phase === "blocked" && props.detail) return props.detail;
-      if (props.remainingSeconds) return t("server.connection.nextRetry", { seconds: props.remainingSeconds });
+      const nextRetry = props.remainingSeconds
+        ? t("server.connection.nextRetry", { seconds: props.remainingSeconds })
+        : null;
+      const fallback = t("server.connection.reconnecting", { name: props.name });
+      const detail = props.detail === fallback ? null : props.detail;
+      const failure = [detail, nextRetry].filter(Boolean).join(" ");
+      if (failure) return failure;
     }
     return t(STEP_TEXT[step].detail);
   };

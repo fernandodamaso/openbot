@@ -466,7 +466,10 @@ history" in agent settings, and "New conversation", "Compact now" and "Delete hi
 settings. A member with manage access to the agent deletes its history. A member who sees a channel
 starts a new conversation or compacts it; only an owner or admin deletes the channel history, and the
 desktop hides that row from a member. A host without the capability does not show the rows. Protocol
-9 only.
+9 only. "New conversation" and "Delete history" refuse with 409 while a channel task runs, has a
+timed retry, or is queued and can start. A request that waits only for a stopped or failed subtask does
+not block them, and a subtask that is queued behind that subtask does not block them. The tasks stay,
+and "Continue" then uses the task text without the earlier messages.
 
 `channel-compact-availability-v1` adds `POST /v1/channels/context/compact-availability` with
 `{ channelId }`. The host answers `{ available }`: false when no member of the channel can compact on
@@ -514,7 +517,9 @@ sends the request only when the host advertises the capability.
 
 `side-question-v1` adds `POST /v1/side-questions/ask` with `{ agentId, question, earlier }` and answers
 `{ answer }`. Any member who can see the agent can send it. The host answers with the agent's provider
-and model, from the agent's profile and the end of its chat, with no tools. The question and the
+and model, from the agent's profile and the end of its chat, with no tools. While a turn runs in that
+chat, the prompt also has the progress notes and the tool steps of the turn (label, command and state,
+no results), so the agent can say how far it is. The question and the
 answer do not go into the chat, and the host keeps nothing, so `earlier` carries at most 20 earlier
 questions and answers of the side question. An earlier answer has at most 32,000 characters. A
 failed generation, such as a busy provider or a usage limit, answers 409 with a sentence for the
@@ -604,6 +609,22 @@ name that starts with `gpt-live-` and sends it to `thread/realtime/start`, so a 
 new capability. Without `model`, Codex uses its own default model. Each client saves the choice on
 the device (Settings → Voice → Live voice → Model). It leaves out `model` when the user chose
 Automatic or the host does not advertise the capability.
+
+`live-voice-unsent-words-v1` (protocol 10) adds an optional `unsentWords` to the answer of
+`POST /v1/live-voice/stop`: the words of the call that the agent did not get. The voice decides alone when to
+make a handoff, and it can promise work without one (#39102). The client puts the words in the message box of the
+chat or thread of the call, as unsent text, and shows a notice, as Gemini live voice does. The words also include
+lines that the voice answered, because the host cannot know if "I will log that" is an answer. They leave out a
+goodbye, the requests that the agent has, and the call lines that fit the prompt of an accepted request
+(`promptCallLines`). When a request reaches the host before
+its transcript, the host removes it from the later transcript only when the line starts with exactly
+these words. It keeps every other line complete, because a cut could change the meaning. A request that is not sent yet when the user ends the call is in the words, and does not go to
+the agent. At a stop, the host waits up to 2 seconds for the last transcript. It masks secrets as in a request.
+The host keeps the words of an ended call in memory for one hour, so a client that lost its connection asks again
+(`stopLiveCall` in `packages/contracts/src/live-voice-stop.ts`). Only the member who started the call gets them,
+and only with chat access to the agent. The client asks the server of the call, also when the user
+selected another server. At a change of server, the web client clears only the unsent texts of the server that
+the user leaves, so the words are there when the user comes back.
 
 `live-voice-languages-v1` (protocol 10) adds an optional `languages` to `POST /v1/live-voice/start`: at
 most 9 language codes, the most used language first. Without a hint, OpenAI guesses the language of
@@ -1458,6 +1479,12 @@ comes back after a reconnect. The WebRTC host peer encodes the events again with
 Compacting the context of a joined server's agent stays local only: the Team API has no route for it.
 The iPhone app advertises the capability through the shared team client, but it shows no meter.
 
+The estimate for a model with an unknown context window (`estimated`, no `autoCompactAt`, not
+`nativeManaged`) goes only to a client with the optional `context-estimate-v1` capability
+(`team-protocol/context-estimate-v1.ts`, protocol 10). A released client hides **Compact now** for a
+state with no `autoCompactAt`, so an older client gets `usage: null` for it, the unknown size that it
+got before.
+
 ### Background work
 
 `agent-background-work-v1` (protocol 10) tells a client that an agent waits for its own background
@@ -1821,6 +1848,7 @@ host advertises a capability only when its `TeamApiAdmin` member exists.
 | `live-voice-model-v1` | Choose the OpenAI model of a Codex live voice conversation at its start. Protocol 10 and later | Each member who can chat with the agent |
 | `live-voice-threads-v1` | Start Codex or Gemini live voice in a thread of an agent. Protocol 10 only | Each member who can chat with the agent |
 | `live-voice-languages-v1` | Give the languages that the user speaks at the start of Codex live voice. Protocol 10 only | Each member who can chat with the agent |
+| `live-voice-unsent-words-v1` | Read the words of a Codex live voice conversation that the agent did not get, in the answer to its stop. Protocol 10 only | Each member who can chat with the agent |
 | `voice-agent-prepare-v1` | Load an idle Codex chat for a voice conversation. Protocol 10 and later | Each member who can chat with the agent |
 | `gemini-live-voice-v1` | Read if the host has a Gemini API key; start, ask and stop Gemini 4 Live voice with an agent; the `gemini-live-voice` event goes to the member who started it. Owner or admin set or remove the key. Protocol 10 only | none: each member who can chat with the agent; the key: owner or admin |
 | `machine-resources-v1` | Read the disk, memory and CPU use of the host machine; read and set the alert levels and the owner or admin who gets the `machine-alert` event | `storage`, `hostAdmin` |
@@ -1832,6 +1860,8 @@ host advertises a capability only when its `TeamApiAdmin` member exists.
 | `openbot-credits-events-v1` | The event `openbot-credits-changed`, with no data. The host sends it when a credits image or video job of an agent or a workflow ends, so the desktop and the web client read the Credits rail balance again. No route and no balance travel. Protocol 10 only | none: an event only |
 | `provider-environment-v1` | Read and set the environment variables that each process of the host's Claude, Codex and Gemini starts with. Protocol 9 only | `hostAdmin` |
 | `provider-account-models-v1` | Read the models that each account after the first of the host's providers serves and the provider's own sign-in does not, for the model picker of that account. Protocol 9 only | `hostAdmin` |
+| `provider-account-speeds-v1` | Read the speeds that each account after the first has for the models that the provider's own sign-in also serves, for the speed menu of an agent on that account. Protocol 10 only | `hostAdmin` |
+| `channel-stopped-work-v1` | Read, in each channel and side thread summary, the agents and times of channel work that a provider exit or a restart stopped, for its notification. A person's Stop gives none. Protocol 10 only | none: the channel list and the thread list read it |
 | `model-visibility-v1` | Read every model of one provider of the host, and set which of them the model picker shows. Every member reads which models the picker folds under Older models or labels New. Protocol 9 only | `hostAdmin` |
 | `model-visibility-kept-v1` | Every member reads the models that an admin turned off and that the model list keeps because an agent uses them. A client shows each one only in a model choice that holds it. Protocol 10 only | none: the model list reads it |
 | `model-steering-v1` | Every member reads which models of a provider that reports steering for each agent (a custom ACP agent) take a message into the running turn. A model that is not listed does not steer: the client shows "Send now" for it, and the host queues the message. Protocol 9 only | `hostAdmin` |
@@ -2981,8 +3011,15 @@ the server as a joined server with `thisComputer: true`. `kind` stays `"remote"`
   start on this computer does not wait for the account service. A failed registration is tried
   again after 1 s, doubled each time up to 60 s with ±20 % jitter, or after the `Retry-After` of a
   429 (at most 1 hour, as for the account session retry). A 4xx answer other than 408 and 429 stops
-  the retries. A retry that wakes after the child process ended, after the server was published,
-  or while no account is signed in does nothing. The wait does not hold the account step lock.
+  the retries. A retry stops if the child has ended or no account is signed in. For a published
+  server, it only resumes a pending key change. The wait does not hold the account step lock.
+- **Server key.** The child signs the change with both keys. The desktop checks the server ID,
+  the saved key and both signatures. It submits the change with its owner session and the server
+  credential. Only the child holds the private keys. The registry records the pending public key,
+  the owner ID and whether the account service accepted the change. After the child saves the
+  accepted key, the desktop verifies the new identity and updates the saved key and session.
+  If a reply is lost, the desktop asks the running child to resume the same signed change.
+  On restart, the desktop resolves an unfinished change before it registers the server again.
 - **Members and invitations.** The child has no account session, so the desktop app sends the member
   and invitation calls of a registered server to the account service with its own session
   (`RemoteTeamDirectory`, `isRegisteredThisComputer`), as for a WebRTC server. Before the

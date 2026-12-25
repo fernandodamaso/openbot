@@ -1,4 +1,5 @@
 import { SPEECH_LIMITS } from "@openbot/contracts/ipc";
+import { joinDottedTokens } from "@openbot/contracts/speech-text";
 
 const FIRST_PART_MINIMUM = 40;
 const FIRST_PART_LENGTH = 80;
@@ -6,6 +7,7 @@ const PART_GROWTH = 3;
 const PART_LENGTH = 400;
 const SELECTION_PART_LENGTH = 200;
 const SYNTHESIS_SHARE = 0.8;
+const DOTTED_TOKEN = /\p{N}+(?:\.\p{N}+)+|[เ-ไ]?(?:\p{L}\p{M}*\.){2,}/gu;
 
 export class SpeechParts {
   readonly #sentences: string[];
@@ -14,7 +16,9 @@ export class SpeechParts {
 
   constructor(text: string, locale: string | undefined, speed = 1) {
     const segmenter = new Intl.Segmenter(locale, { granularity: "sentence" });
-    this.#sentences = Array.from(segmenter.segment(text), ({ segment }) => segment.trim()).filter(Boolean);
+    this.#sentences = sentencesOf(text, segmenter)
+      .map((sentence) => sentence.trim())
+      .filter(Boolean);
     this.#growth = PART_GROWTH / Math.max(1, speed);
   }
 
@@ -62,10 +66,12 @@ export class SelectionSpeechParts {
     const limit = Math.max(FIRST_PART_LENGTH, Math.min(SELECTION_PART_LENGTH, growth, budget));
     const sample = this.#remaining.slice(0, limit + FIRST_PART_MINIMUM);
     let end = 0;
-    for (const { index, segment } of this.#sentences.segment(sample)) {
-      const length = segment.trimEnd().length;
-      if (index + length > limit) break;
-      if (length) end = index + length;
+    let start = 0;
+    for (const sentence of sentencesOf(sample, this.#sentences)) {
+      const length = sentence.trimEnd().length;
+      if (start + length > limit) break;
+      if (length) end = start + length;
+      start += sentence.length;
       if (end >= FIRST_PART_MINIMUM) break;
     }
     if (!end) end = firstPiece(sample, limit, this.#graphemes).length;
@@ -82,6 +88,18 @@ export function partBudget(part: string, seconds: number, synthesisMs: number, s
   return Math.floor((playMs * SYNTHESIS_SHARE * part.length) / synthesisMs);
 }
 
+function sentencesOf(text: string, segmenter: Intl.Segmenter): string[] {
+  return joinDottedTokens(Array.from(segmenter.segment(text), ({ segment }) => segment));
+}
+
+function endOutsideDottedToken(sentence: string, limit: number): number {
+  for (const { 0: token, index } of sentence.slice(0, limit * 2).matchAll(DOTTED_TOKEN)) {
+    if (index >= limit) break;
+    if (index > 0 && index + token.length > limit) return index;
+  }
+  return limit;
+}
+
 function firstPiece(sentence: string, limit: number, graphemes?: Intl.Segmenter): string {
   const window = sentence.slice(0, limit);
   const comma = Math.max(window.lastIndexOf(", "), window.lastIndexOf("; "), window.lastIndexOf("、"));
@@ -90,10 +108,11 @@ function firstPiece(sentence: string, limit: number, graphemes?: Intl.Segmenter)
     if (/\s/u.test(sentence.charAt(limit))) return window.trimEnd();
     const space = /\s+\S*$/u.exec(window)?.index;
     if (space) return window.slice(0, space);
-    const boundary = graphemes.segment(sentence).containing(limit)?.index;
+    const boundary = graphemes.segment(sentence).containing(endOutsideDottedToken(sentence, limit))?.index;
     if (boundary) return window.slice(0, boundary);
   }
   const space = window.lastIndexOf(" ");
   if (space > limit / 2) return window.slice(0, space).trimEnd();
-  return /[\uD800-\uDBFF]$/u.test(window) ? window.slice(0, -1) : window;
+  const piece = window.slice(0, endOutsideDottedToken(sentence, limit));
+  return /[\uD800-\uDBFF]$/u.test(piece) ? piece.slice(0, -1) : piece;
 }

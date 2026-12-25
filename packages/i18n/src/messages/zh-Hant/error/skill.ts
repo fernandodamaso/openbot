@@ -30,6 +30,7 @@ export const messages = {
   "error.skill.replaceModified": "該技能有本機更改。請確認替換以繼續。",
   "error.skill.removeModified": "該技能有本機更改。請確認移除以刪除它們。",
   "error.skill.notFound": "找不到該技能。",
+  "error.skill.folderSkillToggle": "該技能不是由 OpenBot 安裝的，因此無法啟用或停用。請在 {location} 中編輯或移除。",
   "error.skill.disableModified": "該技能有本機更改。請先儲存或協調兩個供應商副本，再停用它。",
   "error.skill.disableDifferentChanges": "該技能有兩種不同的修改。請讓智慧體只保留一個版本，然後再次關閉該技能。",
   "error.skill.disableNeedsRepair": "該技能需要修復後才能停用。",
@@ -46,6 +47,8 @@ export const messages = {
   "error.skill.tooManySkills": "一個助手最多可以有 {limit} 項技能。",
   "error.skill.ownSkillExists":
     "此智慧體已有名為 {slug} 的自有技能。請讓智慧體重新命名或刪除該技能，然後再次新增此技能。",
+  "error.skill.ownCopyOlder":
+    "此智慧體自有的 {slug} 技能是此技能的舊修訂版本。請用此修訂版本替換其檔案，然後再次新增此技能。",
   "error.skill.managedSlug": "OpenBot 會為每個智慧體提供自帶的 {slug} 技能。請為此技能換一個名稱。",
   "error.skill.templateMarkdownTooLarge": "{name}：SKILL.md 超過 64 KB。發布之前請縮短它。",
   "error.skill.localNoRevisions": "本機技能沒有已發布的修訂。",

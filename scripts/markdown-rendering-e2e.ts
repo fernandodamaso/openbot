@@ -305,6 +305,53 @@ function checkMessageCopy() {
   );
 }
 
+async function checkCellLineBreaks(page: Page) {
+  const header = "| Item | Notes<br>and more |\n| --- | --- |";
+  const rows = {
+    "| A | **First**<br>**Second** |": "First\nSecond",
+    "| B | One<br/>Two<BR />Three |": "One\nTwo\nThree",
+    "| C | **Before<br>After** |": "Before\nAfter",
+    "| D | `One<br>Two` |": "One<br>Two",
+    "| E | <br> |": "<br>",
+    '| F | One<br class="x">Two<b>Three</b> |': 'One<br class="x">Two<b>Three</b>',
+    "| G | <code>One<br>Two</code> |": "<code>One<br>Two</code>",
+  };
+  const table = [header, ...Object.keys(rows)].join("\n");
+  const cells = page.locator(".message-markdown, .message-content-blocks").locator("tbody td:last-child");
+  const expected = Object.values(rows);
+  for (const streaming of [true, false]) {
+    await reply(page, "Next reply");
+    await page.locator(".message-markdown").getByText("Next reply").waitFor();
+    await reply(page, table, streaming);
+    await cells.nth(expected.length - 1).waitFor();
+    assert.deepEqual(await cells.allInnerTexts(), expected);
+  }
+  assert.equal(await page.getByRole("columnheader", { name: "Notes" }).innerText(), "Notes\nand more");
+  assert.equal(
+    await cells
+      .first()
+      .getByText("Second", { exact: true })
+      .evaluate((node) => node.tagName),
+    "STRONG",
+  );
+  await checkCopy(page.getByRole("button", { name: "Copy as Markdown" }), table);
+  await page.getByRole("button", { name: "Copy as CSV" }).click();
+  assert.ok((await page.evaluate(() => navigator.clipboard.readText())).includes('A,"First\nSecond"'));
+  await page.screenshot({ path: resolve(OUT, "cell-line-breaks.png") });
+
+  await reply(page, `- Item\n\n${table.replace(/^/gmu, "  ")}\n\nUse <br> here.`);
+  await page.getByText("Use <br> here.").waitFor();
+  assert.deepEqual(await cells.allInnerTexts(), expected);
+
+  await updateStoryArgs(page, REVIEW, {
+    message: { id: "markdown-review", author: "user", time: "10:00", body: table, streaming: false, attachments: [] },
+  });
+  await cells.first().getByText("<br>").waitFor();
+  report.checks.push(
+    "A line break tag in a table cell of an agent reply starts a new line. All other tags stay visible.",
+  );
+}
+
 async function checkLongStreams(page: Page) {
   const wrapper = '<div dir="rtl">';
   const prose = ["First **bold** text.", "Second `code` text.", "Third text.", "Fourth text."].join("\n\n");
@@ -559,6 +606,7 @@ try {
   await checkStreaming(page);
   await checkTableBoundaries(page);
   await checkWrapperTags(page);
+  await checkCellLineBreaks(page);
   await checkLongStreams(page);
   await checkNestedMarkdown(page);
   await checkLongReply(page);

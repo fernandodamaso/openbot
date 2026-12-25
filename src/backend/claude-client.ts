@@ -45,6 +45,7 @@ import { type DynamicRecord, isDynamicRecord, isNumber, isOneOf, isString } from
 import { sourceText } from "@openbot/i18n/source";
 import { createOpenBotLogger, redactText } from "@openbot/logging";
 import { classifyFailure } from "@openbot/telemetry";
+import { USER_ERROR_MESSAGE_LIMIT } from "@openbot/user-errors";
 import { Deferred, Effect, Exit, Fiber, Option, Schema, Scope, Semaphore } from "effect";
 import { z } from "zod";
 import { advertisedZodShape } from "./agent/advertised-json-schema";
@@ -310,6 +311,10 @@ const claudeFlagSettings = Effect.fn("claudeFlagSettings")(function* (
       .filter(isString)
       .at(-1) ?? processEnvironment[name];
   const firstPartyApi = CLAUDE_OTHER_API_VARIABLES.every((name) => !environmentValue(name));
+  const customApiHost = customClaudeApiHost(environmentValue("ANTHROPIC_BASE_URL"));
+  const sharedApiHost = customClaudeApiHost(
+    projectSettings.map(settingsBaseUrl).filter(isString).at(-1) ?? processEnvironment.ANTHROPIC_BASE_URL,
+  );
   const ownSkills = new Set([
     ...(sources.includes("user") ? yield* skillFolderNames(join(configDirectory, "skills")) : []),
     ...(sources.includes("project") ? yield* skillFolderNames(join(cwd, ".claude", "skills")) : []),
@@ -340,10 +345,17 @@ const claudeFlagSettings = Effect.fn("claudeFlagSettings")(function* (
   return {
     settings,
     firstPartyApi,
-    customApiHost: customClaudeApiHost(environmentValue("ANTHROPIC_BASE_URL")),
+    customApiHost,
+    accountSetsApiHost: customApiHost !== sharedApiHost,
     showsReasoning: ownSettings.some((file) => file.showThinkingSummaries === true),
   };
 });
+
+function settingsBaseUrl(settings: DynamicRecord): string | undefined {
+  return isDynamicRecord(settings.env) && isString(settings.env.ANTHROPIC_BASE_URL)
+    ? settings.env.ANTHROPIC_BASE_URL
+    : undefined;
+}
 
 function customClaudeApiHost(baseUrl: string | undefined): string | null {
   const host = URL.parse(baseUrl?.trim() ?? "")?.hostname;
@@ -360,6 +372,8 @@ const CLAUDE_EXCLUDE_PATTERN_CHARACTERS = /[*?[\]{}()!]/g;
 function claudeWorkspaceInstructionExcludes(cwd: string, fileNames: readonly string[]): string[] {
   return fileNames.map((fileName) => join(cwd, fileName).replace(CLAUDE_EXCLUDE_PATTERN_CHARACTERS, "?"));
 }
+
+const CLAUDE_EFFORT_VARIABLE = "CLAUDE_CODE_EFFORT_LEVEL";
 
 const CLAUDE_OTHER_API_VARIABLES = [
   "ANTHROPIC_BASE_URL",
@@ -505,6 +519,8 @@ interface ActiveTurn {
   retrying: boolean;
   retryStartedAt: number;
   retryAttempts: number;
+  scheduledRoutine: boolean;
+  connectionRetry: { since: number; latest: number } | null;
   sandboxBlockedWarned: boolean;
   sandboxConnectionWarned: boolean;
   unprompted: boolean;
@@ -514,7 +530,7 @@ interface ActiveTurn {
   hostToolCalls: Set<AbortController>;
   promptStarted: boolean;
   lastActivityAt: number;
-  stalled: boolean;
+  stalled: "silent" | "connection" | null;
   hostCallsStoppedAt: number | null;
   hostRequests: number;
   personRequests: number;
@@ -562,6 +578,7 @@ interface ThreadRuntime {
   customApiHost: string | null;
   showsReasoning: boolean;
   apiKey: string | undefined;
+  accountSetsApiHost: boolean;
   usageCounterId: string;
   usageCost: number;
   resumedUsage: boolean;
@@ -697,6 +714,8 @@ const CLAUDE_CACHE_TTL_MS = { short: 5 * 60_000, long: 60 * 60_000 } as const;
 
 const CLAUDE_TURN_STALL_MS = 15 * 60_000;
 
+const CLAUDE_ROUTINE_CONNECTION_RETRY_MS = 10 * 60_000;
+
 const CLAUDE_TOOL_STALL_MS = 60 * 60_000;
 
 const CLAUDE_STALL_CHECK_MS = 60_000;
@@ -807,6 +826,7 @@ const BACKGROUND_STOP_CAUSES = {
   toolsChanged:
     "OpenBot closed your Claude Code process while this chat was idle, because the MCP servers or tools that you can use changed. A tool that this work used is possibly not available now: do not try to get around that.",
   clientStopped: "OpenBot stopped or restarted Claude Code while this chat was idle.",
+  connectionLost: "OpenBot closed your Claude Code process, because it lost its connection to Claude.",
 } as const;
 
 type BackgroundStopCause = keyof typeof BACKGROUND_STOP_CAUSES;
@@ -1150,7 +1170,11 @@ function claudeSignInSettings(parsed: DynamicRecord): Settings {
   const forceLoginMethod = parsed.forceLoginMethod;
   const forceLoginOrgUUID = parsed.forceLoginOrgUUID;
   const env = isDynamicRecord(parsed.env)
-    ? Object.fromEntries(Object.entries(parsed.env).filter((entry): entry is [string, string] => isString(entry[1])))
+    ? Object.fromEntries(
+        Object.entries(parsed.env).filter(
+          (entry): entry is [string, string] => isString(entry[1]) && entry[0] !== CLAUDE_EFFORT_VARIABLE,
+        ),
+      )
     : {};
   const settings: Settings = {
     ...(apiKeyHelper ? { apiKeyHelper } : {}),
@@ -1702,10 +1726,17 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
         yield* this.#completeTurn(
           runtime,
           "failed",
-          sourceText("error.agent.turnStalled", { provider: agentProviderName("claude") }),
+          sourceText(
+            turn.stalled === "connection" ? "error.provider.serviceUnreachableTryAgain" : "error.agent.turnStalled",
+            {
+              provider: agentProviderName("claude"),
+            },
+          ),
           true,
         );
       else yield* this.#completeTurn(runtime, "interrupted", null, true);
+      const lost = turn.stalled === "connection" ? lostBackgroundWork(runtime) : null;
+      if (lost) rememberBackgroundStop(runtime.id, "connectionLost", lost.tasks);
     }
     this.#requeueUnreadSteers(runtime, turn?.stopRequested === true);
   });
@@ -1745,17 +1776,31 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
       yield* Effect.sleep(CLAUDE_STALL_CHECK_MS);
       const turn = runtime.activeTurn;
       if (!turn) continue;
-      const asleep = Date.now() - before - CLAUDE_STALL_CHECK_MS;
-      if (asleep > CLAUDE_STALL_CHECK_MS) turn.lastActivityAt = Math.min(Date.now(), turn.lastActivityAt + asleep);
+      const now = Date.now();
+      const asleep = now - before - CLAUDE_STALL_CHECK_MS;
+      if (asleep > CLAUDE_STALL_CHECK_MS) {
+        turn.lastActivityAt = Math.min(now, turn.lastActivityAt + asleep);
+        if (turn.connectionRetry)
+          turn.connectionRetry = {
+            since: Math.min(now, turn.connectionRetry.since + asleep),
+            latest: Math.min(now, turn.connectionRetry.latest + asleep),
+          };
+      }
       if (turn.personRequests > 0 || this.#waitsForPerson(runtime.id, turn.id)) {
-        turn.lastActivityAt = Date.now();
+        turn.lastActivityAt = now;
+        if (turn.connectionRetry) turn.connectionRetry = { since: now, latest: now };
         continue;
       }
-      const silentFor = Date.now() - turn.lastActivityAt;
-      const limit = turn.toolCalls.size > 0 || runtime.compacting ? CLAUDE_TOOL_STALL_MS : CLAUDE_TURN_STALL_MS;
+      const silentFor = now - turn.lastActivityAt;
+      const toolOrCompaction = turn.toolCalls.size > 0 || runtime.compacting;
+      const limit = toolOrCompaction ? CLAUDE_TOOL_STALL_MS : CLAUDE_TURN_STALL_MS;
+      const retryLimit =
+        toolOrCompaction || turn.hostToolCalls.size > 0 ? CLAUDE_TOOL_STALL_MS : CLAUDE_ROUTINE_CONNECTION_RETRY_MS;
+      const unreachable =
+        turn.connectionRetry !== null && turn.connectionRetry.latest - turn.connectionRetry.since >= retryLimit;
       if (turn.stopRequested || this.#threads.get(runtime.id) !== runtime) continue;
       if (turn.hostCallsStoppedAt === null) {
-        if (silentFor < limit) continue;
+        if (silentFor < limit && !unreachable) continue;
         if (turn.hostToolCalls.size > 0) {
           queryLogger.warn("Stopped OpenBot tool calls that sent nothing past the stall limit.", {
             threadId: runtime.id,
@@ -1768,14 +1813,23 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
           continue;
         }
       } else if (Date.now() - turn.hostCallsStoppedAt < CLAUDE_STOPPED_HOST_CALL_GRACE_MS) continue;
-      queryLogger.warn("Closed a Claude query that sent nothing past the stall limit.", {
+      turn.stalled = unreachable ? "connection" : "silent";
+      queryLogger.warn("Stopped a stalled Claude turn.", {
+        reason: turn.stalled,
         threadId: runtime.id,
         silentForMinutes: Math.floor(silentFor / 60_000),
         openToolCalls: turn.toolCalls.size,
         openHostRequests: turn.hostRequests,
         stoppedHostCalls: turn.hostCallsStoppedAt !== null,
       });
-      turn.stalled = true;
+      if (unreachable && runtime.unreadSteers.size === 0) {
+        yield* this.#closeIfStopIgnored(runtime, turn);
+        yield* providerCall(() => runtime.query.interrupt()).pipe(
+          Effect.timeoutOption(CLAUDE_STOP_CONFIRM_MS),
+          Effect.ignore,
+        );
+        continue;
+      }
       for (const hostToolCall of turn.hostToolCalls) hostToolCall.abort();
       turn.hostToolCalls.clear();
       yield* (runtime.config.persistSession ? this.#threads.releaseNow(runtime) : this.#threads.close(runtime)).pipe(
@@ -2202,6 +2256,7 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
     this.#cliApiKey = status.loggedIn === true && !this.#onApiKey && (yield* this.#billsOwnApiKey(status));
     this.#tokenVariable = yield* this.#readTokenVariable(status);
     if (status.loggedIn !== true) return { account: null, requiresOpenaiAuth: false };
+    const apiHost = yield* this.#accountApiHost();
     return {
       account: {
         type: this.#onApiKey
@@ -2212,9 +2267,22 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
         email: isString(status.email) ? status.email : null,
         planType: isString(status.subscriptionType) ? status.subscriptionType : null,
         organization: isString(status.orgId) ? status.orgId : null,
+        ...(apiHost ? { apiHost } : {}),
       },
       requiresOpenaiAuth: false,
     };
+  });
+
+  readonly #accountApiHost = Effect.fn("ClaudeAgentClient.accountApiHost")(function* (this: ClaudeAgentClient) {
+    const openBotEnvironment = this.#environment(false);
+    const environment = { ...claudeEnvironment(this.#cli), ...openBotEnvironment };
+    const settings = yield* readClaudeSettingsFile(join(this.#configDirectory(), "settings.json"));
+    const openBotReplacesSettings = !this.#userSetup() && Boolean(openBotEnvironment.ANTHROPIC_BASE_URL);
+    return customClaudeApiHost(
+      openBotReplacesSettings
+        ? environment.ANTHROPIC_BASE_URL
+        : (settingsBaseUrl(settings) ?? environment.ANTHROPIC_BASE_URL),
+    );
   });
 
   readonly #billsOwnApiKey = Effect.fn("ClaudeAgentClient.billsOwnApiKey")(function* (
@@ -2666,6 +2734,7 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
       settings: openBotSettings,
       firstPartyApi,
       customApiHost,
+      accountSetsApiHost,
       showsReasoning,
     } = config.profileGeneration
       ? {
@@ -2676,6 +2745,7 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
           customApiHost: customClaudeApiHost(
             signInSettings.env?.ANTHROPIC_BASE_URL ?? cliEnvironment.ANTHROPIC_BASE_URL,
           ),
+          accountSetsApiHost: false,
           showsReasoning: false,
         }
       : yield* claudeFlagSettings(
@@ -2822,6 +2892,7 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
       customApiHost,
       showsReasoning,
       apiKey: openBotEnvironment.ANTHROPIC_API_KEY,
+      accountSetsApiHost,
       usageCounterId: `claude-session:${threadId}`,
       usageCost: 0,
       resumedUsage: resume,
@@ -3245,6 +3316,7 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
     if (runtime.activeTurn) return yield* providerFailure(this.#turnActiveError(runtime.activeTurn));
     if (this.#threads.get(threadId) !== runtime) return yield* this.#stoppedBeforeStart();
     const turn = this.#beginTurn(runtime, turnId, false);
+    turn.scheduledRoutine = isRecord(params) && params.scheduledRoutine === true;
     this.#warnSkillsLeftOut(runtime, turn.id);
     const dropsNotes = command ? isCompactCommand(text) : text.startsWith("/");
     const lost = dropsNotes ? undefined : this.#lostWork.get(threadId);
@@ -3693,6 +3765,8 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
       retrying: false,
       retryStartedAt: 0,
       retryAttempts: 0,
+      scheduledRoutine: false,
+      connectionRetry: null,
       sandboxBlockedWarned: false,
       sandboxConnectionWarned: false,
       unprompted,
@@ -3702,7 +3776,7 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
       hostToolCalls: new Set<AbortController>(),
       promptStarted: false,
       lastActivityAt: Date.now(),
-      stalled: false,
+      stalled: null,
       hostCallsStoppedAt: null,
       hostRequests: 0,
       personRequests: 0,
@@ -4048,6 +4122,8 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
       return;
     }
     runtime.lastOutputAt = Date.now();
+    const apiRetry = message.type === "system" && message.subtype === "api_retry";
+    const unreachable = apiRetry && message.error_status === null && !message.no_response;
     if (runtime.activeTurn && !isToolHeartbeat(message)) {
       runtime.activeTurn.lastActivityAt = runtime.lastOutputAt;
       runtime.activeTurn.hostCallsStoppedAt = null;
@@ -4105,11 +4181,13 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
         runtime.activeTurn.refusedPrompt = message.refused_user_message_uuid;
       return;
     }
-    if (message.type === "system" && message.subtype === "api_retry") {
+    if (apiRetry) {
       const turn = runtime.activeTurn;
       if (!turn || typeof message.attempt !== "number" || typeof message.max_retries !== "number") return;
       const now = Date.now();
       if (!turn.retrying) turn.retryStartedAt = now;
+      turn.connectionRetry =
+        turn.scheduledRoutine && unreachable ? { since: turn.connectionRetry?.since ?? now, latest: now } : null;
       turn.retrying = true;
       turn.retryAttempts = message.attempt;
       const wait: TurnRetryWait = {
@@ -4122,16 +4200,11 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
       this.#emitTurnProgress(
         runtime,
         turn,
-        sourceText(
-          message.error_status === null && !message.no_response
-            ? "status.provider.retryUnreachable"
-            : "status.provider.retryServerError",
-          {
-            provider: "Claude",
-            attempt: message.attempt,
-            maxAttempts: message.max_retries,
-          },
-        ),
+        sourceText(unreachable ? "status.provider.retryUnreachable" : "status.provider.retryServerError", {
+          provider: "Claude",
+          attempt: message.attempt,
+          maxAttempts: message.max_retries,
+        }),
         isTurnRetryWait(wait) ? wait : undefined,
       );
       return;
@@ -4142,6 +4215,7 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
       runtime.activeTurn?.retrying
     ) {
       runtime.activeTurn.retrying = false;
+      runtime.activeTurn.connectionRetry = null;
       this.#emitTurnProgress(
         runtime,
         runtime.activeTurn,
@@ -4627,12 +4701,18 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
     }
     const endedOnAdvisor = !interrupted && endedOnAdvisorResult(message);
     if (endedOnAdvisor) queryLogger.info("Claude ended a turn on an advisor result.", { threadId: runtime.id });
-    const status = interrupted ? "interrupted" : completed || endedOnAdvisor ? "completed" : "failed";
-    yield* this.#completeTurn(
-      runtime,
-      status,
-      endedOnAdvisor ? null : errors.length > 0 ? errors.join("\n") : apiError ? fallback : null,
-    );
+    if (interrupted && turn?.stalled === "connection" && !turn.stopRequested)
+      yield* this.#completeTurn(
+        runtime,
+        "failed",
+        sourceText("error.provider.serviceUnreachableTryAgain", { provider: agentProviderName("claude") }),
+      );
+    else
+      yield* this.#completeTurn(
+        runtime,
+        interrupted ? "interrupted" : completed || endedOnAdvisor ? "completed" : "failed",
+        endedOnAdvisor ? null : errors.length > 0 ? errors.join("\n") : apiError ? fallback : null,
+      );
     const contextRequest = ++runtime.contextRequest;
     if (runtime.query.getContextUsage)
       yield* Effect.forkIn(
@@ -5065,20 +5145,20 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
       const signInFailed = !blocked && (turn.authenticationFailed || CLAUDE_NOT_LOGGED_IN.test(String(error)));
       const billing = turn.billingFailed || (turn.balanceSpent && isBalanceDiagnostic(String(error)));
       const apiKey = this.#usesApiKey();
-      const turnMessage =
+      const endpointBilling =
         runtime.customApiHost && (billing || CLAUDE_PAYMENT_REQUIRED.test(String(error)))
-          ? sourceText("error.provider.claudeCustomEndpointBilling", {
-              host: runtime.customApiHost,
-              detail: String(error),
-            })
-          : claudeTurnError(
-              error,
-              apiKey,
-              !apiKey && runtime.firstPartyApi && this.#onClaudeAccount(),
-              Boolean(this.#environment(this.#onApiKey).ANTHROPIC_API_KEY),
-              turn.authenticationFailed && !turn.accessDenied,
-              billing,
-            );
+          ? customEndpointBillingText(runtime.customApiHost, runtime.accountSetsApiHost, String(error))
+          : null;
+      const turnMessage =
+        endpointBilling?.full ??
+        claudeTurnError(
+          error,
+          apiKey,
+          !apiKey && runtime.firstPartyApi && this.#onClaudeAccount(),
+          Boolean(this.#environment(this.#onApiKey).ANTHROPIC_API_KEY),
+          turn.authenticationFailed && !turn.accessDenied,
+          billing,
+        );
       const configDirectory = this.#configDirectory();
       const folderProblem =
         signInFailed &&
@@ -5112,6 +5192,7 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
           threadId: runtime.id,
           turnId: turn.id,
           message,
+          ...(endpointBilling && message === endpointBilling.full ? { shownMessage: endpointBilling.shown } : {}),
           ...(blocked
             ? { causeCode: "provider_unavailable" }
             : signInFailed
@@ -5121,7 +5202,7 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
                 : turn.modelNotFound
                   ? { causeCode: "model_not_found" }
                   : turn.stalled
-                    ? { causeCode: "stalled" }
+                    ? { causeCode: turn.stalled === "connection" ? "network" : "stalled" }
                     : crashed
                       ? { causeCode: "provider_exited" }
                       : turn.refusedPrompt
@@ -5130,6 +5211,7 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
           ...(credentialRefusal ? { credentialRefusal } : {}),
           ...(credentialReplaced ? { credentialReplaced } : {}),
           ...(turn.refusedPrompt ? { contentBlocked: true } : {}),
+          ...(turn.stalled === "connection" ? { stoppedBy: "openbot" } : {}),
           ...(turn.retrying && turn.retryAttempts > 0 ? { retryAttempts: turn.retryAttempts } : {}),
         },
       });
@@ -5805,6 +5887,33 @@ function claudeTurnError(
   if (!apiKey && (CLAUDE_NOT_LOGGED_IN.test(text) || (claudeAccount && signInRefused)))
     return sourceText("error.provider.signInExpired", { provider: agentProviderName("claude") });
   return CLAUDE_SANDBOX_UNAVAILABLE.test(text) ? sourceText("error.agent.claudeNoSandbox") : text;
+}
+
+function customEndpointBillingText(
+  host: string,
+  accountSetsHost: boolean,
+  detail: string,
+): { full: string; shown: string } {
+  const text = (shownDetail: string) =>
+    sourceText(
+      accountSetsHost
+        ? "error.provider.claudeCustomEndpointAccountBilling"
+        : "error.provider.claudeCustomEndpointBilling",
+      { host, detail: shownDetail },
+    );
+  const detailLimit = USER_ERROR_MESSAGE_LIMIT - text("").length;
+  return {
+    full: text(detail),
+    shown:
+      detailLimit > 0
+        ? text(wholeWordsWithin(detail, detailLimit))
+        : wholeWordsWithin(detail, USER_ERROR_MESSAGE_LIMIT),
+  };
+}
+
+function wholeWordsWithin(text: string, limit: number): string {
+  if (text.length <= limit) return text;
+  return `${text.slice(0, Math.max(limit, 0)).replace(/\s*\S*$/u, "")}…`;
 }
 
 function claudeFolderMessage(problem: ClaudeConfigFolderProblem, directory: string): string {

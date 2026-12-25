@@ -28,6 +28,7 @@ import { turnStartedAt } from "./delivery-turn-start";
 import type { DeliveryContext } from "./mailbox-store";
 import { isQuietLine } from "./messaging/messaging-prompt";
 import type { ThreadItem } from "./protocol";
+import { shortMessageId, withShortItemId } from "./short-message-id";
 
 const REALTIME_DELEGATION = "<realtime_delegation>";
 
@@ -48,7 +49,7 @@ export function messagesFromThreadItems(
 ): ConversationMessage[] {
   const baseTime = turn.baseTime ?? threadTurnBaseTime(turn, items, findDelivery);
   const messages: ConversationMessage[] = [];
-  for (const [pageIndex, item] of items.entries()) {
+  for (const [pageIndex, item] of items.map(withShortItemId).entries()) {
     const itemIndex = itemOffset + pageIndex;
     const createdAt = new Date(baseTime + itemIndex).toISOString();
     if (item.type === "userMessage" && isString(item.id)) {
@@ -76,7 +77,7 @@ export function messagesFromThreadItems(
               found
                 ? promptMessage(found, row)
                 : teammateMessage(agentId, teammate, {
-                    id: index === 0 ? item.id : `${item.id}:${teammate.messageId}`,
+                    id: index === 0 ? item.id : shortMessageId(`${items[pageIndex]?.id}:${teammate.messageId}`),
                     turnId: turn.id,
                     createdAt,
                   }),
@@ -488,9 +489,50 @@ export function isClaudeReasoning(message: ConversationMessage): boolean {
 }
 
 export const LOST_BACKGROUND_WORK_TAG = "openbot_lost_background_work";
+const CLAUDE_TASK_HEADER = "[SYSTEM NOTIFICATION - NOT USER INPUT]";
+const CLAUDE_TASK_FRAME =
+  /^This is an automated background-task event, NOT a message from the user\.[^\r\n]*\r?\nDo NOT interpret [^\r\n]+\r?\n(?:No human input|The notification brings no human input)[^\r\n]*\r?\n/;
+const CLAUDE_TASK_END = "</task-notification>";
+const CLAUDE_TASK_TRAILER = /^(?:Read the output file to retrieve the result|Full transcript available at): [^\r\n<]+/;
+
+export function isClaudeLostBackgroundWork(text: string): boolean {
+  return text.startsWith(`<${LOST_BACKGROUND_WORK_TAG}>`);
+}
 
 export function isClaudeTaskNotification(text: string): boolean {
-  return text.startsWith("<task-notification>") || text.startsWith(`<${LOST_BACKGROUND_WORK_TAG}>`);
+  if (isClaudeLostBackgroundWork(text)) return true;
+  let notice = text.trim();
+  let inReminder = false;
+  while (notice) {
+    if (!inReminder && notice.startsWith("<system-reminder>")) {
+      inReminder = true;
+      notice = notice.slice("<system-reminder>".length).trimStart();
+    }
+    if (notice.startsWith(CLAUDE_TASK_HEADER)) {
+      notice = notice.slice(CLAUDE_TASK_HEADER.length).trimStart().replace(CLAUDE_TASK_FRAME, "").trimStart();
+    }
+    if (!notice.startsWith("<task-notification>")) return false;
+    let end = notice.indexOf(CLAUDE_TASK_END);
+    if (end < 0) return false;
+    const body = notice.slice(0, end);
+    if (body.includes("<result>") && !body.includes("</result>")) {
+      const resultEnd = notice.indexOf("</result>", end);
+      if (resultEnd < 0) return false;
+      end = notice.indexOf(CLAUDE_TASK_END, resultEnd);
+      if (end < 0) return false;
+    }
+    notice = notice
+      .slice(end + CLAUDE_TASK_END.length)
+      .trimStart()
+      .replace(CLAUDE_TASK_TRAILER, "")
+      .trimStart();
+    if (inReminder && notice.startsWith("</system-reminder>")) {
+      inReminder = false;
+      notice = notice.slice("</system-reminder>".length).trimStart();
+    }
+    if (!notice) return !inReminder;
+  }
+  return false;
 }
 
 export function isClaudeCompactionSummary(text: string): boolean {

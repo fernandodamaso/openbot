@@ -313,6 +313,7 @@ export const messages = defineMessages("mobile.chat", {
     "This server does not support GPT live voice. Update OpenBot on the computer that runs it.",
   "mobile.chat.liveVoice.gptFailed": "GPT live voice could not start. Unmute to try again.",
   "mobile.chat.liveVoice.gptEnded": "GPT live voice stopped. Unmute to start it again.",
+  "mobile.chat.liveVoice.wordsKept": "The agent did not get your last words. They are in the message box of its chat.",
   "mobile.chat.liveVoice.gptFailedTitle": "GPT live voice could not start",
   "mobile.chat.liveVoice.gptEndedTitle": "GPT live voice stopped",
   "mobile.chat.liveVoice.gptMicrophoneOff":

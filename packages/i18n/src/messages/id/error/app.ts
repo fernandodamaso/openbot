@@ -13,4 +13,6 @@ export const messages = {
   "error.app.finishLocalTest": "Selesaikan uji lokal sebelum beralih layar.",
   "error.app.windowBlockedBySecuritySoftware":
     "Perangkat lunak keamanan di komputer ini mungkin memblokir jendela OpenBot. Di perangkat lunak keamanan Anda, misalnya Kaspersky, tambahkan OpenBot.exe sebagai aplikasi tepercaya. Lalu mulai ulang OpenBot.",
+  "error.app.fileWindowUnavailable":
+    "OpenBot tidak dapat membuka jendela file karena desktop Linux ini tidak dapat memuat gambarnya. Instal atau perbaiki bubblewrap, dan instal portal desktop dengan pemilih file, misalnya xdg-desktop-portal-gtk. Lalu mulai ulang OpenBot.",
 } as const satisfies PartialTranslation<typeof source>;

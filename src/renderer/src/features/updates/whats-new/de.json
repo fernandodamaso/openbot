@@ -1,5 +1,41 @@
 [
   {
+    "version": "0.96.4",
+    "date": "2026-12-25",
+    "notices": [
+      "Aktualisiere deinen verbundenen Server auf 0.96.4, um die neuen Serverfunktionen und Korrekturen zu nutzen.",
+      "In einer WhatsApp-Gruppe mit der Einstellung „Jede Nachricht“ starten jetzt auch deine eigenen Nachrichten deine Agenten und verbrauchen Agent-Durchläufe."
+    ],
+    "groups": [
+      {
+        "type": "added",
+        "items": [
+          "Wähle für einen Thread ein Modell und einen Denkaufwand. Öffne das Modellmenü im Thread. „Wie der Agent“ wechselt zurück zum Modell des Agenten.",
+          "Erhalte eine Benachrichtigung, wenn die Arbeit in einem Kanal stoppt, bevor sie fertig ist. Öffne den Kanal und wähle „Weiter“ oder gib die Aufgabe an einen anderen Agenten.",
+          "Genehmige mit einem Klick alle CRM-Vorschläge, die du siehst. Wähle „Alle genehmigen“ im Bereich Vorschläge."
+        ]
+      },
+      {
+        "type": "changed",
+        "items": [
+          "Deine Nachrichten in einem Chat verwenden jetzt deine eigene Chatfarbe. Um die Farbe des Agenten zurückzubekommen, stelle „Chatfarbe“ auf „Keine“.",
+          "Das Nachrichtenfeld eines Agenten hat wieder eine einzige +-Schaltfläche. „Dateien anhängen“ ist der erste Eintrag in seinem Menü."
+        ]
+      },
+      {
+        "type": "fixed",
+        "items": [
+          "OpenBot auf dem Mac stürzt nicht mehr ab, wenn „Ausgewählten Text vorlesen“ Text in OpenBot selbst vorliest.",
+          "OpenBot unter Linux wird nicht mehr beendet, wenn der Desktop das Dateifenster nicht öffnen kann. Jetzt zeigt es dir, was du installieren musst.",
+          "Routinen laufen wieder, wenn „Jetzt neu starten“ feststellt, dass die Update-Datei fehlt. Vorher blieben sie gestoppt, bis du OpenBot neu gestartet hast.",
+          "Eine Routine hält nicht mehr mitten in ihrem Plan an und zeigt sich dann als erfolgreich. Der Agent setzt jetzt die offenen Schritte fort.",
+          "Ein Mac mit eingeschalteter Option „Computer wach halten“ bleibt wach, während OpenBot zum Installieren eines Updates neu startet.",
+          "Du kannst dieselbe Seite des Browsers eines Agenten auf zwei Geräten gleichzeitig öffnen."
+        ]
+      }
+    ]
+  },
+  {
     "version": "0.96.3",
     "date": "2026-12-24",
     "notices": [
@@ -328,7 +364,7 @@
     "version": "0.91.0",
     "date": "2026-12-16",
     "notices": [
-      "Aktualisiere deinen verbundenen Server auf 0.91.0, um die neuen Serverfunktionen zu nutzen.",
+      "Aktualisiere deinen verbundenen Server auf 0.91.1 oder neuer, um die neuen Serverfunktionen zu nutzen.",
       "Wenn du schon einen privaten SSH-Schlüssel im Vault gespeichert hast, füge ihn erneut ein."
     ],
     "groups": [

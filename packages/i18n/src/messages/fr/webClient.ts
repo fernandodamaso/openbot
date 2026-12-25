@@ -42,6 +42,11 @@ export const messages = {
   "webClient.otherTab.title": "{name} est ouvert dans un autre onglet",
   "webClient.otherTab.description": "OpenBot ne peut utiliser un serveur que dans un onglet à la fois.",
   "webClient.otherTab.useHere": "Utiliser ici",
+  "webClient.identityChanged.title": "{name} a une nouvelle identité",
+  "webClient.identityChanged.description":
+    "Ce navigateur connaît une autre identité pour {name}. C’est normal quand le propriétaire configure à nouveau le serveur. Demandez au propriétaire avant de faire confiance à la nouvelle identité.",
+  "webClient.identityChanged.code": "Code de la nouvelle identité : {code}",
+  "webClient.identityChanged.trust": "Faire confiance",
   "webClient.agent.modelsFailed": "Impossible de charger les modèles du serveur.",
   "webClient.agent.refreshFailed":
     "L’agent a été créé, mais l’espace de travail n’a pas pu être actualisé. Rechargez avant de réessayer.",
@@ -53,6 +58,8 @@ export const messages = {
     "La reconnaissance vocale n’est pas configurée sur ce serveur. Son propriétaire ou un administrateur peut choisir un modèle dans Réglages du serveur → Agents → Reconnaissance vocale.",
   "webClient.voice.notUnderstood":
     "OpenBot n’a pas compris cet enregistrement. Parlez à nouveau. Si cela se reproduit, le propriétaire ou un administrateur de ce serveur peut choisir un autre modèle dans Réglages du serveur → Agents → Reconnaissance vocale.",
+  "webClient.voice.liveTimedOut":
+    "La voix en direct Codex n’a pas démarré à temps. Vérifiez la connexion internet et réessayez.",
   "webClient.settings.preferences.title": "Préférences",
   "webClient.settings.preferences.description": "Choisissez la langue et les sons d’OpenBot dans ce navigateur.",
   "webClient.error.checkConversation": "Vérifiez la conversation avant d’envoyer à nouveau.",

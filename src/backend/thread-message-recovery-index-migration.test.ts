@@ -9,18 +9,18 @@ import {
   openHarnessDatabase,
   query,
   readTableRows,
-  releasedDatabaseCases,
+  schemaVersionsThatChange,
   seedEveryTable,
 } from "./migration-harness";
 import { LATEST_SCHEMA_VERSION, migrateOpenBotDatabase, NewerDatabaseError } from "./openbot-database-schema";
 
 const VERSION = 89;
 const INDEX = "thread_messages_recovery";
-const SOURCES = new Set([VERSION - 1]);
-for (const released of releasedDatabaseCases()) {
-  const version = released.migrations.at(-1);
-  if (version && version >= 8 && version < VERSION) SOURCES.add(version);
-}
+const SOURCES = schemaVersionsThatChange({
+  tables: ["projection_thread_messages", "projection_threads"],
+  from: 8,
+  through: 88,
+});
 
 const CANDIDATE = `(
   status = 'streaming'
@@ -116,7 +116,7 @@ function expectUpgraded(db: DatabaseSync, before: ReturnType<typeof readTableRow
 }
 
 describe("thread message recovery index migration", () => {
-  it.each([...SOURCES])("keeps all data from schema %i and finds the same unfinished messages", (version) => {
+  it.each(SOURCES)("keeps all data from schema %i and finds the same unfinished messages", (version) => {
     const db = open(version);
     const before = readTableRows(db);
     expect(ids(db, BEFORE_SQL)).toEqual(UNFINISHED_IDS);

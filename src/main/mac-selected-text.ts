@@ -35,6 +35,7 @@ function macSelectionReader() {
   const parameterized = ax.func(
     "int32_t AXUIElementCopyParameterizedAttributeValue(void *, void *, void *, _Out_ void **)",
   );
+  const elementPid = ax.func("int32_t AXUIElementGetPid(void *, _Out_ int *)");
   const setMessagingTimeout = ax.func("int32_t AXUIElementSetMessagingTimeout(void *, float)");
   const elementType = ax.func("unsigned long AXUIElementGetTypeID()");
   const type = cf.func("unsigned long CFGetTypeID(void *)");
@@ -50,6 +51,11 @@ function macSelectionReader() {
   const number = cf.func("bool CFNumberGetValue(void *, int, _Out_ int *)");
   const mouseDown = ax.func("bool CGEventSourceButtonState(int32_t, uint32_t)");
   const events = ax.func("uint32_t CGEventSourceCounterForEventType(int32_t, uint32_t)");
+
+  function belongsToThisProcess(element: unknown): boolean {
+    const pid = [0];
+    return elementPid(element, pid) === 0 && pid[0] === process.pid;
+  }
 
   function string(value: unknown): string {
     if (!value || type(value) !== stringType()) return "";
@@ -103,10 +109,14 @@ function macSelectionReader() {
       if (pointer) owned.push(pointer);
       return pointer;
     }
-    function attribute(element: unknown, name: string, parameter?: unknown) {
+    async function attribute(element: unknown, name: string, parameter?: unknown) {
       signal.throwIfAborted();
       const key = own(makeString(null, name, UTF8));
       const output: [unknown] = [null];
+      if (belongsToThisProcess(element)) {
+        const status = parameter ? parameterized(element, key, parameter, output) : copy(element, key, output);
+        return status === 0 ? own(output[0]) : null;
+      }
       return new Promise<unknown>((resolve, reject) => {
         const done = (error: unknown, status: number) => {
           if (error) reject(error);

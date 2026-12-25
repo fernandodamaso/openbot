@@ -67,6 +67,8 @@ let provisioning = false;
 
 let protectedTables = new Set<string>();
 
+let alteredTable: string | null = null;
+
 function authorize(
   action: number,
   first: string | null,
@@ -79,7 +81,8 @@ function authorize(
     case constants.SQLITE_DETACH:
       return constants.SQLITE_DENY;
     case constants.SQLITE_PRAGMA:
-      return second === null && first !== null && MODULE_PRAGMAS.has(first.toLowerCase())
+      return isAddedColumnCheck(first, second) ||
+        (second === null && first !== null && MODULE_PRAGMAS.has(first.toLowerCase()))
         ? constants.SQLITE_OK
         : constants.SQLITE_DENY;
     case constants.SQLITE_CREATE_VTABLE:
@@ -100,6 +103,7 @@ function authorize(
     case constants.SQLITE_DROP_VTABLE:
       return tableOwnedByAnother(first);
     case constants.SQLITE_ALTER_TABLE:
+      alteredTable = second;
       return tableOwnedByAnother(second);
     case constants.SQLITE_CREATE_INDEX:
     case constants.SQLITE_DROP_INDEX:
@@ -116,6 +120,10 @@ function authorize(
     default:
       return constants.SQLITE_OK;
   }
+}
+
+function isAddedColumnCheck(pragma: string | null, table: string | null): boolean {
+  return pragma === "quick_check" && table !== null && table === alteredTable;
 }
 
 function tableOwnedByAnother(table: string | null): number {
@@ -570,6 +578,7 @@ class AgentDatabaseHost extends Context.Service<
             Effect.sync(() => {
               provisioning = false;
               protectedTables = new Set();
+              alteredTable = null;
             }),
         );
       });

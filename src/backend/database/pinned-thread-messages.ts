@@ -45,12 +45,14 @@ export function pinnedThreadMessages(
          ORDER BY chosen.pinned_at DESC, chosen.pin_rowid DESC`,
       )
       .all(JSON.stringify(threadIds), limit),
-  ).map((row) => ({
-    threadId: requiredStringColumn(row, "thread_id"),
-    message: decodeConversationMessageJson(requiredStringColumn(row, "message_json")),
-    pinnedAt: requiredStringColumn(row, "pinned_at"),
-    pinnedBy: pinner(row),
-  }));
+  ).flatMap((row) => {
+    const threadId = requiredStringColumn(row, "thread_id");
+    const pin = { threadId, pinnedAt: requiredStringColumn(row, "pinned_at"), pinnedBy: pinner(row) };
+    return decodeConversationMessageJson(requiredStringColumn(row, "message_json")).map((message) => ({
+      ...pin,
+      message,
+    }));
+  });
 }
 
 export function pinnedThreadMessageCount(db: DatabaseSync, threadId: string): number {
@@ -115,7 +117,7 @@ export function threadMessagesContaining(
          ORDER BY messages.ordinal DESC LIMIT ?`,
       )
       .all(threadId, quote, options.limit),
-  ).map((row) => decodeConversationMessageJson(requiredStringColumn(row, "message_json")));
+  ).flatMap((row) => decodeConversationMessageJson(requiredStringColumn(row, "message_json")));
 }
 
 export function unpinThreadMessage(db: DatabaseSync, threadId: string, messageId: string): void {

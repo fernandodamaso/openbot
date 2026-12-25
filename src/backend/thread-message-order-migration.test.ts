@@ -2,6 +2,7 @@
 import { DatabaseSync, type SQLOutputValue } from "node:sqlite";
 import { afterEach, describe, expect, it } from "vitest";
 import { ORDER_KEY_COLUMNS, ORDER_KEY_DESC, ORDERED_THREAD_MESSAGES } from "./database/conversation-queries";
+import { schemaVersionsThatChange } from "./migration-harness";
 import { LATEST_SCHEMA_VERSION, migrateOpenBotDatabase } from "./openbot-database-schema";
 
 const databases: DatabaseSync[] = [];
@@ -156,30 +157,29 @@ function expectHealthy(db: DatabaseSync): void {
 }
 
 describe("thread message order migration", () => {
-  it.each(Array.from({ length: 32 }, (_, index) => index + 8))(
-    "stores the released order of every message from released schema %i",
-    (version) => {
-      const db = databaseAt(version);
-      seedMessages(db);
-      const before = releasedRows(db);
-      const released = [THREAD, OTHER_THREAD].map((thread) => orderKeys(db, RELEASED_ORDER, thread));
-      const cursor = released[0]?.find((row) => row.message_id === "queued");
-      if (!cursor) throw new Error("The fixture has no queued message.");
-      const cursorKeys = ORDER_KEY_COLUMNS.split(", ").map((column) => cursor[column] ?? null);
-      const pageBefore = `SELECT message_id FROM ordered WHERE (${ORDER_KEY_COLUMNS}) < (?, ?, ?, ?, ?, ?, ?)
+  it.each(
+    schemaVersionsThatChange({ tables: ["projection_thread_messages", "projection_threads"], from: 8, through: 39 }),
+  )("stores the released order of every message from released schema %i", (version) => {
+    const db = databaseAt(version);
+    seedMessages(db);
+    const before = releasedRows(db);
+    const released = [THREAD, OTHER_THREAD].map((thread) => orderKeys(db, RELEASED_ORDER, thread));
+    const cursor = released[0]?.find((row) => row.message_id === "queued");
+    if (!cursor) throw new Error("The fixture has no queued message.");
+    const cursorKeys = ORDER_KEY_COLUMNS.split(", ").map((column) => cursor[column] ?? null);
+    const pageBefore = `SELECT message_id FROM ordered WHERE (${ORDER_KEY_COLUMNS}) < (?, ?, ?, ?, ?, ?, ?)
         ORDER BY ${ORDER_KEY_DESC} LIMIT 3`;
-      const releasedPage = db.prepare(`${RELEASED_ORDER} ${pageBefore}`).all(THREAD, ...cursorKeys);
+    const releasedPage = db.prepare(`${RELEASED_ORDER} ${pageBefore}`).all(THREAD, ...cursorKeys);
 
-      migrateOpenBotDatabase(db);
+    migrateOpenBotDatabase(db);
 
-      expect(releasedRows(db)).toEqual(before);
-      expect([THREAD, OTHER_THREAD].map((thread) => orderKeys(db, ORDERED_THREAD_MESSAGES, thread))).toEqual(released);
-      expect(orderKeys(db, ORDERED_THREAD_MESSAGES, THREAD).map((row) => row.message_id)).toEqual(SHOWN_ORDER);
-      expect(db.prepare(`${ORDERED_THREAD_MESSAGES} ${pageBefore}`).all(THREAD, ...cursorKeys)).toEqual(releasedPage);
-      expect(orderIndexes(db)).toEqual(["thread_messages_shown_order", "thread_messages_turn"]);
-      expectHealthy(db);
-    },
-  );
+    expect(releasedRows(db)).toEqual(before);
+    expect([THREAD, OTHER_THREAD].map((thread) => orderKeys(db, ORDERED_THREAD_MESSAGES, thread))).toEqual(released);
+    expect(orderKeys(db, ORDERED_THREAD_MESSAGES, THREAD).map((row) => row.message_id)).toEqual(SHOWN_ORDER);
+    expect(db.prepare(`${ORDERED_THREAD_MESSAGES} ${pageBefore}`).all(THREAD, ...cursorKeys)).toEqual(releasedPage);
+    expect(orderIndexes(db)).toEqual(["thread_messages_shown_order", "thread_messages_turn"]);
+    expectHealthy(db);
+  });
 
   it("rolls back the columns, the keys and the marker after a late failure, then retries", () => {
     const db = databaseAt(39);

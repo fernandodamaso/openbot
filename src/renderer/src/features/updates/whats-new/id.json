@@ -1,5 +1,41 @@
 [
   {
+    "version": "0.96.4",
+    "date": "2026-12-25",
+    "notices": [
+      "Perbarui server yang Anda ikuti ke versi 0.96.4 untuk menggunakan fitur dan perbaikan server baru.",
+      "Dalam grup WhatsApp yang diatur ke “Semua pesan”, pesan Anda sendiri kini juga memulai agen Anda dan menggunakan giliran agen."
+    ],
+    "groups": [
+      {
+        "type": "added",
+        "items": [
+          "Pilih model dan upaya penalaran untuk satu utas. Buka menu model di utas. “Sama dengan agen” kembali ke model agen.",
+          "Dapatkan pemberitahuan saat pekerjaan di saluran berhenti sebelum selesai. Buka saluran, lalu pilih “Lanjutkan” atau berikan tugas kepada agen lain.",
+          "Setujui semua saran CRM yang Anda lihat dengan satu klik. Pilih “Setujui semua” di panel “Saran”."
+        ]
+      },
+      {
+        "type": "changed",
+        "items": [
+          "Pesan Anda di obrolan kini memakai warna obrolan Anda sendiri. Untuk mendapatkan kembali warna agen, atur “Warna obrolan” ke “Tidak ada”.",
+          "Kotak pesan agen kembali hanya memiliki satu tombol +. “Lampirkan file” adalah item pertama di menunya."
+        ]
+      },
+      {
+        "type": "fixed",
+        "items": [
+          "OpenBot di Mac tidak lagi tiba-tiba tertutup saat “Bacakan teks yang dipilih” membaca teks di OpenBot sendiri.",
+          "OpenBot di Linux tidak lagi tertutup saat desktop tidak dapat membuka jendela file. Sekarang OpenBot memberi tahu apa yang perlu dipasang.",
+          "Rutinitas berjalan lagi saat “Mulai ulang sekarang” menemukan bahwa file pembaruan hilang. Sebelumnya, rutinitas tetap berhenti sampai Anda memulai ulang OpenBot.",
+          "Rutinitas tidak lagi berhenti di tengah rencananya lalu tampil sebagai berhasil. Agen sekarang melanjutkan langkah yang masih terbuka.",
+          "Mac dengan “Cegah komputer ini tidur” aktif tetap terjaga saat OpenBot memulai ulang untuk memasang pembaruan.",
+          "Anda dapat membuka halaman yang sama dari browser agen di dua perangkat pada waktu yang sama."
+        ]
+      }
+    ]
+  },
+  {
     "version": "0.96.3",
     "date": "2026-12-24",
     "notices": ["Perbarui server yang Anda ikuti ke versi 0.96.3 untuk menggunakan fitur dan perbaikan server baru."],
@@ -324,7 +360,7 @@
     "version": "0.91.0",
     "date": "2026-12-16",
     "notices": [
-      "Perbarui server yang Anda ikuti ke versi 0.91.0 untuk menggunakan fitur server baru.",
+      "Perbarui server yang Anda ikuti ke versi 0.91.1 atau lebih baru untuk menggunakan fitur server baru.",
       "Jika sebelumnya Anda menyimpan kunci pribadi SSH di Brankas, tempelkan lagi."
     ],
     "groups": [

@@ -7,6 +7,7 @@ import type { AgentSummary, ConversationMessage } from "@openbot/contracts/ipc";
 import { afterEach, describe, expect, it } from "vitest";
 import { CRM_TABLES_AFTER_MIGRATION } from "./crm/crm-schema";
 import { runCauseEffect } from "./effect-boundary";
+import { schemaVersionsThatChange } from "./migration-harness";
 import { THREAD_EVENT_COMPACTION_TABLES_AFTER_MIGRATION } from "./migrations/0065-thread-event-compaction";
 import { OpenBotDatabase } from "./openbot-database";
 import { LATEST_SCHEMA_VERSION, migrateOpenBotDatabase } from "./openbot-database-schema";
@@ -130,24 +131,32 @@ function withoutRepeats(rows: Rows): Rows {
 }
 
 describe("mailbox reconcile cleanup migration", () => {
-  it.each(Array.from({ length: 31 }, (_, index) => index + 8))(
-    "deletes only repeated reconcile events from released schema %i",
-    (version) => {
-      const db = databaseAt(version);
-      seed(db);
-      if (version < 38) migrateUpTo(db, 38);
-      const before = contents(db);
-      migrateOpenBotDatabase(db);
-      expect(contents(db)).toEqual(withoutRepeats(before));
-      expect(db.prepare("SELECT MAX(version) AS version FROM schema_migrations").get()).toEqual({
-        version: LATEST_SCHEMA_VERSION,
-      });
-      expect(db.prepare("SELECT name FROM sqlite_temp_master").all()).toEqual([]);
-      expect(db.prepare("PRAGMA foreign_keys").get()).toEqual({ foreign_keys: 1 });
-      expect(db.prepare("PRAGMA foreign_key_check").all()).toEqual([]);
-      expect(db.prepare("PRAGMA integrity_check").get()).toEqual({ integrity_check: "ok" });
-    },
-  );
+  it.each(
+    schemaVersionsThatChange({
+      tables: [
+        "orchestration_command_receipts",
+        "orchestration_events",
+        "projection_thread_activities",
+        "projection_threads",
+      ],
+      from: 8,
+      through: 38,
+    }),
+  )("deletes only repeated reconcile events from released schema %i", (version) => {
+    const db = databaseAt(version);
+    seed(db);
+    if (version < 38) migrateUpTo(db, 38);
+    const before = contents(db);
+    migrateOpenBotDatabase(db);
+    expect(contents(db)).toEqual(withoutRepeats(before));
+    expect(db.prepare("SELECT MAX(version) AS version FROM schema_migrations").get()).toEqual({
+      version: LATEST_SCHEMA_VERSION,
+    });
+    expect(db.prepare("SELECT name FROM sqlite_temp_master").all()).toEqual([]);
+    expect(db.prepare("PRAGMA foreign_keys").get()).toEqual({ foreign_keys: 1 });
+    expect(db.prepare("PRAGMA foreign_key_check").all()).toEqual([]);
+    expect(db.prepare("PRAGMA integrity_check").get()).toEqual({ integrity_check: "ok" });
+  });
 
   it("rolls back the deletes and the marker after a late failure, then retries", () => {
     const db = databaseAt(38);

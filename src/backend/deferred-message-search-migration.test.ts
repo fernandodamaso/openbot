@@ -11,7 +11,7 @@ import {
   openHarnessDatabase,
   query,
   readTableRows,
-  releasedDatabaseCases,
+  schemaVersionsThatChange,
   seedEveryTable,
 } from "./migration-harness";
 import { LATEST_SCHEMA_VERSION, migrateOpenBotDatabase, NewerDatabaseError } from "./openbot-database-schema";
@@ -19,11 +19,11 @@ import { LATEST_SCHEMA_VERSION, migrateOpenBotDatabase, NewerDatabaseError } fro
 const VERSION = 84;
 const PENDING = "thread_message_search_pending";
 const THREAD = "thread-search-fixture";
-const SOURCES = new Set([VERSION - 1]);
-for (const released of releasedDatabaseCases()) {
-  const version = released.migrations.at(-1);
-  if (version && version >= 18 && version < VERSION) SOURCES.add(version);
-}
+const SOURCES = schemaVersionsThatChange({
+  tables: ["projection_thread_messages", "projection_threads"],
+  from: 18,
+  through: 83,
+});
 
 const databases: DatabaseSync[] = [];
 afterEach(() => {
@@ -120,7 +120,7 @@ function expectHealthy(db: DatabaseSync): void {
 }
 
 describe("deferred message search migration", () => {
-  it.each([...SOURCES])("keeps all data and the search index from schema %i", (version) => {
+  it.each(SOURCES)("keeps all data and the search index from schema %i", (version) => {
     const db = open(version);
     const before = readTableRows(db);
     const triggersBefore = triggers(db);

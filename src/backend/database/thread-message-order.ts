@@ -2,6 +2,7 @@ import type { DatabaseSync } from "node:sqlite";
 import { type ConversationMessage, NO_ANSWER_NOTICE_ITEM_TYPE } from "@openbot/contracts/ipc";
 import { databaseRow, optionalStringColumn, requiredNumberColumn, requiredStringColumn } from "./database-rows";
 import { cachedStatement } from "./statement-cache";
+import { storedMessageId } from "./stored-message-ids";
 
 const ROLE_RANK_SQL = `CASE
       WHEN author = 'user' THEN 0
@@ -130,7 +131,7 @@ export function keepNewMessagesAfterStored(
   );
   const unstored: Array<{ message: ConversationMessage; createdAt: number }> = [];
   for (const message of messages) {
-    const stored = databaseRow(storedTime.get(threadId, message.id));
+    const stored = databaseRow(storedTime.get(threadId, storedMessageId(db, threadId, message.id)));
     if (stored) {
       const storedAt = requiredStringColumn(stored, "created_at");
       if (Date.parse(storedAt) > Date.parse(message.createdAt)) message.createdAt = storedAt;

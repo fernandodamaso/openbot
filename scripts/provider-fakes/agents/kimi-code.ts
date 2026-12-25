@@ -14,6 +14,8 @@ const state = process.env.FAKE_STATE ?? "";
 const sessionsFile = join(state, "sessions.json");
 const migrateSkipFile = join(state, "migrate-skip.json");
 const refuseResumeFile = join(state, "refuse-resume.json");
+const renewedSignInFile = join(state, "renewed-sign-in.json");
+const RENEWAL_REQUEST_MS = 150;
 const MODEL = "kimi-for-coding";
 const KIMI_CODE_SESSION = /^(?:session|ses)_/u;
 
@@ -47,6 +49,19 @@ function visibleSessions(): StoredSession[] {
 
 function kimiCodeCredentialsSaved(): boolean {
   return existsSync(join(process.env.KIMI_CODE_HOME ?? join(homedir(), ".kimi-code"), "credentials", "kimi-code.json"));
+}
+
+function readRenewal(value: unknown): { path: string; text: string } | null {
+  return isRecord(value) && typeof value.path === "string" && typeof value.text === "string"
+    ? { path: value.path, text: value.text }
+    : null;
+}
+
+function renewSignIn(): void {
+  if (!kimiCode || !existsSync(renewedSignInFile)) return;
+  const renewal = readRenewal(JSON.parse(readFileSync(renewedSignInFile, "utf8")));
+  if (!renewal) process.exit(1);
+  setTimeout(() => writeFileSync(renewal.path, renewal.text), RENEWAL_REQUEST_MS);
 }
 
 function migrate(): void {
@@ -100,11 +115,11 @@ if (args[0] === "migrate") {
   process.exit(0);
 }
 
-logEntry({ event: "acp", version, kimiCodeCredentials: kimiCodeCredentialsSaved() });
+logEntry({ event: "acp", version, pid: process.pid, kimiCodeCredentials: kimiCodeCredentialsSaved() });
 
 serveFakeAcpAgent(
   {
-    initialize: (request, peer) =>
+    initialize: (request, peer) => {
       peer.reply(request, {
         protocolVersion: 1,
         agentInfo: { name: kimiCode ? "Kimi Code CLI" : "Kimi CLI", version },
@@ -116,7 +131,9 @@ serveFakeAcpAgent(
           mcpCapabilities: { http: true, sse: true },
         },
         authMethods: [],
-      }),
+      });
+      renewSignIn();
+    },
     logout: (request, peer) => peer.reply(request, {}),
     "session/new": (request, peer) => {
       const sessionId = kimiCode ? `session_${randomUUID()}` : randomUUID();

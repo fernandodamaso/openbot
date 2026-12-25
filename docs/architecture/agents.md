@@ -65,6 +65,11 @@ idempotency key and the first result of its check script. A routine at its end d
 end notice is not lost. Each failed try is in the log. The chat gets one message (`error.kind.databaseBusy`)
 when the database stays busy for about 1 minute. A Test run and all other errors show at once.
 
+A run that a local script or Test starts never starts later, because its caller got the error and can start
+it again. When the database also refuses the "failed" status, the scheduler keeps the run in memory, and the
+routine timer saves the status and cancels the queued message of the run when the database is free
+(`#refusedRuns`). Until then the run counts as work before a restart.
+
 The end of a run and its report in the source chat are two separate writes. Before the first one, the
 host records that the report is due (command receipt `routine:report-due:`), and it removes the record when
 the report is in the chat (`src/backend/agent/routine-report-retries.ts`). When the database is busy at the
@@ -133,8 +138,11 @@ a marker is a report and stays visible. A Test run is never quiet.
 Some models write their own placeholder. In a quiet routine run, a whole answer that is only a short
 marker-shaped placeholder, such as `[NO_UPDATE]`, `[no output]` or `(empty)`, also ends the run quiet
 (`isRoutineNoUpdateLookalike`). Its text stays readable under the run. The same words with no brackets, such
-as "No output.", are a report and show. An answer of only invisible characters, such as U+200B, is
-removed, because there is nothing to read.
+as "No output.", are a report and show. A whole answer that is only the `routine_no_update` call written as text,
+for example in a code block, also ends the run quiet (`isNoUpdateCallText`). It stays a report when the call has
+input for the next agent, when the run paused its own routine, and in a workflow or channel run. For these answers, the
+OpenCode check for actions written as text does not fail the run. An answer of only invisible characters, such
+as U+200B, is removed, because there is nothing to read.
 
 A Claude model sometimes answers only "No response requested.", the placeholder text of Claude Code. In a
 quiet routine run this answer is the marker. In a turn that ended background work started, with no
@@ -283,16 +291,29 @@ the Dynamic Island shows no new reply. A client without the capability gets the 
 A run's status comes from its queue delivery (`routineStatusForDelivery`), so a completed turn is a
 `succeeded` run, also when the task inside it failed. Every run prompt names the
 `routine_report_failure` tool, the Test run and a flow handoff too. The agent calls it with a short
-`reason` when the task could not be done. The reason is held in memory until the turn completes.
-When the turn completes, each routine delivery of the turn ends `completed` with the reason in its
-`error` column (redacted as other errors). The agent did answer, so the answer, the chat digest and
-the notification are as before. `routineStatusForDelivery` maps a completed delivery with an error to
-a `failed` run with that error, so the run goes from `running` to `failed` in one step, and every
-later reconcile keeps it failed. No column was added. A failed run is never quiet, also after a call
-to `routine_no_update`: that call then answers `shown`, and the history import keeps the answers. A provider error or an interrupt still wins: the delivery then ends `failed`
-or `interrupted` with its own error. The run history shows the error of a failed run. A result
-destination gets the answer of a failed run whose delivery completed; a provider failure has no
-answer and sends nothing. Outside a routine run the tool returns the same error as
+`reason` when the task could not be done. Models also call it after they did the task, with a reason
+that their steps do not support (#39228). So the first call in a turn does not fail the run: its result
+has the status `not-failed-yet` and asks the agent to compare the reason with its step results. A second
+call in the same turn confirms the failure. When the agent gives an answer, a picture or a file and does
+not call again, the run is a success. So is a run with no text that delivered its result with a tool,
+such as `channel_result`, `messaging_post` or `workflow_answer`, or that waits for a teammate or a
+channel member (`#ownWorkDeliveredOrWaits`, `ChannelService.deliveredOrWaits`). When it gives no answer
+or only a no-update marker, the run fails with the first reason. A routine that the run paused is on
+again when the run fails or stops. After the first call, `routine_no_update` answers `shown`. The
+history import keeps the answer of such a turn too: it looks for an accepted `routine_report_failure`
+call (`isAcceptedFailureReport`), because a withdrawn failure leaves no error on the delivery. A
+workflow step that OpenBot already refused because its reason says that nothing failed is not asked
+again. The question works in the same way for channel routines, flow handoffs and workflow steps. The
+confirmed reason is held in memory until the turn completes. When the turn completes, each routine
+delivery of the turn ends `completed` with the reason in its `error` column (redacted as other errors).
+The agent did answer, so the answer, the chat digest and the notification are as before.
+`routineStatusForDelivery` maps a completed delivery with an error to a `failed` run with that error, so
+the run goes from `running` to `failed` in one step, and every later reconcile keeps it failed. No
+column was added. A failed run is never quiet, also after a call to `routine_no_update`: that call then
+answers `shown`, and the history import keeps the answers. A provider error or an interrupt still wins:
+the delivery then ends `failed` or `interrupted` with its own error. The run history shows the error of
+a failed run. A result destination gets the answer of a failed run whose delivery completed; a provider
+failure has no answer and sends nothing. Outside a routine run the tool returns the same error as
 `routine_no_update`.
 
 The scheduler counts consecutive provider failures for each active agent routine. A scheduled
@@ -1161,8 +1182,18 @@ names the agent whose flows changed.
   finish. `list_routine_flows` gives the steps of the last run of each routine, with these reasons.
 - A handoff is a mailbox delivery from the routine (`RoutineScheduler.enqueueHandoff`). It names the
   same routine and run, but `reconcileDelivery` finds a run only by its own delivery, so the run status
-  does not change. A `routine_report_failure` call in a handoff turn fails only that step, through its
-  completed delivery's error, and the agents after it are skipped.
+  does not change. A confirmed `routine_report_failure` call in a handoff turn fails only that step,
+  through its completed delivery's error, and the agents after it are skipped.
+- The run status is always the result of the routine's own agent. When a linked agent fails, the host adds
+  `linkedFailure` to the listed run: the agent, its name and the reason (`RoutineScheduler.listRuns`).
+  It reads this from the saved steps, so there is no migration. The run history then shows the run as
+  failed and names the agent. `list_routines` gives the result of the linked agents apart from the run
+  status, in `linkedAgents`. A skipped step is not a failure. A step that a person stopped ends as
+  cancelled (`stoppedByPerson`); after a restart the host does not know who stopped it, and the step
+  fails. The Team API sends `linkedFailure` in the admin run history to a client with
+  `routine-linked-failures-v1`, as it does for `quiet`. The released run list that other members use has
+  a frozen codec and does not carry it. The chat card of the run and the Schedule page
+  show the result of the routine's own agent.
 - Stop (`RoutineFlows.stopRun`) ends a run that has not ended. `RoutineScheduler.stopRun` first records
   the run as cancelled, so the end of its turn cannot change that, then cancels its queued delivery
   and interrupts its turn, also in the routine's side thread. A turn that cannot be stopped does not
@@ -2324,6 +2355,12 @@ The step in which a channel lead routes a message does the same when a request t
 (`initialize`, `config/read` or `thread/start`) has no answer in time (`routingStartTimeout`): the lead
 moves to its backup, and the message is routed again. With no ready backup, the task stops with
 `error.backend.channelLeadTimedOut` (#27961).
+The lead also moves when the routing step cannot start on its model: the list no longer has the model and
+no member's model can route (none is listed, or the member's routing turn fails), or the lead's custom
+agent is signed out (`routingSignInRefusal`). The hold (`#holdUnavailableLead`) is only for that lead, so
+another agent on the same model does not move. While a provider still lists its models after a start,
+routing uses the lead's saved model and nothing moves. With no ready backup, the task stops with the same
+error as before (#39237).
 A failed sign-in (`authentication`) holds the whole provider account, not only the model that failed,
 when one sign-in covers the account (a provider with `ProviderAccounts.support`: ChatGPT, Claude,
 Grok, Antigravity and Cursor). `UsageLimitGate.isFailed` is then true for each model of that account
@@ -2387,7 +2424,10 @@ message. `AgentTasks` makes the field from the running turn (`TurnLifecycle.self
 store it, so it goes away when the turn ends and after a restart. A turn that a message starts gives no mark.
 The answer of the new turn shows as a second message. A turn that takes a message from the user or the agent
 ends the mark for the older answer. A task report that the agent gets during a self-started turn says that the text is
-not the final answer, and `history_search` gives each task that runs `running: true`.
+not the final answer. While a task runs or waits, `history_search` and `history_read` with its `taskId`
+give `running: true` or the count of the messages from agents that wait (`waitingAgentMessages`), and the result
+of the last finished turn as `previousOutcome`, not `outcome`. The text of an agent's message still shows
+only after its turn ends (#32143).
 
 Codex can also write its last words as narration (a `msg_` commentary item) and then send an empty
 answer (#8837). Codex takes that narration as the turn's result, so `TurnLifecycle` makes the
@@ -2399,6 +2439,11 @@ or an image, or teammates or subagents still work for it. A teammate's such turn
 its work (#8214). Voice on the desktop does not read the answer again when it read that narration as
 a progress update.
 `scripts/codex-empty-lead-turn-e2e.ts` checks these paths.
+
+An ACP agent such as Cursor can start a step after its reply and end the turn before that step finishes
+(#33072). The ACP client closes such a step as `interrupted` when the turn completes. Commands, background
+tasks and background subagents stay open. A step that was closed this way does not count as the last step
+of the turn, so the rule above still makes the reply the answer. `scripts/acp-flavor-e2e.ts` checks this.
 
 Gemini (Antigravity) can write its reply and then run one more tool step before the turn ends
 (#34041). The ACP client keeps text before a tool step as a step note, and Antigravity gets no
@@ -2440,7 +2485,10 @@ A user message does not steer into a turn that runs a request from another agent
 `steer-failed` mark and runs as its own turn, because the agent can answer only the other agent and
 end the turn (#20454). A manual Steer on the queued message still takes it into that turn. The desktop
 shows "Not steered" and the reason for its own agents. The Team API does not send the mark in the main
-chat queue, so the phone finds the reason from the delivery that runs in the active turn (`queueWait`, #38284).
+chat queue, so each client of a joined server finds the reason from the delivery that runs in the active turn
+(`queueWaitCause` in `packages/contracts/src/ipc-queue.ts`): the phone (#38284), and the desktop and the web client
+(#39176). The desktop and the web client show it only when they know that the agent steers. A member who is not
+an admin cannot read the busy-message mode, so that member sees no mark there.
 Server Settings > Agents changes the app default, and each agent can set its own mode. The preference file
 exists only after the user changes the setting, so a stored "queue" stays "queue". A remote client
 reads the host's default from `agent-host-settings-v1`, so a host on an older version keeps its

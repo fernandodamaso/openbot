@@ -388,7 +388,7 @@ export class RemoteServerManager extends EventEmitter<RemoteServerEvents> {
   readonly #presence: RemotePresenceCache;
   readonly sync: RemoteServerSync;
   readonly #attachments = new RemoteAttachmentCache();
-  readonly #attachmentPreviews = new RemoteAttachmentCache(undefined, REMOTE_ATTACHMENT_PREVIEW_LIMITS);
+  readonly #attachmentPreviews = new RemoteAttachmentCache(REMOTE_ATTACHMENT_PREVIEW_LIMITS);
   readonly #attachmentPieces = new RemoteAttachmentPieces();
   readonly #pictures: RemotePictureCache;
   readonly #attachmentStops = new Map<string, Set<Deferred.Deferred<never, RemoteWorkflowError>>>();

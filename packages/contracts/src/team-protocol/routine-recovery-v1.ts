@@ -11,6 +11,7 @@ import {
   string,
 } from "./admin-wire";
 import { routineOwner, routineTrigger, routineTriggerInput, webhookUrlToken } from "./events-v1";
+import { ROUTINE_FLOW_STEP_TEXT_LIMIT } from "./routine-flows-v1";
 
 export const ROUTINE_RECOVERY_CAPABILITY = "routine-recovery-v1";
 
@@ -69,6 +70,11 @@ const run = fields(
     source: oneOf("test", "script", "webhook"),
     missed: fields({ count: missedCount, until: nullable(timestamp) }),
     quiet: boolean,
+    linkedFailure: fields({
+      agentId: identifier,
+      agentName: string(256),
+      error: nullable(string(ROUTINE_FLOW_STEP_TEXT_LIMIT)),
+    }),
     deliveryId: nullable(identifier),
     requestMessageId: nullable(identifier),
   },

@@ -30,6 +30,7 @@ import { desktopAnalytics } from "../../analytics";
 import { readAloud, stopSpeech } from "../speech/speech-playback";
 import { changeSpeechSpeed, speechSpeed, updateSpeechSettings } from "../speech/speech-speed";
 import { voicePort } from "./voice-port";
+import { onVoiceSettingsAnnounced } from "./voice-settings-channel";
 
 interface SettingsVoiceState {
   statuses: Record<VoiceModelId, VoiceModelStatus | null>;
@@ -76,6 +77,7 @@ export function createSettingsVoiceStore(active: () => boolean) {
     geminiLiveKey: false,
   });
   let serverRevision = 0;
+  let settingsRevision = 0;
   const setServer = (server: VoiceServerSettings | null) => {
     serverRevision += 1;
     setState((draft) => {
@@ -99,10 +101,25 @@ export function createSettingsVoiceStore(active: () => boolean) {
     if (!isActive) return;
     const voice = voicePort().voice;
     const revision = serverRevision;
+    const loadedRevision = settingsRevision;
     let closed = false;
     const stopModel = voice.onModelStatus(setStatus);
     const stopSpeechModel = voice.onSpeechModelStatus(setSpeechStatus);
     const stopServer = voice.onServerSettings(setServer);
+    const stopSettings = onVoiceSettingsAnnounced(() => {
+      const generation = ++settingsRevision;
+      void voice
+        .getSettings()
+        .then((settings) => {
+          if (closed || generation !== settingsRevision) return;
+          setState((draft) => {
+            draft.settings = settings;
+          });
+        })
+        .catch((error: unknown) => {
+          if (!closed) fail(error, "settings.voice.loadFailed");
+        });
+    });
     void Promise.all([
       voice.getModelStatuses(),
       voice.getSettings(),
@@ -115,7 +132,7 @@ export function createSettingsVoiceStore(active: () => boolean) {
         if (closed) return;
         for (const status of statuses) setStatus(status);
         setState((draft) => {
-          draft.settings = settings;
+          if (loadedRevision === settingsRevision) draft.settings = settings;
           draft.speech.status = speechStatus;
           draft.speech.settings = speechSettings;
           if (revision === serverRevision) draft.server = server;
@@ -130,6 +147,7 @@ export function createSettingsVoiceStore(active: () => boolean) {
       stopModel();
       stopSpeechModel();
       stopServer();
+      stopSettings();
     };
   });
 
@@ -172,6 +190,7 @@ export function createSettingsVoiceStore(active: () => boolean) {
       language: merged.language,
       preferredLanguages: merged.preferredLanguages ? [...merged.preferredLanguages] : null,
     };
+    settingsRevision += 1;
     const generation = ++saveGeneration;
     setState((draft) => {
       draft.settings = next;

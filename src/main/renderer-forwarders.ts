@@ -57,6 +57,7 @@ import {
   channelReplyNotifications,
   eventChannelIn,
   newChannelReplies,
+  newChannelStops,
   withSideThreadSummaries,
 } from "@openbot/team-client/channel-notifications";
 import { decodeChannelThreadPage, readChannelThreadPages } from "@openbot/team-client/channel-thread-pages";
@@ -204,6 +205,7 @@ export function createRendererForwarders({
 
   const channelLists = new Map<string, ChannelSummary[]>();
   const channelReads = new Map<string, boolean>();
+  let localStopsSince = new Date().toISOString();
   const channelNotifications = new Map<string, Notification>();
   const chatNotifications = new Map<string, Set<Notification>>();
 
@@ -275,6 +277,7 @@ export function createRendererForwarders({
     const level = replyLevel(serverId);
     if (level !== "all" && (level === null || !knownSavedRules(serverId))) {
       channelLists.delete(serverId);
+      if (serverId === LOCAL_SERVER_ID) localStopsSince = new Date().toISOString();
       if (level !== null) void Promise.resolve(savedNotificationRules(serverId)).catch(() => undefined);
       return;
     }
@@ -320,13 +323,16 @@ export function createRendererForwarders({
   async function notifyChannelReplies(serverId: string, next: ChannelSummary[]): Promise<void> {
     const previous = channelLists.get(serverId) ?? null;
     channelLists.set(serverId, next);
-    if (!previous || !Notification.isSupported()) return;
+    if (!Notification.isSupported()) return;
+    const stopsSince = serverId === LOCAL_SERVER_ID ? localStopsSince : null;
     const level = () => {
       const window = getMainWindow();
       if (!window || window.isDestroyed() || appFocused(window)) return null;
       return replyLevel(serverId);
     };
-    if (level() === null || newChannelReplies(previous, next).length === 0) return;
+    if (level() === null) return;
+    if (newChannelReplies(previous, next).length === 0 && newChannelStops(previous, next, stopsSince).length === 0)
+      return;
     const rulesLookup = savedNotificationRules(serverId);
     const rules = rulesLookup instanceof Promise ? await rulesLookup : rulesLookup;
     if (!rules && level() !== "all") return;
@@ -343,16 +349,12 @@ export function createRendererForwarders({
       level: rules ? "all" : current,
       agentLevels,
       redact: notificationPreviewEnabled() ? redactText : null,
-    }).filter(
-      (reply) =>
-        !rules ||
-        notificationRulesAllow(
-          rules,
-          { kind: "channel", agentId: reply.agentId, channelId: reply.channelId },
-          "computer",
-          now,
-        ),
-    );
+      stopsSince,
+      allows:
+        rules &&
+        ((agentId, channelId) =>
+          notificationRulesAllow(rules, { kind: "channel", agentId, channelId }, "computer", now)),
+    });
     for (const reply of replies) {
       const channelId = reply.sideThreadId ?? reply.channelId;
       const key = `${serverId}\n${channelId}`;

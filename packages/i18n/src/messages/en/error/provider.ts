@@ -277,6 +277,8 @@ export const messages = defineMessages("error.provider", {
     'The endpoint "{provider}" needs an API key. Add the key in Server settings → Providers, then try again.',
   "error.provider.customEndpointEffortRefused":
     'The endpoint "{provider}" refused the reasoning effort of this model. In Server settings → Providers, edit "{provider}". Under Efforts, keep only the efforts that this model accepts, or select No reasoning. Then try again.',
+  "error.provider.customEndpointEffortNeeded":
+    'This model needs one of these reasoning efforts: {levels}. In Server settings → Providers, edit "{provider}". Under Efforts, select only these levels. Then try again.',
   "error.provider.customEndpointNotFound":
     'OpenBot cannot find {host}, the address of the endpoint "{provider}". Check its Base URL in Server settings → Providers. If the address is correct, check the network connection of the computer that runs OpenBot. Then try again.\n{detail}',
   "error.provider.customEndpointRefused":
@@ -306,6 +308,10 @@ export const messages = defineMessages("error.provider", {
     "OpenCode cannot reach its own local service on the computer that runs it. A firewall, a security app, or a proxy or VPN app can block it. Let OpenCode through in that app, then try again.",
   "error.provider.opencodeRateLimited":
     "The model provider refused the request because of its rate limit. Wait a few minutes or choose another model, then try again.\n{detail}",
+  "error.provider.opencodeRateLimitedMinutes":
+    "The model provider refused the request because of its rate limit. It accepts requests again in about {minutes} min. Wait, or choose another model, then try again.\n{detail}",
+  "error.provider.opencodeRateLimitedHours":
+    "The model provider refused the request because of its rate limit. It accepts requests again in about {hours} h. Wait, or choose another model, then try again.\n{detail}",
   "error.provider.opencodeBilling":
     "The model provider refused the request because of the account's billing. Waiting does not fix this. Add a payment method or funds in the provider account, or choose another model.\n{detail}",
   "error.provider.opencodeInvalidUpload":
@@ -360,17 +366,25 @@ export const messages = defineMessages("error.provider", {
     "The model provider blocked this message because of its safety rules. Send your request again with different words. If it also blocks your next messages, start a new chat or choose another model.",
   "error.provider.opencodeNetwork":
     "OpenCode could not connect to the model provider. Check the network connection of the computer that runs OpenBot, then try again.\n{detail}",
+  "error.provider.opencodeConnectionClosed":
+    "The model provider closed the connection before it answered. This occurs more often in very long chats. Wait a few minutes, then send your message again. If it fails again, start a new chat or add a backup model in the agent settings.\n{detail}",
   "error.provider.codexStateBusy":
     "ChatGPT is still preparing its local history after an earlier start. Wait a few minutes, then try again.",
   "error.provider.codexWorkspaceMissing":
     "{provider} did not accept the workspace that you selected. Sign in again and select your personal account or a different workspace.",
   "error.provider.codexThreadInUse":
     "Another Codex app has this chat open, such as the Codex desktop app, the Codex CLI or an IDE extension. Only one app at a time can write to a Codex chat. Close the chat in that app, then send your message again.",
+  "error.provider.codexHistoryBusy":
+    "Codex was busy saving its chat history, so this message did not start. Wait a moment, then send your message again. If this occurs frequently, let fewer Codex agents work at the same time.",
   "error.provider.codexManagedPolicyRefused":
     "Your organization's Codex policy does not allow the access that this agent uses. Ask your administrator to change the policy, or select a different provider for this agent.",
   "error.provider.realtimeLimitZero":
     "Linux stopped the provider because OpenBot has a real-time CPU limit of 0. The limit comes from your system. Install and start rtkit (`rtkit-daemon`), run `systemctl --user restart xdg-desktop-portal`, then restart OpenBot. Restarting xdg-desktop-portal alone does not help while rtkit is missing.",
   "error.provider.cpuUnsupported": "The processor of this computer cannot run this provider. Use a different provider.",
+  "error.provider.programRefused":
+    "The operating system of this computer cannot start this provider. Use a different provider.",
+  "error.provider.programRefusedUpdate":
+    "The operating system of this computer cannot start the new {provider} version. OpenBot keeps using the current version.",
   "error.provider.largeMemoryPages":
     "This provider cannot run on this Linux kernel, because the kernel uses memory pages larger than 4 KiB, as on Raspberry Pi 5 or Asahi Linux. Use a kernel with 4 KiB pages or a different provider.",
   "error.provider.ipv6Missing":
@@ -508,6 +522,8 @@ export const messages = defineMessages("error.provider", {
   "error.provider.kimiMissing": "Kimi is not downloaded. Download it in OpenBot to continue.",
   "error.provider.kimiOutdated": "Kimi CLI {version} is too old. OpenBot requires 1.52.0 or newer.",
   "error.provider.kimiNotStarted": "Kimi could not start. Run `kimi --version` in a terminal.",
+  "error.provider.kimiNeedsGit":
+    "Kimi did not start because it needs Git for Windows. Install Git for Windows from gitforwindows.org on the computer that runs OpenBot, then try again.",
   "error.provider.kimiVersionUnreadable": "Unable to read the Kimi CLI version.",
   "error.provider.kimiSignIn": "Sign in with Kimi Code to use Kimi.",
   "error.provider.kimiAccessDenied":
@@ -572,6 +588,8 @@ export const messages = defineMessages("error.provider", {
     "Claude Code uses an Anthropic API key that is not valid, in place of your Claude plan. Remove the key from the Claude Code settings or the environment variables, then restart OpenBot.",
   "error.provider.claudeCustomEndpointBilling":
     "Claude Code sends requests to {host}, not to Anthropic: the Claude Code settings or the environment variables set this API address. {host} refused the request because of the account's balance, not because of your Claude plan. Add funds to your {host} account, or select a different model in the agent's model menu.\n{detail}",
+  "error.provider.claudeCustomEndpointAccountBilling":
+    "This agent's Claude account uses {host}, which refused the request for its balance. Add funds there, or select another Claude account in the model menu. Add accounts in Providers > Claude.\n{detail}",
   "error.provider.claudeServiceBlocked":
     "Claude's service blocked this request. This is usually a short problem on Claude's side, not a problem with your account. Send the message again in a few minutes.",
   "error.provider.foreignReasoning":
@@ -746,6 +764,10 @@ export const messages = defineMessages("error.provider", {
     "This computer has no secure storage, so environment values cannot be saved. Remove them and try again.",
   "error.provider.customAgentNotSaved": "This custom agent is not saved. Refresh the list and try again.",
   "error.provider.customAgentWorkspaceOnly": "{reason}. Workspace only blocks this. Try Full access.",
+  "error.provider.qoderSessionFolder":
+    "Workspace only blocked Qoder from saving its session. In Agent settings > Folders > Add folder…, select or enter only “~/{home}/projects/{folder}”. Try Full access only if you trust Qoder.",
+  "error.provider.qoderSessionBlocked":
+    "Workspace only blocked Qoder from saving its session. In Agent settings > Folders > Add folder…, select or enter only this project’s folder in “~/{home}/projects”. Try Full access only if you trust Qoder.",
   "error.provider.customAgentModelsNotListed": "{agent} did not list its models. {reason}",
   "error.provider.customAgentTooMany": "You can save at most {count} custom agents.",
   "error.provider.customAgentEnvValueMissing": "Enter a value for {name}.",
@@ -835,6 +857,8 @@ export const messages = defineMessages("error.provider", {
   "error.provider.piWorkspaceOnlyBlocked":
     "Pi stopped because Workspace only blocks a file that it uses. Try Full access.",
   "error.provider.piThreadStopped": "Pi stopped unexpectedly before it finished this turn. Send a message to continue.",
+  "error.provider.piSummaryRefused":
+    "The model could not summarize this chat, so the chat did not change. Choose another model in Agent settings, or start a new chat.",
   "error.provider.piModelInvalid": "Select a Pi model that includes its provider.",
   "error.provider.piNetwork":
     "OpenBot could not connect to the model provider. Check the network connection of the computer that runs OpenBot, then try again.\n{detail}",

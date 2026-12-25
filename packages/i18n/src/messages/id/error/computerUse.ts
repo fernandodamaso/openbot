@@ -14,4 +14,6 @@ export const messages = {
   "error.computerUse.socketNotReady": "Koneksi tidak diterima dalam {seconds} detik. {reason}",
   "error.computerUse.stoppedByUser":
     "Pengguna menghentikan Kendali Komputer untuk agen ini. Jangan gunakan Kendali Komputer lagi dalam giliran ini.",
+  "error.computerUse.pressUnconfirmed":
+    "{detail}. Aplikasi tidak mengonfirmasi penekanan ini, jadi tindakannya mungkin sudah berjalan. Sebelum menekan lagi, baca jendela dan periksa hasilnya, misalnya antrean cetak.",
 } as const satisfies PartialTranslation<typeof source>;

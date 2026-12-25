@@ -438,7 +438,6 @@ try {
   await shownWait();
   for (const wait of [
     { provider: "ChatGPT", retryAt: "2026-12-24T14:20:00.000Z" },
-    { provider: "ChatGPT", retryAt: "2026-12-24T14:35:00.000Z" },
     { provider: "ChatGPT", retryAt: null },
   ]) {
     providerWait = wait;

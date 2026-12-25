@@ -121,4 +121,7 @@ export const messages = {
   "error.import.transferSharedKept": "共享資料夾中有 {number} 個檔案在這裡已經存在，因此保持原樣。",
   "error.import.transferPartSkipped": "檔案的部分內容無法匯入。其他部分已在此伺服器上，請不要再次匯入該檔案。",
   "error.import.transferStalled": "伺服器沒有響應，上傳已停止。檢查網路連線，然後重試。",
+  "error.import.transferDiskFull": "伺服器上的可用磁碟空間不足，無法儲存傳輸檔案。請釋放伺服器上的空間，然後重試。",
+  "error.import.transferQuotaReached": "伺服器已達到儲存上限，無法儲存傳輸檔案。請釋放伺服器上的空間，然後重試。",
+  "error.import.transferStillPreparing": "伺服器仍在準備檔案。請等待幾分鐘，然後使用相同的選項重試。",
 } as const satisfies PartialTranslation<typeof source>;

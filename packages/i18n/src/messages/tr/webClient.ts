@@ -42,6 +42,11 @@ export const messages = {
   "webClient.otherTab.title": "{name} başka bir sekmede açık",
   "webClient.otherTab.description": "OpenBot bir sunucuyu aynı anda yalnızca bir sekmede kullanabilir.",
   "webClient.otherTab.useHere": "Burada kullan",
+  "webClient.identityChanged.title": "{name} yeni bir kimliğe sahip",
+  "webClient.identityChanged.description":
+    "Bu tarayıcı {name} için farklı bir kimlik biliyor. Sahip sunucuyu yeniden kurduğunda bu normaldir. Yeni kimliğe güvenmeden önce sahibine sorun.",
+  "webClient.identityChanged.code": "Yeni kimlik kodu: {code}",
+  "webClient.identityChanged.trust": "Yeni kimliğe güven",
   "webClient.agent.modelsFailed": "Sunucu modelleri yüklenemedi.",
   "webClient.agent.refreshFailed":
     "Ajan oluşturuldu, ancak çalışma alanı yenilenemedi. Yeniden denemeden önce sayfayı yenileyin.",
@@ -52,6 +57,8 @@ export const messages = {
     "Bu sunucuda konuşma tanıma ayarlanmamış. Sahibi veya bir yönetici, Sunucu ayarları → Ajanlar → Konuşma tanıma bölümünden bir model seçebilir.",
   "webClient.voice.notUnderstood":
     "OpenBot bu kaydı anlayamadı. Yeniden konuşun. Bu tekrar olursa, bu sunucunun sahibi veya bir yönetici Sunucu ayarları → Ajanlar → Konuşma tanıma bölümünden başka bir model seçebilir.",
+  "webClient.voice.liveTimedOut":
+    "Codex canlı ses zamanında başlamadı. İnternet bağlantısını kontrol edip tekrar deneyin.",
   "webClient.settings.preferences.title": "Tercihler",
   "webClient.settings.preferences.description": "OpenBot'un bu tarayıcıdaki dilini ve seslerini seçin.",
   "webClient.error.checkConversation": "Yeniden göndermeden önce konuşmayı denetleyin.",

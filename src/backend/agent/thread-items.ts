@@ -47,7 +47,7 @@ import {
   isRequestBodyLimitDiagnostic,
   isUnreadableContentDiagnostic,
 } from "./provider-diagnostics";
-import { stepLabel } from "./step-labels";
+import { appToolLabel, stepLabel, toolLabel } from "./step-labels";
 import { BUILTIN_TOOL_CATALOG } from "./tool-catalog";
 
 export function isNonActionableCodexWarning(message: string): boolean {
@@ -76,11 +76,20 @@ export function isArchivedThreadError(error: unknown): boolean {
   return error instanceof AppServerError && /\bis archived\b/i.test(error.message);
 }
 
+export function isCodexHistoryLocked(error: unknown): boolean {
+  return error instanceof AppServerError && /\bdatabase is locked\b/i.test(error.message);
+}
+
 const CODEX_MISSING_SOURCE_ROLLOUT = /^invalid paginated history lineage for \S+: missing source rollout$/;
+const CODEX_EMPTY_ROLLOUT = /: rollout at .+ is empty$/;
+
+function isCodexEmptyRollout(error: AppServerError): boolean {
+  return error.code === -32603 && CODEX_EMPTY_ROLLOUT.test(error.message);
+}
 
 export function isCodexMissingRollout(error: unknown): boolean {
   if (!(error instanceof AppServerError)) return false;
-  if (CODEX_MISSING_SOURCE_ROLLOUT.test(error.message)) return true;
+  if (CODEX_MISSING_SOURCE_ROLLOUT.test(error.message) || isCodexEmptyRollout(error)) return true;
   return error.code === -32600 && error.message.startsWith("thread not loaded:");
 }
 
@@ -470,7 +479,9 @@ export function isMissingProviderSessionError(error: unknown, provider: AgentPro
   if (provider === "codex") {
     if (!(error instanceof AppServerError)) return false;
     return (
-      MISSING_CODEX_HISTORY.some((pattern) => pattern.test(error.message)) || isCodexUnconfiguredThreadProvider(error)
+      MISSING_CODEX_HISTORY.some((pattern) => pattern.test(error.message)) ||
+      isCodexEmptyRollout(error) ||
+      isCodexUnconfiguredThreadProvider(error)
     );
   }
   if (
@@ -964,7 +975,11 @@ export function isToolItem(item: ThreadItem): boolean {
   return /(tool.*call|commandexecution|filechange|websearch|computeraction)/u.test(item.type.toLowerCase());
 }
 
-export function toolProgressText(item: ThreadItem, completed: boolean): string | null {
+export function toolProgressText(
+  item: ThreadItem,
+  completed: boolean,
+  redact: (text: string) => string = redactText,
+): string | null {
   if (!isToolItem(item)) return null;
   if (completed && getString(item, "status") === "failed") {
     return sourceText("status.agent.toolStepFailed");
@@ -1020,7 +1035,7 @@ export function toolProgressText(item: ThreadItem, completed: boolean): string |
   const label = completed ? null : stepLabel(item);
   if (label) return label;
   if (isToolLoading(item, openBot)) {
-    return completed ? TOOL_RESULT_PROGRESS : sourceText("status.agent.toolStepWorking");
+    return completed ? TOOL_RESULT_PROGRESS : toolLoadingProgress(item, openBot);
   }
   for (const [pattern, running, reviewing] of toolProgressMessages) {
     if (pattern.test(descriptor)) return sourceText(completed ? reviewing : running);
@@ -1028,7 +1043,41 @@ export function toolProgressText(item: ThreadItem, completed: boolean): string |
   if (!completed && isShellCommand(item)) {
     return sourceText("status.agent.commandRunningUnnamed");
   }
-  return completed ? TOOL_RESULT_PROGRESS : sourceText("status.agent.toolStepWorking");
+  if (completed) return TOOL_RESULT_PROGRESS;
+  return namedToolProgress(item, openBot, redact) ?? sourceText("status.agent.toolStepWorking");
+}
+
+function toolLoadingProgress(item: ThreadItem, openBot: string | null): string {
+  const describes = [openBot, getString(item, "name"), getString(item, "tool")].some(
+    (name) => name?.toLowerCase() === "tool_describe",
+  );
+  return sourceText(describes ? "status.agent.toolsReading" : "status.agent.toolsFinding");
+}
+
+function namedToolProgress(item: ThreadItem, openBot: string | null, redact: (text: string) => string): string | null {
+  if (openBot) return openBot === "tool_call" ? null : toolLabel(openBot.replace(/^mcp__.+?__/u, ""), redact);
+  const bridged = bridgedToolName(item);
+  const usage = toolUsage(item);
+  if (!bridged && usage?.kind === "mcp" && usage.server && usage.tool)
+    return appToolLabel(usage.server, usage.tool, redact);
+  const name = bridged ?? acpCalledToolName(item);
+  if (!name) return null;
+  if (ACP_OPENBOT_TOOL_DESCRIBE.test(name)) return sourceText("status.agent.toolsReading");
+  const dot = name.indexOf(".");
+  const server = name.slice(0, Math.max(dot, 0));
+  const tool = name.slice(dot + 1);
+  return server && server !== "openbot" ? appToolLabel(server, tool, redact) : toolLabel(tool, redact);
+}
+
+const ACP_OPENBOT_TOOL_CALL = /^openbot[._]tool_call$/u;
+const ACP_OPENBOT_TOOL_DESCRIBE = /^openbot[._]tool_describe$/u;
+
+function acpCalledToolName(item: ThreadItem): string | null {
+  const name = acpMcpToolName(item);
+  if (!name || !ACP_OPENBOT_TOOL_CALL.test(name)) return name;
+  const input = acpCall(item)?.input;
+  const called = getString(input, "name") ?? getString(input, "tool");
+  return called ? qualifiedToolName(called) : null;
 }
 
 const TOOL_USAGE_ACTIVITIES: Readonly<Record<ToolUsageKind, AgentStepActivity>> = {

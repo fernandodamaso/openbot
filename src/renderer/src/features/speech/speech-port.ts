@@ -11,6 +11,7 @@ export interface SpeechPort {
     | "getModelStatuses"
     | "downloadSpeechModel"
     | "onSpeechModelStatus"
+    | "onModelStatus"
     | "speak"
     | "warmSpeech"
     | "prepareAgent"

@@ -4,6 +4,7 @@ import type { AgentStore } from "../agent-store";
 import type { AgentTasks } from "../agent-tasks/agent-tasks";
 import type { MailboxStore } from "../mailbox-store";
 import { type MessageDeleteAccess, MessageDeleteRefused } from "../message-delete";
+import { shortMessageId } from "../short-message-id";
 import { type StoredStateFailure, storedSync } from "../stored-state-effects";
 import { isPreviewMessage, messagePreview } from "./agent-previews";
 import type { ConversationRuntime } from "./conversation-runtime";
@@ -121,7 +122,7 @@ export class MessageDeletion {
         return () => {
           applyPreview?.();
           let published: ConversationSnapshot | undefined;
-          for (const messageId of messageIds)
+          for (const messageId of messageIds.map(shortMessageId))
             published = this.#conversation.forgetDeletedMessage(agentId, threadId, messageId, revision) ?? published;
           if (published) this.#conversation.publishConversation(published);
           if (applyPreview) this.#agentsChanged();

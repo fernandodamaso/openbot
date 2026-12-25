@@ -29,6 +29,7 @@ export const messages = {
   "error.skill.replaceModified": "该技能有本地更改。请确认替换以继续。",
   "error.skill.removeModified": "该技能有本地更改。请确认移除以删除它们。",
   "error.skill.notFound": "找不到该技能。",
+  "error.skill.folderSkillToggle": "该技能不是由 OpenBot 安装的，因此无法启用或停用。请在 {location} 中编辑或移除。",
   "error.skill.disableModified": "该技能有本地更改。请先保存或协调两个服务商副本，再停用它。",
   "error.skill.disableDifferentChanges": "该技能有两种不同的修改。请让智能体只保留一个版本，然后再次关闭该技能。",
   "error.skill.disableNeedsRepair": "该技能需要修复后才能停用。",
@@ -45,6 +46,8 @@ export const messages = {
   "error.skill.tooManySkills": "一个助手最多可以有 {limit} 项技能。",
   "error.skill.ownSkillExists":
     "此智能体已有名为 {slug} 的自有技能。请让智能体重命名或删除该技能，然后再次添加此技能。",
+  "error.skill.ownCopyOlder":
+    "此智能体自有的 {slug} 技能是此技能的旧修订版本。请用此修订版本替换其文件，然后再次添加此技能。",
   "error.skill.managedSlug": "OpenBot 会为每个智能体提供自带的 {slug} 技能。请为此技能换一个名称。",
   "error.skill.templateMarkdownTooLarge": "{name}：SKILL.md 超过 64 KB。发布之前请缩短它。",
   "error.skill.localNoRevisions": "本地技能没有已发布的修订。",

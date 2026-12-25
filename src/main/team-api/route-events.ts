@@ -1,6 +1,7 @@
 import { isReleasedRoutineSchedule } from "@openbot/contracts/ipc";
 import { EVENTS_CAPABILITY, EVENTS_ROUTES } from "@openbot/contracts/team-protocol/events-v1";
 import { ROUTINE_CARDS_CAPABILITY } from "@openbot/contracts/team-protocol/routine-cards-v1";
+import { ROUTINE_LINKED_FAILURES_CAPABILITY } from "@openbot/contracts/team-protocol/routine-linked-failures-v1";
 import { ROUTINE_QUIET_RUNS_CAPABILITY } from "@openbot/contracts/team-protocol/routine-quiet-runs-v1";
 import {
   ROUTINE_RECOVERY_CAPABILITY,
@@ -113,7 +114,14 @@ export async function routeEvents(
     }
     case ROUTINE_RECOVERY_ROUTES.listRuns: {
       const runs = await runEventsEffect(events.listRoutineRuns(input(parseListEventRoutineRuns)));
-      return json(200, capabilities.has(ROUTINE_QUIET_RUNS_CAPABILITY) ? runs : runs.map(({ quiet, ...run }) => run));
+      return json(
+        200,
+        runs.map(({ quiet, linkedFailure, ...run }) => ({
+          ...run,
+          ...(quiet !== undefined && capabilities.has(ROUTINE_QUIET_RUNS_CAPABILITY) ? { quiet } : {}),
+          ...(linkedFailure && capabilities.has(ROUTINE_LINKED_FAILURES_CAPABILITY) ? { linkedFailure } : {}),
+        })),
+      );
     }
     case EVENTS_ROUTES.deleteRoutine:
       await runEventsEffect(events.deleteRoutine(input(parseEventRoutineRef)));

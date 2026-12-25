@@ -171,6 +171,7 @@ export const messages = {
   "composer.voice.silentMicrophoneHelp.windows": "Ayarlar → Sistem → Ses’i açın ve Giriş altında mikrofonunuzu seçin.",
   "composer.voice.silentMicrophoneHelp.linux":
     "Bilgisayarın ses ayarlarını açın ve mikrofonunuzu giriş aygıtı olarak seçin.",
+  "composer.voice.dictationFailed": "Dikte başlatılamadı.",
   "composer.voice.readFailed": "Yanıt sesli okunamadı.",
   "composer.voice.languageUnsupported": "Yanıt sesli okunamadı. Bu dil henüz desteklenmiyor.",
   "composer.error.saveEditTryAgain": "Bu düzenleme bu bilgisayara kaydedilemedi. Tekrar deneyin.",

@@ -171,6 +171,7 @@ export const messages = {
     "Buka Pengaturan → Sistem → Suara, lalu pilih mikrofon Anda di bagian Input.",
   "composer.voice.silentMicrophoneHelp.linux":
     "Buka pengaturan suara komputer dan pilih mikrofon Anda sebagai perangkat input.",
+  "composer.voice.dictationFailed": "Tidak dapat memulai dikte.",
   "composer.voice.readFailed": "Gagal membacakan balasan.",
   "composer.voice.languageUnsupported": "Gagal membacakan balasan. Bahasa ini belum tersedia.",
   "composer.error.saveEditTryAgain": "Gagal menyimpan perubahan ini di komputer ini. Coba lagi.",

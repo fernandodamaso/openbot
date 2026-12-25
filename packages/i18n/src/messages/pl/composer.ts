@@ -170,6 +170,7 @@ export const messages = {
     "Otwórz Ustawienia → System → Dźwięk i wybierz mikrofon w sekcji Wejście.",
   "composer.voice.silentMicrophoneHelp.linux":
     "Otwórz ustawienia dźwięku komputera i wybierz mikrofon jako urządzenie wejściowe.",
+  "composer.voice.dictationFailed": "Nie udało się rozpocząć dyktowania.",
   "composer.voice.readFailed": "Nie udało się przeczytać odpowiedzi na głos.",
   "composer.voice.languageUnsupported":
     "Nie udało się przeczytać odpowiedzi na głos. Ten język nie jest jeszcze dostępny.",

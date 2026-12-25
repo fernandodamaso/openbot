@@ -1,7 +1,18 @@
-import { type MarkedExtension, Tokenizer } from "marked";
+import { type MarkedExtension, type Token, Tokenizer } from "marked";
 
 const COLUMN_SEPARATOR = /(?:^|[^\\])(?:\\\\)*\|/u;
 const RAW_HTML_START = /^ {0,3}<(?:!--|\?|!\[CDATA\[|![a-z]|(?:pre|script|style|textarea)(?:[\s>]|$))/iu;
+const LINE_BREAK_TAG = /<br\s*\/?>/iu;
+
+export function tableCellLines(text: string): string[] {
+  const lines = text.split(LINE_BREAK_TAG);
+  return lines.some((line) => line.trim()) ? lines : [text];
+}
+
+export function isLineBreakTag(token: Token): boolean {
+  const rawBlock = "inRawBlock" in token && token.inRawBlock;
+  return token.type === "html" && !rawBlock && token.raw.replace(LINE_BREAK_TAG, "") === "";
+}
 
 export const replyTables: MarkedExtension = {
   tokenizer: {

@@ -25,11 +25,22 @@ interface RunningTrace {
   provider: AgentProviderId;
   startedAt: string;
   steps: Map<string, ConversationTraceStep>;
+  toolStepsPastLimit: Map<string, ConversationTraceStep>;
   outcomes: Map<string, ToolOutcome>;
   commands: Set<string>;
   startedTools: Set<string>;
   limited: boolean;
   modelRequests: number | null;
+}
+
+const TOOL_STEPS_PAST_LIMIT = 30;
+
+function keepNewest(steps: Map<string, ConversationTraceStep>, step: ConversationTraceStep): void {
+  steps.set(step.id, step);
+  for (const oldest of steps.keys()) {
+    if (steps.size <= TOOL_STEPS_PAST_LIMIT) break;
+    steps.delete(oldest);
+  }
 }
 
 function measuredSteps(trace: RunningTrace, end: string) {
@@ -71,6 +82,7 @@ export class TurnTraces {
       provider,
       startedAt,
       steps: new Map(),
+      toolStepsPastLimit: new Map(),
       outcomes: new Map(),
       commands: new Set(),
       startedTools: new Set(),
@@ -108,18 +120,17 @@ export class TurnTraces {
     const trace = this.#turns.get(turnId);
     if (!trace || !itemId || itemId.length > INPUT_LIMITS.identifier) return;
     const now = new Date().toISOString();
-    let step = trace.steps.get(itemId);
+    let step = trace.steps.get(itemId) ?? trace.toolStepsPastLimit.get(itemId);
     if (!step) {
-      if (trace.steps.size >= CONVERSATION_TRACE_STEP_LIMIT) {
-        trace.limited = true;
-        return;
-      }
       step = { id: itemId, kind, startedAt: now, endedAt: null };
-      trace.steps.set(itemId, step);
+      if (trace.steps.size < CONVERSATION_TRACE_STEP_LIMIT) trace.steps.set(itemId, step);
+      else {
+        trace.limited = true;
+        if (kind !== "tool") return;
+        keepNewest(trace.toolStepsPastLimit, step);
+      }
     }
     if (step.kind !== "tool") step.kind = kind;
-    if (kind === "tool" && !event.completed) trace.startedTools.add(itemId);
-    if (event.shell) trace.commands.add(itemId);
     if (kind === "tool" && step.text === undefined && event.text)
       step.text = event.text.slice(0, CONVERSATION_TRACE_TEXT_LIMIT);
     if (kind === "tool" && step.toolName === undefined && event.toolName)
@@ -132,6 +143,9 @@ export class TurnTraces {
     if (kind === "tool" && step.error === undefined && event.error) step.error = event.error;
     if (event.completed && step.endedAt === null) step.endedAt = now;
     if (event.completed && event.failed) step.failed = true;
+    if (!trace.steps.has(itemId)) return;
+    if (kind === "tool" && !event.completed) trace.startedTools.add(itemId);
+    if (event.shell) trace.commands.add(itemId);
     if (step.kind === "tool" && (event.tool || event.input || event.result || event.evidence || event.folder)) {
       const outcome = trace.outcomes.get(itemId);
       trace.outcomes.set(itemId, {
@@ -146,6 +160,14 @@ export class TurnTraces {
 
   toolOutcomes(turnId: string): ReadonlyMap<string, ToolOutcome> {
     return this.#turns.get(turnId)?.outcomes ?? new Map();
+  }
+
+  newestToolSteps(turnId: string, limit: number): readonly ConversationTraceStep[] {
+    const trace = this.#turns.get(turnId);
+    if (!trace) return [];
+    return [...trace.steps.values(), ...trace.toolStepsPastLimit.values()]
+      .filter((step) => step.kind === "tool")
+      .slice(-limit);
   }
 
   take(turnId: string, endedAt: string) {

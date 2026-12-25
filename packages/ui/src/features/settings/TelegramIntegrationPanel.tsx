@@ -125,7 +125,12 @@ export function TelegramIntegrationPanel(props: TelegramIntegrationPanelProps) {
   const { t, format } = useText();
   const orchestrator = () => telegramOrchestrator(props.connections, props.agents);
   const addsAgent = untrack(() => props.setup === true && props.connections.length > 0 && orchestrator() === null);
-  const [dialogOpen, setDialogOpen] = createSignal(addsAgent);
+  const linksChat = untrack(
+    () =>
+      props.setup === true &&
+      telegramIntegrationState(props.connections, props.agents, props.loadError).status === "idle",
+  );
+  const [dialogOpen, setDialogOpen] = createSignal(addsAgent || linksChat);
   const [dialogStart, setDialogStart] = createSignal<DialogStart>(addsAgent ? "agent" : "chat");
   const [disconnecting, setDisconnecting] = createSignal<MessagingConnection | null>(null);
   const disconnectAllSummary = () =>

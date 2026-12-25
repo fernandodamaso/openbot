@@ -98,6 +98,8 @@ export const messages = defineMessages("error.agent", {
     'Model "{model}" does not support reasoning effort "{effort}". Supported efforts: {efforts}.',
   "error.agent.reasoningEffortNotConfigurable":
     'Model "{model}" has no reasoning effort setting, so you cannot change its effort.',
+  "error.agent.reasoningEffortsPending":
+    'OpenBot has not read the efforts of model "{model}" yet. Set the model now without an effort, and set the effort again in a few minutes.',
   "error.agent.providerNotConnected": "{provider} is not connected. Connect it in Server settings → Providers.",
   "error.agent.noStartingModelInSettings":
     "{provider} has no model available, and no other signed-in provider has one. Sign in to a provider, or change the default provider in Server settings → Providers.",
@@ -262,6 +264,9 @@ export const messages = defineMessages("error.agent", {
   "error.agent.screenCaptureDeclined": "The user did not allow this screen capture. Nothing was captured.",
   "error.agent.creditMediaDeclined": "The user did not allow this generation. No credits were spent.",
   "error.agent.creditMediaNotSaved": "The file was made, but OpenBot could not save it in the chat.",
+  "error.agent.cardDiskFull":
+    "The card did not show, because the disk of the computer that runs OpenBot is full. Nothing was done. Tell the user to free up disk space, then ask again.",
+  "error.agent.cardNotSaved": "The card did not show, because OpenBot could not save it. Nothing was done. Try again.",
   "error.agent.mcpServerDeclined": "The user did not allow this MCP server change. Nothing changed.",
   "error.agent.mcpToolDeclined": "The user did not allow this MCP tool call. The tool did not run.",
   "error.agent.mcpServerNotSaved": "The MCP server did not answer, so it was not saved. {error}",

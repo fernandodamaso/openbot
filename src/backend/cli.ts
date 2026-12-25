@@ -855,6 +855,10 @@ export function antigravityHasUsageCommand(version: string): boolean {
   return isMinimumVersion(version, [1, 5, 22]);
 }
 
+export function kimiRenewsSignInAtStart(version: string): boolean {
+  return isMinimumVersion(version, [2, 10, 0]);
+}
+
 function isMinimumVersion(version: string, minimum: readonly number[]): boolean {
   const parts = version.split(".").map(Number);
   for (const [index, required] of minimum.entries()) {

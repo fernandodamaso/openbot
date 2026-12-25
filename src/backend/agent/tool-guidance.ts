@@ -13,9 +13,7 @@ export interface ToolGuidanceOptions {
 const RECIPIENT_RULE =
   "Choose recipients for new work from your own sidebar section first: a section_teammates block in your instructions, or the latest openbot_section_teammates block in a user message, lists them. Go outside it only when no section teammate fits or more expertise is needed. With no section list, choose by name, title, and description, and give ungrouped agents no priority. Recipients that the user names and replies to existing messages come first. Compare descriptions and status with openbot.list_agents; use openbot.list_sections only to see other sections.";
 
-const TRIGGER_FIELD_RULE = `A trigger with no answer gives fixed fields: ${(
-  ["schedule", "github", "discord", "telegram", "slack"] as const
-)
+const TRIGGER_FIELD_RULE = `Fixed trigger fields: ${(["schedule", "github", "discord", "telegram", "slack"] as const)
   .map(
     (trigger) =>
       `${trigger} ${workflowTriggerFields({ kind: "trigger", fields: { trigger } })
@@ -64,7 +62,7 @@ function browserGuidance(tool: string, options: ToolGuidanceOptions): string[] {
     "After a submit in the same document, OpenBot keeps the page and password and clears codes; evaluate and recording are off in that tab and its popup or opener until it navigates, but snapshots and ref actions work. A submit does not prove the sign-in: take a fresh snapshot and ask for the next step, such as a code, with submit_secret. If the tool gives a correction, check the page and correct the call. Never repeat a refused or uncertain submission. After takeover, take a fresh snapshot and resume the task.",
     ...(options.passwordVault
       ? [
-          `Before username, password or authenticator entry, call ${OPENBOT_BROWSER_NAMESPACE}.list_logins once per sign-in site and tab. Type the matching username and use its id as loginId in submit_secret for password, code or both. Credit the saved login for fills. If several, use the named account or ask. If none, or the user picks a new password, omit loginId. After evaluate, navigate direction=reload before typing.`,
+          `Before username, password or authenticator entry, call ${OPENBOT_BROWSER_NAMESPACE}.list_logins once per sign-in site and tab. Type the matching username and use its id as loginId in submit_secret for password and/or code. Credit saved logins for fills. If several, use the named one or ask. If none, or refused, or the user picks a new password, omit loginId. After evaluate, navigate direction=reload, then type.`,
         ]
       : []),
   ].join("\n");
@@ -152,7 +150,7 @@ function openbotGuidance(namespace: string, tool: string): string {
     case "read_workflow_runs":
       return [
         "Read first. Use one openbot.edit_workflow call. New nodes need a ref. add with from connects. Insert: disconnect, add with from, reconnect. Omit at. move if asked. tidy for layout. Result maps refs to ids. Do not reread.",
-        `Fields by kind: trigger trigger (manual|schedule|webhook|github|discord|telegram|slack), schedule {kind:daily|weekdays|weekly|hourly|custom,time:HH:mm,weekday:0-6,minute,expression:cron}; agent agentId (openbot.list_agents), task (agent's model), runIn chat|thread; llm prompt, system; condition rule (yes/no) or check (priority = high and count > 2), edges branch yes|no. llm or condition rule only: provider, model, effort if asked; approval question; output target notify|chat-channel channelId|channel connectionId, placeId (openbot.messaging_list_places)|github|discord|telegram|slack, message (replaces input); prompt text; image prompt, media image|video, model if asked. Max ${INPUT_LIMITS.workflowNodes} nodes; text, note, shape count, but have no edges. answer on agent, llm, webhook trigger: lines name: text|number|yes/no|list|a|b, name? optional. {{name}} gives an earlier field in task, prompt, system, question, output message, title, labels, person.`,
+        `Fields by kind: trigger trigger (manual|schedule|webhook|github|discord|telegram|slack), schedule {kind:daily|weekdays|weekly|hourly|custom,time:HH:mm,weekday:0-6,minute,expression:cron}; agent agentId (openbot.list_agents), task (agent's model), runIn chat|thread; llm prompt, system; condition rule (yes/no) or check (priority = high and count > 2), edges branch yes|no. llm or condition rule only: provider, model, effort if asked; approval question; output target notify|chat-channel channelId|channel connectionId, placeId (openbot.messaging_list_places)|github|discord|telegram|slack, message (replaces input); prompt text; image prompt, media image|video, model if asked. Max ${INPUT_LIMITS.workflowNodes} nodes; text, note, shape count, but have no edges. answer (agent, llm, webhook trigger; manual gives text): lines name: text|number|yes/no|list|a|b, name? optional. {{name}} gives an earlier field in task, prompt, system, question, output message, title, labels, person.`,
         TRIGGER_FIELD_RULE,
         "Only person-started turns may edit, delete or run. OpenBot confirms deletes. Run only if asked or to test a build, with a case as input. Tools do not wait. Read once. Report what ran and runs.",
       ].join("\n");

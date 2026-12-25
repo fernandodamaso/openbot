@@ -1,5 +1,41 @@
 [
   {
+    "version": "0.96.4",
+    "date": "2026-12-25",
+    "notices": [
+      "Update your joined server to 0.96.4 to use the new server features and fixes.",
+      "In a WhatsApp group that is set to \"Every message\", your own messages now also start your agents and use agent turns."
+    ],
+    "groups": [
+      {
+        "type": "added",
+        "items": [
+          "Choose a model and a reasoning effort for one thread. Open the model menu in the thread. \"Same as agent\" goes back to the agent's model.",
+          "Get a notification when work in a channel stops before it is finished. Open the channel, then select \"Continue\" or give the task to another agent.",
+          "Approve all the CRM suggestions that you see with one click. Select \"Approve all\" in the Suggestions panel."
+        ]
+      },
+      {
+        "type": "changed",
+        "items": [
+          "Your messages in a chat now use your own chat color. To get the agent's color back, set \"Chat color\" to \"None\".",
+          "The message box of an agent has one + button again. \"Attach files\" is the first item in its menu."
+        ]
+      },
+      {
+        "type": "fixed",
+        "items": [
+          "OpenBot on a Mac no longer crashes when \"Read selected text aloud\" reads text in OpenBot itself.",
+          "OpenBot on Linux no longer closes when the desktop cannot open the file window. It now tells you what to install.",
+          "Routines run again when \"Restart now\" finds that the update file is missing. Before, they stayed stopped until you restarted OpenBot.",
+          "A routine no longer stops in the middle of its plan and then shows as succeeded. The agent now continues with the open steps.",
+          "A Mac with \"Keep this computer awake\" on stays awake while OpenBot restarts to install an update.",
+          "You can open the same page of an agent's browser on two devices at the same time."
+        ]
+      }
+    ]
+  },
+  {
     "version": "0.96.3",
     "date": "2026-12-24",
     "notices": ["Update your joined server to 0.96.3 to use the new server features and fixes."],
@@ -322,7 +358,7 @@
     "version": "0.91.0",
     "date": "2026-12-16",
     "notices": [
-      "Update your joined server to 0.91.0 to use the new server features.",
+      "Update your joined server to 0.91.1 or later to use the new server features.",
       "If you saved an SSH private key in the Vault before, paste it again."
     ],
     "groups": [

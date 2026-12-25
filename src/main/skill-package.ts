@@ -116,16 +116,10 @@ export function renameSkill(
   attempts: number,
 ) {
   const index = files.findIndex(([name]) => name === "SKILL.md");
-  const text = new TextDecoder("utf-8", { fatal: true }).decode(files[index]?.[1]);
-  const match = text.match(SKILL_FRONTMATTER);
-  const frontmatter = parseDocument(match?.[1] ?? "");
-  const from = String(frontmatter.get("name")).trim();
-  const base = from.slice(0, 56).trimEnd();
+  const from = skillMarkdownName(files[index]?.[1]);
   for (let number = 2; number <= attempts; number++) {
-    const name = `${base} ${number}`;
-    frontmatter.set("name", name);
-    const head = `---\n${frontmatter.toString({ lineWidth: 0 })}---\n`;
-    const skillFile = new TextEncoder().encode(head + text.slice(match?.[0].length ?? 0));
+    const name = numberedSkillName(from, number);
+    const skillFile = withSkillMarkdownName(files[index]?.[1], name);
     const { slug } = inspectArchive(zipSync({ "SKILL.md": skillFile }));
     if (!taken(slug, name))
       return {
@@ -281,6 +275,74 @@ export function isUnsafeArchivePath(name: string): boolean {
     /private.*key/iu.test(file) ||
     /\.(?:zip|tar|tgz|gz|7z|rar)$/iu.test(file)
   );
+}
+
+export function sameSkillFiles(a: Record<string, Uint8Array>, b: Record<string, Uint8Array>): boolean {
+  const names = Object.keys(a);
+  if (names.length !== Object.keys(b).length) return false;
+  return names.every((name) => {
+    const other = b[name];
+    return other !== undefined && Buffer.from(a[name] ?? []).equals(Buffer.from(other));
+  });
+}
+
+function skillMarkdownName(skillFile: Uint8Array | undefined): string {
+  const text = new TextDecoder("utf-8", { fatal: true }).decode(skillFile);
+  return String(parseDocument(text.match(SKILL_FRONTMATTER)?.[1] ?? "").get("name")).trim();
+}
+
+function withSkillMarkdownName(skillFile: Uint8Array | undefined, name: string): Uint8Array {
+  const readable = skillFile && (quotedSkillMarkdown(skillFile) ?? skillFile);
+  const text = new TextDecoder("utf-8", { fatal: true }).decode(readable);
+  const match = text.match(SKILL_FRONTMATTER);
+  return new TextEncoder().encode(
+    `---\n${frontmatterWithName(match?.[1] ?? "", name)}---\n${text.slice(match?.[0].length ?? 0)}`,
+  );
+}
+
+function frontmatterWithName(frontmatter: string, name: string): string {
+  try {
+    const document = parseDocument(frontmatter);
+    document.set("name", name);
+    return document.toString({ lineWidth: 0 });
+  } catch {
+    return `${frontmatter.replace(/^name:[^\r\n]*/mu, () => `name: ${JSON.stringify(name)}`)}\n`;
+  }
+}
+
+function numberedSkillName(name: string, number: number): string {
+  return `${name.slice(0, 56).trimEnd()} ${number}`;
+}
+
+export function numberedSkillBundle(bytes: Uint8Array, number: number): Uint8Array {
+  const { files, executable } = readSkillArchive(bytes);
+  const from = inspectArchive(bytes).slug;
+  const skillFile = withSkillMarkdownName(
+    files["SKILL.md"],
+    numberedSkillName(skillMarkdownName(files["SKILL.md"]), number),
+  );
+  const to = inspectArchive(zipSync({ "SKILL.md": skillFile })).slug;
+  const children = new Set(
+    Object.keys(files).flatMap((path) => {
+      const child = /^skills\/([^/]+)\/SKILL\.md$/u.exec(path)?.[1];
+      return child?.startsWith(`${from}-`) ? [child] : [];
+    }),
+  );
+  const renamed: Record<string, Uint8Array> = {};
+  const renamedExecutable = new Set<string>();
+  for (const [path, data] of Object.entries(files)) {
+    const [root, child = "", ...rest] = path.split("/");
+    const folder = root === "skills" && children.has(child) ? `${to}${child.slice(from.length)}` : null;
+    const target = folder ? ["skills", folder, ...rest].join("/") : path;
+    renamed[target] =
+      path === "SKILL.md"
+        ? skillFile
+        : folder && rest.join("/") === "SKILL.md" && strictUtf8(data) !== null && skillMarkdownName(data) === child
+          ? withSkillMarkdownName(data, folder)
+          : data;
+    if (executable.has(path)) renamedExecutable.add(target);
+  }
+  return zipSync(skillZippable(renamed, renamedExecutable), { level: 6 });
 }
 
 export function isSkillSlugOfName(slug: string, name: string): boolean {

@@ -1202,6 +1202,7 @@ try {
       const refused = await finish(denied.url);
       assert.equal(refused.error, sourceText("error.backend.mcpSignInUnsavedAccountRefused"));
       assert.equal(oauth.signedIn(denied.url), false);
+      assert.equal(records.has(denied.url), false, "A refused account of an unsaved app kept its record.");
       assert.equal(oauth.signedIn(allowed.url), true);
       assert.equal((await listedNames(token)).includes("gitlab"), false);
       await save(token, httpServer("gitlab", denied.url));

@@ -139,4 +139,10 @@ export const messages = {
     "Einige Teile der Datei konnten nicht importiert werden. Die anderen Teile sind auf diesem Server, also importiere die Datei nicht noch einmal.",
   "error.import.transferStalled":
     "Der Upload wurde angehalten, weil der Server nicht geantwortet hat. Prüfe die Verbindung und versuche es noch einmal.",
+  "error.import.transferDiskFull":
+    "Auf dem Server ist nicht genug Speicherplatz für die Übertragungsdatei frei. Gib auf dem Server Speicherplatz frei und versuche es dann erneut.",
+  "error.import.transferQuotaReached":
+    "Der Server hat sein Speicherlimit erreicht und kann die Übertragungsdatei nicht speichern. Gib auf dem Server Speicherplatz frei und versuche es dann erneut.",
+  "error.import.transferStillPreparing":
+    "Der Server bereitet die Datei noch vor. Warte ein paar Minuten und versuche es dann mit derselben Auswahl erneut.",
 } as const satisfies PartialTranslation<typeof source>;

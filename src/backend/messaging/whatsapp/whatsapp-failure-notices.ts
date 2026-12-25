@@ -12,7 +12,11 @@ import { userJid } from "./whatsapp-events";
 import { GROUP_FAILURE_PREFIX } from "./whatsapp-loop-guard";
 
 function safeReason(reason: string | null | undefined): string {
-  if (reason === sourceText("status.messaging.stalled") || reason === sourceText("status.messaging.busy"))
+  if (
+    reason === sourceText("status.messaging.stalled") ||
+    reason === sourceText("status.messaging.busy") ||
+    reason === sourceText("status.messaging.answerNotPosted")
+  )
     return reason;
   return chatFailureReason(reason) ?? sourceText("status.messaging.failed");
 }

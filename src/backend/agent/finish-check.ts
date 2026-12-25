@@ -629,6 +629,8 @@ export function finishCheckPrompt(input: FinishCheckInput): string {
           `- "waiting": the parts that are not done need ${waitedResults(input)} first. Do not choose "continue" only to make the agent check again or say again that it waits.`,
         ]
       : []),
+    "Read what each number counts in the answer. Compare it with the request and tool results only for the same items and scope.",
+    'For example, "3 tests passed, 4 model calls" reports 3 passed tests. The number of calls is no reason to check the tests again.',
     'When the request names a number of items or asks for all or each of a list, compare that number with the items that the agent finished. Fewer is "continue". When the agent stops after a part, such as a batch, and asks whether to go on with work that the request already asked for, choose "continue", not "user". These two rules do not count things that the answer says the agent kept unchanged on purpose, with a reason, because the request did not name them.',
     'An approval in the request to commit, push, merge, send, post, publish, or delete covers only the work that the request names or describes for that action. Words such as "then start the next step" do not name the work that the agent chooses for that step. When the answer waits for the user\'s go-ahead before such an action on work that the request does not name for that action, choose "user", also when the rule for a part or a batch says "continue". In "missing", do not tell the agent to do such an action on work that the request does not name for it.',
     ...(input.searched

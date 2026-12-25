@@ -132,4 +132,10 @@ export const messages = {
     "ファイルの一部をインポートできませんでした。ほかの部分はこのサーバーにあるため、ファイルを再度インポートしないでください。",
   "error.import.transferStalled":
     "サーバーが応答しなかったため、アップロードが止まりました。接続を確認してから、もう一度お試しください。",
+  "error.import.transferDiskFull":
+    "サーバーのディスクに、転送ファイル用の空き容量が足りません。サーバーの空き容量を増やしてから、もう一度お試しください。",
+  "error.import.transferQuotaReached":
+    "サーバーがストレージの上限に達したため、転送ファイルを保存できません。サーバーの空き容量を増やしてから、もう一度お試しください。",
+  "error.import.transferStillPreparing":
+    "サーバーはまだファイルを準備しています。数分待ってから、同じ選択内容でもう一度お試しください。",
 } as const satisfies PartialTranslation<typeof source>;

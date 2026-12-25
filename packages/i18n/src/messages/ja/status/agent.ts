@@ -102,6 +102,8 @@ export const messages = {
     "{agents} をブラウザープロファイル {profile} に移動します。そのログイン情報と Cookie を使えるようになります。開いているタブは閉じます。",
   "status.agent.commitCoAuthorOff": "すべてのエージェントのコミットに OpenBot を共同作成者として追加するのをやめます。",
   "status.agent.commitCoAuthorOn": "すべてのエージェントのコミットに OpenBot を共同作成者として再び追加します。",
+  "status.agent.whatsappReadOnly":
+    "WhatsApp 番号 {number} の {place} を読み取り専用にします。OpenBot は引き続き読みますが、そこへの投稿や返信はしません。",
   "status.agent.browserProfileNew":
     "新しいブラウザープロファイル {profile} を作成し、{agents} を移動します。ログイン情報はありません。開いているタブは閉じます。",
   "status.agent.browserProfileShared":
@@ -187,6 +189,10 @@ export const messages = {
   "status.agent.agentResponseReviewing": "もう一方のエージェントの応答を確認しています…",
   "status.agent.commandRunningUnnamed": "コマンドを実行しています…",
   "status.agent.toolStepWorking": "ツールを使う次の手順に取り組んでいます…",
+  "status.agent.toolsFinding": "適切なツールを探しています…",
+  "status.agent.toolsReading": "ツールの使い方を読んでいます…",
+  "status.agent.toolUsing": "ツール「{tool}」を使用しています…",
+  "status.agent.appToolUsing": "{app} の「{tool}」を使用しています…",
   "status.agent.webSearching": "Web で「{query}」を検索しています…",
   "status.agent.urlFetching": "{host} を開いています…",
   "status.agent.fileReading": "{name} を読んでいます…",

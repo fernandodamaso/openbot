@@ -39,6 +39,7 @@ import { useMessageBackdropAction } from "./message-backdrop";
 import { useThreadNearPaymentCard } from "./NearPaymentThreadCard";
 import { classicThreadRows, naturalThreadRows, questionContextRows } from "./narration-rows";
 import { nearWalletApi, useNearPaymentApproval } from "./near-payment-approval";
+import { ownChatColor } from "./own-chat-color";
 import { createPlacedPages } from "./placed-pages";
 import { threadReadingPlaces } from "./reading-places";
 import { useThreadSettingLinkCard } from "./SettingLinkChatCard";
@@ -455,6 +456,7 @@ export function ConversationThread() {
             copiedMessageId={copiedMessageId()}
             compactMessageActions={compactMessageActions()}
             bubbleStyle={bubbleStyle()}
+            ownChatColor={ownChatColor(props)}
             responseStyle={props.responseStyle}
             onBranch={branch(current().threads)}
             onDeleteMessage={deleteMessage(current().threads)}

@@ -21,6 +21,7 @@ import { isMissingFileError } from "../backend/file-errors";
 import { agentDisplayEnvironment } from "./agent-display";
 import {
   type ComputerUseAgentSession,
+  type CuaCaptureOutcome,
   CuaDriverActionTap,
   type CuaInputOutcome,
   type ObservedAction,
@@ -52,10 +53,11 @@ const INPUT_LOSS_RESTART_DELAY_MS = 1_000;
 const DEAD_INPUT_RESTART_GAP_MS = 60_000;
 const DEAD_INPUT_RESTART_MAX_GAP_MS = 30 * 60_000;
 const SOCKET_CHECK_MS = 60_000;
-const SOCKET_REPAIR_QUIET_MS = 60_000;
-const SOCKET_REPAIR_MAX_WAIT_MS = 5 * 60_000;
-const SOCKET_REPAIR_GAP_MS = 2 * 60_000;
-const SOCKET_REPAIR_MAX_GAP_MS = 60 * 60_000;
+const BUSY_REPAIR_RETRY_MS = 2_000;
+const REPAIR_QUIET_MS = 60_000;
+const REPAIR_MAX_WAIT_MS = 5 * 60_000;
+const REPAIR_GAP_MS = 2 * 60_000;
+const REPAIR_MAX_GAP_MS = 60 * 60_000;
 const PORTAL_INPUT_GRANT = ["cua-driver", "libei-persistent.token"] as const;
 
 const EMBEDDED_ENV = "CUA_DRIVER_EMBEDDED";
@@ -173,6 +175,31 @@ export interface CuaDriverRuntimeOptions {
   socketCheckMs?: number;
 }
 
+class RepairPace {
+  #since: number | null = null;
+  #lastAt: number | null = null;
+  #gapMs = REPAIR_GAP_MS;
+
+  needed(now: number): void {
+    this.#since ??= now;
+  }
+
+  notNeeded(): void {
+    this.#since = null;
+  }
+
+  waits(now: number, lastUsedAt: number | null): boolean {
+    this.needed(now);
+    const inUse = lastUsedAt !== null && now - lastUsedAt <= REPAIR_QUIET_MS;
+    if (inUse && now - (this.#since ?? now) < REPAIR_MAX_WAIT_MS) return true;
+    const sinceRepair = this.#lastAt === null ? Number.POSITIVE_INFINITY : now - this.#lastAt;
+    if (sinceRepair < this.#gapMs) return true;
+    this.#gapMs = sinceRepair > 2 * REPAIR_MAX_GAP_MS ? REPAIR_GAP_MS : Math.min(this.#gapMs * 2, REPAIR_MAX_GAP_MS);
+    this.#lastAt = now;
+    return false;
+  }
+}
+
 export class CuaDriverRuntime {
   readonly #options: CuaDriverRuntimeOptions;
   readonly #spawn: SpawnDriverProcess;
@@ -197,9 +224,10 @@ export class CuaDriverRuntime {
   #deadRestartGrantWrittenAt = 0;
   #inputRestartTimer: ReturnType<typeof setTimeout> | null = null;
   #socketWatch: ReturnType<typeof setInterval> | null = null;
-  #socketMissingSince: number | null = null;
-  #lastSocketRepairAt: number | null = null;
-  #socketRepairGapMs = SOCKET_REPAIR_GAP_MS;
+  readonly #socketRepair = new RepairPace();
+  readonly #captureRepair = new RepairPace();
+  readonly #blockedCaptures = new Set<CuaCaptureOutcome["target"]>();
+  #busyRepairTimer: ReturnType<typeof setTimeout> | null = null;
   #lastToolCallAt: number | null = null;
   #readySince: number | null = null;
   #permissionsRead = false;
@@ -212,6 +240,7 @@ export class CuaDriverRuntime {
     this.#tap = options.actionTap ?? new CuaDriverActionTap();
     this.#tap.onAccessibilityRefused(() => this.#requireRestart());
     this.#tap.onInputAnswered((outcome) => this.#inputAnswered(outcome));
+    this.#tap.onCaptureAnswered((outcome) => this.#captureAnswered(outcome));
     this.#tap.onToolCall(() => {
       this.#lastToolCallAt = this.#now();
     });
@@ -356,15 +385,18 @@ export class CuaDriverRuntime {
   }
 
   readonly #repairAndCheck = Effect.fn("CuaDriver.repairAndCheck")(function* (this: CuaDriverRuntime) {
-    const repairs = !this.#options.quitting?.() && (yield* this.#socketFileMissing());
-    if (repairs) {
-      this.#options.onDiagnostic?.(
-        "OpenBot: restarting the Computer Use driver because one of its socket files is gone.\n",
-      );
-      yield* this.#lifecycle.stop(() => this.#stop()).pipe(Effect.catch(() => Effect.void));
-    }
+    if (this.#options.quitting?.() || !(yield* this.#socketFileMissing())) return yield* this.#check();
+    return yield* this.#restartAndCheck("one of its socket files is gone");
+  }).bind(this);
+
+  readonly #restartAndCheck = Effect.fn("CuaDriver.restartAndCheck")(function* (
+    this: CuaDriverRuntime,
+    reason: string,
+  ) {
+    this.#options.onDiagnostic?.(`OpenBot: restarting the Computer Use driver because ${reason}.\n`);
+    yield* this.#lifecycle.stop(() => this.#stop()).pipe(Effect.catch(() => Effect.void));
     const state = yield* this.#check();
-    if (repairs && state.status === "error") this.#scheduleRecheck();
+    if (state.status === "error") this.#scheduleRecheck();
     return state;
   }).bind(this);
 
@@ -764,7 +796,35 @@ export class CuaDriverRuntime {
   #cancelSocketWatch(): void {
     if (this.#socketWatch) clearInterval(this.#socketWatch);
     this.#socketWatch = null;
-    this.#socketMissingSince = null;
+    this.#cancelBusyRepair();
+    this.#socketRepair.notNeeded();
+    this.#blockedCaptures.clear();
+    this.#captureRepair.notNeeded();
+  }
+
+  #captureAnswered({ target, blocked }: CuaCaptureOutcome): void {
+    if (this.#options.platform !== "darwin") return;
+    if (blocked) {
+      this.#blockedCaptures.add(target);
+      this.#captureRepair.needed(this.#now());
+      return;
+    }
+    this.#blockedCaptures.delete(target);
+    if (this.#blockedCaptures.size === 0) this.#captureRepair.notNeeded();
+  }
+
+  #repairAfterBusy(child: ChildProcess): void {
+    this.#cancelBusyRepair();
+    this.#busyRepairTimer = setTimeout(() => {
+      this.#busyRepairTimer = null;
+      Effect.runFork(this.#repairInBackground(child));
+    }, BUSY_REPAIR_RETRY_MS);
+    this.#busyRepairTimer.unref?.();
+  }
+
+  #cancelBusyRepair(): void {
+    if (this.#busyRepairTimer) clearTimeout(this.#busyRepairTimer);
+    this.#busyRepairTimer = null;
   }
 
   #repairInBackground(child: ChildProcess): Effect.Effect<void> {
@@ -772,30 +832,21 @@ export class CuaDriverRuntime {
       .withPermit(
         Effect.gen({ self: this }, function* () {
           if (this.#child !== child || this.#options.quitting?.()) return;
-          if (!(yield* this.#socketFileMissing())) {
-            this.#socketMissingSince = null;
+          if (yield* this.#socketFileMissing()) {
+            if (!this.#socketRepair.waits(this.#now(), this.#lastToolCallAt)) yield* this.#repairAndCheck();
             return;
           }
-          if (this.#socketRepairWaits()) return;
-          yield* this.#repairAndCheck();
+          this.#socketRepair.notNeeded();
+          if (this.#blockedCaptures.size === 0) return;
+          if (this.#tap.callInProgress()) {
+            this.#repairAfterBusy(child);
+            return;
+          }
+          if (this.#captureRepair.waits(this.#now(), this.#tap.lastAnswerAt)) return;
+          yield* this.#restartAndCheck("macOS did not finish a screenshot, which blocks all later ones");
         }),
       )
       .pipe(Effect.catch(() => Effect.void));
-  }
-
-  #socketRepairWaits(): boolean {
-    const now = this.#now();
-    this.#socketMissingSince ??= now;
-    const inUse = this.#lastToolCallAt !== null && now - this.#lastToolCallAt <= SOCKET_REPAIR_QUIET_MS;
-    if (inUse && now - this.#socketMissingSince < SOCKET_REPAIR_MAX_WAIT_MS) return true;
-    const sinceRepair = this.#lastSocketRepairAt === null ? Number.POSITIVE_INFINITY : now - this.#lastSocketRepairAt;
-    if (sinceRepair < this.#socketRepairGapMs) return true;
-    this.#socketRepairGapMs =
-      sinceRepair > 2 * SOCKET_REPAIR_MAX_GAP_MS
-        ? SOCKET_REPAIR_GAP_MS
-        : Math.min(this.#socketRepairGapMs * 2, SOCKET_REPAIR_MAX_GAP_MS);
-    this.#lastSocketRepairAt = now;
-    return false;
   }
 
   #cancelInputRestart(): void {

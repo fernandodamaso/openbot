@@ -202,6 +202,11 @@ export interface ClosedPeriod {
   until: Date;
 }
 
+export interface RoutineOwnerScope {
+  only?: string;
+  excluded?: ReadonlySet<string>;
+}
+
 const SKIPPED_WHILE_CLOSED = sourceText("status.agent.routineSkippedNotRunning");
 
 export const ROUTINE_HOLD_RESTART_LIMIT_MS = 30 * 60_000;
@@ -922,10 +927,10 @@ export class RoutineStore {
     });
   }
 
-  recheckAfterClockMovedBack(now: Date): string[] {
+  recheckAfterClockMovedBack(now: Date, owners: RoutineOwnerScope = {}): string[] {
     const missesAhead = this.#missesAhead(now);
-    const changedOwners = new Set(this.#undoPausedMissesAhead(missesAhead, now));
-    for (const stored of this.#scheduledRoutines(true)) {
+    const changedOwners = new Set(this.#undoPausedMissesAhead(missesAhead, now, owners));
+    for (const stored of this.#scheduledRoutines(true, owners)) {
       if (stored.trigger.schedule.kind === "once") continue;
       const firstMissed = missesAhead.get(stored.trigger.id);
       const routine = this.#undoMissAhead(stored, firstMissed, now);
@@ -951,9 +956,9 @@ export class RoutineStore {
     );
   }
 
-  #undoPausedMissesAhead(missesAhead: ReadonlyMap<string, string>, now: Date): string[] {
+  #undoPausedMissesAhead(missesAhead: ReadonlyMap<string, string>, now: Date, owners: RoutineOwnerScope): string[] {
     if (missesAhead.size === 0) return [];
-    return this.#scheduledRoutines(false).flatMap((routine) => {
+    return this.#scheduledRoutines(false, owners).flatMap((routine) => {
       const undone = this.#undoMissAhead(routine, missesAhead.get(routine.trigger.id), now);
       return undone === routine ? [] : [routine.ownerId];
     });
@@ -1012,10 +1017,15 @@ export class RoutineStore {
     return { ...routine, trigger: { ...trigger, nextRunAt } };
   }
 
-  skipMissed(now = new Date(), held?: RoutineHoldWindow, closedPeriod?: ClosedPeriod): void {
+  skipMissed(
+    now = new Date(),
+    held?: RoutineHoldWindow,
+    closedPeriod?: ClosedPeriod,
+    owners: RoutineOwnerScope = {},
+  ): void {
     const missesAhead = this.#missesAhead(now);
-    this.#undoPausedMissesAhead(missesAhead, now);
-    for (const stored of this.#scheduledRoutines(true))
+    this.#undoPausedMissesAhead(missesAhead, now, owners);
+    for (const stored of this.#scheduledRoutines(true, owners))
       this.#skipMissedOf(this.#undoMissAhead(stored, missesAhead.get(stored.trigger.id), now), now, held, closedPeriod);
   }
 
@@ -1433,14 +1443,17 @@ export class RoutineStore {
     return isDynamicRecord(row) ? this.#run(row) : null;
   }
 
-  #scheduledRoutines(active: boolean): OwnedRoutine[] {
+  #scheduledRoutines(active: boolean, { only, excluded }: RoutineOwnerScope): OwnedRoutine[] {
+    const owner = only === undefined ? "" : ` AND ${this.tables.ownerColumn} = ?`;
     return databaseRows(
       this.database.connection
         .prepare(
-          `SELECT ${this.routineColumns} FROM ${this.tables.routineTable} WHERE active = ? AND ${this.#hasSchedule}`,
+          `SELECT ${this.routineColumns} FROM ${this.tables.routineTable} WHERE active = ? AND ${this.#hasSchedule}${owner}`,
         )
-        .all(active ? 1 : 0),
-    ).map((row) => this.#routine(row));
+        .all(active ? 1 : 0, ...(only === undefined ? [] : [only])),
+    )
+      .map((row) => this.#routine(row))
+      .filter((routine) => !excluded?.has(routine.ownerId));
   }
 
   #routine(row: DynamicRecord): OwnedRoutine {

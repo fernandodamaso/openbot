@@ -512,6 +512,8 @@ interface WorkflowsShape {
   runs(input: WorkflowRunsInput): Effect.Effect<WorkflowRunPage, WorkflowFailed>;
   run(runId: string): Effect.Effect<WorkflowRunDetail, WorkflowFailed>;
   stepSettings(stepId: string): Effect.Effect<WorkflowStepSettings, WorkflowFailed>;
+  runGraph(runId: string): Effect.Effect<WorkflowGraph | null, WorkflowFailed>;
+  stepRanAs(stepId: string): Effect.Effect<Pick<WorkflowNode, "kind" | "fields"> | null, WorkflowFailed>;
   workflowOf(ref: { runId: string } | { stepId: string }): Effect.Effect<WorkflowRunScope | null, WorkflowFailed>;
   giveAnswer(deliveryIds: readonly string[], value: unknown): Effect.Effect<WorkflowToolAnswer, WorkflowFailed>;
   sweep(): Effect.Effect<void>;
@@ -1940,6 +1942,7 @@ class Workflows extends Context.Service<Workflows, WorkflowsShape>()("openbot/ba
                       agentId: earlier.agentId,
                       status: "done",
                       input: earlier.input,
+                      name: earlier.name,
                       settings: earlier.settings,
                       sources: earlier.sources,
                       output: earlier.output,
@@ -2969,6 +2972,16 @@ class Workflows extends Context.Service<Workflows, WorkflowsShape>()("openbot/ba
           return { settings: step.settings, sources: step.sources && [...step.sources] };
         });
 
+        const runGraph = Effect.fn("Workflows.runGraph")(function* (runId: string) {
+          return yield* attempt(() => runs.savedGraph(runId));
+        });
+
+        const stepRanAs = Effect.fn("Workflows.stepRanAs")(function* (stepId: string) {
+          const step = yield* attempt(() => runs.step(stepId));
+          if (!step?.settings || step.name === null) return null;
+          return { kind: step.kind, fields: { ...step.settings, [WORKFLOW_STEP_NAME_FIELD]: step.name } };
+        });
+
         const versionGraph = Effect.fn("Workflows.versionGraph")(function* (input: WorkflowVersionInput) {
           const graph = yield* attempt(() => store.versionGraph(input.workflowId, input.versionId));
           if (graph === null) return yield* refuse("missing", sourceText("error.workflow.versionMissing"));
@@ -3058,6 +3071,8 @@ class Workflows extends Context.Service<Workflows, WorkflowsShape>()("openbot/ba
           runs: runPage,
           run,
           stepSettings,
+          runGraph,
+          stepRanAs,
           workflowOf,
           giveAnswer,
           sweep,

@@ -102,6 +102,7 @@ export interface AccountReadResult {
     email?: string | null | undefined;
     planType?: string | null | undefined;
     organization?: string | null | undefined;
+    apiHost?: string | undefined;
   };
   requiresOpenaiAuth: boolean;
 }
@@ -218,6 +219,7 @@ export interface ModelListResponse {
     supportedReasoningEfforts?: Array<{ reasoningEffort?: string }>;
     listsNoReasoningEffort?: true;
     reasoningEffortConfigurable?: boolean;
+    reasoningEffortsPending?: boolean;
     hidden?: boolean;
     upgrade?: string;
     serviceTiers?: Array<{ id: string; name?: string }>;
@@ -247,6 +249,7 @@ export function decodeModelListResponse(value: unknown): ModelListResponse {
       ...(isBoolean(item.reasoningEffortConfigurable)
         ? { reasoningEffortConfigurable: item.reasoningEffortConfigurable }
         : {}),
+      ...(item.reasoningEffortsPending === true ? { reasoningEffortsPending: true } : {}),
       ...(Array.isArray(item.serviceTiers)
         ? {
             serviceTiers: item.serviceTiers
@@ -291,12 +294,14 @@ export function decodeAccountReadResult(value: unknown): AccountReadResult {
   const email = optionalString(accountRecord, "email");
   const planType = optionalString(accountRecord, "planType");
   const organization = optionalString(accountRecord, "organization") ?? optionalString(accountRecord, "workspaceName");
+  const apiHost = optionalString(accountRecord, "apiHost");
   return {
     account: {
       type: requiredString(accountRecord, "type"),
       ...(email === undefined ? {} : { email }),
       ...(planType === undefined ? {} : { planType }),
       ...(organization === undefined ? {} : { organization }),
+      ...(apiHost ? { apiHost } : {}),
     },
     requiresOpenaiAuth: requiresOpenaiAuth === undefined ? false : recordBoolean(record, "requiresOpenaiAuth"),
   };

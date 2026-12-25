@@ -28,6 +28,8 @@ export const messages = defineMessages("error.skill", {
   "error.skill.replaceModified": "This skill has local changes. Confirm replacement to continue.",
   "error.skill.removeModified": "This skill has local changes. Confirm removal to delete them.",
   "error.skill.notFound": "Skill not found.",
+  "error.skill.folderSkillToggle":
+    "OpenBot did not install this skill, so it cannot turn it on or off. Edit or remove it in {location}.",
   "error.skill.disableModified":
     "This skill has local changes. Save or reconcile both provider copies before disabling it.",
   "error.skill.disableDifferentChanges":
@@ -48,6 +50,8 @@ export const messages = defineMessages("error.skill", {
   "error.skill.tooManySkills": "An agent can have up to {limit} skills.",
   "error.skill.ownSkillExists":
     "This agent already has its own skill named {slug}. Ask the agent to rename or delete that skill, then add this skill again.",
+  "error.skill.ownCopyOlder":
+    "This agent's own {slug} skill has an older revision of this skill. Replace its files with this revision, then add the skill again.",
   "error.skill.managedSlug": "OpenBot gives every agent its own {slug} skill. Give this skill a different name.",
   "error.skill.templateMarkdownTooLarge": "{name}: SKILL.md is larger than 64 KB. Shorten it before publishing.",
   "error.skill.localNoRevisions": "Local skill has no published revisions.",

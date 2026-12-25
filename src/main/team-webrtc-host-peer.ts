@@ -28,6 +28,7 @@ import {
   CAPABILITIES_REQUIRED_CODE,
   CAPABILITY_SESSION_CAPABILITY,
 } from "@openbot/contracts/team-protocol/capability-session-v1";
+import { CHANNEL_STOPPED_WORK_CAPABILITY } from "@openbot/contracts/team-protocol/channel-stopped-work-v1";
 import { CHANNEL_TASK_STARTS_CAPABILITY } from "@openbot/contracts/team-protocol/channel-task-starts-v1";
 import { readTeamClientKind, TEAM_CLIENT_KIND_HEADER } from "@openbot/contracts/team-protocol/client-kind-v1";
 import {
@@ -76,6 +77,10 @@ import {
   INLINE_FILE_BODIES_CAPABILITY,
   INLINE_FILE_BODY_MAX_BYTES,
 } from "@openbot/contracts/team-protocol/inline-file-bodies-v1";
+import { INSTANCE_TRANSFER_CHUNKS_ROUTES } from "@openbot/contracts/team-protocol/instance-transfer-chunks-v1";
+import { INSTANCE_TRANSFER_FULL_COPY_ROUTES } from "@openbot/contracts/team-protocol/instance-transfer-full-copy-v1";
+import { INSTANCE_TRANSFER_LARGE_ROUTES } from "@openbot/contracts/team-protocol/instance-transfer-large-v1";
+import { INSTANCE_TRANSFER_ROUTES } from "@openbot/contracts/team-protocol/instance-transfer-v1";
 import {
   LARGE_AGENT_LISTS_CAPABILITY,
   LARGE_AGENT_LISTS_CLOSE_REASON,
@@ -238,6 +243,7 @@ import { createOpenBotLogger, toLogValue } from "@openbot/logging";
 import { Cause, Context, Deferred, Effect, Exit, Fiber, Layer, ManagedRuntime } from "effect";
 import type * as Ws from "ws";
 import { reportOriginalFailure } from "../backend/effect-boundary";
+import { withoutHeaderLimit } from "../backend/without-header-limit";
 import type { VerifiedRemoteSessionTicket } from "./central-auth-manager";
 import { contentDispositionFileName } from "./content-disposition";
 import {
@@ -265,6 +271,12 @@ const MAXIMUM_KEPT_RESPONSES = 1_000;
 const INLINE_FILE_BODY_PEER_BUDGET_BYTES = 256 * 1024;
 const MAXIMUM_KEPT_RESPONSE_CHARACTERS = 4 * 1024 * 1024;
 const MAXIMUM_DESKTOP_STREAMS = 6;
+const EXPORT_START_ROUTES: ReadonlySet<string> = new Set([
+  INSTANCE_TRANSFER_ROUTES.export,
+  INSTANCE_TRANSFER_CHUNKS_ROUTES.exportBegin,
+  INSTANCE_TRANSFER_FULL_COPY_ROUTES.exportBegin,
+  INSTANCE_TRANSFER_LARGE_ROUTES.exportBegin,
+]);
 const LATEST_STATE_EVENTS: ReadonlyMap<string, string> = new Map([
   ["agents-changed", "agents-changed"],
   ["bots-changed", "agents-changed"],
@@ -1170,6 +1182,7 @@ export class TeamWebRtcHostPeer {
             [TEAM_CLIENT_KIND_HEADER]: readTeamClientKind(input.client),
           },
           ...(requestBody === undefined ? {} : { body: requestBody }),
+          ...(EXPORT_START_ROUTES.has(url.pathname) ? { dispatcher: withoutHeaderLimit } : {}),
         }),
       ),
       (response) =>
@@ -1241,6 +1254,7 @@ export class TeamWebRtcHostPeer {
             channelTaskWaitsV2: peerCapabilities.has(CHANNEL_TASK_WAITS_V2_CAPABILITY),
             channelTaskWaitsV3: peerCapabilities.has(CHANNEL_TASK_WAITS_V3_CAPABILITY),
             channelTaskStarts: peerCapabilities.has(CHANNEL_TASK_STARTS_CAPABILITY),
+            channelStoppedWork: peerCapabilities.has(CHANNEL_STOPPED_WORK_CAPABILITY),
             mcpManyServers: peerCapabilities.has(MCP_MANY_SERVERS_CAPABILITY),
             providerManyAccounts: peerCapabilities.has(PROVIDER_MANY_ACCOUNTS_CAPABILITY),
             providerManyAccountsV2: peerCapabilities.has(PROVIDER_MANY_ACCOUNTS_V2_CAPABILITY),

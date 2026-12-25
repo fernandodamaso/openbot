@@ -1054,6 +1054,7 @@ export const IPC_ENDPOINTS = {
     openUpdateSettings: event<undefined>()("app:open-update-settings"),
     openExternal: request<ExternalDestination, void>()("app:open-external"),
     getSentMessageStats: request<undefined, SentMessageStats>()("app:get-sent-message-stats"),
+    fileWindowsWork: request<undefined, boolean>()("app:file-windows-work"),
     openUrl: request<string, void>()("app:open-url"),
     getExternalLinkPreference: request<undefined, ExternalLinkPreference>()("app:get-external-link-preference"),
     setExternalLinkPreference: request<ExternalLinkPreference, ExternalLinkPreference>()(
@@ -1080,6 +1081,7 @@ export const IPC_ENDPOINTS = {
     connectProviderInMainlandChina: request<AgentProviderId, AgentStatus>()("app:connect-provider-mainland-china"),
     cancelProviderSignIn: request<AgentProviderId, AgentStatus>()("app:cancel-provider-sign-in"),
     refreshAgentProviders: request<{ automatic: boolean } | undefined, AgentStatus>()("app:refresh-agent-providers"),
+    recheckMissingProviders: request<undefined, AgentStatus>()("app:recheck-missing-providers"),
     restartProvider: request<AgentProviderId, AgentStatus>()("app:restart-provider"),
     cancelProviderRestart: request<AgentProviderId, AgentStatus>()("app:cancel-provider-restart"),
     chooseInstalledCli: request<{ provider: ManagedProviderId; installed: boolean }, AgentStatus>()(
@@ -1148,7 +1150,7 @@ export const IPC_ENDPOINTS = {
     setServer: request<VoiceServerSave, VoiceServerSettings | null>()("voice:set-server"),
     serverSettings: event<VoiceServerSettings | null>()("voice:server-settings"),
     startLive: scopedRequest<VoiceLiveStart, VoiceLiveSession>()("voice:start-live"),
-    stopLive: request<VoiceLiveStop, void>()("voice:stop-live"),
+    stopLive: request<VoiceLiveStop, string | undefined>()("voice:stop-live"),
     liveEvent: event<VoiceLiveEvent>()("voice:live-event"),
     getGeminiLiveStatus: scopedQuery<GeminiLiveStatus>()("voice:get-gemini-live-status"),
     setGeminiLiveKey: scopedRequest<GeminiLiveKeyInput, GeminiLiveStatus>()("voice:set-gemini-live-key"),

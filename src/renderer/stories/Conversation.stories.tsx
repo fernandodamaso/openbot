@@ -6,6 +6,7 @@ import {
   DEFAULT_SPEECH_SETTINGS,
   type DraftAttachment,
   type QueueSnapshot,
+  type ServerSummary,
 } from "@openbot/contracts/ipc";
 import {
   type UiBlockResponse,
@@ -2296,6 +2297,44 @@ export const QueuedAfterSteerFallback: Story = {
           steerFallback: "steer-failed",
         },
         runningDelivery,
+      ],
+    },
+  },
+};
+
+const joinedServer = {
+  notificationsMuted: false,
+  notificationsMutedUntil: null,
+  notificationLevel: "all",
+  id: "remote-studio",
+  name: "Studio",
+  kind: "remote",
+  state: "online",
+  apiUrl: "https://studio.example.com",
+  remoteDesktopAvailable: false,
+  logoUrl: null,
+  role: "admin",
+  active: true,
+} satisfies ServerSummary;
+
+export const QueuedBehindAgentRequestOnJoinedServer: Story = {
+  args: {
+    activeTurnId: "turn-active",
+    server: joinedServer,
+    defaultBusyMessageMode: "steer",
+    queue: {
+      ...queue,
+      deliveries: [
+        { ...queuedDelivery, text: "Use the staging database, not production." },
+        {
+          ...queuedDelivery,
+          id: "queued-2",
+          messageId: "queued-message-2",
+          sender: { kind: "agent", agentId: "research" },
+          text: "The research is ready.",
+          position: 2,
+        },
+        { ...runningDelivery, sender: { kind: "agent", agentId: "research" } },
       ],
     },
   },

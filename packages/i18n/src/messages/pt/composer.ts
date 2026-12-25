@@ -171,6 +171,7 @@ export const messages = {
     "Abra Configurações → Sistema → Som e escolha seu microfone em Entrada.",
   "composer.voice.silentMicrophoneHelp.linux":
     "Abra as configurações de som do computador e escolha seu microfone como dispositivo de entrada.",
+  "composer.voice.dictationFailed": "Não foi possível iniciar o ditado.",
   "composer.voice.readFailed": "Não foi possível ler a resposta em voz alta.",
   "composer.voice.languageUnsupported":
     "Não foi possível ler a resposta em voz alta. Este idioma ainda não está disponível.",

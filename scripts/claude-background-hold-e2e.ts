@@ -370,6 +370,7 @@ const flows = await Effect.runPromise(
     },
     laterTurns: (deliveryId) => agents.routineLaterTurns(deliveryId),
     turnAnswer: (agentId, turnId) => flowRoutineStore.answerToHandOn(agentId, turnId),
+    stoppedByPerson: (agentId, turnId) => agents.turnStoppedByPerson(agentId, turnId),
     runAnswer: (agentId, deliveryId) =>
       routineRunAnswer(mailbox.getDelivery(deliveryId), (turnId) => flowRoutineStore.answerToHandOn(agentId, turnId)),
     agentName: (agentId) => store.list().find((agent) => agent.id === agentId)?.name ?? agentId,

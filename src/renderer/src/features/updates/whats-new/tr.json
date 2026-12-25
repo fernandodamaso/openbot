@@ -1,5 +1,41 @@
 [
   {
+    "version": "0.96.4",
+    "date": "2026-12-25",
+    "notices": [
+      "Yeni sunucu özelliklerini ve düzeltmelerini kullanmak için katıldığınız sunucuyu 0.96.4 sürümüne güncelleyin.",
+      "“Her mesaj” olarak ayarlanmış bir WhatsApp grubunda, kendi mesajlarınız artık ajanlarınızı da başlatır ve ajan turlarını kullanır."
+    ],
+    "groups": [
+      {
+        "type": "added",
+        "items": [
+          "Bir mesaj dizisi için model ve akıl yürütme eforu seçin. Mesaj dizisinde model menüsünü açın. “Ajanla aynı” ajanın modeline geri döndürür.",
+          "Bir kanaldaki iş bitmeden durduğunda bildirim alın. Kanalı açın, sonra “Devam” seçeneğini seçin veya görevi başka bir ajana verin.",
+          "Gördüğünüz tüm CRM önerilerini tek tıkla onaylayın. Öneriler panelinde “Tümünü onayla” seçeneğini seçin."
+        ]
+      },
+      {
+        "type": "changed",
+        "items": [
+          "Sohbetlerdeki mesajlarınız artık kendi sohbet renginizi kullanır. Ajanın rengini geri almak için “Sohbet rengi” seçeneğini “Yok” olarak ayarlayın.",
+          "Bir ajanın mesaj kutusunda yeniden tek bir + düğmesi var. Menüsünün ilk öğesi “Dosya ekle” seçeneğidir."
+        ]
+      },
+      {
+        "type": "fixed",
+        "items": [
+          "Mac’te “Seçili metni sesli oku” OpenBot’un kendi metnini okuduğunda OpenBot artık çökmüyor.",
+          "Linux’ta masaüstü dosya penceresini açamadığında OpenBot artık kapanmıyor. Artık neyi kurmanız gerektiğini gösteriyor.",
+          "“Şimdi yeniden başlat” güncelleme dosyasının eksik olduğunu fark ettiğinde rutinler yeniden çalışır. Önceden OpenBot’u yeniden başlatana kadar durmuş kalıyorlardı.",
+          "Bir rutin artık planının ortasında durup başarılı görünmez. Ajan şimdi kalan adımlarla devam eder.",
+          "“Bilgisayarı uyanık tut” açık olan bir Mac, OpenBot bir güncellemeyi kurmak için yeniden başlarken uyanık kalır.",
+          "Bir ajanın tarayıcısındaki aynı sayfayı iki cihazda aynı anda açabilirsiniz."
+        ]
+      }
+    ]
+  },
+  {
     "version": "0.96.3",
     "date": "2026-12-24",
     "notices": [
@@ -328,7 +364,7 @@
     "version": "0.91.0",
     "date": "2026-12-16",
     "notices": [
-      "Yeni sunucu özelliklerini kullanmak için katıldığınız sunucuyu 0.91.0 sürümüne güncelleyin.",
+      "Yeni sunucu özelliklerini kullanmak için katıldığınız sunucuyu 0.91.1 veya üstü bir sürüme güncelleyin.",
       "Daha önce Vault'a bir SSH özel anahtarı kaydettiyseniz, onu yeniden yapıştırın."
     ],
     "groups": [

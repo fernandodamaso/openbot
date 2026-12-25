@@ -29,6 +29,8 @@ export const messages = {
   "error.skill.replaceModified": "Keahlian ini memiliki perubahan lokal. Konfirmasi penggantian untuk melanjutkan.",
   "error.skill.removeModified": "Keahlian ini memiliki perubahan lokal. Konfirmasi penghapusan untuk menghapusnya.",
   "error.skill.notFound": "Keahlian tidak ditemukan.",
+  "error.skill.folderSkillToggle":
+    "OpenBot tidak memasang keahlian ini, jadi tidak dapat mengaktifkan atau menonaktifkannya. Edit atau hapus di {location}.",
   "error.skill.disableModified":
     "Keahlian ini memiliki perubahan lokal. Simpan atau selaraskan kedua salinan penyedia sebelum menonaktifkannya.",
   "error.skill.disableDifferentChanges":
@@ -49,6 +51,8 @@ export const messages = {
   "error.skill.tooManySkills": "Agen dapat memiliki maksimal {limit} keahlian.",
   "error.skill.ownSkillExists":
     "Agen ini sudah memiliki keahlian sendiri bernama {slug}. Minta agen mengganti nama atau menghapus keahlian itu, lalu tambahkan keahlian ini lagi.",
+  "error.skill.ownCopyOlder":
+    "Keahlian {slug} milik agen ini adalah revisi lama dari keahlian ini. Ganti filenya dengan revisi ini, lalu tambahkan keahlian ini lagi.",
   "error.skill.managedSlug":
     "OpenBot memberi setiap agen keahlian {slug} sendiri. Gunakan nama lain untuk keahlian ini.",
   "error.skill.templateMarkdownTooLarge":

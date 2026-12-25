@@ -251,7 +251,11 @@ export class ProviderExitedBeforeStartError extends ProviderStoppedError {
 }
 
 export class ProviderModelNotOfferedError extends Error {
-  constructor(providerName: string, model: string) {
+  constructor(
+    providerName: string,
+    model: string,
+    readonly temporary = false,
+  ) {
     super(sourceText("error.provider.acpModelNotOffered", { provider: providerName, model }));
     this.name = "ProviderModelNotOfferedError";
   }
@@ -332,12 +336,19 @@ const KILLED_BY_SYSTEM = /\(signal SIGKILL\)/u;
 const ILLEGAL_INSTRUCTION = /\(signal SIGILL\)/u;
 const GROK_DEFAULT_MODEL_NOT_ALLOWED =
   /\(your default\) isn't allowed by allowed_models\b|\bNone of your models are allowed by allowed_models\b/u;
+const KIMI_GIT_BASH_MISSING =
+  /\bGit Bash was not found on this Windows host\b|\bkimi-cli on Windows requires Git for Windows\b/u;
+
+export function reportsMissingKimiGitBash(output: string): boolean {
+  return KIMI_GIT_BASH_MISSING.test(output);
+}
 
 export function knownProcessExitText(error: AgentProcessExitError, redact: (text: string) => string): string | null {
   const detailed = error.withDetail(redact).message;
   if (OPENCODE_NEWER_DATABASE.test(detailed)) return sourceText("error.provider.opencodeDatabaseNewer");
   if (CODEX_STATE_BUSY.test(detailed)) return sourceText("error.provider.codexStateBusy");
   if (GROK_DEFAULT_MODEL_NOT_ALLOWED.test(detailed)) return sourceText("error.provider.grokDefaultModelNotAllowed");
+  if (reportsMissingKimiGitBash(detailed)) return sourceText("error.provider.kimiNeedsGit");
   if (KILLED_BY_SYSTEM.test(error.message) && hasZeroRealtimeLimit())
     return sourceText("error.provider.realtimeLimitZero");
   if (reportsMissingProcessorFeature(detailed, ILLEGAL_INSTRUCTION.test(error.message)))

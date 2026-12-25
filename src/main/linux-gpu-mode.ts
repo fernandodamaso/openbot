@@ -87,7 +87,6 @@ export type ConfigureLinuxGpuOptions = {
   ownsInstance: boolean;
   userDataPath: string;
   movedForSoftwareRendering: boolean;
-  startConfirmMs?: number;
 };
 
 export function readLinuxGpuMode(
@@ -115,7 +114,6 @@ export function configureLinuxGpu({
   server,
   ownsInstance,
   movedForSoftwareRendering,
-  startConfirmMs,
 }: ConfigureLinuxGpuOptions): LinuxGpuMode {
   const mode = readLinuxGpuMode(userDataPath, server, movedForSoftwareRendering);
   if (process.platform !== "linux") return mode;
@@ -145,17 +143,12 @@ export function configureLinuxGpu({
       }
     }
   } else if (ownsInstance) {
-    monitorGpu(userDataPath, mode, movedForSoftwareRendering, startConfirmMs ?? STARTUP_GRACE_MS);
+    monitorGpu(userDataPath, mode, movedForSoftwareRendering);
   }
   return mode;
 }
 
-function monitorGpu(
-  userDataPath: string,
-  mode: LinuxGpuMode,
-  movedForSoftwareRendering: boolean,
-  confirmAfterMs: number,
-): void {
+function monitorGpu(userDataPath: string, mode: LinuxGpuMode, movedForSoftwareRendering: boolean): void {
   const chromiumMajor = chromiumMajorVersion();
   const crashPath = join(userDataPath, GPU_CRASH_FILE);
   if (mode.reason === "unfinished-start-retry") {
@@ -168,7 +161,7 @@ function monitorGpu(
     setTimeout(() => {
       confirmStart();
       if (movedForSoftwareRendering) blameWaylandForOldCrash(crashPath, chromiumMajor);
-    }, confirmAfterMs),
+    }, STARTUP_GRACE_MS),
   );
   app.once("before-quit", confirmStart);
   let stopping = false;

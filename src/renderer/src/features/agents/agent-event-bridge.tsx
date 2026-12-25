@@ -52,9 +52,11 @@ import { noteSocialFollowReplyCompleted } from "../conversation/social-follow-pr
 import { appendTurnStepLine } from "../conversation/turn-step-lines";
 import { serverCanManageMcp } from "../servers/server-capabilities";
 import { useServers } from "../servers/servers-context";
+import { appSettingLinkTarget } from "../settings/setting-link-targets";
 import { useSettings } from "../settings/settings-context";
 import { useSidebar } from "../sidebar/sidebar-context";
 import { readDictatedReplies, setAgentSpeechVoices } from "../speech/speech-replies";
+import { setVoiceSettingOpener } from "../speech/voice-key-notice";
 import { isReaderAuthor } from "../team/reader-identity";
 import { usePresence } from "../team/team-context";
 import {
@@ -100,7 +102,7 @@ export function AgentEventBridge() {
   const channels = useChannels();
   const platform = usePlatform();
   const { activeServer, activeServerId, hostStatus } = useServers();
-  const { setSkillsMarketplaceOpen } = useSettings();
+  const { openAppSettingRow, setSkillsMarketplaceOpen } = useSettings();
   const { applyAccountUsage, accountUsageTargetKey, refreshAccountUsage, centralAuth } = useAuth();
   const { readerMemberId } = usePresence();
   const isReader = (senderId: string) => {
@@ -779,6 +781,10 @@ export function AgentEventBridge() {
     setAgentSpeechVoices((serverId, agentId) =>
       serverId === activeServerId() ? agentList().find((agent) => agent.id === agentId)?.spokenVoice : undefined,
     );
+    setVoiceSettingOpener((setting) => {
+      const { tab, row } = appSettingLinkTarget(setting, undefined);
+      openAppSettingRow(tab, row);
+    });
     const unsubscribe = agentsPort().agent.onEvent((event) => {
       rendererPerfCount(`agent.event ${event.type}`);
       if (event.type === "channels-changed") {
@@ -807,6 +813,7 @@ export function AgentEventBridge() {
       stopSync();
       syncedReloads.clear();
       setAgentSpeechVoices(undefined);
+      setVoiceSettingOpener(undefined);
       completedTurnByAgent.clear();
     };
   });

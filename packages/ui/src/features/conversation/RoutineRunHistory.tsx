@@ -180,6 +180,10 @@ export function isRoutineStopReason(error: string): boolean {
   return matchingSourceKeys(error).some((key) => ROUTINE_STOP_KEYS.has(key));
 }
 
+export function shownRunStatus(run: Pick<RoutineRunFields, "status" | "linkedFailure">): RoutineRunFields["status"] {
+  return run.linkedFailure ? "failed" : run.status;
+}
+
 function RunRow(props: { run: RoutineRunFields; onOpenRun?: ((messageId: string) => void) | undefined }) {
   const text = useText();
   const { t } = text;
@@ -192,12 +196,18 @@ function RunRow(props: { run: RoutineRunFields; onOpenRun?: ((messageId: string)
   };
   const late = () => lateStart(props.run);
   const reason = () => {
+    const linked = props.run.linkedFailure;
+    if (linked) {
+      return linked.error
+        ? t("routine.history.linkedFailed", { name: linked.agentName, reason: text.sourceText(linked.error) })
+        : t("routine.history.linkedUnfinished", { name: linked.agentName });
+    }
     const error = props.run.error;
     if (!error) return null;
     if (props.run.status === "failed" || props.run.status === "cancelled") return text.sourceText(error);
     return props.run.status === "interrupted" && isRoutineStopReason(error) ? text.sourceText(error) : null;
   };
-  const nothingNew = () => props.run.status === "succeeded" && props.run.quiet === true;
+  const nothingNew = () => shownRunStatus(props.run) === "succeeded" && props.run.quiet === true;
   const reasonId = createUniqueId();
   const nothingNewId = createUniqueId();
   const content = (
@@ -226,7 +236,7 @@ function RunRow(props: { run: RoutineRunFields; onOpenRun?: ((messageId: string)
           </Show>
         </span>
       </Show>
-      <RoutineRunStatus status={props.run.status} />
+      <RoutineRunStatus status={shownRunStatus(props.run)} />
     </>
   );
   return (

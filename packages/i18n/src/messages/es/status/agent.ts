@@ -102,6 +102,8 @@ export const messages = {
     "Mover {agents} al perfil del navegador {profile}. Reciben sus inicios de sesión y cookies. Sus pestañas abiertas se cierran.",
   "status.agent.commitCoAuthorOff": "Dejar de añadir a OpenBot como coautor en los commits de todos los agentes.",
   "status.agent.commitCoAuthorOn": "Volver a añadir a OpenBot como coautor en los commits de todos los agentes.",
+  "status.agent.whatsappReadOnly":
+    "Poner {place} en solo lectura en el número de WhatsApp {number}. OpenBot lo sigue leyendo, pero ya no publica ni responde ahí.",
   "status.agent.browserProfileNew":
     "Crear el nuevo perfil del navegador {profile} y mover {agents} a él. No tiene inicios de sesión. Sus pestañas abiertas se cierran.",
   "status.agent.browserProfileShared":
@@ -190,6 +192,10 @@ export const messages = {
   "status.agent.agentResponseReviewing": "Reviso la respuesta del otro agente…",
   "status.agent.commandRunningUnnamed": "Ejecutando un comando…",
   "status.agent.toolStepWorking": "Avanzo con el siguiente paso con ayuda de herramientas…",
+  "status.agent.toolsFinding": "Buscando la herramienta adecuada…",
+  "status.agent.toolsReading": "Leyendo cómo usar las herramientas…",
+  "status.agent.toolUsing": "Usando la herramienta «{tool}»…",
+  "status.agent.appToolUsing": "Usando «{tool}» en {app}…",
   "status.agent.webSearching": "Buscando en la web «{query}»…",
   "status.agent.urlFetching": "Abriendo {host}…",
   "status.agent.fileReading": "Leyendo {name}…",

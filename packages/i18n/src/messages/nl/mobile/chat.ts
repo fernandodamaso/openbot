@@ -250,6 +250,8 @@ export const messages = {
   "mobile.chat.liveVoice.voiceModelMissing":
     "Download het spraakmodel in Instellingen > Stem om een spraakgesprek te starten.",
   "mobile.chat.liveVoice.gptFailedTitle": "GPT Live Voice kon niet starten",
+  "mobile.chat.liveVoice.wordsKept":
+    "De agent heeft je laatste woorden niet ontvangen. Ze staan in het berichtvak van zijn chat.",
   "mobile.chat.liveVoice.gptEndedTitle": "GPT Live Voice is gestopt",
   "mobile.chat.liveVoice.gptCodexMissingTitle": "GPT Live Voice is niet beschikbaar op deze server",
   "mobile.chat.liveVoice.gptCodexMissing":

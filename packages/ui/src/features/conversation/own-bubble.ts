@@ -31,7 +31,10 @@ export function ownMessageAuthor(input: {
   agent: AgentProfile | undefined;
   chatColor: AvatarColor | undefined;
 }): ChatMessageAuthor {
-  const color = input.style === "classic" || input.agent === undefined ? undefined : agentFaceColor(input.agent);
+  const color =
+    input.style === "classic" || input.agent === undefined
+      ? undefined
+      : (input.chatColor ?? agentFaceColor(input.agent));
   if (color === undefined) return { kind: "you", name: input.name, chatColor: input.chatColor };
   return { kind: "you", name: input.name, chatColor: color, solidBubble: input.style === "solid" };
 }

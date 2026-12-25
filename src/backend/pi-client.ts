@@ -5,7 +5,7 @@ import { access, mkdir, mkdtemp, open, readdir, readFile, rm, stat, writeFile } 
 import { homedir, tmpdir } from "node:os";
 import { basename, dirname, isAbsolute, join, resolve } from "node:path";
 import { agentProviderName, type KeyOnlyProviderId } from "@openbot/contracts/agent-providers";
-import type { McpServerConfig } from "@openbot/contracts/ipc";
+import { CUSTOM_PROVIDER_REASONING_EFFORTS, type McpServerConfig } from "@openbot/contracts/ipc";
 import { type DynamicRecord, isBoolean, isString } from "@openbot/contracts/runtime-values";
 import { sourceText } from "@openbot/i18n/source";
 import { createOpenBotLogger, type LogValue, redactSecrets, redactText } from "@openbot/logging";
@@ -99,6 +99,7 @@ import type {
   ProviderHistoryRequest,
   ReadProviderHistory,
 } from "./provider-history";
+import { skipSystemSleep, sleepMeasuringSystemSleep } from "./system-sleep";
 import { withWindowsBlockNamed } from "./windows-file-block";
 import { stopProcessTree } from "./windows-process-tree";
 
@@ -134,6 +135,8 @@ function piModelSelection(provider: string, model: string) {
 }
 
 const PI_TURN_STALL_MS = 10 * 60_000;
+
+const PI_STALL_CHECK_MS = 60_000;
 
 const PI_THREAD_IDLE_RELEASE_MS = 5 * 60_000;
 
@@ -210,6 +213,9 @@ const PI_COPY_COMPACTION_TIMEOUT_MS = 20 * 60_000;
 
 const PI_COPY_COMPACTION_SKIPPED =
   /^\s*(?:nothing to compact \(session too small\)|already compacted|compaction cancelled)\s*$/iu;
+
+const PI_SUMMARY_NEEDS_TOOLS =
+  /\bsummarization failed: 400\b.*(?:\brequires a non-empty \W*tools\b|\bcan only respond with a tool\b)/isu;
 
 const PI_OVERFLOW_RECOVERY_PREFIX = /^Context overflow recovery failed:\s*/u;
 
@@ -426,7 +432,32 @@ export class PiAgentClient extends EventEmitter<ClientEvents> implements AgentCl
     }
     if (message && isContextTooSmallFailure(message)) return this.#contextTooSmall(message, endpointId);
     if (message && isPiNetworkFailure(message)) return this.#networkFailure(message, endpointId);
+    const effortRefusal = message && this.#effortRefusal(message, endpointId);
+    if (effortRefusal) return effortRefusal;
+    if (message && isUnexplainedRefusal(message)) return this.#requestRefused(message);
     return this.#redact(message ?? "Pi model request failed.");
+  }
+
+  #requestRefused(message: string): string {
+    logger.warn("A model service refused a Pi request.", {
+      provider: this.provider,
+      reason: this.#redact(message),
+    });
+    return sourceText("error.provider.modelServiceRefused");
+  }
+
+  #effortRefusal(message: string, endpointId: string | null): string | null {
+    const endpoint = this.options.customEndpoints?.().find((candidate) => candidate.id === endpointId);
+    const levels = endpoint ? piAcceptedEfforts(message) : [];
+    if (!endpoint || levels.length === 0) return null;
+    logger.warn("A custom endpoint refused the reasoning effort.", {
+      provider: this.provider,
+      reason: this.#redact(message),
+    });
+    return sourceText("error.provider.customEndpointEffortNeeded", {
+      levels: levels.join(", "),
+      provider: endpoint.name,
+    });
   }
 
   #networkFailure(message: string, endpointId: string | null): string {
@@ -446,6 +477,13 @@ export class PiAgentClient extends EventEmitter<ClientEvents> implements AgentCl
     const message = failure.cause instanceof Error ? failure.cause.message : "";
     const noOp = isPiCompactionNoOp(message);
     const tooSmall = isContextTooSmallFailure(message);
+    if (!tooSmall && PI_SUMMARY_NEEDS_TOOLS.test(message)) {
+      logger.warn("The model refused the Pi summary request because it has no tools.", {
+        provider: this.provider,
+        reason: this.#redact(message),
+      });
+      return yield* providerFailure(new Error(sourceText("error.provider.piSummaryRefused")));
+    }
     if (!noOp && !tooSmall) return yield* failure;
     const reading = yield* thread.rpc.request({ type: "get_session_stats" }, 2_000).pipe(
       Effect.map((stats) => getRecord(stats, "contextUsage")),
@@ -1405,7 +1443,9 @@ export class PiAgentClient extends EventEmitter<ClientEvents> implements AgentCl
     while (thread.turn === turn && !turn.finishing && !turn.stopped) {
       const silentFor = Date.now() - turn.lastActivityAt;
       if (silentFor < PI_TURN_STALL_MS || turn.openTools.size > 0 || turn.waitingOnUser > 0 || turn.compacting) {
-        yield* Effect.sleep(silentFor < PI_TURN_STALL_MS ? PI_TURN_STALL_MS - silentFor : PI_TURN_STALL_MS);
+        const untilLimit = silentFor < PI_TURN_STALL_MS ? PI_TURN_STALL_MS - silentFor : PI_TURN_STALL_MS;
+        const asleep = yield* sleepMeasuringSystemSleep(Math.min(untilLimit, PI_STALL_CHECK_MS));
+        turn.lastActivityAt = skipSystemSleep(turn.lastActivityAt, asleep);
         continue;
       }
       this.emit("diagnostic", `Pi sent nothing for ${silentFor} ms; ending turn ${turn.id}.`);
@@ -2063,10 +2103,8 @@ export class PiAgentClient extends EventEmitter<ClientEvents> implements AgentCl
   ) {
     const root = this.options.providerStateDirectory ?? tmpdir();
     yield* providerCall(() => mkdir(root, { recursive: true, mode: 0o700 }));
-    const folder = yield* Effect.acquireRelease(
-      providerCall(() => mkdtemp(join(root, "openbot-pi-compaction-"))),
-      (path) => providerCall(() => rm(path, { recursive: true, force: true })).pipe(Effect.ignore),
-    );
+    const folder = yield* scopedCompactionFolder(root);
+    const sessionFolder = this.options.confine ? yield* scopedCompactionFolder(tmpdir()) : folder;
     const snapshot = yield* snapshotPiSession(thread.id, join(folder, "snapshot.jsonl"));
     if (!snapshot) return null;
     const keyExtension = yield* Effect.acquireRelease(this.#keyExtension(), (extension) =>
@@ -2091,7 +2129,7 @@ export class PiAgentClient extends EventEmitter<ClientEvents> implements AgentCl
             "--extension",
             nulText,
             "--session-dir",
-            folder,
+            sessionFolder,
             "--fork",
             snapshot.path,
           ],
@@ -2268,6 +2306,12 @@ function finiteNumber(value: unknown): number | null {
 
 const PiSessionEntryId = Schema.fromJsonString(Schema.Struct({ id: Schema.String }));
 
+const scopedCompactionFolder = (root: string) =>
+  Effect.acquireRelease(
+    providerCall(() => mkdtemp(join(root, "openbot-pi-compaction-"))),
+    (path) => providerCall(() => rm(path, { recursive: true, force: true })).pipe(Effect.ignore),
+  );
+
 function snapshotPiSession(
   sessionFile: string,
   path: string,
@@ -2413,6 +2457,41 @@ function isPiForbiddenReply(message: string | null): boolean {
   return body !== undefined && openRouterGuardrailPatterns(body) === null;
 }
 
+const PI_EFFORT_REFUSAL =
+  /^400\b[\s\S]*?\bunsupported value:\s*[\\'"`]*(\w+)[\s\S]*?\bsupported values are:([^.\n]*)/iu;
+
+function piAcceptedEfforts(message: string): readonly string[] {
+  const [, refused = "", accepted = ""] = PI_EFFORT_REFUSAL.exec(message) ?? [];
+  if (!isEffortName(refused) || /\bverbosity\b/iu.test(message)) return [];
+  const names = new Set(accepted.toLowerCase().match(/[a-z]+/gu));
+  return CUSTOM_PROVIDER_REASONING_EFFORTS.filter((effort) => names.has(effort));
+}
+
+function isEffortName(name: string): boolean {
+  return CUSTOM_PROVIDER_REASONING_EFFORTS.some((effort) => effort === name.toLowerCase());
+}
+
+const PI_GRAMMAR_LIMIT =
+  /\b(?:guided_decoding|structural_tag)\b[^"\n]*\bgrammar\b[^"\n]*\b(?:over|exceeds?|too large)\b/iu;
+const PI_NO_BODY = /^(?:status code \(no body\))?$/iu;
+const PI_BARE_REFUSAL = /^provider returned (?:an )?error\.?$/iu;
+
+const PiErrorWithoutReason = Schema.fromJsonString(
+  Schema.Struct({
+    message: Schema.String,
+    code: Schema.optionalKey(Schema.Number),
+    metadata: Schema.optionalKey(Schema.Struct({ provider_name: Schema.optionalKey(Schema.String) })),
+  }),
+);
+
+function isUnexplainedRefusal(message: string): boolean {
+  const body = /^400\b:?\s*([\s\S]*)$/u.exec(message)?.[1]?.trim();
+  if (body === undefined) return false;
+  if (PI_NO_BODY.test(body) || PI_GRAMMAR_LIMIT.test(body)) return true;
+  const wrapper = Schema.decodeUnknownOption(PiErrorWithoutReason, { onExcessProperty: "error" })(body);
+  return PI_BARE_REFUSAL.test(Option.isSome(wrapper) ? wrapper.value.message : body);
+}
+
 function piRefusalReason(body: string): string | null {
   const decoded = Schema.decodeUnknownOption(PiErrorBody)(body.trim());
   const text = Option.isSome(decoded)
@@ -2430,7 +2509,7 @@ function piRefusalReason(body: string): string | null {
     .replace(/\s+/gu, " ")
     .trim()
     .replace(/[.\s]+$/u, "");
-  if (!reason || /^status code \(no body\)$/iu.test(reason)) return null;
+  if (PI_NO_BODY.test(reason)) return null;
   return reason.length <= PI_REFUSAL_REASON_LIMIT
     ? reason
     : `${reason.slice(0, PI_REFUSAL_REASON_LIMIT - 1).trimEnd()}…`;

@@ -158,7 +158,13 @@ const PUNCTUATED_TRANSCRIPTION_SAMPLES: Readonly<Record<string, string>> = {
   tr: "Raporu yarın sabah okuyacağım, sonra notlarımı sana göndereceğim. İkinci bölüm daha fazla zaman istiyor, bu yüzden cuma günü konuşabiliriz.",
 };
 
+const GPT_TRANSCRIBE_MODEL = /(?:^|\/)gpt-transcribe(?:-\d{4}-\d{2}-\d{2})?$/i;
 const PROMPTLESS_TRANSCRIPTION_MODEL = /diarize/i;
+
+export function voiceTranscriptionLanguageHint(model: string, language: string): [field: string, code: string] {
+  if (!GPT_TRANSCRIBE_MODEL.test(model)) return ["language", language];
+  return ["languages[]", language === "jw" ? "jv" : language];
+}
 
 export function voiceTranscriptionPrompt(model: string, language: string | null): string | null {
   if (!language || PROMPTLESS_TRANSCRIPTION_MODEL.test(model)) return null;

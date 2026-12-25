@@ -1,4 +1,5 @@
 import {
+  agentAccessRank,
   canAdministerServer,
   isCodexLiveVoice,
   type VoiceLiveEvent,
@@ -13,6 +14,7 @@ import {
   LIVE_VOICE_ROUTES,
   LIVE_VOICE_THREADS_CAPABILITY,
   LIVE_VOICE_TRANSCRIPT_LIMIT,
+  LIVE_VOICE_UNSENT_WORDS_CAPABILITY,
   type LiveVoiceEvent,
 } from "@openbot/contracts/team-protocol/live-voice-v1";
 import {
@@ -132,8 +134,13 @@ export async function routeLiveVoice(
     } catch {
       throw new HttpError(400, sourceText("error.team.requestFailed"));
     }
-    await runCauseEffect(liveVoice.stopLiveVoice(voiceSessionId, member.id));
-    return json(200, {});
+    const { agentId, unsentWords } = await runCauseEffect(liveVoice.stopLiveVoice(voiceSessionId, member.id));
+    const mayRead =
+      agentId !== null &&
+      capabilities.has(LIVE_VOICE_UNSENT_WORDS_CAPABILITY) &&
+      !options.hiddenAgentIds.has(agentId) &&
+      agentAccessRank(context.agentLevel(agentId)) >= agentAccessRank("chat");
+    return json(200, mayRead && unsentWords ? { unsentWords } : {});
   }
   let input: ReturnType<typeof decodeLiveVoiceStartRequest>;
   try {

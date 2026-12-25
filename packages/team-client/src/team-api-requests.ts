@@ -159,6 +159,7 @@ import {
 } from "@openbot/contracts/team-protocol/instance-transfer-v1";
 import {
   decodeLiveVoiceSessionResponse,
+  decodeLiveVoiceStopResponse,
   LIVE_VOICE_ROUTES,
   type LiveVoiceSessionResponse,
   type LiveVoiceStartRequest,
@@ -342,8 +343,8 @@ export const startLiveVoice = Effect.fn("TeamClient.startLiveVoice")(function* (
 export const stopLiveVoice = Effect.fn("TeamClient.stopLiveVoice")(function* (
   request: TeamApiRequest,
   sessionId: string,
-): Effect.fn.Return<void, TeamRequestError> {
-  return yield* teamCall(() => request("POST", LIVE_VOICE_ROUTES.stop, ignoreResponse, { sessionId }));
+): Effect.fn.Return<string | undefined, TeamRequestError> {
+  return yield* teamCall(() => request("POST", LIVE_VOICE_ROUTES.stop, decodeLiveVoiceStopResponse, { sessionId }));
 });
 
 export const getGeminiLiveVoiceStatus = Effect.fn("TeamClient.getGeminiLiveVoiceStatus")(function* (

@@ -12,6 +12,7 @@ import {
 } from "@openbot/contracts/ipc";
 import { isString } from "@openbot/contracts/runtime-values";
 import { sourceText } from "@openbot/i18n/source";
+import { userErrorMessage } from "@openbot/user-errors";
 import { Effect } from "effect";
 import type { AgentBrowserHost } from "../src/backend/agent/turn-lifecycle";
 import type { AgentClient, DiagnosticOrigin } from "../src/backend/agent-client";
@@ -41,6 +42,16 @@ const NO_ANSWER = sourceText("error.provider.acpNoAnswer", { provider: CLAUDE })
 const PROMPT_BLOCK = "UserPromptSubmit operation blocked by hook:\n[/hooks/check.sh]: Request refused.";
 const COMPACTION_STOP =
   "Autocompact is thrashing: the context refilled to the limit within 3 turns of the previous compact, 3 times in a row.";
+const PAYMENT_START =
+  "API Error: 402 This request requires more credits, or fewer max_tokens. You requested up to 64000 tokens, but can only afford 13123. To increase, visit";
+const PAYMENT_ERRORS = {
+  "PAYMENT-SHORT": "API Error: 402 This request requires more credits.",
+  "PAYMENT-CREDITS": `${PAYMENT_START} https://openrouter.ai/settings/credits and add more credits`,
+  "PAYMENT-PLAN": `${PAYMENT_START} https://openrouter.ai/settings/credits and upgrade to a paid account`,
+  "PAYMENT-QUOTA":
+    `API Error: 402 Usage limit of this key reached. ${"Ask the owner of the gateway for more budget. ".repeat(6)}`.trim(),
+  "PAYMENT-KEY": `${PAYMENT_START} https://openrouter.ai/workspaces/default/keys/${"0123456789abcdef".repeat(4)} and adjust the key's daily limit`,
+};
 const NO_ANSWER_AFTER_STEPS = sourceText("error.provider.stepsWithoutAnswer", { provider: CLAUDE });
 
 process.env.HOME = home;
@@ -117,6 +128,14 @@ const turn = (message) => {
   if (text.includes("AFTER-STOP")) {
     assistant(message, [{ type: "text", text: "Done." }]);
     result(message, "Done.");
+    return;
+  }
+  const payment = Object.entries(${JSON.stringify(PAYMENT_ERRORS)}).find(([name]) => text.includes(name));
+  if (payment) {
+    write(frame({ type: "result", subtype: "success", is_error: true, result: payment[1], uuid: randomUUID(),
+      user_message_uuid: message.uuid, user_message_uuids: [message.uuid], terminal_reason: "completed",
+      duration_ms: 1, duration_api_ms: 1, num_turns: 1, total_cost_usd: 0, usage: { input_tokens: 1, output_tokens: 1 },
+      permission_denials: [] }));
     return;
   }
   if (text.includes("COMPACTION-STOP")) {
@@ -293,6 +312,12 @@ interface CaseResult {
   lastAnswer: string | null;
 }
 
+interface PaymentCaseResult {
+  status: string;
+  error: string | null;
+  notice: string | null;
+}
+
 interface ChannelCaseResult {
   state: string;
   error: string | null;
@@ -304,10 +329,11 @@ interface ChannelCaseResult {
 const report: {
   cases: Record<string, CaseResult>;
   channelCases: Record<string, ChannelCaseResult>;
+  paymentCases: Record<string, PaymentCaseResult>;
   passed: boolean;
   failures: string[];
   error?: string;
-} = { cases: {}, channelCases: {}, passed: false, failures: [] };
+} = { cases: {}, channelCases: {}, paymentCases: {}, passed: false, failures: [] };
 
 const unused = () => Effect.die(new Error("Not used by this check."));
 const browser: AgentBrowserHost = {
@@ -541,6 +567,77 @@ try {
     report.channelCases[mode] = answered;
     if (answered.state !== "completed" || answered.error !== null || answered.replyStatus !== "completed")
       report.failures.push(`a model answer with the text of a block, ${mode}: ${JSON.stringify(answered)}.`);
+  }
+
+  const settingsFile = join(claudeConfig, "settings.json");
+  const addressSources = [
+    { source: "account", host: "openrouter.ai" },
+    { source: "environment", host: "openrouter.ai" },
+    { source: "both", host: "openrouter.ai" },
+    { source: "environment", host: "claude-gateway.platform.internal.example.com" },
+  ] as const;
+  const setAddress = ({ source, host }: (typeof addressSources)[number]) => {
+    const address = `https://${host}/api`;
+    writeFileSync(
+      settingsFile,
+      JSON.stringify(source === "environment" ? {} : { env: { ANTHROPIC_BASE_URL: address } }),
+    );
+    if (source === "account") delete process.env.ANTHROPIC_BASE_URL;
+    else process.env.ANTHROPIC_BASE_URL = address;
+  };
+  for (const addressSource of addressSources) {
+    const { source, host } = addressSource;
+    const label = `${source} ${host}`;
+    setAddress(addressSource);
+    const payer = await runCauseEffect(
+      agents.createAgent({
+        name: `Payer ${label}`,
+        description: "Checks a service that refuses a request for its balance.",
+        avatarSeed: source,
+        avatarHue: null,
+        initialMessage: `First message with the address of the ${label}.`,
+        provider: "claude",
+        model: CLAUDE_MODEL,
+      }),
+    );
+    await waitFor("the first turn of the payer to end", () => idle(payer.id));
+    const payerThread = store.list().find((item) => item.id === payer.id)?.threadId;
+    if (!payerThread) throw new Error("The payer has no chat thread.");
+    for (const [text, detail] of Object.entries(PAYMENT_ERRORS)) {
+      const errorsBefore = errors.length;
+      await runCauseEffect(agents.sendMessage({ agentId: payer.id, text }));
+      const delivery = await waitFor(`the message "${text}" to fail`, () => {
+        const found = agents.listQueue(payer.id).deliveries.find((item) => item.text === text);
+        return found && ["completed", "failed", "interrupted", "cancelled"].includes(found.status) && idle(payer.id)
+          ? found
+          : null;
+      });
+      const messages = database.readConversationPage(payer.id, payerThread, { type: "latest" }, 200).messages;
+      const start = messages.findLastIndex((message) => message.author === "user" && message.text === text);
+      const result: PaymentCaseResult = {
+        status: delivery.status,
+        error: errors.slice(errorsBefore).find((error) => error.agentId === payer.id)?.message ?? null,
+        notice: messages.slice(start + 1).findLast((message) => message.author === "system")?.text ?? null,
+      };
+      report.paymentCases[`${text} ${label}`] = result;
+      const [lead = ""] = sourceText(
+        source === "account"
+          ? "error.provider.claudeCustomEndpointAccountBilling"
+          : "error.provider.claudeCustomEndpointBilling",
+        { host, detail: "" },
+      ).split("\n");
+      const shownLead = lead.length < 400 ? `${lead}\n` : "";
+      const shownDetail = result.error?.slice(shownLead.length) ?? "";
+      if (
+        result.status !== "failed" ||
+        result.error === null ||
+        result.notice !== result.error ||
+        userErrorMessage(result.error, "") !== result.error ||
+        !result.error.startsWith(shownLead) ||
+        !(shownDetail === detail || (shownDetail.endsWith("…") && detail.startsWith(`${shownDetail.slice(0, -1)} `)))
+      )
+        report.failures.push(`a refusal for the balance, ${text} ${label}: ${JSON.stringify(result)}.`);
+    }
   }
   report.passed = report.failures.length === 0;
 } catch (error) {

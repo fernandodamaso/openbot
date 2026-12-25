@@ -116,7 +116,12 @@ import {
   writeImportedFilesEffect,
   writeTreeEffect,
 } from "./agent-archive";
-import type { AgentImportSkills, ChannelActor } from "./agent-import-service";
+import {
+  type AgentImportSkills,
+  type ChannelActor,
+  installedRevisionOf,
+  withdrawUnusedSkills,
+} from "./agent-import-service";
 import { validTimezone } from "./agent-marketplace-service";
 import { type ArchiveOperationError, archiveCall, archiveFailure, archiveSync } from "./archive-effects";
 import { FREE_SPACE_MARGIN_BYTES, InstanceTransferChunks } from "./instance-transfer-chunks";
@@ -174,8 +179,9 @@ import {
   readPackFolders,
   type SkillMarketplaceFailure,
 } from "./skill-marketplace-service";
-import { isUnsafeArchivePath, normalizedFiles, MAX_BYTES as SKILL_MAX_BYTES } from "./skill-package";
+import { isUnsafeArchivePath, normalizedFiles, MAX_BYTES as SKILL_MAX_BYTES, sameSkillFiles } from "./skill-package";
 import {
+  fullDiskError,
   type TransferZipEntry,
   TransferZipWriter,
   transferFileLabel,
@@ -1030,7 +1036,7 @@ export class InstanceTransferService {
           if (same) {
             const currentBytes = yield* port.bundle(same.id, same.version).pipe(Effect.mapError(archiveFailure));
             const currentFiles = yield* archiveSync(() => normalizedFiles(currentBytes));
-            if (!sameFiles(files, currentFiles))
+            if (!sameSkillFiles(files, currentFiles))
               warnings.push(
                 sourceText("error.import.transferSettingSkipped", {
                   name,
@@ -1996,9 +2002,6 @@ export class InstanceTransferService {
                 .pipe(Effect.mapError(failure), Effect.uninterruptible);
               continue;
             }
-            const current = (yield* library.list().pipe(Effect.mapError(failure))).find(
-              (candidate) => candidate.slug === skill.slug,
-            );
             const folder = `${SKILL_STAGING}/${skill.slug}`;
             const target = join(agent.workspacePath, ...folder.split("/"));
             yield* Effect.acquireUseRelease(
@@ -2006,20 +2009,28 @@ export class InstanceTransferService {
               () =>
                 Effect.gen({ self: this }, function* () {
                   yield* writeTreeEffect(target, skill.files);
-                  const revision = yield* (
-                    current
-                      ? library.revise(agent.id, current.id, current.version, folder)
-                      : library.create(agent.id, folder)
-                  ).pipe(Effect.mapError(failure), Effect.uninterruptible);
-                  published.push({ id: revision.id, revision: revision.version });
+                  const imported = yield* library
+                    .importSkill(agent.id, folder, {
+                      installedRevision: installedRevisionOf(this.options.skills, agent.id),
+                    })
+                    .pipe(Effect.mapError(failure), Effect.uninterruptible);
+                  if (imported.published) published.push({ id: imported.skill.id, revision: imported.skill.version });
                   yield* this.options.skills
                     .installLocal({
                       agentId: agent.id,
-                      skillId: revision.id,
-                      revision: revision.version,
+                      skillId: imported.skill.id,
+                      revision: imported.skill.version,
                       pastLimit: true,
                     })
                     .pipe(Effect.mapError(failure), Effect.uninterruptible);
+                  if (imported.renamedFrom)
+                    warnings.push(
+                      sourceText("error.import.skillRenamed", {
+                        name: source.name,
+                        skill: imported.renamedFrom,
+                        renamed: imported.skill.name,
+                      }),
+                    );
                 }),
               () => archiveCall(() => rm(target, { recursive: true, force: true })),
             );
@@ -2168,8 +2179,11 @@ export class InstanceTransferService {
           ? Effect.void
           : Effect.gen({ self: this }, function* () {
               yield* this.options.agents.deleteAgent(agent.id).pipe(Effect.ignore);
-              for (const skill of published.reverse())
-                yield* this.options.skills.library().withdraw(skill.id, skill.revision).pipe(Effect.ignore);
+              yield* withdrawUnusedSkills(
+                this.options.skills,
+                this.options.agents.listAgents().map((item) => item.id),
+                published,
+              );
             }).pipe(Effect.orDie),
     );
   });
@@ -2483,7 +2497,7 @@ const writeZipEffect = Effect.fn("InstanceTransfer.writeZip")(function* (
   const limitBytes = limits.bytes?.limit ?? Number.POSITIVE_INFINITY;
   const { freeBytes } = yield* diskSpace(dirname(path));
   const spaceBytes = freeBytes === null ? Number.POSITIVE_INFINITY : Math.max(0, freeBytes - FREE_SPACE_MARGIN_BYTES);
-  const refusal = spaceBytes < limitBytes ? sourceText("error.import.transferNoSpace") : limits.expandedTooLarge;
+  const refusal = spaceBytes < limitBytes ? sourceText("error.import.transferDiskFull") : limits.expandedTooLarge;
   return yield* archiveCall(async () => {
     let gone = 0;
     const handle = await open(part, "w");
@@ -2496,7 +2510,10 @@ const writeZipEffect = Effect.fn("InstanceTransfer.writeZip")(function* (
     }
     await rename(part, path);
     return gone;
-  }).pipe(Effect.tapError(() => archiveCall(() => rm(part, { force: true })).pipe(Effect.ignore)));
+  }).pipe(
+    Effect.mapError((error) => archiveFailure(fullDiskError(error.cause) ?? error)),
+    Effect.tapError(() => archiveCall(() => rm(part, { force: true })).pipe(Effect.ignore)),
+  );
 });
 
 function afterImport(effect: Effect.Effect<unknown, unknown>, skipped: () => void): Effect.Effect<void> {
@@ -2537,15 +2554,6 @@ function transferBrowser(browser: ChannelBrowser, map: (id: string) => string | 
   if (browser.kind !== "member") return browser;
   const agentId = map(browser.agentId);
   return agentId ? { kind: "member", agentId } : { kind: "none" };
-}
-
-function sameFiles(a: Record<string, Uint8Array>, b: Record<string, Uint8Array>): boolean {
-  const names = Object.keys(a);
-  if (names.length !== Object.keys(b).length) return false;
-  return names.every((name) => {
-    const other = b[name];
-    return other !== undefined && Buffer.from(a[name] ?? []).equals(Buffer.from(other));
-  });
 }
 
 function decodeMemberPreferences(value: unknown): MemberPreferences<string> | null {

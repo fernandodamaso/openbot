@@ -185,6 +185,7 @@ import {
   type HostNewAgentSkills,
   type HostPersonality,
   type HostProviderAccountModels,
+  type HostProviderAccountSpeeds,
   type HostProviderAccounts,
   type HostReleaseStatus,
   type HostRemoteChatContent,
@@ -475,6 +476,7 @@ import { HOST_SIGNAL_HOME_ROUTES } from "@openbot/contracts/team-protocol/host-s
 import { HOST_TIMEZONE_ROUTES } from "@openbot/contracts/team-protocol/host-timezone-v1";
 import { HOST_TURN_LIMITS_ROUTES } from "@openbot/contracts/team-protocol/host-turn-limits-v1";
 import { HOST_UPDATE_EARLY_ACCESS_ROUTES } from "@openbot/contracts/team-protocol/host-update-early-access-v1";
+import { HOST_UPDATE_STATUS_V2_ROUTES } from "@openbot/contracts/team-protocol/host-update-status-v2";
 import { HOST_UPDATE_ROUTES } from "@openbot/contracts/team-protocol/host-update-v1";
 import { HOST_VOICE_LANGUAGE_ROUTES } from "@openbot/contracts/team-protocol/host-voice-language-v1";
 import { HOST_VOICE_MODEL_ROUTES } from "@openbot/contracts/team-protocol/host-voice-model-v1";
@@ -518,6 +520,10 @@ import type {
   ProviderAccountRelay,
   ProviderAccountRelayProvider,
 } from "@openbot/contracts/team-protocol/provider-account-relays";
+import {
+  decodeHostProviderAccountSpeeds,
+  PROVIDER_ACCOUNT_SPEEDS_ROUTES,
+} from "@openbot/contracts/team-protocol/provider-account-speeds-v1";
 import {
   type HostProviderAccountParts,
   mergeHostProviderAccountParts,
@@ -990,15 +996,12 @@ export function setHostAppearance(
 export function getHostUpdateStatus(
   request: TeamApiRequest,
   memberAccess = false,
+  detailed = false,
 ): Effect.Effect<HostUpdateStatus, TeamAdminRequestError> {
-  return adminCall(() =>
-    request(
-      "POST",
-      memberAccess ? HOST_MEMBER_UPDATE_ROUTES.status : HOST_UPDATE_ROUTES.status,
-      decodeHostUpdateStatus,
-      {},
-    ),
-  );
+  const routes = detailed
+    ? HOST_UPDATE_STATUS_V2_ROUTES
+    : { member: HOST_MEMBER_UPDATE_ROUTES.status, admin: HOST_UPDATE_ROUTES.status };
+  return adminCall(() => request("POST", memberAccess ? routes.member : routes.admin, decodeHostUpdateStatus, {}));
 }
 
 export function checkHostForUpdate(
@@ -2018,6 +2021,7 @@ export interface ProviderAccountPartLoaders<E> {
   pools: Effect.Effect<NonNullable<HostProviderAccounts["pools"]> | null, E>;
   poolStrategies: Effect.Effect<ProviderAccountPoolStrategyRow[] | null, E>;
   liveVoice: Effect.Effect<{ accountId: string | null } | null, E>;
+  speeds: Effect.Effect<HostProviderAccountSpeeds | null, E>;
 }
 
 export interface ProviderAccountPartsEntry {
@@ -2041,13 +2045,14 @@ const PROVIDER_ACCOUNT_PARTS_NEVER_LOADED: Readonly<Record<ProviderAccountsPart,
   pools: 0,
   poolStrategies: 0,
   liveVoice: 0,
+  speeds: 0,
 };
 
 let providerAccountLoadTicket = 0;
 
 function firstProviderAccountEntry(accounts: HostProviderAccounts): ProviderAccountPartsEntry {
   return {
-    parts: { accounts, models: null, pools: null, poolStrategies: null, liveVoice: null },
+    parts: { accounts, models: null, pools: null, poolStrategies: null, liveVoice: null, speeds: null },
     loadedAt: PROVIDER_ACCOUNT_PARTS_NEVER_LOADED,
     missing: [],
   };
@@ -2132,6 +2137,16 @@ function mergeProviderAccountResults<E>(
       parts.liveVoice = null;
     },
   );
+  apply(
+    "speeds",
+    results.speeds,
+    (value) => {
+      parts.speeds = value;
+    },
+    () => {
+      parts.speeds = null;
+    },
+  );
   return { entry: { parts, loadedAt, missing: [...missing] }, failures };
 }
 
@@ -2159,6 +2174,7 @@ export function loadProviderAccountParts<E>(
           pools: Effect.result(loaders.pools),
           poolStrategies: Effect.result(loaders.poolStrategies),
           liveVoice: Effect.result(loaders.liveVoice),
+          speeds: Effect.result(loaders.speeds),
         },
         { concurrency: "unbounded" },
       ).pipe(
@@ -2180,6 +2196,7 @@ export function loadProviderAccountParts<E>(
         pools: part("pools", loaders.pools),
         poolStrategies: part("poolStrategies", loaders.poolStrategies),
         liveVoice: part("liveVoice", loaders.liveVoice),
+        speeds: part("speeds", loaders.speeds),
       },
       { concurrency: "unbounded" },
     ).pipe(Effect.flatMap((results) => finish(results, store.current() ?? previous, false)));
@@ -2188,6 +2205,7 @@ export function loadProviderAccountParts<E>(
 
 export interface ProviderAccountsSupport {
   models: boolean;
+  speeds: boolean;
   pools: boolean;
   liveVoice: boolean;
   poolStrategy: boolean;
@@ -2201,6 +2219,9 @@ export function providerAccountPartLoaders(
     accounts: listProviderAccounts(request),
     models: support.models
       ? adminCall(() => request("POST", PROVIDER_ACCOUNT_MODELS_ROUTES.list, decodeHostProviderAccountModels, {}))
+      : Effect.succeed(null),
+    speeds: support.speeds
+      ? adminCall(() => request("POST", PROVIDER_ACCOUNT_SPEEDS_ROUTES.list, decodeHostProviderAccountSpeeds, {}))
       : Effect.succeed(null),
     pools: support.pools
       ? adminCall(() => request("POST", PROVIDER_ACCOUNT_POOL_ROUTES.list, decodeHostProviderAccountPools, {}))
@@ -2225,10 +2246,12 @@ export function listProviderAccountsWithModels(
   withPools: boolean,
   withLiveVoice = false,
   withPoolStrategy = false,
+  withSpeeds = false,
 ): Effect.Effect<HostProviderAccounts, TeamAdminRequestError> {
   if (!withModels && !withPools && !withLiveVoice) return listProviderAccounts(request);
   const loaders = providerAccountPartLoaders(request, {
     models: withModels,
+    speeds: withSpeeds,
     pools: withPools,
     liveVoice: withLiveVoice,
     poolStrategy: withPoolStrategy,

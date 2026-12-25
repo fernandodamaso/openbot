@@ -1,5 +1,41 @@
 [
   {
+    "version": "0.96.4",
+    "date": "2026-12-25",
+    "notices": [
+      "Werk je aangesloten server bij naar 0.96.4 om de nieuwe serverfuncties en oplossingen te gebruiken.",
+      "In een WhatsApp-groep die is ingesteld op “Elk bericht”, starten je eigen berichten nu ook je agents en gebruiken ze agentbeurten."
+    ],
+    "groups": [
+      {
+        "type": "added",
+        "items": [
+          "Kies een model en een redeneerniveau voor één thread. Open het modelmenu in de thread. “Zelfde als agent” zet het model van de agent terug.",
+          "Krijg een melding wanneer werk in een kanaal stopt voordat het klaar is. Open het kanaal en selecteer “Doorgaan” of geef de taak aan een andere agent.",
+          "Keur alle CRM-suggesties die je ziet in één klik goed. Selecteer “Alles goedkeuren” in het paneel “Suggesties”."
+        ]
+      },
+      {
+        "type": "changed",
+        "items": [
+          "Je berichten in een chat gebruiken nu je eigen chatkleur. Om de kleur van de agent terug te krijgen, zet je “Chatkleur” op “Geen”.",
+          "Het berichtveld van een agent heeft weer één +-knop. “Bestanden bijvoegen” is het eerste item in het menu."
+        ]
+      },
+      {
+        "type": "fixed",
+        "items": [
+          "OpenBot op een Mac crasht niet meer wanneer “Geselecteerde tekst voorlezen” tekst in OpenBot zelf voorleest.",
+          "OpenBot op Linux sluit niet meer af wanneer het bureaublad het bestandsvenster niet kan openen. Het vertelt nu wat je moet installeren.",
+          "Routines draaien weer wanneer “Nu herstarten” ontdekt dat het updatebestand ontbreekt. Eerder bleven ze stilstaan tot je OpenBot opnieuw startte.",
+          "Een routine stopt niet meer halverwege zijn plan om dan als geslaagd te worden weergegeven. De agent gaat nu verder met de open stappen.",
+          "Een Mac met “Houd deze computer wakker” aan blijft wakker terwijl OpenBot opnieuw start om een update te installeren.",
+          "Je kunt dezelfde pagina van de browser van een agent op twee apparaten tegelijk openen."
+        ]
+      }
+    ]
+  },
+  {
     "version": "0.96.3",
     "date": "2026-12-24",
     "notices": ["Werk je aangesloten server bij naar 0.96.3 om de nieuwe serverfuncties en oplossingen te gebruiken."],
@@ -324,7 +360,7 @@
     "version": "0.91.0",
     "date": "2026-12-16",
     "notices": [
-      "Werk je aangesloten server bij naar 0.91.0 om de nieuwe serverfuncties te gebruiken.",
+      "Werk je aangesloten server bij naar 0.91.1 of nieuwer om de nieuwe serverfuncties te gebruiken.",
       "Heb je eerder een persoonlijke SSH-sleutel in de Kluis opgeslagen? Plak hem dan opnieuw."
     ],
     "groups": [

@@ -48,6 +48,7 @@ export function BrowserDockAdapter(adapterProps: { tab: BrowserTab | undefined; 
     installedSkills,
     mcpServers,
     presentedQueueDeliveries,
+    queueWait,
     editingDeliveryId,
     editQueuedMessage,
     cancelQueuedMessageEdit,
@@ -313,6 +314,7 @@ export function BrowserDockAdapter(adapterProps: { tab: BrowserTab | undefined; 
   const presentation = createMemo((): BrowserDockPresentation | null => {
     const agent = props.agent;
     if (!adapterProps.overlay || !adapterProps.tab || !agent) return null;
+    const wait = queueWait();
     const text = currentDraft().text;
     if (text !== draftText) {
       draftText = text;
@@ -334,6 +336,7 @@ export function BrowserDockAdapter(adapterProps: { tab: BrowserTab | undefined; 
       working: working(),
       deliveries: deliveries().slice(0, BROWSER_DOCK_LIMITS.deliveries),
       hold: hold(),
+      ...(wait ? { queueWait: wait } : {}),
       editingDeliveryId: editingDeliveryId() ?? null,
       canSteer: canSteer(),
       steerSupported: agentSteersTurns(agent, props.modelOptions),
@@ -462,6 +465,7 @@ export function BrowserDockAdapter(adapterProps: { tab: BrowserTab | undefined; 
             working={working()}
             deliveries={deliveries()}
             hold={hold()}
+            queueWait={queueWait()}
             editingDeliveryId={editingDeliveryId()}
             canSteer={canSteer()}
             island={island()}

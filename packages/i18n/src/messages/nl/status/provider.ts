@@ -53,6 +53,8 @@ export const messages = {
     "Claude antwoordde op de standaardsnelheid. Claude Code kon de snelle modus niet gebruiken voor deze beurt.",
   "status.provider.claudeOwnApiKey":
     "Claude Code is ingesteld om een Anthropic API-sleutel te gebruiken. Anthropic rekent elke aanvraag af op het API-tegoed van de sleutel, niet op je Claude-abonnement. Verwijder de sleutel uit de Claude Code-instellingen of de omgevingsvariabelen om je abonnement te gebruiken, en start OpenBot daarna opnieuw.",
+  "status.provider.claudeCustomApiHost":
+    "Claude Code stuurt de verzoeken van dit account naar {host}, niet naar Anthropic. De Claude Code-instellingen of de omgevingsvariabelen geven dit adres op.",
   "status.provider.codexAccountShared":
     "Dit {provider}-account is ook in een andere rij verbonden ({account}), dus beide rijen gebruiken dezelfde abonnementslimieten. Om hier een ander account te gebruiken, verbreek je de verbinding van dit account, meld je je in je browser af bij chatgpt.com en kies je daarna Opnieuw inloggen.",
   "status.provider.accountRemovesAfterTurn":

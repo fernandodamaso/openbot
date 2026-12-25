@@ -421,6 +421,8 @@ export const messages = {
     "서버가 종료 코드 {code}(으)로 응답하기 전에 중지되었고 오류 텍스트를 출력하지 않았어요. OpenBot은 터미널보다 적은 환경 변수로, 터미널의 폴더가 아닌 곳에서 서버를 시작해요. API 키 같은 변수가 필요하면 환경 변수 전달에 그 이름을 추가하세요. 그러면 서버는 OpenBot을 실행하는 컴퓨터에서 값을 받아요. 폴더의 파일을 읽는다면 작업 디렉터리를 그 폴더로 설정하세요. 그러면 Claude와 Codex 에이전트만 이 서버를 사용해요.",
   "error.backend.mcpServerDownloadFailed":
     "다운로드에 실패해서 서버가 시작되지 않았어요. 인터넷 연결을 확인한 다음 다시 시도하세요.",
+  "error.backend.mcpServerCaFileUnusable":
+    "인증서 파일 {path}이 없거나 올바르지 않아서 서버가 시작되지 않았어요. OpenBot을 실행하는 컴퓨터의 홈 폴더에 있는 .npmrc 또는 .bunfig.toml 파일에서 cafile 줄을 고치거나 삭제한 다음 다시 시도하세요.",
   "error.backend.mcpServerFailedToStart": "서버가 시작되지 않았어요: {reason}",
   "error.backend.mcpServerProgramMissing":
     "OpenBot을 실행하는 컴퓨터에 MCP 서버 {name}의 프로그램이 설치되어 있지 않아서 OpenBot이 시작할 수 없었어요. 그 컴퓨터에 {name}을(를) 제공하는 앱을 설치하거나, 마켓플레이스, 앱에서 {name}을(를) 끄세요.",
@@ -453,6 +455,18 @@ export const messages = {
     "서버를 지금 사용할 수 없어 {provider}이(가) MCP 서버 {name}을(를) 시작할 수 없었어요. 몇 분 기다린 후 새 채팅을 시작해 다시 시도하세요.",
   "error.backend.mcpServerUnreachableInProvider":
     "{provider}이(가) MCP 서버 {name}에 연결할 수 없었어요. 마켓플레이스, 앱에서 {name}을(를) 열고 주소가 올바른지, 서버가 실행 중인지 확인하세요. 그런 다음 새 채팅을 시작해 다시 시도하세요.",
+  "error.backend.mcpServerProgramNotFoundForProvider":
+    "OpenBot이 프로그램을 찾지 못해서 {provider}이(가) MCP 서버 {name}을(를) 시작할 수 없었어요. 새 채팅을 시작해서 다시 시도해 주세요. 그래도 시작되지 않으면 마켓플레이스, 앱에서 {name}을(를) 열고 편집을 선택한 뒤 명령을 확인해 주세요.",
+  "error.backend.mcpServerNameConflictForProvider":
+    "다른 MCP 서버가 {provider}에서 같은 이름을 쓰고 있어서 {provider}은(는) MCP 서버 {name}을(를) 사용할 수 없어요. 마켓플레이스, 앱에서 {name}을(를) 열고 편집을 선택한 뒤 다른 이름을 지정해 주세요.",
+  "error.backend.mcpServerWorkingDirectoryForProvider":
+    "{provider}은(는) 작업 디렉터리에서 서버를 시작할 수 없어서 MCP 서버 {name}을(를) 시작할 수 없어요. 다른 제공자의 에이전트는 계속 {name}을(를) 사용할 수 있어요.",
+  "error.backend.mcpServerWorkingDirectoryConfinedForProvider":
+    "워크스페이스 전용 에이전트는 작업 디렉터리에서 MCP 서버를 시작할 수 없어서 {provider}이(가) MCP 서버 {name}을(를) 시작할 수 없었어요. {name}의 작업 디렉터리를 비우거나 에이전트 설정에서 전체 접근 권한을 선택해 주세요.",
+  "error.backend.mcpServerOverLimitForProvider":
+    "{provider} 에이전트는 정해진 수의 MCP 서버만 쓸 수 있어서 MCP 서버 {name}을(를) 받지 못해요. {name}을(를) 쓰려면 에이전트에 필요 없는 MCP 서버를 꺼 주세요.",
+  "error.backend.mcpServerConnectionForProvider":
+    "OpenBot이 연결을 준비할 수 없어서 {provider}이(가) MCP 서버 {name}을(를) 사용할 수 없었어요. OpenBot을 다시 시작한 후 시도해 주세요.",
   "error.backend.githubToolsNotStarted":
     "GitHub가 응답하지 않아 {provider}이(가) GitHub 도구를 가져올 수 없었어요. 마켓플레이스, 앱에서 GitHub를 열고, 요청하면 다시 연결하세요. 그런 다음 새 채팅을 시작해 다시 시도하세요.",
   "error.backend.computerUseNotStarted":
@@ -605,6 +619,8 @@ export const messages = {
     "이 서버의 메모리가 부족해서 브라우저에서 탭을 더 열 수 없어요. 탭을 닫거나 다른 에이전트가 끝날 때까지 기다리세요.",
   "error.backend.browserNoMemory":
     "이 서버의 메모리가 거의 없어서 지금은 브라우저에서 탭을 열 수 없어요. 다른 에이전트가 끝난 뒤 다시 시도하세요.",
+  "error.backend.browserProcessLimit":
+    "브라우저가 이 페이지를 실행하지 못했어요. 이 서버가 프로세스 및 스레드 한도({limit}개)에 도달했기 때문일 수 있어요. 서버 소유자에게 컨테이너의 프로세스 한도 등 이 한도를 늘려 달라고 요청한 다음 OpenBot을 다시 시작하세요. {detail}",
   "error.backend.browserOpenFailed": "{url}을(를) 열 수 없어요: {reason}",
   "error.backend.popupSecureInput":
     "보안 입력 중에는 팝업이 차단돼요. 보안 입력을 마치거나 취소한 후 페이지에서 다시 시도하세요.",

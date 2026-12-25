@@ -17,6 +17,15 @@ export const messages = {
     "Server email tidak menyediakan koneksi aman yang valid. Periksa nama server dan pengaturan keamanan.",
   "error.email.timeout": "Server email tidak merespons tepat waktu. Coba lagi.",
   "error.email.server": "Server email menolak permintaan. Coba lagi nanti.",
+  "error.email.senderRefused":
+    "Server email tidak mengizinkan kotak surat ini mengirim dari alamat ini. Pilih alamat Dari yang lain.",
+  "error.email.recipientRefused": "Server email menolak salah satu penerima. Periksa alamat Ke, Cc, dan Bcc.",
+  "error.email.messageRefused":
+    "Server email menolak email ini dan tidak mengirimnya. Ubah email ini, atau tanyakan alasannya kepada penyedia email Anda.",
+  "error.email.busy":
+    "Server email tidak dapat menerima email ini sekarang, jadi email ini tidak dikirim. Coba lagi nanti.",
+  "error.email.maybeSent":
+    "Server email tidak mengonfirmasi email ini, jadi email ini mungkin sudah terkirim. Tanyakan kepada penerima sebelum Anda mengirimnya lagi.",
   "error.email.keywords": "Server email ini tidak dapat menyimpan tag pada pesan.",
   "error.email.duplicate": "Item ini sudah ada.",
   "error.email.limit": "Jumlah kotak surat di server ini mencapai batas. Hapus satu sebelum menambah yang lain.",

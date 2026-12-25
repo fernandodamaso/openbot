@@ -2,6 +2,7 @@
 import { DatabaseSync, type SQLOutputValue } from "node:sqlite";
 import { afterEach, describe, expect, it } from "vitest";
 import { CRM_TABLES_AFTER_MIGRATION } from "./crm/crm-schema";
+import { schemaVersionsThatChange } from "./migration-harness";
 import { THREAD_EVENT_COMPACTION_TABLES_AFTER_MIGRATION } from "./migrations/0065-thread-event-compaction";
 import { LATEST_SCHEMA_VERSION, migrateOpenBotDatabase } from "./openbot-database-schema";
 
@@ -77,66 +78,69 @@ function databaseAtWithSeed(version: number): DatabaseSync {
 }
 
 describe("messaging memory migration", () => {
-  it.each(Array.from({ length: 28 }, (_, index) => index + 8))(
-    "preserves every row from released schema %i",
-    (version) => {
-      const db = databaseAtWithSeed(version);
-      if (version < 35) migrateUpTo(db, 35);
-      if (version < 25) seedConnection(db);
-      const before = contents(db);
-      migrateOpenBotDatabase(db);
-      expect(contents(db)).toEqual({
-        ...withNoMemorySite(before),
-        projection_messaging_memories: [],
-        routine_result_deliveries: [],
-        routine_result_destinations: [],
+  it.each(
+    schemaVersionsThatChange({
+      tables: ["projection_agent_memories", "projection_messaging_connections"],
+      from: 8,
+      through: 35,
+    }),
+  )("preserves every row from released schema %i", (version) => {
+    const db = databaseAtWithSeed(version);
+    if (version < 35) migrateUpTo(db, 35);
+    if (version < 25) seedConnection(db);
+    const before = contents(db);
+    migrateOpenBotDatabase(db);
+    expect(contents(db)).toEqual({
+      ...withNoMemorySite(before),
+      projection_messaging_memories: [],
+      routine_result_deliveries: [],
+      routine_result_destinations: [],
 
-        projection_agent_threads: [],
-        projection_messaging_allowed_roles: [],
-        browser_profiles: [],
-        workflow_edges: [],
-        workflow_github_actions: [],
-        workflow_github_deliveries: [],
-        workflow_github_runs: [],
-        workflow_nodes: [],
-        workflow_output_deliveries: [],
-        workflow_runs: [],
-        workflow_steps: [],
-        workflow_trigger_webhooks: [],
-        workflow_triggers: [],
-        workflow_versions: [],
-        workflow_webhook_receipts: [],
-        workflows: [],
-        projection_messaging_allowed_senders: [],
-        projection_deleted_thread_messages: [],
-        browser_proxies: [],
-        browser_profile_proxies: [],
-        agent_usage_skill_loads: [],
-        projection_messaging_pings: [],
-        projection_messaging_history: [],
-        ...CRM_TABLES_AFTER_MIGRATION,
-        ...THREAD_EVENT_COMPACTION_TABLES_AFTER_MIGRATION,
-        thread_file_history: [],
-        proactive_follow_ups: [],
-        proactive_assistance: [],
-        agent_routine_models: [],
-        agent_thread_models: [],
-        proactive_assistance_accounts: [],
-        projection_pinned_thread_messages: [],
-        sync_message_changes: [],
+      projection_agent_threads: [],
+      projection_messaging_allowed_roles: [],
+      browser_profiles: [],
+      workflow_edges: [],
+      workflow_github_actions: [],
+      workflow_github_deliveries: [],
+      workflow_github_runs: [],
+      workflow_nodes: [],
+      workflow_output_deliveries: [],
+      workflow_runs: [],
+      workflow_steps: [],
+      workflow_trigger_webhooks: [],
+      workflow_triggers: [],
+      workflow_versions: [],
+      workflow_webhook_receipts: [],
+      workflows: [],
+      projection_messaging_allowed_senders: [],
+      projection_deleted_thread_messages: [],
+      browser_proxies: [],
+      browser_profile_proxies: [],
+      agent_usage_skill_loads: [],
+      projection_messaging_pings: [],
+      projection_messaging_history: [],
+      ...CRM_TABLES_AFTER_MIGRATION,
+      ...THREAD_EVENT_COMPACTION_TABLES_AFTER_MIGRATION,
+      thread_file_history: [],
+      proactive_follow_ups: [],
+      proactive_assistance: [],
+      agent_routine_models: [],
+      agent_thread_models: [],
+      proactive_assistance_accounts: [],
+      projection_pinned_thread_messages: [],
+      sync_message_changes: [],
 
-        projection_mailbox_idempotency: [],
+      projection_mailbox_idempotency: [],
 
-        workflow_trigger_queue: [],
-      });
-      expect(db.prepare("SELECT MAX(version) AS version FROM schema_migrations").get()).toEqual({
-        version: LATEST_SCHEMA_VERSION,
-      });
-      expect(db.prepare("PRAGMA foreign_keys").get()).toEqual({ foreign_keys: 1 });
-      expect(db.prepare("PRAGMA foreign_key_check").all()).toEqual([]);
-      expect(db.prepare("PRAGMA integrity_check").get()).toEqual({ integrity_check: "ok" });
-    },
-  );
+      workflow_trigger_queue: [],
+    });
+    expect(db.prepare("SELECT MAX(version) AS version FROM schema_migrations").get()).toEqual({
+      version: LATEST_SCHEMA_VERSION,
+    });
+    expect(db.prepare("PRAGMA foreign_keys").get()).toEqual({ foreign_keys: 1 });
+    expect(db.prepare("PRAGMA foreign_key_check").all()).toEqual([]);
+    expect(db.prepare("PRAGMA integrity_check").get()).toEqual({ integrity_check: "ok" });
+  });
 
   it("rolls back the table and the marker after a late failure, then retries", () => {
     const db = databaseAtWithSeed(35);

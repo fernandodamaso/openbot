@@ -9,7 +9,7 @@ import {
   openHarnessDatabase,
   query,
   readTableRows,
-  releasedDatabaseCases,
+  schemaVersionsThatChange,
   seedEveryTable,
 } from "./migration-harness";
 import { LATEST_SCHEMA_VERSION, migrateOpenBotDatabase, NewerDatabaseError } from "./openbot-database-schema";
@@ -18,11 +18,7 @@ const VERSION = 88;
 const TABLE = "agent_routine_models";
 const COLUMNS = ["routine_id", "provider", "model", "provider_account_id", "reasoning_effort", "updated_at"];
 const STAMP = "2026-12-24T09:00:00.000Z";
-const SOURCES = new Set([VERSION - 1]);
-for (const released of releasedDatabaseCases()) {
-  const version = released.migrations.at(-1);
-  if (version && version >= 8 && version < VERSION) SOURCES.add(version);
-}
+const SOURCES = schemaVersionsThatChange({ tables: ["projection_agent_routines"], from: 8, through: 87 });
 
 const databases: DatabaseSync[] = [];
 afterEach(() => {
@@ -51,7 +47,7 @@ function expectHealthy(db: DatabaseSync): void {
 }
 
 describe("agent routine model migration", () => {
-  it.each([...SOURCES])("keeps all data from schema %i and gives no routine a model", (version) => {
+  it.each(SOURCES)("keeps all data from schema %i and gives no routine a model", (version) => {
     const db = open(version);
     const before = readTableRows(db);
     expect(before.get("projection_agent_routines")?.rows.length).toBeGreaterThan(0);

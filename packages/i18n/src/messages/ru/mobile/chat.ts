@@ -352,6 +352,7 @@ export const messages = {
   "mobile.chat.liveVoice.gptFailed": "Не удалось запустить GPT Live Voice. Включите микрофон, чтобы повторить.",
   "mobile.chat.liveVoice.gptEnded": "GPT Live Voice остановлен. Включите микрофон, чтобы запустить его снова.",
   "mobile.chat.liveVoice.gptFailedTitle": "Не удалось запустить GPT Live Voice",
+  "mobile.chat.liveVoice.wordsKept": "Агент не получил ваши последние слова. Они в поле сообщения его чата.",
   "mobile.chat.liveVoice.gptEndedTitle": "GPT Live Voice остановлен",
   "mobile.chat.liveVoice.gptMicrophoneOff":
     "Разрешите OpenBot использовать микрофон в Настройках. Затем включите микрофон, чтобы повторить.",

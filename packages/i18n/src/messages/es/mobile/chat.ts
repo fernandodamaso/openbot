@@ -289,6 +289,8 @@ export const messages = {
     "Este servidor no admite GPT Live Voice. Actualiza OpenBot en el ordenador que lo ejecuta.",
   "mobile.chat.liveVoice.gptFailed": "GPT Live Voice no pudo iniciarse. Activa el micrófono para intentarlo de nuevo.",
   "mobile.chat.liveVoice.gptEnded": "GPT Live Voice se detuvo. Activa el micrófono para iniciarlo de nuevo.",
+  "mobile.chat.liveVoice.wordsKept":
+    "El agente no recibió tus últimas palabras. Están en el cuadro de mensaje de su chat.",
   "mobile.chat.liveVoice.gptFailedTitle": "GPT Live Voice no pudo iniciarse",
   "mobile.chat.liveVoice.gptEndedTitle": "GPT Live Voice se detuvo",
   "mobile.chat.liveVoice.gptMicrophoneOff":

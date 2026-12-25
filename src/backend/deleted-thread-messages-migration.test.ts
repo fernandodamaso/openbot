@@ -2,6 +2,7 @@
 import { DatabaseSync } from "node:sqlite";
 import { afterEach, describe, expect, it } from "vitest";
 import { CRM_TABLES_AFTER_MIGRATION } from "./crm/crm-schema";
+import { schemaVersionsThatChange } from "./migration-harness";
 import { THREAD_EVENT_COMPACTION_TABLES_AFTER_MIGRATION } from "./migrations/0065-thread-event-compaction";
 import { LATEST_SCHEMA_VERSION, migrateOpenBotDatabase } from "./openbot-database-schema";
 
@@ -97,19 +98,18 @@ function expectHealthy(db: DatabaseSync): void {
 }
 
 describe("deleted thread messages migration", () => {
-  it.each(Array.from({ length: 47 }, (_, index) => index + 8))(
-    "preserves every row from released schema %i",
-    (version) => {
-      const db = databaseAt(version);
-      seed(db);
-      if (version < 54) migrateUpTo(db, 54);
-      const before = contents(db);
-      expect(before.projection_thread_messages).toHaveLength(2);
-      migrateOpenBotDatabase(db);
-      expect(contents(db)).toEqual({ ...before, ...LATER_TABLES });
-      expectHealthy(db);
-    },
-  );
+  it.each(
+    schemaVersionsThatChange({ tables: ["projection_thread_messages", "projection_threads"], from: 8, through: 54 }),
+  )("preserves every row from released schema %i", (version) => {
+    const db = databaseAt(version);
+    seed(db);
+    if (version < 54) migrateUpTo(db, 54);
+    const before = contents(db);
+    expect(before.projection_thread_messages).toHaveLength(2);
+    migrateOpenBotDatabase(db);
+    expect(contents(db)).toEqual({ ...before, ...LATER_TABLES });
+    expectHealthy(db);
+  });
 
   it("rolls back the table and the marker after a late failure, then retries", () => {
     const db = databaseAt(54);

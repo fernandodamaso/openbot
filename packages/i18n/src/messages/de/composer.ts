@@ -176,6 +176,7 @@ export const messages = {
     "Öffne Einstellungen → System → Sound und wähle unter Eingabe dein Mikrofon.",
   "composer.voice.silentMicrophoneHelp.linux":
     "Öffne die Toneinstellungen deines Computers und wähle dein Mikrofon als Eingabegerät.",
+  "composer.voice.dictationFailed": "Das Diktat konnte nicht gestartet werden.",
   "composer.voice.readFailed": "Die Antwort konnte nicht vorgelesen werden.",
   "composer.voice.languageUnsupported":
     "Die Antwort konnte nicht vorgelesen werden. Diese Sprache ist noch nicht verfügbar.",

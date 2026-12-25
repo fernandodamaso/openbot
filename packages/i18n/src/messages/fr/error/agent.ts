@@ -104,6 +104,8 @@ export const messages = {
     "Le modèle « {model} » ne prend pas en charge l’effort de raisonnement « {effort} ». Efforts pris en charge : {efforts}.",
   "error.agent.reasoningEffortNotConfigurable":
     "Le modèle « {model} » n’a pas de réglage d’effort de raisonnement : vous ne pouvez pas le modifier.",
+  "error.agent.reasoningEffortsPending":
+    "OpenBot n’a pas encore lu les efforts de raisonnement du modèle « {model} ». Définissez maintenant le modèle sans effort, puis définissez à nouveau l’effort dans quelques minutes.",
   "error.agent.providerNotConnected":
     "{provider} n’est pas connecté. Connectez-le dans Réglages du serveur → Fournisseurs.",
   "error.agent.noStartingModelInSettings":

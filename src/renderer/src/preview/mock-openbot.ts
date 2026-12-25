@@ -2026,9 +2026,11 @@ export function createMockOpenBot(options: MockOpenBotOptions = {}): MockOpenBot
     },
     openExternal: async () => undefined,
     getSentMessageStats: async () => ({ firstSentAt: "2026-10-01T09:00:00.000Z", sentCount: 40 }),
+    fileWindowsWork: async () => true,
     connectProvider: async () => clone(agentStatus),
     connectProviderInMainlandChina: async () => clone(agentStatus),
     refreshAgentProviders: async () => clone(agentStatus),
+    recheckMissingProviders: async () => clone(agentStatus),
     setProviderOn: async ({ provider, on }) => {
       if (!on && agents.some((agent) => agent.provider === provider))
         throw new Error(sourceText("error.provider.inUse", { provider }));
@@ -3270,11 +3272,13 @@ export function createMockOpenBot(options: MockOpenBotOptions = {}): MockOpenBot
         const existing = mcpServers.findIndex((server) => server.id === normalized.id);
         if (existing < 0) mcpServers = [...mcpServers, { ...normalized, id: normalized.id || createMcpServerId() }];
         else mcpServers = mcpServers.map((server, index) => (index === existing ? normalized : server));
+        emitAgentEvent({ type: "mcp-servers-changed" });
         return clone(mcpServers);
       },
       removeMcpServer: async ({ mcpServerId }) => {
         mcpServers = mcpServers.filter((server) => server.id !== mcpServerId);
         mcpAccess = Object.fromEntries(Object.entries(mcpAccess).filter(([id]) => id !== mcpServerId));
+        emitAgentEvent({ type: "mcp-servers-changed" });
         return clone(mcpServers);
       },
       getMcpAccess: async () => mcpAccessSnapshot(),
@@ -3292,6 +3296,7 @@ export function createMockOpenBot(options: MockOpenBotOptions = {}): MockOpenBot
       },
       setMcpServerEnabled: async ({ mcpServerId, enabled }) => {
         mcpServers = mcpServers.map((server) => (server.id === mcpServerId ? { ...server, enabled } : server));
+        emitAgentEvent({ type: "mcp-servers-changed" });
         return clone(mcpServers);
       },
       testMcpServer: async ({ config }) => {

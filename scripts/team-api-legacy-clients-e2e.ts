@@ -49,6 +49,7 @@ import { AGENT_NOTIFICATION_LEVELS_CAPABILITY } from "@openbot/contracts/team-pr
 import { AGENT_PLAN_STEPS_CAPABILITY } from "@openbot/contracts/team-protocol/agent-plan-steps-v1";
 import { AGENT_WORKING_LIST_CAPABILITY } from "@openbot/contracts/team-protocol/agent-working-list-v1";
 import { teamProtocolCapabilityLimit } from "@openbot/contracts/team-protocol/capability-limits";
+import { CONTEXT_ESTIMATE_CAPABILITY } from "@openbot/contracts/team-protocol/context-estimate-v1";
 import {
   AGENT_ERROR_LINK_CAPABILITY,
   BROWSER_VAULT_SKIP_CAPABILITY,
@@ -827,6 +828,43 @@ try {
       };
     } finally {
       await setCopyAccess("manage");
+    }
+  });
+
+  await step("context-estimate-v1: only a client that asks for it gets a size of an assumed window", async () => {
+    const usage = { usedTokens: 84_000, windowTokens: 200_000, autoCompactAt: null, nativeManaged: false };
+    const estimate = { ...sourceContext, usage: { ...usage, estimated: true }, compaction: null };
+    const native = { ...sourceThreadContext, usage: { ...usage, estimated: true, nativeManaged: true } };
+    const withContexts = hostAgents.getRuntimeSnapshot;
+    hostAgents.getRuntimeSnapshot = () => ({
+      ...withContexts(),
+      contextStates: [estimate],
+      threadContextStates: [estimate, native],
+    });
+    const contextsFor = async (capabilities: readonly string[]) => {
+      const decoded = decodeTeamProtocolV8BaseCurrentEvent(await currentRuntimeSnapshot(capabilities));
+      assert.ok(decoded.kind === "known" && decoded.event.type === "runtime-snapshot");
+      const { contextStates, threadContextStates } = decoded.event.snapshot;
+      return { contextStates, threadContextStates };
+    };
+    try {
+      const current = teamCapabilitiesForProtocol(TEAM_PROTOCOL_V10);
+      assert.ok(current.includes(CONTEXT_ESTIMATE_CAPABILITY), "A v10 client does not ask for context-estimate-v1.");
+      assert.ok(!teamCapabilitiesForProtocol(TEAM_PROTOCOL_V9).includes(CONTEXT_ESTIMATE_CAPABILITY));
+      const unknown = { ...estimate, usage: null };
+      const older = { contextStates: [unknown], threadContextStates: [unknown, native] };
+      const released = current.filter((capability) => capability !== CONTEXT_ESTIMATE_CAPABILITY);
+      const [asks, doesNotAsk, protocol9] = await Promise.all([
+        contextsFor(current),
+        contextsFor(released),
+        contextsFor(teamCapabilitiesForProtocol(TEAM_PROTOCOL_V9)),
+      ]);
+      assert.deepEqual(asks, { contextStates: [estimate], threadContextStates: [estimate, native] });
+      assert.deepEqual(doesNotAsk, older, "A released v10 client got the size of an assumed window.");
+      assert.deepEqual(protocol9, older, "A protocol 9 client got the size of an assumed window.");
+      return { asks: "estimate", released: "unknown size", protocol9: "unknown size" };
+    } finally {
+      hostAgents.getRuntimeSnapshot = withContexts;
     }
   });
 

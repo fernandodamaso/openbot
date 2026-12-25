@@ -3,6 +3,7 @@ import { DatabaseSync } from "node:sqlite";
 import { AGENT_MEMORY_CONTEXT_BUDGET_BYTES, essentialMemoryBytes } from "@openbot/contracts/agent-memory-context";
 import { afterEach, describe, expect, it } from "vitest";
 import { databaseRows, requiredStringColumn } from "./database/database-rows";
+import { schemaVersionsThatChange } from "./migration-harness";
 import { LATEST_SCHEMA_VERSION, migrateOpenBotDatabase } from "./openbot-database-schema";
 
 const databases: DatabaseSync[] = [];
@@ -57,7 +58,7 @@ function rows(db: DatabaseSync) {
 }
 
 describe("agent memory selection migration", () => {
-  it.each(Array.from({ length: 24 }, (_, index) => index + 8))(
+  it.each(schemaVersionsThatChange({ tables: ["projection_agent_memories"], from: 8, through: 31 }))(
     "preserves every memory from released schema %i",
     (version) => {
       const db = databaseAt(version);

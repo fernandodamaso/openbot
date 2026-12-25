@@ -146,7 +146,12 @@ const answer = (message) => {
         const item = { type: "subAgentActivity", id: "spawn-" + turnId, agentThreadId: child, kind: "started" };
         write({ method: "item/completed", params: { threadId: params.threadId, turnId, item } });
         write({ method: "turn/started", params: { threadId: child, turn: { id: "child-" + turnId } } });
+        let asked = false;
         const endChild = () => {
+          if (control().subagentReads && !asked) {
+            asked = true;
+            write({ id: "read-" + child, method: "item/tool/call", params: { threadId: child, turnId: "child-" + turnId, callId: "read-" + turnId, namespace: "openbot", tool: "read_agent", arguments: {} } });
+          }
           if (control().subagent) return setTimeout(endChild, 25);
           write({ method: "turn/completed", params: { threadId: child, turn: { id: "child-" + turnId, status: "completed" } } });
           log({ sent: "turn/completed", threadId: child });
@@ -185,6 +190,7 @@ process.stdin.on("data", (chunk) => {
       const rules = instructions ? { rules: instructions.match(/SHARED-RULE-\\w+/)?.[0] ?? null } : {};
       log({ method: message.method ?? null, threadId: (message.params || {}).threadId ?? null, ...rules });
       if (message.method && message.id !== undefined) answer(message);
+      else if (String(message.id).startsWith("read-")) log({ subagentRead: message.result?.success === true, threadId: message.id.slice("read-".length) });
     }
     newline = buffer.indexOf("\\n");
   }
@@ -202,6 +208,7 @@ interface ProtocolLine {
   served?: string;
   effort?: string | null;
   rules?: string | null;
+  subagentRead?: boolean;
 }
 
 interface ResumedTurn {
@@ -249,6 +256,7 @@ interface Report {
     keptAfterReplacement: boolean;
     keptAfterRevert: boolean;
     droppedWhenOff: boolean;
+    toolsForSubagentAfterRelease: boolean;
     keptWithSubagentAfterRelease: boolean;
     replacedAfterSubagent: boolean;
     replacedAfterRestart: boolean;
@@ -334,6 +342,7 @@ const control = (value: {
   otherWriter?: boolean;
   heldThread?: string;
   subagent?: boolean;
+  subagentReads?: boolean;
   exitOnRelease?: string;
   usage?: boolean;
   keepsLoaded?: boolean;
@@ -490,6 +499,11 @@ async function changeSharedRules(): Promise<NonNullable<Report["sharedRules"]>> 
     "the idle release beside a working subagent",
     () => count("thread/unsubscribe", delegating.session, releaseFrom) > 0,
   );
+  control({ subagent: true, subagentReads: true });
+  const read = await waitFor("the OpenBot tool call of the working subagent", () =>
+    protocol().find((line) => line.subagentRead !== undefined && line.threadId === `child-of-${delegating.session}`),
+  );
+  control({ subagent: true });
   save("SHARED-RULE-SUBAGENT");
   const withSubagent = await turn();
   const keptWithSubagentAfterRelease = withSubagent.kept && count("thread/archive", delegating.session) === 0;
@@ -514,6 +528,7 @@ async function changeSharedRules(): Promise<NonNullable<Report["sharedRules"]>> 
     keptAfterReplacement: next.kept,
     keptAfterRevert: reverted.kept,
     droppedWhenOff: !off.kept && off.rules === null,
+    toolsForSubagentAfterRelease: read.subagentRead === true,
     keptWithSubagentAfterRelease,
     replacedAfterSubagent: !afterSubagent.kept && afterSubagent.rules === "SHARED-RULE-SUBAGENT",
     replacedAfterRestart: !restarted.kept && restarted.rules === "SHARED-RULE-LATER",

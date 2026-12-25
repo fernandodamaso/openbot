@@ -79,6 +79,7 @@ import { AgentStore } from "../src/backend/agent-store";
 import { runCauseEffect } from "../src/backend/effect-boundary";
 import { MailboxStore } from "../src/backend/mailbox-store";
 import { OpenBotDatabase } from "../src/backend/openbot-database";
+import { shortMessageId } from "../src/backend/short-message-id";
 import { SidebarLayoutStore } from "../src/backend/sidebar-layout-store";
 import { WorkflowGitHubStore } from "../src/backend/workflows/workflow-github-store";
 import { WorkflowRunStore } from "../src/backend/workflows/workflow-run-store";
@@ -1567,6 +1568,47 @@ try {
       channel: { ...channelDiff, messagesShown: channel.messages.length, httpPageCalls: channelHttpCalls },
     };
   });
+
+  await step(
+    "agent-messages.v1: a message that a released host stored with a long ID reaches the client with a short ID, as a new row, a reply target, an edit and a delete",
+    async () => {
+      const threadId = agentStore.ensureThreadIdNow(agentId);
+      const longId = `encitem_${"Zm9v".repeat(34)}`;
+      const released = conversationMessage("sync-released", "assistant", "Stored by a released host.");
+      writeAgentMessages([released]);
+      database.connection
+        .prepare(
+          `UPDATE projection_thread_messages SET message_id = ?, message_json = json_remove(json_set(message_json, '$.id', ?), '$.status')
+           WHERE thread_id = ? AND message_id = ?`,
+        )
+        .run(longId, longId, threadId, released.id);
+      const reply = {
+        ...conversationMessage("sync-released-reply", "user", "Reply."),
+        replyToMessageId: shortMessageId(longId),
+      };
+      writeAgentMessages([reply]);
+      const shown = await syncedEqualsHttp(manager, serverId, conversationRead);
+      const message = shown.messages.find((item) => item.text === released.text);
+      assert.equal(message?.id, shortMessageId(longId), "The client did not get the short ID.");
+      assert.equal(message.status, "completed", "The client did not get a status.");
+      writeAgentMessages([{ ...message, text: "Edited." }]);
+      const edited = await syncedEqualsHttp(manager, serverId, conversationRead);
+      assert.deepEqual(
+        edited.messages.flatMap((item) => (item.id === message.id ? [item.text] : [])),
+        ["Edited."],
+        "The edit did not change the stored message.",
+      );
+      await runCauseEffect(
+        manager.request(serverId, MESSAGE_DELETE_ROUTES.agent, noBody, {
+          method: "POST",
+          body: { agentId, messageId: message.id },
+        }),
+      );
+      const deleted = await syncedEqualsHttp(manager, serverId, conversationRead);
+      assert.ok(!deleted.messages.some((item) => item.id === message.id), "The deleted message is still shown.");
+      return { shownId: message.id, messages: deleted.messages.length };
+    },
+  );
 
   await step(
     "agent-messages.v1: when the synced page passes 100 messages, the client opens a new window that equals the desktop HTTP page and shows the newest message",

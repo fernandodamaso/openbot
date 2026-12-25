@@ -86,6 +86,7 @@ export interface ServerConnectionNoticeProps {
   onSwitchAccount?: (() => void) | undefined;
   upsell?: { onSeePlans: () => void } | null | undefined;
   otherServer?: { name: string; onOpen: () => void } | null | undefined;
+  barRef?: ((element: HTMLElement) => void) | undefined;
 }
 
 const FIRST_LOAD_TOAST_DELAY_MS = 10_000;
@@ -332,6 +333,7 @@ export function ServerConnectionNotice(props: ServerConnectionNoticeProps) {
         when={props.initial}
         fallback={
           <section
+            ref={(element) => props.barRef?.(element)}
             class={["server-connection-notice", { "server-connection-notice-other": Boolean(props.otherServer) }]}
             role="status"
             aria-live="polite"

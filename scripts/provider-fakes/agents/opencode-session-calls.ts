@@ -65,6 +65,18 @@ function prompt(request: AcpRequest, peer: AcpPeer): void {
     peer.say(sessionId, reply);
     peer.reply(request, { stopReason: "end_turn" });
   };
+  if (text.includes("count tokens") || text.startsWith("/compact")) {
+    peer.say(sessionId, "Done.");
+    if (text.includes("with a window"))
+      peer.update(sessionId, { sessionUpdate: "usage_update", used: 500, size: 8_000 });
+    peer.reply(request, {
+      stopReason: "end_turn",
+      usage: text.includes("too many")
+        ? { inputTokens: 300_000, outputTokens: 50, totalTokens: 300_050 }
+        : { inputTokens: 900, cachedReadTokens: 100, outputTokens: 50, totalTokens: 1_050 },
+    });
+    return;
+  }
   if (text.includes("hold")) {
     held.set(sessionId, () => peer.reply(request, { stopReason: "cancelled" }));
     logEntry({ event: "held", sessionId });

@@ -296,6 +296,8 @@ export const messages = {
     "Der Endpunkt „{provider}“ braucht einen API-Schlüssel. Füge den Schlüssel in Servereinstellungen → Anbieter hinzu und versuche es dann erneut.",
   "error.provider.customEndpointEffortRefused":
     "Der Endpunkt „{provider}“ hat den Denkaufwand dieses Modells abgelehnt. Bearbeite „{provider}“ in Servereinstellungen → Anbieter. Behalte unter Denkaufwand nur die Stufen, die dieses Modell annimmt, oder wähle Kein Nachdenken. Versuche es dann erneut.",
+  "error.provider.customEndpointEffortNeeded":
+    "Dieses Modell braucht einen dieser Denkaufwände: {levels}. Bearbeite „{provider}“ in Servereinstellungen → Anbieter. Wähle unter Denkaufwand nur diese Stufen. Versuche es dann erneut.",
   "error.provider.customEndpointNotFound":
     "OpenBot findet {host} nicht, die Adresse des Endpunkts „{provider}“. Prüfe seine Basis-URL in Servereinstellungen → Anbieter. Wenn die Adresse stimmt, prüfe die Netzwerkverbindung des Computers, auf dem OpenBot läuft. Versuche es dann erneut.\n{detail}",
   "error.provider.customEndpointRefused":
@@ -326,6 +328,10 @@ export const messages = {
     "OpenCode erreicht seinen eigenen lokalen Dienst auf dem Computer nicht, auf dem es läuft. Eine Firewall, eine Sicherheits-App oder eine Proxy- oder VPN-App kann ihn blockieren. Gib OpenCode in dieser App frei und versuche es dann erneut.",
   "error.provider.opencodeRateLimited":
     "Der Modellanbieter hat die Anfrage wegen seiner Ratenbegrenzung abgelehnt. Warte einige Minuten oder wähle ein anderes Modell und versuche es erneut.\n{detail}",
+  "error.provider.opencodeRateLimitedMinutes":
+    "Der Modellanbieter hat die Anfrage wegen seiner Ratenbegrenzung abgelehnt. Er nimmt in etwa {minutes} Min. wieder Anfragen an. Warte oder wähle ein anderes Modell und versuche es erneut.\n{detail}",
+  "error.provider.opencodeRateLimitedHours":
+    "Der Modellanbieter hat die Anfrage wegen seiner Ratenbegrenzung abgelehnt. Er nimmt in etwa {hours} Std. wieder Anfragen an. Warte oder wähle ein anderes Modell und versuche es erneut.\n{detail}",
   "error.provider.opencodeBilling":
     "Der Modellanbieter hat die Anfrage wegen der Kontoabrechnung abgelehnt. Warten behebt dies nicht. Füge im Anbieterkonto eine Zahlungsmethode oder Guthaben hinzu oder wähle ein anderes Modell.\n{detail}",
   "error.provider.opencodeInvalidUpload":
@@ -380,18 +386,26 @@ export const messages = {
     "Der Modellanbieter hat diese Nachricht wegen seiner Sicherheitsregeln blockiert. Sende deine Anfrage erneut mit anderen Worten. Wenn er auch deine nächsten Nachrichten blockiert, starte einen neuen Chat oder wähle ein anderes Modell.",
   "error.provider.opencodeNetwork":
     "OpenCode konnte keine Verbindung zum Modellanbieter herstellen. Prüfe die Netzwerkverbindung des Computers, auf dem OpenBot läuft, und versuche es erneut.\n{detail}",
+  "error.provider.opencodeConnectionClosed":
+    "Der Modellanbieter hat die Verbindung beendet, bevor er geantwortet hat. Das passiert öfter in sehr langen Chats. Warte ein paar Minuten und sende deine Nachricht dann erneut. Wenn es wieder fehlschlägt, starte einen neuen Chat oder füge in den Agenteneinstellungen ein Ersatzmodell hinzu.\n{detail}",
   "error.provider.codexStateBusy":
     "ChatGPT bereitet nach einem früheren Start noch seinen lokalen Verlauf vor. Warte ein paar Minuten und versuche es dann erneut.",
   "error.provider.codexWorkspaceMissing":
     "{provider} hat den ausgewählten Workspace nicht angenommen. Melde dich erneut an und wähle dein persönliches Konto oder einen anderen Workspace.",
   "error.provider.codexThreadInUse":
     "Eine andere Codex-App hat diesen Chat geöffnet, zum Beispiel die Codex-Desktop-App, die Codex CLI oder eine IDE-Erweiterung. Nur eine App kann gleichzeitig in einen Codex-Chat schreiben. Schließe den Chat in dieser App und sende deine Nachricht dann erneut.",
+  "error.provider.codexHistoryBusy":
+    "Codex war damit beschäftigt, seinen Chatverlauf zu speichern, deshalb wurde diese Nachricht nicht gestartet. Warte einen Moment und sende deine Nachricht dann erneut. Wenn das oft passiert, lass weniger Codex-Agenten gleichzeitig arbeiten.",
   "error.provider.codexManagedPolicyRefused":
     "Die Codex-Richtlinie deiner Organisation erlaubt den Zugriff nicht, den dieser Agent verwendet. Bitte deine Administration, die Richtlinie zu ändern, oder wähle einen anderen Anbieter für diesen Agenten.",
   "error.provider.realtimeLimitZero":
     "Linux hat den Anbieter beendet, weil OpenBot ein Echtzeit-CPU-Limit von 0 hat. Das Limit kommt von deinem System. Installiere und starte rtkit (`rtkit-daemon`), führe `systemctl --user restart xdg-desktop-portal` aus und starte OpenBot dann neu. Ein Neustart von xdg-desktop-portal allein hilft nicht, solange rtkit fehlt.",
   "error.provider.cpuUnsupported":
     "Der Prozessor dieses Computers kann diesen Anbieter nicht ausführen. Verwende einen anderen Anbieter.",
+  "error.provider.programRefused":
+    "Das Betriebssystem dieses Computers kann diesen Anbieter nicht starten. Verwende einen anderen Anbieter.",
+  "error.provider.programRefusedUpdate":
+    "Das Betriebssystem dieses Computers kann die neue Version von {provider} nicht starten. OpenBot verwendet weiter die aktuelle Version.",
   "error.provider.largeMemoryPages":
     "Dieser Anbieter kann auf diesem Linux-Kernel nicht laufen, weil der Kernel Speicherseiten größer als 4 KiB verwendet, wie auf dem Raspberry Pi 5 oder unter Asahi Linux. Verwende einen Kernel mit 4-KiB-Seiten oder einen anderen Anbieter.",
   "error.provider.ipv6Missing":
@@ -535,6 +549,8 @@ export const messages = {
   "error.provider.kimiMissing": "Kimi wurde nicht heruntergeladen. Lade es in OpenBot herunter, um fortzufahren.",
   "error.provider.kimiOutdated": "Kimi CLI {version} ist zu alt. OpenBot benötigt 1.52.0 oder neuer.",
   "error.provider.kimiNotStarted": "Kimi konnte nicht starten. Führe `kimi --version` in einem Terminal aus.",
+  "error.provider.kimiNeedsGit":
+    "Kimi ist nicht gestartet, weil es Git for Windows braucht. Installiere Git for Windows von gitforwindows.org auf dem Computer, auf dem OpenBot läuft, und versuche es dann erneut.",
   "error.provider.kimiVersionUnreadable": "Die Version von Kimi CLI konnte nicht gelesen werden.",
   "error.provider.kimiSignIn": "Melde dich mit Kimi Code an, um Kimi zu verwenden.",
   "error.provider.kimiAccessDenied":
@@ -602,6 +618,8 @@ export const messages = {
     "Claude Code nutzt statt deines Claude-Plans einen Anthropic-API-Schlüssel, der nicht gültig ist. Entferne den Schlüssel aus den Claude Code-Einstellungen oder den Umgebungsvariablen und starte OpenBot dann neu.",
   "error.provider.claudeCustomEndpointBilling":
     "Claude Code sendet Anfragen an {host}, nicht an Anthropic: Die Claude-Code-Einstellungen oder die Umgebungsvariablen legen diese API-Adresse fest. {host} hat die Anfrage wegen des Kontoguthabens abgelehnt, nicht wegen deines Claude-Abos. Lade Guthaben in deinem {host}-Konto auf, oder wähle ein anderes Modell im Modellmenü des Agenten.\n{detail}",
+  "error.provider.claudeCustomEndpointAccountBilling":
+    "Das Claude-Konto dieses Agenten nutzt {host}, und {host} hat die Anfrage wegen des Guthabens abgelehnt. Lade dort Guthaben auf, oder wähle im Modellmenü ein anderes Claude-Konto. Konten fügst du unter Anbieter > Claude hinzu.\n{detail}",
   "error.provider.claudeServiceBlocked":
     "Der Claude-Dienst hat diese Anfrage blockiert. Das ist meist ein kurzes Problem bei Claude, kein Problem mit deinem Konto. Sende die Nachricht in ein paar Minuten noch einmal.",
   "error.provider.foreignReasoning":
@@ -781,6 +799,10 @@ export const messages = {
   "error.provider.customAgentNotSaved":
     "Dieser benutzerdefinierte Agent ist nicht gespeichert. Aktualisiere die Liste und versuche es erneut.",
   "error.provider.customAgentWorkspaceOnly": "{reason}. „Nur Arbeitsbereich“ blockiert das. Versuche „Voller Zugriff“.",
+  "error.provider.qoderSessionFolder":
+    "„Nur Arbeitsbereich“ verhindert, dass Qoder diesen Chat speichert. Wähle in Agenteneinstellungen > Ordner > Ordner hinzufügen… nur „~/{home}/projects/{folder}“ oder gib den Pfad ein. Nutze „Voller Zugriff“ nur, wenn du Qoder vertraust.",
+  "error.provider.qoderSessionBlocked":
+    "„Nur Arbeitsbereich“ verhindert, dass Qoder diesen Chat speichert. Wähle in Agenteneinstellungen > Ordner > Ordner hinzufügen… nur den Ordner dieses Projekts in „~/{home}/projects“ oder gib den Pfad ein. Nutze „Voller Zugriff“ nur, wenn du Qoder vertraust.",
   "error.provider.customAgentModelsNotListed": "{agent} hat seine Modelle nicht aufgelistet. {reason}",
   "error.provider.customAgentTooMany": "Du kannst höchstens {count} benutzerdefinierte Agenten speichern.",
   "error.provider.customAgentEnvValueMissing": "Gib einen Wert für {name} ein.",
@@ -883,6 +905,8 @@ export const messages = {
     "Pi wurde beendet, weil „Nur Arbeitsbereich“ eine benötigte Datei blockiert. Versuche „Voller Zugriff“.",
   "error.provider.piThreadStopped":
     "Pi wurde unerwartet beendet, bevor dieser Durchgang fertig war. Sende eine Nachricht, um fortzufahren.",
+  "error.provider.piSummaryRefused":
+    "Das Modell konnte diesen Chat nicht zusammenfassen, daher hat sich der Chat nicht geändert. Wähle in den Agenteneinstellungen ein anderes Modell oder starte einen neuen Chat.",
   "error.provider.piModelInvalid": "Wähle ein Pi-Modell, das seinen Anbieter enthält.",
   "error.provider.piNetwork":
     "OpenBot konnte keine Verbindung zum Modellanbieter herstellen. Prüfe die Netzwerkverbindung des Computers, auf dem OpenBot läuft, und versuche es erneut.\n{detail}",

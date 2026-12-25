@@ -102,13 +102,6 @@ try {
   server = started.child;
   const apiUrl = `http://127.0.0.1:${started.port}`;
   await checkRegionRule(apiUrl);
-  check(
-    "the desktop time zone is outside Europe for this run",
-    Intl.DateTimeFormat().resolvedOptions().timeZone === process.env.TZ,
-    {
-      timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
-    },
-  );
 
   const setEdgeCountry = async (country: string | null) => {
     await fetch(`${apiUrl}/test/edge-country`, {

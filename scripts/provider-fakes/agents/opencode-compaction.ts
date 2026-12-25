@@ -4,15 +4,24 @@ const MODEL = "opencode/big-pickle";
 const WINDOW_TOKENS = 200_000;
 const FULL_TOKENS = 180_000;
 const COMPACTED_TOKENS = 20_000;
+const NEARLY_FULL_TOKENS = 150_000;
+
+const VERSION = process.env.FAKE_VERSION ?? "2.4.5";
 
 if (process.argv.includes("--version")) {
-  process.stdout.write("2.4.5\n");
+  process.stdout.write(`${VERSION}\n`);
   process.exit(0);
 }
 
 const setup = (sessionId: string | undefined) => ({
   sessionId,
-  models: { availableModels: [{ modelId: MODEL, name: "Big Pickle" }], currentModelId: MODEL },
+  models: {
+    availableModels: [
+      { modelId: MODEL, name: "Big Pickle" },
+      { modelId: "opencode/no-window", name: "No window" },
+    ],
+    currentModelId: MODEL,
+  },
 });
 const failing = new Set<string>();
 const UNMARKED = {
@@ -23,12 +32,18 @@ const UNMARKED = {
 };
 type UnmarkedCompaction = (typeof UNMARKED)[keyof typeof UNMARKED];
 const unmarked = new Map<string, UnmarkedCompaction>();
+const noWindow = new Set<string>();
 let sessions = 0;
 let compactions = 0;
 
 serveFakeAcpAgent({
   initialize: (request, peer) =>
-    peer.reply(request, { protocolVersion: 1, agentCapabilities: { loadSession: true }, authMethods: [] }),
+    peer.reply(request, {
+      protocolVersion: 1,
+      ...(process.env.FAKE_VERSION ? { agentInfo: { name: "OpenCode", version: VERSION } } : {}),
+      agentCapabilities: { loadSession: true },
+      authMethods: [],
+    }),
   "session/new": (request, peer) => {
     sessions += 1;
     const sessionId = `s-${process.pid}-${sessions}`;
@@ -39,6 +54,7 @@ serveFakeAcpAgent({
     logEntry({ event: "session-load", sessionId: request.params.sessionId });
     peer.reply(request, setup(request.params.sessionId));
   },
+  "session/set_model": (request, peer) => peer.reply(request, {}),
   "session/list": (request, peer) => peer.reply(request, { sessions: [] }),
   "session/prompt": (request, peer) => {
     const sessionId = request.params.sessionId ?? "";
@@ -48,6 +64,11 @@ serveFakeAcpAgent({
       compactions += 1;
       const failed = failing.has(sessionId);
       logEntry({ event: "compact", sessionId, blocks: blocks.length, text: first, failed });
+      if (noWindow.has(sessionId)) {
+        peer.say(sessionId, "## Goal\n- Unmarked summary text");
+        peer.reply(request, { stopReason: "end_turn" });
+        return;
+      }
       const old = unmarked.get(sessionId);
       if (old) {
         if (old.summary) peer.say(sessionId, old.summary);
@@ -77,9 +98,24 @@ serveFakeAcpAgent({
       if (text.includes(name)) unmarked.set(sessionId, compaction);
     logEntry({ event: "prompt", sessionId, text: text.slice(-120) });
     peer.say(sessionId, "Done.");
+    if (text.includes("No window.")) noWindow.add(sessionId);
+    if (noWindow.has(sessionId)) {
+      const inputTokens = text.includes("Outgrow the window.")
+        ? 1.5 * WINDOW_TOKENS
+        : text.includes("After the summary.")
+          ? COMPACTED_TOKENS
+          : FULL_TOKENS;
+      peer.reply(request, {
+        stopReason: "end_turn",
+        usage: { inputTokens, outputTokens: 40, totalTokens: inputTokens + 40 },
+      });
+      return;
+    }
     const used = text.includes("After the summary.")
       ? COMPACTED_TOKENS
-      : (unmarked.get(sessionId)?.before ?? FULL_TOKENS);
+      : text.includes("Known window.")
+        ? NEARLY_FULL_TOKENS
+        : (unmarked.get(sessionId)?.before ?? FULL_TOKENS);
     peer.update(sessionId, { sessionUpdate: "usage_update", used, size: WINDOW_TOKENS });
     peer.reply(request, { stopReason: "end_turn" });
   },

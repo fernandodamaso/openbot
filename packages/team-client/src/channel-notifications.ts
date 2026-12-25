@@ -1,6 +1,7 @@
 import type {
   ChannelPreview,
   ChannelSideThread,
+  ChannelStoppedWork,
   ChannelSummary,
   ClientAgentSummary,
   ServerNotificationLevel,
@@ -22,6 +23,8 @@ export interface ChannelNotificationOptions {
   level: ServerNotificationLevel;
   agentLevels: ReadonlyMap<string, ServerNotificationLevel> | null;
   redact: ((text: string) => string) | null;
+  stopsSince: string | null;
+  allows: ((agentId: string, channelId: string) => boolean) | null;
 }
 
 type SettledReply = ChannelPreview & { author: { kind: "agent"; id: string } };
@@ -49,24 +52,54 @@ export function newChannelReplies(
   });
 }
 
+export function newChannelStops(
+  previous: readonly ChannelSummary[] | null,
+  next: readonly ChannelSummary[],
+  stopsSince: string | null,
+): { channel: ChannelSummary; stop: ChannelStoppedWork }[] {
+  const before = new Map(previous?.map((channel) => [channel.id, channel.stoppedWork ?? []] as const));
+  return next.flatMap((channel) => {
+    if (channel.archived || !channel.stoppedWork) return [];
+    const earlier = before.get(channel.id);
+    return channel.stoppedWork
+      .filter((stop) =>
+        earlier === undefined
+          ? stopsSince !== null && stop.at >= stopsSince
+          : stop.at > (earlier.find((known) => known.agentId === stop.agentId)?.at ?? ""),
+      )
+      .map((stop) => ({ channel, stop }));
+  });
+}
+
 export function channelReplyNotifications(
   previous: readonly ChannelSummary[] | null,
   next: readonly ChannelSummary[],
   options: ChannelNotificationOptions,
 ): ChannelNotificationContent[] {
   if (options.level !== "all") return [];
-  return newChannelReplies(previous, next).flatMap(({ channel, reply }) => {
-    const agentId = reply.author.id;
+  const { translate } = options;
+  const stops = newChannelStops(previous, next, options.stopsSince).map(({ channel, stop }) => ({
+    channel,
+    agentId: stop.agentId,
+    body: translate("notification.workStopped"),
+  }));
+  const replies = newChannelReplies(previous, next).map(({ channel, reply }) => ({
+    channel,
+    agentId: reply.author.id,
+    body:
+      reply.status === "failed"
+        ? translate("notification.failed")
+        : (options.redact && plainPreview(options.redact(reply.text))) || translate("notification.channelMessage"),
+  }));
+  const notified = new Set<string>();
+  return [...stops, ...replies].flatMap(({ channel, agentId, body }) => {
     const agent = options.agents.find((candidate) => candidate.id === agentId);
     if (!agent?.notifications || agentNotificationLevel(options.level, options.agentLevels, agentId) !== "all")
       return [];
-    const body =
-      reply.status === "failed"
-        ? options.translate("notification.failed")
-        : (options.redact && plainPreview(options.redact(reply.text))) ||
-          options.translate("notification.channelMessage");
-    const title = options.translate("notification.channelTitle", { agent: agent.name, channel: channel.name });
     const parentId = channel.parentChannelId;
+    if (notified.has(channel.id) || options.allows?.(agentId, parentId ?? channel.id) === false) return [];
+    notified.add(channel.id);
+    const title = translate("notification.channelTitle", { agent: agent.name, channel: channel.name });
     return [
       parentId
         ? { title, body, channelId: parentId, sideThreadId: channel.id, agentId }
@@ -110,7 +143,7 @@ export function withSideThreadSummaries(
 
 export function sideThreadSummary(parent: ChannelSummary, thread: ChannelSideThread): ChannelSummary {
   const { id, parentChannelId, title, archived, createdAt } = thread;
-  const { unreadCount, activeTasks, openTasks, lastMessage, threads } = thread;
+  const { unreadCount, activeTasks, openTasks, stoppedWork, lastMessage, threads } = thread;
   return {
     ...parent,
     id,
@@ -121,6 +154,7 @@ export function sideThreadSummary(parent: ChannelSummary, thread: ChannelSideThr
     unreadCount,
     activeTasks,
     openTasks,
+    stoppedWork,
     lastMessage,
     threads,
   };

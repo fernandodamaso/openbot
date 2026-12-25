@@ -46,7 +46,7 @@ async function checkJoinedServerUploads(sources: string) {
       build.module("electron", () => ({
         loader: "object",
         exports: {
-          app: {},
+          app: { whenReady: async () => undefined, getFileIcon: async () => ({}) },
           BrowserWindow: class {},
           dialog: { showOpenDialog: async () => ({ canceled: false, filePaths: picker.filePaths }) },
           ipcMain: { handle: (channel: string, listener: IpcListener) => listeners.set(channel, listener) },

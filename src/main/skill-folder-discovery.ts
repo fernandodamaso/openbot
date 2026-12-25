@@ -5,7 +5,7 @@ import { AGENT_PROVIDER_DESCRIPTORS, agentProviderCliName } from "@openbot/contr
 import { type AgentSummary, type InstalledSkill, SKILL_DESCRIPTION_MAX_LENGTH } from "@openbot/contracts/ipc";
 import { sourceText } from "@openbot/i18n/source";
 import { Effect } from "effect";
-import { HOME_SKILL_FOLDER, homeSkillTagId, listHomeSkills } from "../backend/home-skills";
+import { HOME_SKILL_FOLDER, homeSkillTagId, listHomeSkills, skillFolderNames } from "../backend/home-skills";
 import { readSkillFrontmatter } from "../backend/skill-frontmatter";
 import { type ArchiveOperationError, archiveCall, archiveResult } from "./archive-effects";
 import { OWNERSHIP_MARKER } from "./managed-skill-service";
@@ -20,6 +20,7 @@ export const listFolderSkills = Effect.fn("SkillFolder.listFolderSkills")(functi
   agent: Pick<AgentSummary, "provider" | "workspacePath">,
   exclude: ReadonlySet<string>,
   reads: readonly [string, ...string[]],
+  providerHomeSkills: ReadonlySet<string> = new Set(),
 ): Effect.fn.Return<InstalledSkill[], ArchiveOperationError> {
   const skills: InstalledSkill[] = [];
   for (const [slug, folders] of yield* skillFoldersEffect(agent.workspacePath, reads, exclude)) {
@@ -27,7 +28,7 @@ export const listFolderSkills = Effect.fn("SkillFolder.listFolderSkills")(functi
     const folder = readable ?? folders[0] ?? reads[0];
     const skill = yield* readFolderSkillEffect(agent.workspacePath, folder, slug);
     skills.push(
-      readable || skill.problem
+      readable || skill.problem || providerHomeSkills.has(slug)
         ? skill
         : {
             ...skill,
@@ -40,6 +41,12 @@ export const listFolderSkills = Effect.fn("SkillFolder.listFolderSkills")(functi
     );
   }
   return skills.sort((left, right) => left.name.localeCompare(right.name));
+});
+
+export const providerHomeSkillNames = Effect.fn("SkillFolder.providerHomeSkillNames")(function* (
+  providerHome: string | null,
+) {
+  return providerHome === null ? new Set<string>() : yield* skillFolderNames(join(providerHome, "skills"));
 });
 
 export const listHomeFolderSkills = Effect.fn("SkillFolder.listHomeFolderSkills")(function* (

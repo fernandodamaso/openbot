@@ -105,6 +105,8 @@ export const messages = {
     "Déplacer {agents} vers le profil de navigateur {profile}. Ils reçoivent ses connexions et ses cookies. Leurs onglets ouverts se ferment.",
   "status.agent.commitCoAuthorOff": "Ne plus ajouter OpenBot comme coauteur des commits de tous les agents.",
   "status.agent.commitCoAuthorOn": "Ajouter de nouveau OpenBot comme coauteur des commits de tous les agents.",
+  "status.agent.whatsappReadOnly":
+    "Mettre {place} en lecture seule sur le numéro WhatsApp {number}. OpenBot continue de le lire, mais n'y publie et n'y répond plus.",
   "status.agent.browserProfileNew":
     "Créer le nouveau profil de navigateur {profile} et y déplacer {agents}. Il n'a aucune connexion. Leurs onglets ouverts se ferment.",
   "status.agent.browserProfileShared":
@@ -196,6 +198,10 @@ export const messages = {
   "status.agent.agentResponseReviewing": "J’examine la réponse de l’autre agent…",
   "status.agent.commandRunningUnnamed": "Exécution d’une commande…",
   "status.agent.toolStepWorking": "Je passe à l’étape suivante avec l’aide d’un outil…",
+  "status.agent.toolsFinding": "Recherche de l’outil adapté…",
+  "status.agent.toolsReading": "Lecture du mode d’emploi des outils…",
+  "status.agent.toolUsing": "Utilisation de l’outil « {tool} »…",
+  "status.agent.appToolUsing": "Utilisation de « {tool} » dans {app}…",
   "status.agent.webSearching": "Recherche sur le web de « {query} »…",
   "status.agent.urlFetching": "Ouverture de {host}…",
   "status.agent.fileReading": "Lecture de {name}…",

@@ -90,7 +90,8 @@ export const messages = {
   "settings.chatBackdrop.saveFailed": "Tło nie zostało zapisane.",
   "settings.chatBackdrop.removeFailed": "Tło nie zostało usunięte.",
   "settings.chatColor.title": "Kolor czatu",
-  "settings.chatColor.description": "Barwi dymki twoich wiadomości. Widzą go też osoby na twoich serwerach.",
+  "settings.chatColor.description":
+    "Barwi dymki twoich wiadomości. Widzą go też osoby na twoich serwerach. Przy opcji „Brak” twoje dymki mogą mieć kolor agenta.",
   "settings.chatColor.yours": "Twój kolor czatu",
   "settings.chatColor.agentLabel": "Kolor czatu: {name}",
   "settings.chatColor.none": "Brak",
@@ -109,7 +110,8 @@ export const messages = {
   "settings.chatColor.green": "Zielony",
   "settings.chatColor.blue": "Niebieski",
   "settings.bubbleStyle.title": "Twoje dymki",
-  "settings.bubbleStyle.description": "W czacie z agentem twoje dymki mają kolor agenta. Widzisz to tylko ty.",
+  "settings.bubbleStyle.description":
+    "W czacie z agentem „Pełny” i „Odcień” używają twojego koloru czatu. Przy opcji „Brak” używają koloru agenta. Ten styl widzisz tylko ty.",
   "settings.bubbleStyle.solid": "Pełny",
   "settings.bubbleStyle.tint": "Odcień",
   "settings.bubbleStyle.classic": "Klasyczny",
@@ -734,11 +736,11 @@ export const messages = {
     other: "Płacisz za {count} planu. Anuluj je w sekcji Rozliczenia i poczekaj, aż skończą się opłacone okresy.",
   },
   "settings.profile.deletion.sharedServers": {
-    one: "Masz {count} serwer, z którego korzystają inne osoby. Usuń inne osoby lub przekaż serwer nowemu właścicielowi.",
-    few: "Masz {count} serwery, z których korzystają inne osoby. Usuń inne osoby lub przekaż serwery nowym właścicielom.",
-    many: "Masz {count} serwerów, z których korzystają inne osoby. Usuń inne osoby lub przekaż serwery nowym właścicielom.",
+    one: "Masz {count} serwer, z którego korzystają inne osoby. Usuń inne osoby w sekcji Ustawienia serwera > Członkowie. Jeśli widzisz tam „Przekaż własność”, możesz zamiast tego przekazać serwer nowemu właścicielowi.",
+    few: "Masz {count} serwery, z których korzystają inne osoby. Na każdym serwerze usuń inne osoby w sekcji Ustawienia serwera > Członkowie. Jeśli widzisz tam „Przekaż własność”, możesz zamiast tego przekazać ten serwer nowemu właścicielowi.",
+    many: "Masz {count} serwerów, z których korzystają inne osoby. Na każdym serwerze usuń inne osoby w sekcji Ustawienia serwera > Członkowie. Jeśli widzisz tam „Przekaż własność”, możesz zamiast tego przekazać ten serwer nowemu właścicielowi.",
     other:
-      "Masz {count} serwera, z których korzystają inne osoby. Usuń inne osoby lub przekaż serwery nowym właścicielom.",
+      "Masz {count} serwera, z których korzystają inne osoby. Na każdym serwerze usuń inne osoby w sekcji Ustawienia serwera > Członkowie. Jeśli widzisz tam „Przekaż własność”, możesz zamiast tego przekazać ten serwer nowemu właścicielowi.",
   },
   "settings.profile.deletion.openBilling": "Otwórz Rozliczenia",
   "settings.profile.deletion.action": "Usuń konto",
@@ -1124,6 +1126,7 @@ export const messages = {
   "settings.voice.model.results": "Wyniki",
   "settings.voice.model.noMatches": "Żaden model nie pasuje do wyszukiwania.",
   "settings.voice.model.noSuggested": "Żaden model tutaj nie zna dobrze wszystkich Twoich języków.",
+  "settings.voice.model.noneKnowsWell": "Żaden model tutaj nie zna jeszcze dobrze tych języków: {languages}.",
   "settings.voice.model.gradeHelp":
     "Oceny to szacunek OpenBot, jak dobrze model zna każdy z Twoich języków, od A (najlepiej) do C. Przy 3 lub więcej językach wiersz pokazuje najsłabszą ocenę. Kreska oznacza, że model nie obsługuje języka.",
   "settings.voice.model.parakeetUltra.description":

@@ -9,17 +9,13 @@ import {
   openHarnessDatabase,
   query,
   readTableRows,
-  releasedDatabaseCases,
+  schemaVersionsThatChange,
   seedEveryTable,
 } from "./migration-harness";
 import { LATEST_SCHEMA_VERSION, migrateOpenBotDatabase, NewerDatabaseError } from "./openbot-database-schema";
 
 const VERSION = 86;
-const SOURCES = new Set([VERSION - 1]);
-for (const released of releasedDatabaseCases()) {
-  const version = released.migrations.at(-1);
-  if (version && version >= 8 && version < VERSION) SOURCES.add(version);
-}
+const SOURCES = schemaVersionsThatChange({ tables: [], from: 8, through: 85 });
 
 const databases: DatabaseSync[] = [];
 afterEach(() => {
@@ -44,7 +40,7 @@ function expectHealthy(db: DatabaseSync): void {
 }
 
 describe("proactive assistance migration", () => {
-  it.each([...SOURCES])("keeps all data from schema %i and starts with no member enrolled", (version) => {
+  it.each(SOURCES)("keeps all data from schema %i and starts with no member enrolled", (version) => {
     const db = open(version);
     const expected = readTableRows(db);
     expected.set("proactive_assistance", { columns: ["member_id", "state_json"], rows: [] });

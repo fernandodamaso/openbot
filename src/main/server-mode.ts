@@ -279,6 +279,7 @@ export class ServerMode {
         server: host.phase,
         server_name: host.serverName ?? this.#pendingName,
         server_message: this.#publishError ?? host.message,
+        server_removed: host.message === sourceText("status.host.removed") ? 1 : null,
         ...this.#memoryLines(),
       },
     };

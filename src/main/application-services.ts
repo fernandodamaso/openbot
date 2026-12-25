@@ -144,9 +144,11 @@ import { WhatsAppRuntime } from "../backend/messaging/whatsapp/whatsapp-runtime"
 import { WhatsAppAgentRuntime, whatsAppAgentDriver } from "../backend/messaging/whatsapp-agent/whatsapp-agent-driver";
 import { microsoftSignIn } from "../backend/microsoft-mcp-sign-in";
 import { OpenBotDatabase } from "../backend/openbot-database";
+import { openRouterToolOnlyModels } from "../backend/openrouter-tool-only-models";
 import { OPENBOT_VAULT_LOGIN_PREFIX, PASSWORD_MANAGER_BRANDS } from "../backend/password-vault";
 import { passwordVaultRouter } from "../backend/password-vault-router";
 import { perfTime } from "../backend/perf-probe-hooks";
+import { codexHomeDirectory } from "../backend/process-confinement";
 import { sweepProviderTemp } from "../backend/provider-temp";
 import { routineFlowRoutines } from "../backend/routine-flows/routine-flow-routines";
 import { RoutineFlowStore } from "../backend/routine-flows/routine-flow-store";
@@ -313,6 +315,7 @@ import { createCrmPreferenceStore, crmSettingsStore } from "./crm-preference-sto
 import { CuaDriverActionTap } from "./cua-driver-action-tap";
 import { isSupportedCuaDriverTarget, resolveCuaDriver } from "./cua-driver-artifact";
 import { CuaDriverDaemonClient } from "./cua-driver-daemon-client";
+import { openFoldersInFinder } from "./cua-driver-finder-folders";
 import {
   CuaDriverRuntime,
   cuaDriverCommandAlias,
@@ -430,6 +433,7 @@ import { localRoutineFeedDocument } from "./local-routine-calendar";
 import {
   formatLocalServerMembersRequest,
   type LocalServerChildEnvironment,
+  LocalServerKeys,
   LocalServerMarketplace,
   LocalServerMembers,
   reportLocalServerWorkingAgents,
@@ -588,7 +592,7 @@ import type { SecretStorageCipher } from "./secret-storage-cipher";
 import { selectedText, watchSelectedText } from "./selected-text";
 import { SelectionSpeech } from "./selection-speech";
 import { SERVER_AUDIT_FILE, ServerAuditStore, serverAuditNames } from "./server-audit-store";
-import { AGENT_PROCESS_VARIABLE, agentProcessEnvironment, ServerMemory } from "./server-memory";
+import { AGENT_PROCESS_VARIABLE, agentProcessEnvironment, CgroupProcessLimit, ServerMemory } from "./server-memory";
 import { ServerMode, type ServerModeEnvironment } from "./server-mode";
 import { ServerPersonalityPreferenceStore } from "./server-personality-preference-store";
 import { ServerSetupPage } from "./server-setup-page";
@@ -1083,6 +1087,7 @@ function emailPostFailure(code: EmailErrorCode): MessagingPostFailure {
     case "tls":
       return "not-running";
     case "timeout":
+    case "maybe-sent":
       return "unknown";
     default:
       return "refused";
@@ -2016,6 +2021,7 @@ export async function createApplicationServices({
     memoryLow: () => (hostMemory?.level() ?? "ok") !== "ok",
     memoryCritical: () => hostMemory?.level() === "critical",
     ...(hostMemory ? { tabLimit: () => hostMemory.browserTabLimit() } : { idleMemoryLow: desktopMemoryLow }),
+    ...(process.platform === "linux" ? { processLimit: new CgroupProcessLimit() } : {}),
     browserProfile: (agentId) => {
       const agent = store.get(agentId);
       return agent ? agentBrowserProfile(agent) : { kind: "shared" };
@@ -2351,6 +2357,7 @@ export async function createApplicationServices({
     prefersInstalledCli: (provider) => providerUse.installed().includes(provider),
     root: providerRuntimesRoot,
     downloadRoot: providerDownloads,
+    fetchImpl: sessionFetch,
     hermesInstaller,
     ...(processLauncher ? { launchProcess: processLauncher.launch } : {}),
     providerFails: (runtime) => {
@@ -2687,6 +2694,7 @@ export async function createApplicationServices({
       computerUseForegroundInput,
       process.platform,
       process.platform === "win32" ? screenLocked : undefined,
+      process.platform === "darwin" ? openFoldersInFinder : null,
     ),
     executable: await Effect.runPromise(resolveCuaDriverExecutable()),
     resolveExecutable: resolveCuaDriverExecutable,
@@ -3302,6 +3310,7 @@ export async function createApplicationServices({
     listAgents: () => service.listAgents(),
     customEndpoints: () => customProviders.list(),
     modelsChanged: () => service.notifyProviderSettingsChanged(),
+    openRouterToolOnlyModels: openRouterToolOnlyModels(),
   });
   await runCauseEffect(modelVisibility.load());
   const turnHistory = {
@@ -3518,6 +3527,7 @@ export async function createApplicationServices({
       },
       laterTurns: (deliveryId) => service.routineLaterTurns(deliveryId),
       turnAnswer: (agentId, turnId) => flowRoutineStore.answerToHandOn(agentId, turnId),
+      stoppedByPerson: (agentId, turnId) => service.turnStoppedByPerson(agentId, turnId),
       runAnswer: (agentId, deliveryId) =>
         routineRunAnswer(mailbox.getDelivery(deliveryId), (turnId) => flowRoutineStore.answerToHandOn(agentId, turnId)),
       agentName: (agentId) => store.list().find((agent) => agent.id === agentId)?.name ?? agentId,
@@ -3847,6 +3857,7 @@ export async function createApplicationServices({
     ingress: () => signalIngress,
     held: githubRouteHeldFile(join(workspaceData, GITHUB_ROUTE_HELD_FILE)),
   });
+  const localKeys = new LocalServerKeys((line) => process.stdout.write(line));
   const { messaging, signalIngress } = await createMessagingServices({
     language,
     workspaceData,
@@ -3983,6 +3994,15 @@ export async function createApplicationServices({
     fitSkillIcon,
     () => customAgents.configs(),
     newAgentSkills,
+    (agent) => {
+      if (agent.provider !== "codex") return null;
+      const account = agent.providerAccountId ? providerAccounts.get("codex", agent.providerAccountId) : null;
+      return codexHomeDirectory({
+        ...process.env,
+        ...(account ? { CODEX_HOME: providerAccounts.home(account) } : {}),
+        ...providerEnvironmentSetting.resolve("codex"),
+      });
+    },
   );
   const marketplaceAgents = new AgentMarketplaceService(marketplaceAuth, service, skills);
   const agentTemplates = new AgentTemplateService(
@@ -4252,6 +4272,7 @@ export async function createApplicationServices({
     service,
     {
       library: () => skills.requireLocalLibrary(),
+      installedRevision: (agentId, skillId) => skills.installedRevision(agentId, skillId),
       installLocal: (input) => skills.installLocal(input),
     },
     () => host.channelActor(),
@@ -4274,7 +4295,12 @@ export async function createApplicationServices({
       listMcpServers: () => service.listMcpServers(),
       saveMcpServer: (config) => service.saveMcpServer({ config }),
     },
-    { library: () => skills.requireLocalLibrary(), installLocal: (input) => skills.installLocal(input) },
+    {
+      library: () => skills.requireLocalLibrary(),
+      installedRevision: (agentId, skillId) => skills.installedRevision(agentId, skillId),
+      installLocal: (input) => skills.installLocal(input),
+      replaceLocal: (input) => skills.replaceLocal(input),
+    },
     join(app.getPath("userData"), HERMES_IMPORT_LINKS_FILE),
     () => serverTimezone.effective(),
   );
@@ -4283,6 +4309,7 @@ export async function createApplicationServices({
     userDataPath: workspaceData,
     skills: {
       library: () => skills.requireLocalLibrary(),
+      installedRevision: (agentId, skillId) => skills.installedRevision(agentId, skillId),
       installLocal: (input) => skills.installLocal(input),
       restoreCatalogSkill: (input) => skills.restoreCatalogSkill(input),
     },
@@ -5059,6 +5086,7 @@ export async function createApplicationServices({
       centralAuth.updateRemoteHostAppearance(hostId, appearance).pipe(toRemoteWorkflowError),
     localDevelopmentHost: developmentRemoteRole === "host",
     passwordOwner: localServerChild !== null,
+    ...(localServerChild ? { localKeys } : {}),
     logDirectory: join(app.getPath("userData"), "logs", "remote"),
     removeLegacyRemoteDesktopCredential: () =>
       Effect.tryPromise({
@@ -5622,6 +5650,9 @@ export async function createApplicationServices({
                 state.status === "loading" || (state.status === "error" && state.issue.code === "auth_api_unavailable")
               );
             },
+            handOver: (handover) =>
+              centralAuth.handOverRemoteHostKey(handover.hostId, handover).pipe(toRemoteWorkflowError),
+            onKeyRotated: () => remoteServers.requestDirectoryRefresh(),
             register: (input) => centralAuth.registerRemoteHost(input).pipe(Effect.asVoid, toRemoteWorkflowError),
             registerRetryAfterMs: (cause) =>
               isFinalClientError(cause) ? null : (authApiRateLimit(cause)?.retryAfterSeconds ?? 0) * 1_000,
@@ -5691,6 +5722,7 @@ export async function createApplicationServices({
         writeReady: (line) => process.stdout.write(line),
         members: localServerMembers,
         marketplace: localServerMarketplace,
+        keys: localKeys,
         setTelemetryOff: (off) => telemetry.set(off),
         readCommands: (onLine) => {
           if (localServerControl) createInterface({ input: localServerControl }).on("line", onLine);

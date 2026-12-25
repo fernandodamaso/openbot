@@ -15,9 +15,12 @@ import {
   archiveDirectory,
   inspectArchive,
   inspectSkillFile,
+  normalizedFiles,
+  numberedSkillBundle,
   quotedSkillMarkdown,
   readSkillArchive,
   SKILL_FRONTMATTER,
+  sameSkillFiles,
   withQuotedFrontmatter,
 } from "./skill-package";
 
@@ -25,6 +28,18 @@ const logger = createOpenBotLogger("local-skill-library");
 const LIST_CONCURRENCY = 4;
 const ICON_FILE = "assets/icon.png";
 const TEMPLATE_ORIGIN_FILE = "template-origin";
+
+export interface ImportedLocalSkill {
+  skill: MarketplaceSkillDetail;
+  published: boolean;
+  renamedFrom: string | null;
+}
+
+interface ImportSkillOptions {
+  installedRevision: (skillId: string) => Effect.Effect<number | null>;
+  previous?: { id: string; revise: boolean } | undefined;
+  newestOnly?: boolean;
+}
 
 export class LocalSkillLibrary {
   readonly #writes = Semaphore.makeUnsafe(1);
@@ -207,6 +222,66 @@ export class LocalSkillLibrary {
         return yield* this.publishNext(yield* this.currentAt(id, expectedRevision), bytes);
       }),
     );
+  }
+
+  importSkill(
+    agentId: string,
+    sourcePath: string,
+    { installedRevision, previous, newestOnly = false }: ImportSkillOptions,
+  ): Effect.Effect<ImportedLocalSkill, LocalSkillFailure> {
+    return this.serialize(
+      Effect.gen({ self: this }, function* () {
+        const bytes = yield* this.sourceEffect(agentId, sourcePath);
+        const skills = yield* this.list();
+        const original = yield* localSync(() => inspectArchive(bytes));
+        const numbered = Effect.fn("LocalSkill.numbered")(function* (number: number) {
+          const candidate = number === 1 ? bytes : yield* localSync(() => numberedSkillBundle(bytes, number));
+          const { slug } = yield* localSync(() => inspectArchive(candidate));
+          return { candidate, slug, renamedFrom: number === 1 ? null : original.name };
+        });
+        const kept = skills.find((skill) => skill.id === previous?.id);
+        const keptNumber = kept?.slug === original.slug ? 1 : Number(/ (\d+)$/u.exec(kept?.name ?? "")?.[1] ?? 0);
+        if (kept && keptNumber > 0) {
+          const { candidate, slug, renamedFrom } = yield* numbered(keptNumber);
+          if (slug === kept.slug) {
+            if ((yield* this.sameRevision(kept.id, candidate)) === kept.version)
+              return { skill: kept, published: false, renamedFrom };
+            if (previous?.revise)
+              return { skill: yield* this.publishNext(kept, candidate), published: true, renamedFrom };
+          }
+        }
+        for (let number = 1; number <= skills.length + 2; number += 1) {
+          const { candidate, slug, renamedFrom } = yield* numbered(number);
+          const current = skills.find((skill) => skill.slug === slug);
+          if (!current) return { skill: yield* this.publishNew(candidate), published: true, renamedFrom };
+          const same = yield* this.sameRevision(current.id, candidate);
+          const installed = yield* installedRevision(current.id);
+          const reusable = newestOnly ? same === current.version : same !== null;
+          if (same !== null && reusable && (installed === null || installed === same))
+            return { skill: yield* this.get(current.id, same), published: false, renamedFrom };
+        }
+        return yield* new LocalSkillFailure({ cause: new Error(sourceText("error.skill.localNameTaken")) });
+      }),
+    );
+  }
+
+  private sameRevision(id: string, bytes: Uint8Array): Effect.Effect<number | null, LocalSkillFailure> {
+    return Effect.gen({ self: this }, function* () {
+      const incoming = yield* localSync(() => normalizedFiles(bytes));
+      for (const revision of (yield* this.revisions(id)).sort((a, b) => b - a)) {
+        const stored = yield* Effect.result(
+          this.bundle(id, revision).pipe(
+            Effect.flatMap((saved) => localSync(() => normalizedFiles(withQuotedFrontmatter(saved)))),
+          ),
+        );
+        if (Result.isFailure(stored)) {
+          logger.warn(`OpenBot skipped revision ${revision} of local skill ${id}: it could not be read.`);
+          continue;
+        }
+        if (sameSkillFiles(incoming, stored.success)) return revision;
+      }
+      return null;
+    });
   }
 
   private publishNew(

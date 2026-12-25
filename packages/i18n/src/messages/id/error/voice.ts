@@ -41,7 +41,8 @@ export const messages = {
   "error.voice.speech.providerRefused": "{provider} menolak membuat audio: {reason}",
   "error.voice.speech.providerUnreachable": "Gagal terhubung ke {provider}. Periksa koneksi.",
   "error.voice.recordingNotKept": "OpenBot gagal menyimpan rekaman suara.",
-  "error.voice.live.timedOut": "Suara langsung Codex tidak dimulai tepat waktu. Coba lagi.",
+  "error.voice.live.timedOut":
+    "Suara langsung Codex tidak dimulai tepat waktu. Periksa koneksi internet dan coba lagi, atau nonaktifkan suara langsung di Pengaturan untuk mengobrol dengan suara.",
   "error.voice.live.failed": "Suara langsung berhenti: {reason}",
   "error.voice.live.disconnected": "Koneksi suara langsung terputus.",
   "error.voice.live.connectionLost": "Koneksi suara langsung terputus. Aktifkan mikrofon untuk memulainya kembali.",

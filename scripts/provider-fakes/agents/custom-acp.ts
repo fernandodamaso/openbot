@@ -46,6 +46,7 @@ const signedOut = () =>
   );
 const listsNoModels = () => Boolean(process.env.FAKE_NO_MODELS_FILE && existsSync(process.env.FAKE_NO_MODELS_FILE));
 
+const sessionPrefix = process.env.FAKE_UNIQUE_SESSIONS ? `${process.pid}-` : "";
 let sessions = 0;
 serveFakeAcpAgent(
   {
@@ -72,7 +73,7 @@ serveFakeAcpAgent(
             }
           : {};
       const response = {
-        sessionId: `s-${sessions}`,
+        sessionId: `s-${sessionPrefix}${sessions}`,
         ...models,
         ...(process.env.FAKE_EFFORTS ? { configOptions: effortOptions("plain") } : {}),
       };

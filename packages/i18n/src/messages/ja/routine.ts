@@ -122,6 +122,8 @@ export const messages = {
   "routine.history.skippedMore": { other: "{count} 件を超えてスキップ: 予定時刻に実行されませんでした" },
   "routine.history.ranLate": "{time} に遅れて実行",
   "routine.history.nothingNew": "新しい情報なし",
+  "routine.history.linkedFailed": "{name} が失敗しました: {reason}",
+  "routine.history.linkedUnfinished": "{name} は完了しませんでした。",
   "routine.history.range": "{from} – {until}",
   "routine.history.activityFailed": "Webhook のリクエストを読み込めませんでした。",
 

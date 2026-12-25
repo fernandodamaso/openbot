@@ -157,7 +157,7 @@ export class AgentHistoryTransfer {
         .prepare("SELECT message_json FROM projection_thread_messages WHERE thread_id = ? ORDER BY ordinal, message_id")
         .all(threadId),
     );
-    return rows.map((row) => decodeConversationMessageJson(requiredStringColumn(row, "message_json")));
+    return rows.flatMap((row) => decodeConversationMessageJson(requiredStringColumn(row, "message_json")));
   }
 }
 

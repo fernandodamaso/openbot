@@ -53,6 +53,8 @@ export const messages = {
     "Claude hat mit normaler Geschwindigkeit geantwortet. Claude Code konnte den Schnellmodus für diesen Turn nicht nutzen.",
   "status.provider.claudeOwnApiKey":
     "Claude Code ist so eingestellt, dass es einen Anthropic-API-Schlüssel nutzt. Anthropic rechnet jede Anfrage über das API-Guthaben des Schlüssels ab, nicht über deinen Claude-Plan. Um deinen Plan zu nutzen, entferne den Schlüssel aus den Claude Code-Einstellungen oder den Umgebungsvariablen und starte OpenBot dann neu.",
+  "status.provider.claudeCustomApiHost":
+    "Claude Code sendet die Anfragen dieses Kontos an {host}, nicht an Anthropic. Die Claude-Code-Einstellungen oder die Umgebungsvariablen legen diese Adresse fest.",
   "status.provider.codexAccountShared":
     "Dieses {provider}-Konto ist auch in einer anderen Zeile verbunden ({account}), daher nutzen beide Zeilen dieselben Planlimits. Um hier ein anderes Konto zu nutzen, wähle „Trennen“, melde dich in deinem Browser bei chatgpt.com ab und wähle dann „Erneut anmelden“.",
   "status.provider.accountRemovesAfterTurn":

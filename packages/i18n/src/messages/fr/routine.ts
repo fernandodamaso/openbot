@@ -127,6 +127,8 @@ export const messages = {
   },
   "routine.history.ranLate": "Exécutée en retard à {time}",
   "routine.history.nothingNew": "Rien de nouveau",
+  "routine.history.linkedFailed": "Échec de {name} : {reason}",
+  "routine.history.linkedUnfinished": "{name} n’a pas terminé.",
   "routine.history.range": "{from} – {until}",
   "routine.history.activityFailed": "Impossible de charger les requêtes du webhook.",
 

@@ -469,6 +469,48 @@ const cases: Case[] = [
     ],
   },
   {
+    name: "status of a server that the owner removed from the account",
+    args: ["status"],
+    replies: [
+      {
+        status: 200,
+        lines: statusLines({
+          account: "signed_in",
+          email: "owner@example.com",
+          server: "idle",
+          server_name: "VPS",
+          server_message: "This OpenBot was removed from your account. Publish it again to share it.",
+          server_removed: "1",
+        }),
+      },
+    ],
+    exitCode: 0,
+    stdout: [
+      "Server: VPS (idle)",
+      "  This server was removed from your account. To publish it again, run: openbot mobile-connect",
+      "  That command also shows a QR code for the phone app. You do not have to scan it.",
+    ],
+  },
+  {
+    name: "status of a private server that nobody removed",
+    args: ["status"],
+    replies: [
+      {
+        status: 200,
+        lines: statusLines({
+          account: "signed_in",
+          email: "owner@example.com",
+          server: "idle",
+          server_name: "VPS",
+          server_message: "This OpenBot is private.",
+        }),
+      },
+    ],
+    exitCode: 0,
+    stdout: ["Server: VPS (idle)"],
+    absent: ["removed from your account", "mobile-connect", "This OpenBot is private."],
+  },
+  {
     name: "status with lone 8-bit control bytes that are not UTF-8",
     args: ["status"],
     replies: [

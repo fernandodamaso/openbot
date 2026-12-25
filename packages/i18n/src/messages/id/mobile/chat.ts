@@ -313,6 +313,8 @@ export const messages = {
     "Server ini tidak mendukung suara langsung GPT. Perbarui OpenBot di komputer yang menjalankannya.",
   "mobile.chat.liveVoice.gptFailed": "Suara langsung GPT gagal dimulai. Aktifkan mikrofon untuk mencoba lagi.",
   "mobile.chat.liveVoice.gptEnded": "Suara langsung GPT berhenti. Aktifkan mikrofon untuk memulainya lagi.",
+  "mobile.chat.liveVoice.wordsKept":
+    "Agen tidak menerima kata-kata terakhir Anda. Kata-kata itu ada di kotak pesan obrolannya.",
   "mobile.chat.liveVoice.gptFailedTitle": "Suara langsung GPT gagal dimulai",
   "mobile.chat.liveVoice.gptEndedTitle": "Suara langsung GPT berhenti",
   "mobile.chat.liveVoice.gptMicrophoneOff":

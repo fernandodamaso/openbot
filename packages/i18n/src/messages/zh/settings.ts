@@ -86,7 +86,8 @@ export const messages = {
   "settings.chatBackdrop.saveFailed": "背景未保存。",
   "settings.chatBackdrop.removeFailed": "背景未移除。",
   "settings.chatColor.title": "聊天颜色",
-  "settings.chatColor.description": "为你的消息气泡着色。你服务器上的成员也能看到。",
+  "settings.chatColor.description":
+    "为你的消息气泡着色。你服务器上的成员也能看到。选择“无”时，你的气泡可以使用助手的颜色。",
   "settings.chatColor.yours": "你的聊天颜色",
   "settings.chatColor.agentLabel": "{name} 的聊天颜色",
   "settings.chatColor.none": "无",
@@ -105,7 +106,8 @@ export const messages = {
   "settings.chatColor.green": "绿",
   "settings.chatColor.blue": "蓝",
   "settings.bubbleStyle.title": "你的气泡",
-  "settings.bubbleStyle.description": "在与助手的聊天中，你的气泡使用助手的颜色。只有你能看到。",
+  "settings.bubbleStyle.description":
+    "在与助手的聊天中，“纯色”和“淡色”使用你的聊天颜色。如果选择“无”，则使用助手的颜色。只有你能看到此样式。",
   "settings.bubbleStyle.solid": "纯色",
   "settings.bubbleStyle.tint": "淡色",
   "settings.bubbleStyle.classic": "经典",
@@ -643,7 +645,8 @@ export const messages = {
     other: "你正在为 {count} 个套餐付费。请在“账单”中取消，并等待已付费期限结束。",
   },
   "settings.profile.deletion.sharedServers": {
-    other: "你拥有 {count} 台其他人正在使用的服务器。请移除其他人，或将服务器转让给新的所有者。",
+    other:
+      "你拥有 {count} 台其他人正在使用的服务器。请在每台服务器的服务器选项 > 成员管理中移除其他人。如果那里显示“转移所有权”，你也可以改为将该服务器转让给新的所有者。",
   },
   "settings.profile.deletion.openBilling": "打开账单",
   "settings.profile.deletion.action": "删除账号",
@@ -987,6 +990,7 @@ export const messages = {
   "settings.voice.model.results": "结果",
   "settings.voice.model.noMatches": "没有与搜索匹配的模型。",
   "settings.voice.model.noSuggested": "这里没有能很好支持你所有语言的模型。",
+  "settings.voice.model.noneKnowsWell": "这里还没有能很好支持这些语言的模型：{languages}。",
   "settings.voice.model.gradeHelp":
     "等级是 OpenBot 对模型掌握你每种语言程度的估计，从 A（最好）到 C。有 3 种或更多语言时，该行显示最低的等级。短横线表示模型不支持该语言。",
   "settings.voice.model.parakeetUltra.description":

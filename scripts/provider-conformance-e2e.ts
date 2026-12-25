@@ -6,16 +6,23 @@ import type { SessionUpdate } from "@agentclientprotocol/sdk";
 import { AGENT_PROVIDERS } from "@openbot/contracts/agent-providers";
 import {
   type AgentProviderId,
+  type AgentProviderStatus,
   COMPUTER_USE_MCP_SERVER_ID,
   COMPUTER_USE_MCP_SERVER_NAME,
   type McpServerConfig,
 } from "@openbot/contracts/ipc";
 import { sourceText } from "@openbot/i18n/source";
+import { Effect, Result } from "effect";
+import { ConversationRuntime } from "../src/backend/agent/conversation-runtime";
+import { isNoUpdateCallText } from "../src/backend/agent/no-update-call-text";
+import { ProviderRuntime } from "../src/backend/agent/provider-runtime";
 import { isMissingProviderSessionError } from "../src/backend/agent/thread-items";
-import type { AgentClient } from "../src/backend/agent-client";
+import { type AgentClient, AgentProcessExitError, knownProcessExitText } from "../src/backend/agent-client";
+import { AgentStore } from "../src/backend/agent-store";
 import type { AgentCliInfo } from "../src/backend/cli";
 import { runCauseEffect } from "../src/backend/effect-boundary";
 import type { McpServerDrop } from "../src/backend/mcp-provider-shapes";
+import { OpenBotDatabase } from "../src/backend/openbot-database";
 import {
   type AppServerNotification,
   type AppServerRequest,
@@ -25,6 +32,7 @@ import {
   getString,
 } from "../src/backend/protocol";
 import {
+  BUILT_IN_PROVIDER_DRIVERS,
   NO_PROVIDER_CREDENTIALS,
   type ProviderClientContext,
   requireProviderDriver,
@@ -81,6 +89,8 @@ interface ReplyTurn {
   streamed: string;
   shown: string[];
   status?: "failed";
+  error?: string;
+  answerOptional?: true;
 }
 
 const GOAL_MARKER_TURNS: readonly ReplyTurn[] = [
@@ -232,6 +242,12 @@ const INVENTED_PROMPT_TURNS: readonly ReplyTurn[] = [
 
 const TOOL_NOTE = "The teammate finished the update.";
 const WHOLE_CALL = "<tool_call>execute\n<arg_key>code</arg_key>\n<arg_value>x</arg_value>\n</tool_call>";
+const NO_UPDATE_SCRIPT = "await tools.openbot.routine_no_update({})";
+const NO_UPDATE_CALLS = [
+  `<tool_call>execute\n<arg_key>code</arg_key>\n<arg_value>${NO_UPDATE_SCRIPT}</arg_value>\n</tool_call>`,
+  `<execute>\n${NO_UPDATE_SCRIPT}\n</execute>`,
+  JSON.stringify({ name: "execute", arguments: { code: NO_UPDATE_SCRIPT } }),
+];
 const NAMED_TAGS = [
   "The parser now strips these tags:\n\n- </arg_value>\n- </tool_call>",
   "Remove these:\n1. </arg_value>\n2. </tool_call>",
@@ -418,6 +434,41 @@ const TEXT_TOOL_CALL_TURNS: readonly ReplyTurn[] = [
   })),
 ];
 
+const CHECK_THOUGHT: SessionUpdate = {
+  sessionUpdate: "agent_thought_chunk",
+  content: { type: "text", text: "Check." },
+};
+const FINISHED_PLAN: SessionUpdate = {
+  sessionUpdate: "plan",
+  entries: [{ content: "Check", status: "completed", priority: "low" }],
+};
+const SHORT_REPLY_TURNS: readonly ReplyTurn[] = [
+  ...[".", ".....", "…", "—"].map((reply) => ({
+    steps: [CHECK_THOUGHT, ...reply],
+    streamed: `Check.${reply}`,
+    shown: ["commentary: Check.", "commentary: "],
+    status: "failed" as const,
+    error: sourceText("error.provider.opencodeReasoningWithoutAnswer"),
+  })),
+  ...["......", "...Done", "OK", "42", "[]", "{}", "是", "✅"].map((reply) => ({
+    steps: [CHECK_THOUGHT, ...reply],
+    streamed: `Check.${reply}`,
+    shown: ["commentary: Check.", `final_answer: ${reply}`],
+  })),
+  { steps: ["."], streamed: ".", shown: ["final_answer: ."] },
+  {
+    steps: [CHECK_THOUGHT, "."],
+    streamed: "Check..",
+    shown: ["commentary: Check.", "final_answer: ."],
+    answerOptional: true,
+  },
+  ...[FINISHED_COMMAND, [FINISHED_PLAN]].map((work) => ({
+    steps: [CHECK_THOUGHT, ...work, "."],
+    streamed: "Check..",
+    shown: ["commentary: Check.", "final_answer: ."],
+  })),
+];
+
 const RETRIED_ATTEMPT: SessionUpdate = {
   sessionUpdate: "session_info_update",
   _meta: { "opencode/retry": { attempt: 1, error: { message: "The provider failed." } } },
@@ -496,10 +547,22 @@ interface DriverResult {
   goalMarkers?: ShownReply[];
   inventedPrompts?: ShownReply[];
   textToolCalls?: ShownReply[];
+  shortReplies?: ShownReply[];
+  noUpdateCalls?: ShownReply[];
   thinkTags?: ShownReply[];
   mcpServers?: Record<string, McpServersResult>;
   busyFolder?: Record<string, BusyFolderResult>;
+  contextReadings?: Record<string, ContextReadings>;
+  missingGitBash?: Record<string, string>;
 }
+
+interface ContextReading {
+  used: unknown;
+  window: unknown;
+  estimated: boolean;
+}
+
+type ContextReadings = Record<"reply" | "outgrown" | "compaction" | "replyWithWindow" | "nextReply", ContextReading[]>;
 
 interface BusyFolderResult {
   ownCall: string;
@@ -554,7 +617,7 @@ async function driverSetup(
   const executable = join(root, name, "bin", command);
   await installFakeAgent(executable, "conformance", env);
   const provider = requireProviderDriver(driver.provider);
-  let context: ProviderClientContext = NO_PROVIDER_CREDENTIALS;
+  let context: ProviderClientContext = { ...NO_PROVIDER_CREDENTIALS, ...mcp };
   let cli: AgentCliInfo = { executable, version: "99.0.0", source: "managed" };
   let agentModel = (raw: string) => raw;
   if (driver.provider === "acp") {
@@ -585,7 +648,7 @@ async function shownReplies(
   cases: readonly ReplyTurn[],
 ): Promise<ShownReply[]> {
   const turns: ShownReply[] = [];
-  for (const { steps, status = "completed", ...expected } of cases) {
+  for (const { steps, status = "completed", error, answerOptional, ...expected } of cases) {
     const seen: ShownReply = { streamed: "", shown: [] };
     const unfinished = new Set<string | null>();
     const onNotification = ({ method, params }: AppServerNotification) => {
@@ -598,9 +661,14 @@ async function shownReplies(
       seen.shown.push(`${getString(item, "phase")}: ${getString(item, "text")}`);
     };
     client.on("notification", onNotification);
-    const turn = await runTurn(client, thread, { model, text: `send steps: ${JSON.stringify(steps)}` });
+    const turn = await runTurn(client, thread, {
+      model,
+      text: `send steps: ${JSON.stringify(steps)}`,
+      ...(answerOptional ? { answerOptional } : {}),
+    });
     client.off("notification", onNotification);
     assert.equal(turn.status, status, `Unexpected end of the turn for ${JSON.stringify(steps)}`);
+    if (error !== undefined) assert.equal(turn.error, error, `Unexpected error for ${JSON.stringify(steps)}`);
     assert.deepEqual(seen, expected);
     if (steps.includes(MODEL_NOT_FOUND))
       assert.ok(
@@ -611,6 +679,37 @@ async function shownReplies(
     turns.push(seen);
   }
   return turns;
+}
+
+async function noUpdateCallTexts(driver: DriverCase): Promise<ShownReply[]> {
+  const quiet = new Set<string>();
+  const setup = await driverSetup(
+    driver,
+    "opencode-quiet-run",
+    { FAKE_MISSING: driver.missing },
+    { endsQuietWithCallText: (thread, _turn, answer) => quiet.has(thread) && isNoUpdateCallText(answer) },
+  );
+  const client = setup.open();
+  const params = { cwd: join(root, "workspace"), model: "fake-beta" };
+  const quietRun = await startThread(client, params);
+  const chat = await startThread(client, params);
+  quiet.add(quietRun);
+  const inQuietRun = NO_UPDATE_CALLS.map((text) => ({
+    steps: inChunks(text, 7),
+    streamed: "",
+    shown: [`final_answer: ${text}`],
+  }));
+  const inChat = NO_UPDATE_CALLS.map((text) => ({
+    steps: inChunks(text, 7),
+    streamed: "",
+    shown: [],
+    status: "failed" as const,
+  }));
+  const otherCall = { steps: inChunks(WHOLE_CALL, 7), streamed: "", shown: [], status: "failed" as const };
+  return [
+    ...(await shownReplies(client, quietRun, "fake-beta", [...inQuietRun, otherCall])),
+    ...(await shownReplies(client, chat, "fake-beta", inChat)),
+  ];
 }
 
 async function stoppedThought(client: AgentClient, thread: string, model: string): Promise<ShownReply> {
@@ -768,6 +867,62 @@ async function busyFolderCalls(version: string, processes: number): Promise<Busy
   return result;
 }
 
+async function contextReadings(version: string): Promise<ContextReadings> {
+  const name = `opencode-context-${version}`;
+  const executable = join(root, name, "bin", "opencode");
+  await installFakeAgent(executable, "opencode-session-calls", { FAKE_VERSION: version });
+  const client = requireProviderDriver("opencode").createClient(
+    { executable, version, source: "managed" },
+    20_000,
+    NO_PROVIDER_CREDENTIALS,
+  );
+  clients.push(client);
+  const readings: ContextReading[] = [];
+  client.on("notification", ({ method, params }) => {
+    if (method !== "thread/tokenUsage/updated") return;
+    const usage = getRecord(params, "tokenUsage");
+    readings.push({
+      used: getRecord(usage, "last")?.totalTokens,
+      window: usage?.modelContextWindow,
+      estimated: usage?.estimated === true,
+    });
+  });
+  client.start();
+  const thread = await startThread(client, { cwd: join(root, "workspace"), model: "opencode/fake-model" });
+  const after = async (text: string) => {
+    await runTurn(client, thread, { text });
+    return readings.splice(0);
+  };
+  const reply = await after("count tokens");
+  const outgrown = await after("count tokens, too many");
+  const compacted = new Promise<void>((done) => {
+    client.on("notification", ({ method }) => method === "turn/completed" && done());
+  });
+  await runCauseEffect(client.request("thread/compact/start", { threadId: thread }, (value) => value));
+  await compacted;
+  const compaction = readings.splice(0);
+  const result = {
+    reply,
+    outgrown,
+    compaction,
+    replyWithWindow: await after("count tokens with a window"),
+    nextReply: await after("count tokens"),
+  };
+  const estimate = { used: 1_000, window: 200_000, estimated: true };
+  assert.deepEqual(
+    result,
+    {
+      reply: version.startsWith("1.") ? [estimate] : [],
+      outgrown: version.startsWith("1.") ? [{ ...estimate, used: null }] : [],
+      compaction: [],
+      replyWithWindow: [{ used: 500, window: 8_000, estimated: false }],
+      nextReply: [],
+    },
+    `opencode ${version}: a reply with no context reading gives an estimate only on OpenCode 1, never after a real one.`,
+  );
+  return result;
+}
+
 async function toolAnswers(client: AgentClient, thread: string, model: string): Promise<ToolAnswers> {
   const answer = async (decision: "accept" | "decline") => {
     const onRequest = (request: AppServerRequest) => client.respond(request.id, { decision });
@@ -780,6 +935,123 @@ async function toolAnswers(client: AgentClient, thread: string, model: string): 
   assert.match(answers.accept, /tool allowed/, "grok: Auto mode does not block a tool that OpenBot allows.");
   assert.match(answers.decline, /tool declined/, "grok: Auto mode does not run a tool that OpenBot declines.");
   return answers;
+}
+
+async function missingGitBashText(driver: DriverCase, ending: "crash" | "reply"): Promise<string> {
+  const { open } = await driverSetup(driver, `${driver.provider}-no-git-bash-${ending}`, {
+    FAKE_MISSING_GIT_BASH: ending,
+  });
+  const text = await runCauseEffect(open().request("initialize", {}, (value) => value)).then(
+    () => "started",
+    (error: unknown) => {
+      if (error instanceof AgentProcessExitError)
+        return knownProcessExitText(error, (detail) => detail) ?? error.message;
+      return error instanceof Error ? error.message : String(error);
+    },
+  );
+  assert.equal(
+    text,
+    sourceText("error.provider.kimiNeedsGit"),
+    `${driver.provider}: a start without Git Bash (${ending}) names Git for Windows.`,
+  );
+  return text;
+}
+
+async function withKimiWithoutGitBash(
+  name: string,
+  check: (kimi: {
+    providers: ProviderRuntime;
+    row: () => AgentProviderStatus | undefined;
+    installGitBash: () => Promise<void>;
+  }) => Promise<string>,
+): Promise<string> {
+  const home = join(root, name);
+  const gitBash = join(home, "bash.exe");
+  const executable = join(home, "bin", "kimi");
+  await installFakeAgent(executable, "conformance", {
+    FAKE_MISSING_GIT_BASH: "crash",
+    FAKE_GIT_BASH_FILE: gitBash,
+  });
+  process.env.KIMI_CODE_HOME = join(home, "kimi-code");
+  const store = new AgentStore(join(home, "profile"), home, new OpenBotDatabase(join(home, "profile")));
+  const providers = new ProviderRuntime({
+    offProviders: BUILT_IN_PROVIDER_DRIVERS.map((builtIn) => builtIn.id).filter((id) => id !== "kimi"),
+    conversation: new ConversationRuntime(
+      store,
+      () => undefined,
+      () => store.list(),
+    ),
+    hooks: {
+      bindClient: () => undefined,
+      onProvidersReady: () => Effect.void,
+      onProviderLost: () => undefined,
+      onClientStopped: () => Effect.void,
+      isStopping: () => false,
+      isProviderBusy: () => false,
+      isAgentBusy: () => false,
+      isProviderAssigned: () => true,
+      onAgentClientLost: () => Effect.void,
+      sharedRoot: () => join(home, "shared"),
+      onProviderResumed: () => undefined,
+      onProviderActivated: () => Effect.void,
+      captureConfigRevision: () => 0,
+    },
+    emit: () => undefined,
+    emitError: () => undefined,
+    requestTimeoutMs: 20_000,
+    preferredProvider: "kimi",
+    clientFactory: null,
+    bundledExecutables: { kimi: executable },
+    credentials: { ...NO_PROVIDER_CREDENTIALS, providerTempDirectory: join(home, "temp") },
+    redactMcp: (text) => text,
+  });
+  const row = () => providers.status().providers?.find((candidate) => candidate.id === "kimi");
+  try {
+    return await check({ providers, row, installGitBash: () => writeFile(gitBash, "") });
+  } finally {
+    for (const client of await runCauseEffect(providers.dispose())) await runCauseEffect(client.stop());
+    delete process.env.KIMI_CODE_HOME;
+  }
+}
+
+function failedKimiConnect(earlierStart: boolean): Promise<string> {
+  return withKimiWithoutGitBash(
+    `kimi-connect-${earlierStart ? "after-start" : "first"}`,
+    async ({ providers, row }) => {
+      if (earlierStart) await runCauseEffect(Effect.result(providers.refreshProvider("kimi")));
+      const connect = await runCauseEffect(Effect.result(providers.connectProvider("kimi", () => Promise.resolve())));
+      assert.equal(Result.isSuccess(connect), true, "kimi: the sign-in starts.");
+      const deadline = Date.now() + 20_000;
+      while (row()?.state !== "error" || row()?.connectionState) {
+        if (Date.now() > deadline) throw new Error("The Kimi sign-in did not end.");
+        await new Promise((settle) => setTimeout(settle, 25));
+      }
+      const { state, message, lastError } = row() ?? {};
+      const reason = sourceText("error.provider.kimiNeedsGit");
+      assert.deepEqual(
+        { state, message, lastError },
+        { state: "error", message: reason, lastError: reason },
+        `kimi: a Connect without Git Bash shows the reason, not a line of the crash (earlier start: ${earlierStart}).`,
+      );
+      return reason;
+    },
+  );
+}
+
+function kimiMessagesAfterGitInstall(): Promise<string> {
+  return withKimiWithoutGitBash("kimi-messages", async ({ providers, row, installGitBash }) => {
+    const reason = sourceText("error.provider.kimiNeedsGit");
+    for (const message of [1, 2, 3, 4]) {
+      const refused = await runCauseEffect(Effect.result(providers.ensureProvider("kimi")));
+      assert.equal(Result.isFailure(refused), true, `kimi: message ${message} without Git Bash fails.`);
+      assert.equal(row()?.message, reason, `kimi: message ${message} without Git Bash names Git for Windows.`);
+    }
+    await installGitBash();
+    const sent = await runCauseEffect(Effect.result(providers.ensureProvider("kimi")));
+    assert.equal(Result.isSuccess(sent), true, "kimi: the next message starts Kimi after Git Bash is installed.");
+    assert.equal(row()?.state, "available", "kimi: Kimi is ready after Git Bash is installed.");
+    return "available";
+  });
 }
 
 async function conform(driver: DriverCase): Promise<DriverResult> {
@@ -834,6 +1106,11 @@ async function conform(driver: DriverCase): Promise<DriverResult> {
 
   const textToolCalls =
     driver.provider === "opencode" ? await shownReplies(client, thread, beta, TEXT_TOOL_CALL_TURNS) : undefined;
+
+  const shortReplies =
+    driver.provider === "opencode" ? await shownReplies(client, thread, beta, SHORT_REPLY_TURNS) : undefined;
+
+  const noUpdateCalls = driver.provider === "opencode" ? await noUpdateCallTexts(driver) : undefined;
 
   const thinkTags =
     driver.provider === "opencode"
@@ -904,6 +1181,22 @@ async function conform(driver: DriverCase): Promise<DriverResult> {
       ? { "1.19.6": await busyFolderCalls("1.19.6", 2), "2.4.5": await busyFolderCalls("2.4.5", 1) }
       : undefined;
 
+  const context =
+    driver.provider === "opencode"
+      ? { "1.19.6": await contextReadings("1.19.6"), "2.4.5": await contextReadings("2.4.5") }
+      : undefined;
+
+  const missingGitBash =
+    driver.provider === "kimi"
+      ? {
+          crash: await missingGitBashText(driver, "crash"),
+          reply: await missingGitBashText(driver, "reply"),
+          firstConnect: await failedKimiConnect(false),
+          connectAfterStart: await failedKimiConnect(true),
+          messageAfterGitInstall: await kimiMessagesAfterGitInstall(),
+        }
+      : undefined;
+
   return {
     provider: driver.provider,
     models,
@@ -917,9 +1210,13 @@ async function conform(driver: DriverCase): Promise<DriverResult> {
     ...(goalMarkers ? { goalMarkers } : {}),
     ...(inventedPrompts ? { inventedPrompts } : {}),
     ...(textToolCalls ? { textToolCalls } : {}),
+    ...(shortReplies ? { shortReplies } : {}),
+    ...(noUpdateCalls ? { noUpdateCalls } : {}),
     ...(thinkTags ? { thinkTags } : {}),
     ...(mcpServers ? { mcpServers } : {}),
     ...(busyFolder ? { busyFolder } : {}),
+    ...(context ? { contextReadings: context } : {}),
+    ...(missingGitBash ? { missingGitBash } : {}),
   };
 }
 

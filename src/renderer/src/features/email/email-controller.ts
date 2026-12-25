@@ -32,6 +32,7 @@ import { toast } from "@openbot/ui";
 import {
   accountById,
   EMAIL_ERROR_KEYS,
+  type EmailConnectDraft,
   type EmailData,
   type EmailLinkForm,
   type EmailListItem,
@@ -300,6 +301,7 @@ interface EmailMemory {
 }
 
 const memories = new WeakMap<EmailHost, Map<string, EmailMemory>>();
+const connectDrafts = new WeakMap<EmailHost, Map<string, EmailConnectDraft>>();
 const syncToastId = (serverId: string, accountId: string) => `email-sync-${serverId}-${accountId}`;
 const limitToastId = (serverId: string, accountId: string) => `email-limit-${serverId}-${accountId}`;
 
@@ -883,13 +885,14 @@ export function createEmailController(
     if (!queuedSends.delete(entry)) return;
     clearTimeout(entry.timer);
     if (entry.toastId !== undefined) toast.dismiss(entry.toastId);
-    const undelivered = (description?: string) => {
-      toast.error(t("email.compose.failed"), description === undefined ? {} : { description });
+    const undelivered = (description?: string, title = t("email.compose.failed")) => {
+      toast.error(title, description === undefined ? {} : { description });
       if (!disposed) entry.restore();
     };
     void (leaving && entry.saved === undefined ? sendNow(entry) : sendWithDraft(entry))
       .then((result) => {
-        if (!result.ok) undelivered(t(EMAIL_ERROR_KEYS[result.error]));
+        if (!result.ok && result.error === "maybe-sent") undelivered(undefined, t(EMAIL_ERROR_KEYS[result.error]));
+        else if (!result.ok) undelivered(t(EMAIL_ERROR_KEYS[result.error]));
         else if (!disposed) {
           forgetThreadsWithDrafts();
           scheduleRefresh();
@@ -1865,6 +1868,18 @@ export function createEmailController(
       } catch {
         return "server";
       }
+    },
+    connectDraft() {
+      const kept = connectDrafts.get(host)?.get(serverId) ?? null;
+      const address = kept?.address.trim().toLowerCase();
+      const added = data.overview?.accounts.some((account) => account.address.toLowerCase() === address) === true;
+      return added ? null : kept;
+    },
+    keepConnectDraft(draft) {
+      const kept = connectDrafts.get(host) ?? new Map<string, EmailConnectDraft>();
+      connectDrafts.set(host, kept);
+      if (draft) kept.set(serverId, draft);
+      else kept.delete(serverId);
     },
     removeAccount(accountId) {
       const address = accountById(data.overview, accountId)?.address ?? "";

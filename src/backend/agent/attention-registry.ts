@@ -60,6 +60,7 @@ import {
 } from "@openbot/contracts/ui-blocks";
 import { sourceText } from "@openbot/i18n/source";
 import { createOpenBotLogger, redactText, registerSecretValue, toLogValue } from "@openbot/logging";
+import { classifyUserError } from "@openbot/user-errors";
 import { Deferred, Effect, Option, Result, Schema } from "effect";
 import { getDomain } from "tldts";
 import type { AgentApiKeys, SavedApiKey } from "../agent-api-keys";
@@ -871,6 +872,7 @@ interface PendingBrowserTakeover {
   vaultLoginId?: string;
   vaultSkipped?: string;
   vaultWaitNote?: string;
+  savedLoginFits?: true;
   personCompleted?: true;
   memberCompleted?: true;
   personCancelled?: true;
@@ -990,7 +992,7 @@ export interface AttentionRegistryOptions {
   personAnsweredPrompt?(requestId: RequestId, answers: Readonly<Record<string, readonly string[]>>): void;
   promptDetached?(requestId: RequestId): void;
   apiKeys?: AgentApiKeys | null | undefined;
-  codexSubagentParent?(childThreadId: string): CodexSubagentParent | undefined;
+  codexSubagentParent?: CodexSubagentLookup;
   lateAnswerTarget?(agentId: string, publicThreadId: string): LateAnswerTarget | null;
   userStoppedTurn?(agentId: string, publicThreadId: string, turnId: string): boolean;
   sendLateAnswer?(
@@ -1005,6 +1007,12 @@ export interface AttentionRegistryOptions {
   releasedTakeoverLimitMs?: number;
   takeoverRecoveryLimitMs?: number;
 }
+
+export type CodexSubagentLookup = (
+  childThreadId: string,
+  childTurnId: string,
+  client: PromptClient,
+) => CodexSubagentParent | undefined;
 
 export interface CodexSubagentParent {
   agentId: string;
@@ -1047,7 +1055,7 @@ export class AttentionRegistry {
   readonly #personAnsweredPrompt: AttentionRegistryOptions["personAnsweredPrompt"];
   readonly #promptDetached: AttentionRegistryOptions["promptDetached"];
   readonly #apiKeys: AgentApiKeys | null;
-  readonly #codexSubagentParent: (childThreadId: string) => CodexSubagentParent | undefined;
+  readonly #codexSubagentParent: CodexSubagentLookup;
   readonly #lateAnswerTarget: (agentId: string, publicThreadId: string) => LateAnswerTarget | null;
   readonly #userStoppedTurn: NonNullable<AttentionRegistryOptions["userStoppedTurn"]>;
   readonly #sendLateAnswer: NonNullable<AttentionRegistryOptions["sendLateAnswer"]>;
@@ -2626,9 +2634,15 @@ export class AttentionRegistry {
           this.#takeovers.get(requestId) === pending
         ) {
           if (this.#messagingRequestTurn(agentId, turnId)) {
-            pending.resolve(browserTakeoverError(MESSAGING_REQUEST_CARD_REFUSED));
+            pending.resolve(
+              browserTakeoverError(
+                pending.vaultSkipped
+                  ? `${pending.vaultSkipped} ${MESSAGING_REQUEST_CARD_REFUSED}`
+                  : MESSAGING_REQUEST_CARD_REFUSED,
+              ),
+            );
             this.#resolveBrowserTakeover(requestId, pending, "cancel");
-          } else if (getString(args, "loginId") && this.#routines.runsTurn(turnId)) {
+          } else if ((getString(args, "loginId") || pending.savedLoginFits) && this.#routines.runsTurn(turnId)) {
             pending.resolve(
               browserTakeoverError(
                 `${pending.vaultSkipped ?? "OpenBot did not fill a saved login: no password manager is connected."} ${ROUTINE_SAVED_LOGIN_NOT_FILLED}`,
@@ -3374,7 +3388,8 @@ export class AttentionRegistry {
       return;
     }
 
-    const messageId = this.#persistQuestionPrompt(agentId, publicThreadId, turnId, request.id, questions);
+    const messageId = this.#persistToolPrompt(client, request, agentId, publicThreadId, turnId, questions);
+    if (messageId === null) return;
     this.#expireDetachedInChat(agentId, publicThreadId, turnId);
     const pending: PendingPrompt = {
       client,
@@ -3424,7 +3439,8 @@ export class AttentionRegistry {
       return;
     }
 
-    const messageId = this.#persistQuestionPrompt(agentId, publicThreadId, turnId, id, questions, uiBlock);
+    const messageId = this.#persistToolPrompt(client, request, agentId, publicThreadId, turnId, questions, uiBlock);
+    if (messageId === null) return;
     this.#expireDetachedInChat(agentId, publicThreadId, turnId, block.spec);
     let autoAnswerTimer: PendingPrompt["autoAnswer"];
     if (auto && autoAnswer) {
@@ -3518,14 +3534,17 @@ export class AttentionRegistry {
     return mcpToolCallConsent(params) && this.#answersForAgent(agentId);
   }
 
-  #requestOwner(params: unknown): { agentId: string; publicThreadId: string; turnId: string; params: unknown } | null {
+  #requestOwner(
+    params: unknown,
+    client?: PromptClient,
+  ): { agentId: string; publicThreadId: string; turnId: string; params: unknown } | null {
     const threadId = getString(params, "threadId");
     const turnId = getString(params, "turnId");
     if (!threadId || !turnId) return null;
     const agentId = this.#conversation.agentForThread(threadId);
     if (agentId)
       return { agentId, publicThreadId: this.#conversation.publicThreadId(agentId, threadId), turnId, params };
-    const parent = this.#codexSubagentParent(threadId);
+    const parent = client && this.#codexSubagentParent(threadId, turnId, client);
     if (!parent || !isRecord(params) || this.#conversation.agentForThread(parent.threadId) !== parent.agentId)
       return null;
     return {
@@ -3582,7 +3601,7 @@ export class AttentionRegistry {
   }
 
   surfaceMcpElicitation(client: PromptClient, request: AppServerRequest): void {
-    const owner = this.#requestOwner(request.params);
+    const owner = this.#requestOwner(request.params, client);
     const questions = mcpElicitationQuestions(request.params);
     if (!owner || !questions) {
       client.respond(request.id, { action: "decline", content: null, _meta: null });
@@ -4163,23 +4182,18 @@ export class AttentionRegistry {
     const found = yield* Effect.result(
       Effect.gen(function* () {
         if (Result.isFailure(parsed)) return yield* parsed.failure;
-        const candidates = loginId ? [] : ((yield* vault.loginsFor(request.origin, agentId)) ?? []).filter(fits);
-        const account = (name: string | null | undefined) => name?.trim().toLowerCase() ?? "";
-        const wanted = account(args?.username);
-        const only = candidates.length === 1 ? candidates[0] : undefined;
-        const saved = account(only?.username);
-        if (only && wanted && saved && saved !== wanted)
-          return { chosen: false as const, several: false, otherAccount: true };
-        const chosen = loginId ?? only?.id;
-        if (!chosen) return { chosen: false as const, several: candidates.length > 1, otherAccount: false };
-        const secret = yield* vault.secretFor(chosen, request.origin, kind, agentId);
-        const listed = secret || !loginId ? null : yield* Effect.result(vault.loginsFor(request.origin, agentId));
+        if (!loginId) {
+          const candidates = ((yield* vault.loginsFor(request.origin, agentId)) ?? []).filter(fits);
+          return { chosen: false as const, saved: candidates.length > 0, several: candidates.length > 1 };
+        }
+        const secret = yield* vault.secretFor(loginId, request.origin, kind, agentId);
+        const listed = secret ? null : yield* Effect.result(vault.loginsFor(request.origin, agentId));
         const sitesLogins = listed !== null && Result.isSuccess(listed) ? (listed.success ?? []) : null;
         const unknown = sitesLogins !== null && !sitesLogins.some((candidate) => candidate.id === loginId);
-        const code = withCode && secret ? yield* vault.secretFor(chosen, request.origin, "totp", agentId) : undefined;
+        const code = withCode && secret ? yield* vault.secretFor(loginId, request.origin, "totp", agentId) : undefined;
         return {
           chosen: true as const,
-          loginId: chosen,
+          loginId,
           secret,
           code,
           unknown,
@@ -4199,15 +4213,13 @@ export class AttentionRegistry {
     }
     const login = found.success;
     if (this.#takeovers.get(requestId) !== pending) return false;
-    if (!login.chosen && login.otherAccount)
-      return skip(
-        "other-username",
-        "the only saved login for this site has another username than this sign-in, so the user types the password. When the sign-in is for that saved account, call list_logins and use its loginId.",
-      );
+    if (!login.chosen && login.saved) pending.savedLoginFits = true;
     if (!login.chosen)
       return skip(
-        "no-login",
-        "no saved login matches this site, or several match and the call has no loginId from list_logins.",
+        "no-login-id",
+        login.saved
+          ? "the call has no loginId. To fill a saved login of this site, call list_logins and pass its loginId."
+          : "the call has no loginId, and no saved login fits this site.",
         login.several ? { card: "login-choice" } : {},
       );
     if (login.unknown) {
@@ -4444,9 +4456,34 @@ export class AttentionRegistry {
         },
         ...(uiBlock ? { uiBlock } : {}),
       });
-      this.#conversation.emitConversation(snapshot, "prompt.requested", { turnId, requestId });
+      try {
+        this.#conversation.emitConversation(snapshot, "prompt.requested", { turnId, requestId });
+      } catch (error) {
+        const index = snapshot.messages.findIndex((message) => message.id === messageId);
+        if (index >= 0) snapshot.messages.splice(index, 1);
+        throw error;
+      }
     }
     return messageId;
+  }
+
+  #persistToolPrompt(
+    client: AgentClient,
+    request: AppServerRequest,
+    agentId: string,
+    publicThreadId: string,
+    turnId: string,
+    questions: AgentPromptQuestion[],
+    uiBlock?: ConversationUiBlock,
+  ): string | null {
+    try {
+      return this.#persistQuestionPrompt(agentId, publicThreadId, turnId, request.id, questions, uiBlock);
+    } catch (error) {
+      this.#emitError("server_request_failed", error);
+      const reason = classifyUserError(error) === "storage" ? "error.agent.cardDiskFull" : "error.agent.cardNotSaved";
+      client.respond(request.id, { success: false, contentItems: [{ type: "inputText", text: sourceText(reason) }] });
+      return null;
+    }
   }
 
   #resolvePersistedPrompt(

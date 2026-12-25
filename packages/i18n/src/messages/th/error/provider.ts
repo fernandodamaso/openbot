@@ -252,6 +252,8 @@ export const messages = {
     "เอนด์พอยต์ “{provider}” ต้องใช้ API key เพิ่มคีย์ใน การตั้งค่าเซิร์ฟเวอร์ → ผู้ให้บริการ แล้วลองอีกครั้ง",
   "error.provider.customEndpointEffortRefused":
     "เอนด์พอยต์ “{provider}” ปฏิเสธระดับการใช้เหตุผลของโมเดลนี้ ใน การตั้งค่าเซิร์ฟเวอร์ → ผู้ให้บริการ ให้แก้ไข “{provider}” ในส่วน “ระดับ” ให้เก็บเฉพาะระดับที่โมเดลนี้รองรับ หรือเลือก “ไม่ใช้เหตุผล” จากนั้นลองอีกครั้ง",
+  "error.provider.customEndpointEffortNeeded":
+    "โมเดลนี้ต้องใช้ระดับการใช้เหตุผลระดับใดระดับหนึ่งต่อไปนี้: {levels} ใน การตั้งค่าเซิร์ฟเวอร์ → ผู้ให้บริการ ให้แก้ไข “{provider}” ในส่วน “ระดับความพยายาม” ให้เลือกเฉพาะระดับเหล่านี้ จากนั้นลองอีกครั้ง",
   "error.provider.customEndpointNotFound":
     "OpenBot ไม่พบ {host} ซึ่งเป็นที่อยู่ของเอนด์พอยต์ “{provider}” ตรวจสอบ URL ฐาน ใน การตั้งค่าเซิร์ฟเวอร์ → ผู้ให้บริการ หากที่อยู่ถูกต้อง ให้ตรวจสอบการเชื่อมต่อเครือข่ายของคอมพิวเตอร์ที่เรียกใช้ OpenBot แล้วลองอีกครั้ง\n{detail}",
   "error.provider.customEndpointRefused":
@@ -281,6 +283,10 @@ export const messages = {
     "OpenCode เชื่อมต่อกับบริการภายในเครื่องของตัวเองบนคอมพิวเตอร์ที่รันอยู่ไม่ได้ ไฟร์วอลล์ แอปความปลอดภัย หรือแอปพร็อกซีหรือ VPN อาจบล็อกไว้ อนุญาต OpenCode ในแอปนั้น แล้วลองอีกครั้ง",
   "error.provider.opencodeRateLimited":
     "ผู้ให้บริการโมเดลปฏิเสธคำขอเพราะเกินขีดจำกัดอัตรา รอสักครู่หรือเลือกโมเดลอื่น แล้วลองอีกครั้ง\n{detail}",
+  "error.provider.opencodeRateLimitedMinutes":
+    "ผู้ให้บริการโมเดลปฏิเสธคำขอเพราะเกินขีดจำกัดอัตรา จะรับคำขออีกครั้งในอีกประมาณ {minutes} นาที รอหรือเลือกโมเดลอื่น แล้วลองอีกครั้ง\n{detail}",
+  "error.provider.opencodeRateLimitedHours":
+    "ผู้ให้บริการโมเดลปฏิเสธคำขอเพราะเกินขีดจำกัดอัตรา จะรับคำขออีกครั้งในอีกประมาณ {hours} ชม. รอหรือเลือกโมเดลอื่น แล้วลองอีกครั้ง\n{detail}",
   "error.provider.opencodeBilling":
     "ผู้ให้บริการโมเดลปฏิเสธคำขอเพราะปัญหาการเรียกเก็บเงินของบัญชี การรอไม่ช่วยแก้ปัญหานี้ เพิ่มวิธีชำระเงินหรือเติมเงินในบัญชีผู้ให้บริการ หรือเลือกโมเดลอื่น\n{detail}",
   "error.provider.opencodeInvalidUpload":
@@ -330,16 +336,23 @@ export const messages = {
     "ผู้ให้บริการโมเดลบล็อกข้อความนี้ตามกฎความปลอดภัย ส่งคำขออีกครั้งด้วยถ้อยคำอื่น หากข้อความถัดไปยังถูกบล็อก ให้เริ่มแชทใหม่หรือเลือกโมเดลอื่น",
   "error.provider.opencodeNetwork":
     "OpenCode ไม่สามารถเชื่อมต่อผู้ให้บริการโมเดลได้ ตรวจสอบการเชื่อมต่อเครือข่ายของคอมพิวเตอร์ที่รัน OpenBot แล้วลองอีกครั้ง\n{detail}",
+  "error.provider.opencodeConnectionClosed":
+    "ผู้ให้บริการโมเดลปิดการเชื่อมต่อก่อนตอบกลับ ปัญหานี้เกิดบ่อยขึ้นในแชทที่ยาวมาก รอสักครู่แล้วส่งข้อความอีกครั้ง หากยังล้มเหลว ให้เริ่มแชทใหม่หรือเพิ่มโมเดลสำรองในการตั้งค่าเอเจนต์\n{detail}",
   "error.provider.codexStateBusy": "ChatGPT ยังเตรียมประวัติภายในเครื่องหลังจากการเริ่มครั้งก่อนอยู่ รอสักครู่ แล้วลองอีกครั้ง",
   "error.provider.codexWorkspaceMissing":
     "{provider} ไม่ยอมรับเวิร์กสเปซที่คุณเลือก ลงชื่อเข้าใช้อีกครั้งและเลือกบัญชีส่วนตัวหรือเวิร์กสเปซอื่น",
   "error.provider.codexThreadInUse":
     "แอป Codex อื่นเปิดแชทนี้อยู่ เช่น แอปเดสก์ท็อป Codex, Codex CLI หรือส่วนขยาย IDE มีเพียงแอปเดียวเท่านั้นที่เขียนแชท Codex ได้ในแต่ละครั้ง ปิดแชทในแอปนั้น แล้วส่งข้อความอีกครั้ง",
+  "error.provider.codexHistoryBusy":
+    "Codex กำลังยุ่งกับการบันทึกประวัติแชท ข้อความนี้จึงไม่เริ่มทำงาน รอสักครู่ แล้วส่งข้อความอีกครั้ง หากเกิดขึ้นบ่อย ให้ลดจำนวนเอเจนต์ Codex ที่ทำงานพร้อมกัน",
   "error.provider.codexManagedPolicyRefused":
     "นโยบาย Codex ขององค์กรคุณไม่อนุญาตสิทธิ์การเข้าถึงที่เอเจนต์นี้ใช้ ขอให้ผู้ดูแลระบบเปลี่ยนนโยบาย หรือเลือกผู้ให้บริการอื่นสำหรับเอเจนต์นี้",
   "error.provider.realtimeLimitZero":
     "Linux หยุดผู้ให้บริการเพราะ OpenBot มีขีดจำกัด CPU แบบเรียลไทม์เป็น 0 ขีดจำกัดนี้มาจากระบบของคุณ ติดตั้งและเริ่ม rtkit (`rtkit-daemon`) รัน `systemctl --user restart xdg-desktop-portal` แล้วรีสตาร์ต OpenBot การรีสตาร์ต xdg-desktop-portal อย่างเดียวไม่ช่วยหากไม่มี rtkit",
   "error.provider.cpuUnsupported": "โปรเซสเซอร์ของคอมพิวเตอร์เครื่องนี้รันผู้ให้บริการนี้ไม่ได้ ใช้ผู้ให้บริการอื่น",
+  "error.provider.programRefused": "ระบบปฏิบัติการของคอมพิวเตอร์เครื่องนี้เริ่มผู้ให้บริการนี้ไม่ได้ ใช้ผู้ให้บริการอื่น",
+  "error.provider.programRefusedUpdate":
+    "ระบบปฏิบัติการของคอมพิวเตอร์เครื่องนี้เริ่ม {provider} เวอร์ชันใหม่ไม่ได้ OpenBot ยังคงใช้เวอร์ชันปัจจุบัน",
   "error.provider.largeMemoryPages":
     "ผู้ให้บริการนี้รันบนเคอร์เนล Linux นี้ไม่ได้ เพราะเคอร์เนลใช้หน้าหน่วยความจำที่ใหญ่กว่า 4 KiB เช่นบน Raspberry Pi 5 หรือ Asahi Linux ใช้เคอร์เนลที่มีหน้าขนาด 4 KiB หรือผู้ให้บริการอื่น",
   "error.provider.ipv6Missing":
@@ -463,6 +476,8 @@ export const messages = {
   "error.provider.kimiMissing": "ยังไม่ได้ดาวน์โหลด Kimi ดาวน์โหลดใน OpenBot เพื่อดำเนินการต่อ",
   "error.provider.kimiOutdated": "Kimi CLI {version} เก่าเกินไป OpenBot ต้องใช้เวอร์ชัน 1.52.0 ขึ้นไป",
   "error.provider.kimiNotStarted": "Kimi เริ่มทำงานไม่ได้ รัน `kimi --version` ในเทอร์มินัล",
+  "error.provider.kimiNeedsGit":
+    "Kimi ไม่เริ่มทำงานเพราะต้องใช้ Git for Windows ติดตั้ง Git for Windows จาก gitforwindows.org บนคอมพิวเตอร์ที่เรียกใช้ OpenBot แล้วลองอีกครั้ง",
   "error.provider.kimiVersionUnreadable": "อ่านเวอร์ชันของ Kimi CLI ไม่ได้",
   "error.provider.kimiSignIn": "ลงชื่อเข้าใช้ด้วย Kimi Code เพื่อใช้ Kimi",
   "error.provider.kimiAccessDenied": "Kimi ปฏิเสธการเข้าถึง (HTTP 403) ตรวจสอบว่าแพ็กเกจของคุณมี Kimi Code และโมเดลที่เลือกหรือไม่",
@@ -521,6 +536,8 @@ export const messages = {
     "Claude Code ใช้คีย์ API ของ Anthropic ที่ไม่ถูกต้องแทนแพ็กเกจ Claude ของคุณ ลบคีย์นี้ออกจากการตั้งค่า Claude Code หรือตัวแปรสภาพแวดล้อม แล้วรีสตาร์ต OpenBot",
   "error.provider.claudeCustomEndpointBilling":
     "Claude Code ส่งคำขอไปยัง {host} ไม่ใช่ Anthropic: การตั้งค่า Claude Code หรือตัวแปรสภาพแวดล้อมกำหนดที่อยู่ API นี้ {host} ปฏิเสธคำขอเพราะยอดเงินในบัญชี ไม่ใช่เพราะแพ็กเกจ Claude ของคุณ เติมเงินในบัญชี {host} หรือเลือกโมเดลอื่นในเมนูโมเดลของเอเจนต์\n{detail}",
+  "error.provider.claudeCustomEndpointAccountBilling":
+    "บัญชี Claude ของเอเจนต์นี้ใช้ {host} ซึ่งปฏิเสธคำขอเพราะยอดเงินคงเหลือ เติมเงินที่นั่น หรือเลือกบัญชี Claude อื่นในเมนูโมเดล เพิ่มบัญชีได้ที่ ผู้ให้บริการ > Claude\n{detail}",
   "error.provider.claudeServiceBlocked":
     "บริการของ Claude บล็อกคำขอนี้ โดยปกติเป็นปัญหาชั่วคราวฝั่ง Claude ไม่ใช่ปัญหาของบัญชีคุณ ส่งข้อความอีกครั้งในอีกสักครู่",
   "error.provider.foreignReasoning":
@@ -686,6 +703,10 @@ export const messages = {
     "คอมพิวเตอร์เครื่องนี้ไม่มีที่เก็บข้อมูลที่ปลอดภัย จึงบันทึกค่าตัวแปรสภาพแวดล้อมไม่ได้ นำค่าออกแล้วลองอีกครั้ง",
   "error.provider.customAgentNotSaved": "ยังไม่ได้บันทึกเอเจนต์แบบกำหนดเองนี้ รีเฟรชรายการแล้วลองอีกครั้ง",
   "error.provider.customAgentWorkspaceOnly": "{reason} โหมด “เฉพาะเวิร์กสเปซ” บล็อกสิ่งนี้ ลองใช้ “เข้าถึงเต็มรูปแบบ”",
+  "error.provider.qoderSessionFolder":
+    "โหมดเฉพาะเวิร์กสเปซทำให้ Qoder บันทึกแชทนี้ไม่ได้ ในการตั้งค่าเอเจนต์ > โฟลเดอร์ > เพิ่มโฟลเดอร์… ให้เลือกหรือป้อนเฉพาะ “~/{home}/projects/{folder}” ใช้สิทธิ์เข้าถึงเต็มรูปแบบเมื่อคุณเชื่อถือ Qoder เท่านั้น",
+  "error.provider.qoderSessionBlocked":
+    "โหมดเฉพาะเวิร์กสเปซทำให้ Qoder บันทึกแชทนี้ไม่ได้ ในการตั้งค่าเอเจนต์ > โฟลเดอร์ > เพิ่มโฟลเดอร์… ให้เลือกหรือป้อนเฉพาะโฟลเดอร์ของโปรเจกต์นี้ใน “~/{home}/projects” ใช้สิทธิ์เข้าถึงเต็มรูปแบบเมื่อคุณเชื่อถือ Qoder เท่านั้น",
   "error.provider.customAgentModelsNotListed": "{agent} ไม่ได้แสดงรายการโมเดล {reason}",
   "error.provider.customAgentTooMany": "คุณบันทึกเอเจนต์แบบกำหนดเองได้สูงสุด {count} รายการ",
   "error.provider.customAgentEnvValueMissing": "ป้อนค่าสำหรับ {name}",
@@ -763,6 +784,7 @@ export const messages = {
   "error.provider.piExtensionFailed": "Pi หยุดเพราะโหลดส่วนขยายไม่ได้ นำออกหรืออัปเดตส่วนขยายนี้ แล้วลองอีกครั้ง {detail}",
   "error.provider.piWorkspaceOnlyBlocked": "Pi หยุดเพราะโหมด “เฉพาะเวิร์กสเปซ” บล็อกไฟล์ที่ใช้ ลองใช้ “เข้าถึงเต็มรูปแบบ”",
   "error.provider.piThreadStopped": "Pi หยุดโดยไม่คาดคิดก่อนทำรอบนี้เสร็จ ส่งข้อความเพื่อดำเนินการต่อ",
+  "error.provider.piSummaryRefused": "โมเดลสรุปแชทนี้ไม่ได้ แชทจึงไม่เปลี่ยนแปลง เลือกโมเดลอื่นในการตั้งค่าเอเจนต์ หรือเริ่มแชทใหม่",
   "error.provider.piModelInvalid": "เลือกโมเดล Pi ที่ระบุผู้ให้บริการ",
   "error.provider.piNetwork":
     "OpenBot ไม่สามารถเชื่อมต่อผู้ให้บริการโมเดลได้ ตรวจสอบการเชื่อมต่อเครือข่ายของคอมพิวเตอร์ที่รัน OpenBot แล้วลองอีกครั้ง\n{detail}",

@@ -21,7 +21,7 @@ import {
 } from "@openbot/contracts/ipc";
 import { redactText } from "@openbot/logging";
 import { shortenedParts, shortenedText } from "./shortened-input";
-import { runtimeFields } from "./workflow-graph";
+import { runtimeFields, stepNameOf } from "./workflow-graph";
 import { isOpenStep, type StoredWorkflowStep } from "./workflow-run-store";
 
 export function unsupportedNode(node: WorkflowNode): boolean {
@@ -348,6 +348,7 @@ export function blankTextMeansSilence(
 }
 
 export interface StepRecord {
+  name: string;
   settings: WorkflowFields;
   sources: WorkflowStepSource[];
 }
@@ -365,7 +366,7 @@ export function stepRecord(
     const attachmentId = edgeFile(nodes.get(edge.from), latest)[0]?.attachmentId ?? null;
     return stepId === null && attachmentId === null ? [] : [{ from: edge.from, type: edge.type, stepId, attachmentId }];
   });
-  return { settings: runtimeFields(node), sources };
+  return { name: stepNameOf(node), settings: runtimeFields(node), sources };
 }
 
 export function usedMediaSettings(

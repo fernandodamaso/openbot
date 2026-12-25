@@ -169,6 +169,7 @@ export const messages = {
   "composer.voice.silentMicrophoneHelp.windows": "設定 → システム → サウンドを開き、入力でマイクを選んでください。",
   "composer.voice.silentMicrophoneHelp.linux":
     "コンピューターのサウンド設定を開き、入力デバイスとしてマイクを選んでください。",
+  "composer.voice.dictationFailed": "音声入力を開始できませんでした。",
   "composer.voice.readFailed": "返信を読み上げられませんでした。",
   "composer.voice.languageUnsupported": "返信を読み上げられませんでした。この言語にはまだ対応していません。",
   "composer.error.saveEditTryAgain": "このコンピューターに編集を保存できませんでした。もう一度お試しください。",

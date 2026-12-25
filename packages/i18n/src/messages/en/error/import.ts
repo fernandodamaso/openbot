@@ -173,4 +173,10 @@ export const messages = defineMessages("error.import", {
     "The upload stopped because the server did not answer. Check the connection and try again.",
   "error.import.transferStepFailed": "This server did not save it.",
   "error.import.transferNoSpace": "There is not enough free disk space on the server for this transfer file.",
+  "error.import.transferDiskFull":
+    "There is not enough free disk space on the server for the transfer file. Free up space on the server, then try again.",
+  "error.import.transferQuotaReached":
+    "The server reached its storage limit, so it cannot save the transfer file. Free up space on the server, then try again.",
+  "error.import.transferStillPreparing":
+    "The server is still preparing the file. Wait a few minutes, then try again with the same choices.",
 });

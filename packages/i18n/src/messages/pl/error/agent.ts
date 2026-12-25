@@ -97,6 +97,8 @@ export const messages = {
     "Model „{model}” nie obsługuje poziomu rozumowania „{effort}”. Obsługiwane poziomy: {efforts}.",
   "error.agent.reasoningEffortNotConfigurable":
     "Model „{model}” nie ma ustawienia poziomu rozumowania, więc nie można go zmienić.",
+  "error.agent.reasoningEffortsPending":
+    "OpenBot nie odczytał jeszcze poziomów rozumowania modelu „{model}”. Ustaw teraz model bez poziomu, a poziom ustaw ponownie za kilka minut.",
   "error.agent.providerNotConnected":
     "{provider} nie jest połączony. Połącz go w sekcji Ustawienia serwera → Dostawcy.",
   "error.agent.noStartingModelInSettings":

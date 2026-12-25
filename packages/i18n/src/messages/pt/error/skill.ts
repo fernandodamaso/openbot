@@ -29,6 +29,8 @@ export const messages = {
   "error.skill.replaceModified": "Esta habilidade tem alterações locais. Confirme a troca para continuar.",
   "error.skill.removeModified": "Esta habilidade tem alterações locais. Confirme a remoção para apagá-las.",
   "error.skill.notFound": "Não encontramos a habilidade.",
+  "error.skill.folderSkillToggle":
+    "O OpenBot não instalou esta habilidade, então não pode ativá-la nem desativá-la. Edite ou remova em {location}.",
   "error.skill.disableModified":
     "Esta habilidade tem alterações locais. Salve ou reconcilie as duas cópias do provedor antes de desativá-la.",
   "error.skill.disableDifferentChanges":
@@ -50,6 +52,8 @@ export const messages = {
   "error.skill.tooManySkills": "Cada agente pode ter até {limit} habilidades.",
   "error.skill.ownSkillExists":
     "Este agente já tem uma habilidade própria chamada {slug}. Peça ao agente para renomear ou excluir essa habilidade e depois adicione esta habilidade de novo.",
+  "error.skill.ownCopyOlder":
+    "A habilidade própria {slug} deste agente é uma revisão anterior desta habilidade. Substitua os arquivos dela por esta revisão e depois adicione a habilidade de novo.",
   "error.skill.managedSlug":
     "O OpenBot dá a cada agente sua própria habilidade {slug}. Dê outro nome a esta habilidade.",
   "error.skill.templateMarkdownTooLarge": "{name}: o SKILL.md é maior que 64 KB. Encurte-o antes de publicar.",

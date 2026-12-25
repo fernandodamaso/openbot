@@ -145,4 +145,7 @@ export const messages = {
   "error.import.transferStalled": "การอัปโหลดหยุดลงเพราะเซิร์ฟเวอร์ไม่ตอบกลับ ตรวจสอบการเชื่อมต่อแล้วลองอีกครั้ง",
   "error.import.transferStepFailed": "เซิร์ฟเวอร์นี้ไม่ได้บันทึกรายการนี้",
   "error.import.transferNoSpace": "พื้นที่ดิสก์ว่างบนเซิร์ฟเวอร์ไม่พอสำหรับไฟล์ย้ายข้อมูลนี้",
+  "error.import.transferDiskFull": "พื้นที่ดิสก์ว่างบนเซิร์ฟเวอร์ไม่พอสำหรับไฟล์ย้าย เพิ่มพื้นที่ว่างบนเซิร์ฟเวอร์ แล้วลองอีกครั้ง",
+  "error.import.transferQuotaReached": "เซิร์ฟเวอร์ใช้พื้นที่จัดเก็บถึงขีดจำกัดแล้ว จึงบันทึกไฟล์ย้ายไม่ได้ เพิ่มพื้นที่ว่างบนเซิร์ฟเวอร์ แล้วลองอีกครั้ง",
+  "error.import.transferStillPreparing": "เซิร์ฟเวอร์ยังเตรียมไฟล์อยู่ รอสักครู่ แล้วลองอีกครั้งด้วยตัวเลือกเดิม",
 } as const satisfies PartialTranslation<typeof source>;

@@ -1,5 +1,41 @@
 [
   {
+    "version": "0.96.4",
+    "date": "2026-12-25",
+    "notices": [
+      "Mettez à jour le serveur que vous avez rejoint en version 0.96.4 pour utiliser les nouvelles fonctions du serveur et les corrections.",
+      "Dans un groupe WhatsApp réglé sur « Chaque message », vos propres messages démarrent maintenant aussi vos agents et utilisent des tours d’agent."
+    ],
+    "groups": [
+      {
+        "type": "added",
+        "items": [
+          "Choisissez un modèle et un effort de raisonnement pour un fil. Ouvrez le menu des modèles dans le fil. « Comme l’agent » rétablit le modèle de l’agent.",
+          "Recevez une notification quand le travail d’un canal s’arrête avant d’être terminé. Ouvrez le canal, puis sélectionnez « Continuer » ou confiez la tâche à un autre agent.",
+          "Approuvez en un clic toutes les suggestions du CRM que vous voyez. Sélectionnez « Tout approuver » dans le panneau Suggestions."
+        ]
+      },
+      {
+        "type": "changed",
+        "items": [
+          "Vos messages dans une discussion utilisent maintenant votre propre couleur de chat. Pour retrouver la couleur de l’agent, réglez « Couleur du chat » sur « Aucune ».",
+          "La zone de message d’un agent a de nouveau un seul bouton +. « Joindre des fichiers » est le premier élément de son menu."
+        ]
+      },
+      {
+        "type": "fixed",
+        "items": [
+          "OpenBot sur un Mac ne plante plus quand « Lire la sélection à voix haute » lit du texte dans OpenBot lui-même.",
+          "OpenBot sous Linux ne se ferme plus quand le bureau ne peut pas ouvrir la fenêtre de fichiers. Il indique maintenant ce qu’il faut installer.",
+          "Les routines reprennent quand « Redémarrer maintenant » constate que le fichier de mise à jour manque. Avant, elles restaient arrêtées jusqu’au redémarrage d’OpenBot.",
+          "Une routine ne s’arrête plus au milieu de son plan pour s’afficher ensuite comme réussie. L’agent continue maintenant avec les étapes restantes.",
+          "Un Mac dont « Empêcher la mise en veille » est activé reste éveillé pendant qu’OpenBot redémarre pour installer une mise à jour.",
+          "Vous pouvez ouvrir la même page du navigateur d’un agent sur deux appareils en même temps."
+        ]
+      }
+    ]
+  },
+  {
     "version": "0.96.3",
     "date": "2026-12-24",
     "notices": [
@@ -330,7 +366,7 @@
     "version": "0.91.0",
     "date": "2026-12-16",
     "notices": [
-      "Mettez à jour le serveur que vous avez rejoint en version 0.91.0 pour utiliser les nouvelles fonctions du serveur.",
+      "Mettez à jour le serveur que vous avez rejoint en version 0.91.1 ou plus récente pour utiliser les nouvelles fonctions du serveur.",
       "Si vous avez déjà enregistré une clé privée SSH dans Vault, collez-la de nouveau."
     ],
     "groups": [

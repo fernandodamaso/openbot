@@ -17,7 +17,14 @@ import {
 import { BROWSER_ELEMENT_NOTE_LIMITS } from "./ipc-browser";
 import { type AgentPromptQuestion, isAgentPromptQuestion } from "./ipc-conversation-messages";
 import { MCP_TRANSPORTS, type McpServerConfig } from "./ipc-mcp-servers";
-import { isQueueDelivery, isQueueHold, type QueueDelivery, type QueueHold } from "./ipc-queue";
+import {
+  isQueueDelivery,
+  isQueueHold,
+  isQueueWait,
+  type QueueDelivery,
+  type QueueHold,
+  type QueueWait,
+} from "./ipc-queue";
 import { INSTALLED_SKILL_ORIGINS, type InstalledSkill } from "./ipc-skills";
 import { isBoolean, isDynamicRecord, isOneOf, isString } from "./runtime-values";
 
@@ -83,6 +90,7 @@ export interface BrowserDockPresentation {
   working: boolean;
   deliveries: QueueDelivery[];
   hold: QueueHold | null;
+  queueWait?: QueueWait;
   editingDeliveryId: string | null;
   canSteer: boolean;
   steerSupported: boolean;
@@ -148,6 +156,7 @@ export function isBrowserDockPresentation(value: unknown): value is BrowserDockP
     isBoolean(value.working) &&
     isList(value.deliveries, BROWSER_DOCK_LIMITS.deliveries, isQueueDelivery) &&
     (value.hold === null || isQueueHold(value.hold)) &&
+    (value.queueWait === undefined || isQueueWait(value.queueWait)) &&
     (value.editingDeliveryId === null || isIdentifier(value.editingDeliveryId)) &&
     isBoolean(value.canSteer) &&
     isBoolean(value.steerSupported) &&

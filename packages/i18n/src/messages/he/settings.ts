@@ -88,7 +88,8 @@ export const messages = {
   "settings.chatBackdrop.saveFailed": "הרקע לא נשמר.",
   "settings.chatBackdrop.removeFailed": "הרקע לא הוסר.",
   "settings.chatColor.title": "צבע הצ'אט",
-  "settings.chatColor.description": "צובע את הבועות של ההודעות שלך. גם אנשים בשרתים שלך רואים אותו.",
+  "settings.chatColor.description":
+    'צובע את הבועות של ההודעות שלך. גם אנשים בשרתים שלך רואים אותו. עם "ללא", הבועות שלך יכולות לקבל את הצבע של הסוכן.',
   "settings.chatColor.yours": "צבע הצ'אט שלך",
   "settings.chatColor.agentLabel": "צבע הצ'אט של {name}",
   "settings.chatColor.none": "ללא",
@@ -107,7 +108,8 @@ export const messages = {
   "settings.chatColor.green": "ירוק",
   "settings.chatColor.blue": "כחול",
   "settings.bubbleStyle.title": "הבועות שלך",
-  "settings.bubbleStyle.description": "בצ'אט עם סוכן, הבועות שלך מקבלות את הצבע של הסוכן. זה מוצג רק לך.",
+  "settings.bubbleStyle.description":
+    'בצ\'אט עם סוכן, "מלא" ו"גוון" משתמשים בצבע הצ\'אט שלך. אם הוא "ללא", הם משתמשים בצבע של הסוכן. הסגנון הזה מוצג רק לך.',
   "settings.bubbleStyle.solid": "מלא",
   "settings.bubbleStyle.tint": "גוון",
   "settings.bubbleStyle.classic": "קלאסי",
@@ -695,9 +697,10 @@ export const messages = {
     other: "יש לך {count} תוכניות בתשלום. יש לבטל אותן בחיוב ולהמתין עד שתקופת התשלום שלהן תסתיים.",
   },
   "settings.profile.deletion.sharedServers": {
-    one: "יש לך שרת אחד שאנשים אחרים משתמשים בו. יש להסיר את האנשים האחרים, או להעביר את השרת לבעלים חדשים.",
-    two: "יש לך שני שרתים שאנשים אחרים משתמשים בהם. יש להסיר את האנשים האחרים, או להעביר את השרתים לבעלים חדשים.",
-    other: "יש לך {count} שרתים שאנשים אחרים משתמשים בהם. יש להסיר את האנשים האחרים, או להעביר את השרתים לבעלים חדשים.",
+    one: "יש לך שרת אחד שאנשים אחרים משתמשים בו. יש להסיר את האנשים האחרים תחת הגדרות השרת > חברים. אם מופיע שם „העברת בעלות”, אפשר במקום זאת להעביר את השרת לבעלים חדשים.",
+    two: "יש לך שני שרתים שאנשים אחרים משתמשים בהם. בכל שרת יש להסיר את האנשים האחרים תחת הגדרות השרת > חברים. אם מופיע שם „העברת בעלות”, אפשר במקום זאת להעביר את אותו שרת לבעלים חדשים.",
+    other:
+      "יש לך {count} שרתים שאנשים אחרים משתמשים בהם. בכל שרת יש להסיר את האנשים האחרים תחת הגדרות השרת > חברים. אם מופיע שם „העברת בעלות”, אפשר במקום זאת להעביר את אותו שרת לבעלים חדשים.",
   },
   "settings.profile.deletion.openBilling": "פתיחת חיוב",
   "settings.profile.deletion.action": "מחיקת החשבון",
@@ -1080,6 +1083,7 @@ export const messages = {
   "settings.voice.model.results": "תוצאות",
   "settings.voice.model.noMatches": "אין מודל שמתאים לחיפוש.",
   "settings.voice.model.noSuggested": "אין כאן מודל שמכיר היטב את כל השפות שלך.",
+  "settings.voice.model.noneKnowsWell": "עדיין אין כאן מודל שמכיר היטב את השפות האלה: {languages}.",
   "settings.voice.model.gradeHelp":
     "הציונים הם הערכה של OpenBot לכמה טוב המודל מכיר כל אחת מהשפות שלך, מ-A (הכי טוב) עד C. עם 3 שפות או יותר, השורה מציגה את הציון החלש ביותר. מקף אומר שהמודל לא תומך בשפה.",
   "settings.voice.model.parakeetUltra.description":

@@ -2,6 +2,7 @@
 import { DatabaseSync, type SQLOutputValue } from "node:sqlite";
 import { afterEach, describe, expect, it } from "vitest";
 import { CRM_TABLES_AFTER_MIGRATION } from "./crm/crm-schema";
+import { schemaVersionsThatChange } from "./migration-harness";
 import { CRM_SCHEMA_SQL } from "./migrations/0063-crm";
 import { THREAD_EVENT_COMPACTION_TABLES_AFTER_MIGRATION } from "./migrations/0065-thread-event-compaction";
 import { LATEST_SCHEMA_VERSION, migrateOpenBotDatabase } from "./openbot-database-schema";
@@ -154,33 +155,32 @@ function migrated(): DatabaseSync {
 }
 
 describe("CRM migration", () => {
-  it.each(Array.from({ length: 55 }, (_, index) => index + 8))(
-    "preserves every row from released schema %i",
-    (version) => {
-      const db = databaseAt(version);
-      seed(db, version);
-      if (version < 62) migrateUpTo(db, 62);
-      const before = contents(db);
-      migrateOpenBotDatabase(db);
-      expect(contents(db)).toEqual({
-        ...withMemoryArchive(before),
-        ...CRM_TABLES_AFTER_MIGRATION,
-        ...THREAD_EVENT_COMPACTION_TABLES_AFTER_MIGRATION,
-        thread_file_history: [],
-        proactive_follow_ups: [],
-        proactive_assistance: [],
-        agent_routine_models: [],
-        agent_thread_models: [],
-        proactive_assistance_accounts: [],
-        sync_message_changes: [],
+  it.each(
+    schemaVersionsThatChange({ tables: ["browser_profiles", "projection_agent_memories"], from: 8, through: 62 }),
+  )("preserves every row from released schema %i", (version) => {
+    const db = databaseAt(version);
+    seed(db, version);
+    if (version < 62) migrateUpTo(db, 62);
+    const before = contents(db);
+    migrateOpenBotDatabase(db);
+    expect(contents(db)).toEqual({
+      ...withMemoryArchive(before),
+      ...CRM_TABLES_AFTER_MIGRATION,
+      ...THREAD_EVENT_COMPACTION_TABLES_AFTER_MIGRATION,
+      thread_file_history: [],
+      proactive_follow_ups: [],
+      proactive_assistance: [],
+      agent_routine_models: [],
+      agent_thread_models: [],
+      proactive_assistance_accounts: [],
+      sync_message_changes: [],
 
-        projection_mailbox_idempotency: [],
+      projection_mailbox_idempotency: [],
 
-        workflow_trigger_queue: [],
-      });
-      expectHealthy(db);
-    },
-  );
+      workflow_trigger_queue: [],
+    });
+    expectHealthy(db);
+  });
 
   it("rolls back the tables, the statuses and the marker after a late failure, then retries", () => {
     const db = databaseAt(62);

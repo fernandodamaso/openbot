@@ -1,6 +1,6 @@
 import { type AgentProviderId, isAgentProvider } from "./agent-providers";
 import { INPUT_LIMITS } from "./input-limits";
-import { type AgentModelOption, isAgentModelOption } from "./ipc-agent-identity";
+import { type AgentModelOption, isAgentModel, isAgentModelOption } from "./ipc-agent-identity";
 import { isBoundedString, isFiniteNumber, isNullableBoundedString } from "./ipc-bounded-values";
 import type { McpSignInRelayPage } from "./ipc-mcp-servers";
 import { isDynamicRecord, isOneOf } from "./runtime-values";
@@ -135,6 +135,27 @@ export interface ProviderAccountStatus {
   message: string | null;
   usesApiKey?: boolean;
   models?: AgentModelOption[];
+  modelSpeeds?: AccountModelSpeed[];
+}
+
+export type AccountModelSpeed = Pick<AgentModelOption, "id" | "fastServiceTier" | "ultrafastServiceTier">;
+
+export function isAccountModelSpeed(value: unknown): value is AccountModelSpeed {
+  return (
+    isDynamicRecord(value) &&
+    isAgentModel(value.id) &&
+    (value.fastServiceTier === undefined || isBoundedString(value.fastServiceTier, INPUT_LIMITS.serviceTier)) &&
+    (value.ultrafastServiceTier === undefined || isBoundedString(value.ultrafastServiceTier, INPUT_LIMITS.serviceTier))
+  );
+}
+
+export function accountModelSpeed(
+  accounts: readonly ProviderAccountStatus[] | undefined,
+  accountId: string | null | undefined,
+  model: string,
+): AccountModelSpeed | undefined {
+  const account = accounts?.find((candidate) => candidate.id === accountId);
+  return [...(account?.models ?? []), ...(account?.modelSpeeds ?? [])].find((speed) => speed.id === model);
 }
 
 export const PROVIDER_ACCOUNT_LABEL_MAX_LENGTH = 60;
@@ -148,7 +169,9 @@ export function isProviderAccountStatus(value: unknown): value is ProviderAccoun
     isBoundedString(value.state, INPUT_LIMITS.identifier) &&
     isNullableBoundedString(value.message, INPUT_LIMITS.messageText) &&
     (value.usesApiKey === undefined || typeof value.usesApiKey === "boolean") &&
-    (value.models === undefined || (Array.isArray(value.models) && value.models.every(isAgentModelOption)))
+    (value.models === undefined || (Array.isArray(value.models) && value.models.every(isAgentModelOption))) &&
+    (value.modelSpeeds === undefined ||
+      (Array.isArray(value.modelSpeeds) && value.modelSpeeds.every(isAccountModelSpeed)))
   );
 }
 
@@ -474,6 +497,11 @@ export interface HostProviderAccounts {
 export interface HostProviderAccountModels {
   providers: { provider: AgentProviderId; accounts: { accountId: string; models: AgentModelOption[] }[] }[];
 }
+
+export type HostProviderAccountSpeeds = {
+  provider: AgentProviderId;
+  accounts: { accountId: string; models: AccountModelSpeed[] }[];
+}[];
 
 export interface SetAgentProviderAccountInput {
   agentId: string;

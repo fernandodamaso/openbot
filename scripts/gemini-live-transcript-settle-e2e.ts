@@ -11,8 +11,11 @@ import {
   type GeminiLiveSession,
   type QueueDelivery,
 } from "@openbot/contracts/ipc";
+import { stopLiveCall } from "@openbot/contracts/live-voice-stop";
 import { isDynamicRecord } from "@openbot/contracts/runtime-values";
+import { LIVE_VOICE_ROUTES } from "@openbot/contracts/team-protocol/live-voice-v1";
 import { voiceCallEnding } from "@openbot/contracts/voice-call-ending";
+import type { TeamApiRequest } from "@openbot/team-client/team-api-requests";
 import { plugin } from "bun";
 import { Effect } from "effect";
 import { deliveryPromptInput } from "../src/backend/agent/delivery-content";
@@ -23,6 +26,8 @@ const GEMINI_LIVE_STORE = resolve(
   import.meta.dirname,
   "../src/renderer/src/features/conversation/stores/gemini-live-conversation-store.ts",
 );
+
+const WEB_LIVE_VOICE = resolve(import.meta.dirname, "../src/renderer/src/features/web-client/web-live-voice.ts");
 
 let keptNotices = 0;
 const shownErrors: string[] = [];
@@ -1280,6 +1285,69 @@ check(
   "a goodbye, with or without a hand-off, ends the call and starts no new session",
   endings === endingsBeforeGone + 2,
   endings - endingsBeforeGone,
+);
+
+interface WebLiveVoiceModule {
+  webLiveVoicePort(
+    request: () => TeamApiRequest,
+    callRequest: () => () => TeamApiRequest | undefined,
+    onHostEvent: () => () => void,
+    liveModel: () => null,
+    hostTakesLanguages: () => boolean,
+  ): {
+    startLive(input: { agentId: string; sdp: string }): Promise<unknown>;
+    stopLive(input: { sessionId: string }): Promise<string | undefined>;
+  };
+}
+function isWebLiveVoiceModule(value: unknown): value is WebLiveVoiceModule {
+  return isDynamicRecord(value) && typeof value.webLiveVoicePort === "function";
+}
+function webLiveVoiceModule(value: unknown): WebLiveVoiceModule {
+  assert.ok(isWebLiveVoiceModule(value), "The web live voice module has no expected exports.");
+  return value;
+}
+const { webLiveVoicePort } = webLiveVoiceModule(await import(pathToFileURL(WEB_LIVE_VOICE).href));
+const stopsSent: string[] = [];
+const hostOf =
+  (name: string, unsentWords?: string): TeamApiRequest =>
+  async (_method, path, decode) => {
+    if (path === LIVE_VOICE_ROUTES.stop) stopsSent.push(name);
+    return decode(path === LIVE_VOICE_ROUTES.start ? { sessionId: "web-call", sdp: "answer" } : { unsentWords });
+  };
+const hostsOnline = new Map<string, TeamApiRequest>([
+  ["first", hostOf("first", "Fix the pricing page.")],
+  ["second", hostOf("second")],
+]);
+let selectedHost = "first";
+const hostRequest = (name: string) => hostsOnline.get(name) ?? hostOf(name);
+const webPort = webLiveVoicePort(
+  () => hostRequest(selectedHost),
+  () => {
+    const name = selectedHost;
+    return () => hostsOnline.get(name);
+  },
+  () => () => undefined,
+  () => null,
+  () => false,
+);
+const webWords: string[] = [];
+const firstHost = hostRequest("first");
+await webPort.startLive({ agentId: agent.id, sdp: "offer" });
+selectedHost = "second";
+hostsOnline.delete("first");
+const webStop = stopLiveCall(
+  () => webPort.stopLive({ sessionId: "web-call" }),
+  (words) => webWords.push(words),
+);
+await Bun.sleep(0);
+const wordsWhileOffline = webWords.length;
+hostsOnline.set("first", firstHost);
+advance(1_000);
+await webStop;
+check(
+  "in the web client, a call that ends after a change of server gets its words from the server of the call (#39102)",
+  wordsWhileOffline === 0 && webWords.join() === "Fix the pricing page." && stopsSent.join() === "first",
+  { webWords, stopsSent },
 );
 
 await mkdir(OUT, { recursive: true });

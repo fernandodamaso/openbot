@@ -26,11 +26,17 @@ interface ListedApp {
   launchPath: string | null;
 }
 
-export function executableLaunch(line: string): ExecutableLaunch | null {
+export function launchCallIn(line: string): { call: DynamicRecord; args: DynamicRecord } | null {
   if (!line.includes(`"${LAUNCH_TOOL}"`)) return null;
   const call = parseAnswerLine(line);
   if (call?.method !== "call" || call.name !== LAUNCH_TOOL || !isDynamicRecord(call.args)) return null;
-  const { args } = call;
+  return { call, args: call.args };
+}
+
+export function executableLaunch(line: string): ExecutableLaunch | null {
+  const launch = launchCallIn(line);
+  if (!launch) return null;
+  const { call, args } = launch;
   if (typeof args.name !== "string" || EXACT_TARGETS.some((target) => typeof args[target] === "string")) return null;
   const executable = args.name.trim();
   return BARE_EXECUTABLE.test(executable) ? { call, args, executable } : null;

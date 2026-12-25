@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
-import { mkdirSync, symlinkSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { dirname, join, resolve } from "node:path";
-import { decodeFoundWorkspacePath } from "@openbot/contracts/ipc";
+import { delimiter, dirname, join, resolve } from "node:path";
+import { decodeFoundWorkspacePath, LOCAL_SERVER_ID } from "@openbot/contracts/ipc";
 import { isDynamicRecord, isString } from "@openbot/contracts/runtime-values";
 import { TEAM_API_ROUTES, WORKSPACE_FILE_EXACT_PATH_QUERY } from "@openbot/contracts/team-api-routes";
 import {
@@ -18,6 +18,7 @@ import {
   WORKSPACE_PATH_FIND_CAPABILITY,
   WORKSPACE_PATH_FIND_ROUTE,
 } from "@openbot/contracts/team-protocol/workspace-path-find-v1";
+import { translateFor } from "@openbot/i18n";
 import { plugin } from "bun";
 import { Effect } from "effect";
 import type { AgentBrowserHost } from "../src/backend/agent/turn-lifecycle";
@@ -37,6 +38,10 @@ const ADMIN = { username: "admin-user", password: "admin-password-123" };
 const MEMBER = { username: "member-user", password: "member-password-123" };
 const OUTSIDE_TEXT = "outside file bytes\n";
 const LINKED_TEXT = "linked folder bytes\n";
+const TRUSTED_SENDER = { senderFrame: { url: "openbot-app://app/index.html" } };
+const ipcInvokers = new Map<string, (event: typeof TRUSTED_SENDER, payload: unknown) => unknown>();
+const openedPaths: string[] = [];
+const revealedPaths: string[] = [];
 
 plugin({
   name: "workspace-file-viewer-access-electron-boundary",
@@ -51,14 +56,28 @@ plugin({
         Notification: Object.assign(class extends Inert {}, { isSupported: () => false }),
         clipboard: {},
         dialog: {},
-        ipcMain: { handle: () => undefined, removeHandler: () => undefined, on: () => undefined },
+        ipcMain: {
+          handle: (channel: string, invoke: (event: typeof TRUSTED_SENDER, payload: unknown) => unknown) =>
+            ipcInvokers.set(channel, invoke),
+          removeHandler: () => undefined,
+          on: () => undefined,
+        },
         nativeImage: {},
         net: {},
         powerMonitor: { on: () => undefined },
         safeStorage: { isEncryptionAvailable: () => false },
         screen: {},
         session: {},
-        shell: { openExternal: async () => undefined },
+        shell: {
+          openExternal: async () => undefined,
+          openPath: async (path: string) => {
+            openedPaths.push(path);
+            return "";
+          },
+          showItemInFolder: (path: string) => {
+            revealedPaths.push(path);
+          },
+        },
         systemPreferences: {},
         webContents: { getAllWebContents: () => [] },
       },
@@ -68,6 +87,7 @@ plugin({
 
 const { TeamApiServer } = await import("../src/main/team-api-server");
 const { TeamStore } = await import("../src/main/team-store");
+const { attachmentIpcHandlers } = await import("../src/main/ipc/attachment-handlers");
 
 const unused = () => Effect.die(new Error("Not used by this check."));
 const agentBrowser: AgentBrowserHost = {
@@ -158,11 +178,26 @@ const userData = join(root, "user-data");
 const home = join(root, "home");
 const outsideFolder = join(root, "outside");
 const outsideFile = join(outsideFolder, "report.txt");
+const outsideProgram = join(outsideFolder, "setup.sh");
 const addedFolder = join(root, "project");
+const addedVideo = join(addedFolder, "clip.mp4");
+const fakeOpenerFolder = join(root, "opener");
+const fakeOpenerLog = join(root, "opener.log");
 mkdirSync(outsideFolder, { recursive: true });
 mkdirSync(join(addedFolder, "plans"), { recursive: true });
+mkdirSync(fakeOpenerFolder, { recursive: true });
 writeFileSync(join(addedFolder, "plans", "launch.md"), "# launch plan\n");
 writeFileSync(outsideFile, OUTSIDE_TEXT);
+writeFileSync(outsideProgram, "#!/bin/sh\n");
+writeFileSync(addedVideo, "video bytes");
+writeFileSync(join(fakeOpenerFolder, "xdg-open"), `#!/bin/sh\nprintf '%s\\n' "$1" >> '${fakeOpenerLog}'\n`);
+chmodSync(join(fakeOpenerFolder, "xdg-open"), 0o755);
+process.env.PATH = `${fakeOpenerFolder}${delimiter}${process.env.PATH ?? ""}`;
+
+function opened(): string[] {
+  const started = existsSync(fakeOpenerLog) ? readFileSync(fakeOpenerLog, "utf8").split("\n").filter(Boolean) : [];
+  return [...openedPaths, ...started];
+}
 
 const database = new OpenBotDatabase(userData);
 const agentStore = new AgentStore(userData, home, database);
@@ -185,6 +220,32 @@ const server = new TeamApiServer({
   hiddenAgents: agents,
 });
 const port = await Effect.runPromise(server.start());
+const failUnused = () => Effect.die(new Error("Not used by this check."));
+const attachmentHandlers = attachmentIpcHandlers({
+  service: agents,
+  mailbox,
+  remoteServers: {
+    supportsCapability: () => false,
+    request: failUnused,
+    downloadAttachment: failUnused,
+    stopAttachmentDownload: () => undefined,
+    downloadSharedFile: failUnused,
+    downloadWorkspaceFile: failUnused,
+    uploadAttachment: failUnused,
+    finishAttachmentDraft: () => undefined,
+  },
+  getMainWindow: () => null,
+  translate: translateFor("en"),
+});
+attachmentHandlers.agentAttachments.openWorkspaceFile("agent:open-workspace-file");
+
+async function openWorkspaceFile(agentId: string, path: string, action: "open" | "reveal") {
+  const invoke = ipcInvokers.get("agent:open-workspace-file");
+  assert.ok(invoke, "The open workspace file handler is not registered.");
+  const before = { opened: opened().length, revealed: revealedPaths.length };
+  await invoke(TRUSTED_SENDER, { serverId: LOCAL_SERVER_ID, payload: { agentId, path, action } });
+  return { opened: opened().slice(before.opened), revealed: revealedPaths.slice(before.revealed) };
+}
 
 async function call(path: string, token: string): Promise<{ status: number; text: string }> {
   const response = await fetch(`http://127.0.0.1:${port}${path}`, {
@@ -302,6 +363,27 @@ try {
     "this computer: a relative link to a folder in an added folder still lists that folder",
     addedDirectory.ok && addedDirectory.value.entries.some((entry) => entry.name === "launch.md"),
     addedDirectory,
+  );
+
+  const videoOpen = await openWorkspaceFile(created.id, addedVideo, "open");
+  check(
+    "this computer: Open file externally on a video in an added folder opens it in its default app",
+    videoOpen.opened.length === 1 &&
+      videoOpen.opened[0]?.endsWith("clip.mp4") === true &&
+      videoOpen.revealed.length === 0,
+    videoOpen,
+  );
+  const videoReveal = await openWorkspaceFile(created.id, addedVideo, "reveal");
+  check(
+    "this computer: Show in folder on the same video still only shows it in its folder",
+    videoReveal.opened.length === 0 && videoReveal.revealed.length === 1,
+    videoReveal,
+  );
+  const programOpen = await openWorkspaceFile(fullAccess.id, outsideProgram, "open");
+  check(
+    "this computer: Open file externally on a program outside the workspace only shows it in its folder",
+    programOpen.opened.length === 0 && programOpen.revealed[0]?.endsWith("setup.sh") === true,
+    programOpen,
   );
 
   const query = (extra: Record<string, string> = {}) =>

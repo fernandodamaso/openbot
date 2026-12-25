@@ -29,6 +29,8 @@ export const messages = {
   "error.skill.replaceModified": "Ta umiejętność ma lokalne zmiany. Potwierdź zastąpienie, aby kontynuować.",
   "error.skill.removeModified": "Ta umiejętność ma lokalne zmiany. Potwierdź usunięcie, aby je skasować.",
   "error.skill.notFound": "Nie znaleziono umiejętności.",
+  "error.skill.folderSkillToggle":
+    "OpenBot nie zainstalował tej umiejętności, więc nie może jej włączyć ani wyłączyć. Edytuj ją lub usuń w {location}.",
   "error.skill.disableModified":
     "Ta umiejętność ma lokalne zmiany. Zapisz lub uzgodnij obie kopie dostawców, zanim ją wyłączysz.",
   "error.skill.disableDifferentChanges":
@@ -49,6 +51,8 @@ export const messages = {
   "error.skill.tooManySkills": "Agent może mieć maksymalnie {limit} umiejętności.",
   "error.skill.ownSkillExists":
     "Ten agent ma już własną umiejętność o nazwie {slug}. Poproś agenta o zmianę nazwy lub usunięcie tej umiejętności, a potem dodaj tę umiejętność ponownie.",
+  "error.skill.ownCopyOlder":
+    "Własna umiejętność {slug} tego agenta to starsza wersja tej umiejętności. Zastąp jej pliki tą wersją, a potem dodaj umiejętność ponownie.",
   "error.skill.managedSlug":
     "OpenBot daje każdemu agentowi własną umiejętność {slug}. Nadaj tej umiejętności inną nazwę.",
   "error.skill.templateMarkdownTooLarge": "{name}: SKILL.md jest większy niż 64 KB. Skróć go przed publikacją.",

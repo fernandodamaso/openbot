@@ -147,6 +147,7 @@ interface ChannelToolArgs {
     | { kind: "daily"; time: string; timezone: string }
     | { kind: "once"; date: string; time: string };
   active?: boolean;
+  limitPolicy?: "wait" | "skip";
 }
 
 interface ToolLog {
@@ -468,6 +469,38 @@ try {
     lastNote(channelId)?.message.text === "Lead deleted the routine Standup. Alex asked for it.",
   );
 
+  const once = await callTool("one-time routine with skip", channelId, lead.id, "channel_create_routine", {
+    name: "One reminder",
+    instruction: "Remind the channel.",
+    schedule: { kind: "once", date: "2099-01-01", time: "09:00" },
+    limitPolicy: "skip",
+  });
+  const savedOnce = agents.listChannelRoutines(channelId).find((item) => item.name === "One reminder");
+  assert.ok(savedOnce, once.text);
+  const onceAgain = await callTool("one-time routine update with skip", channelId, lead.id, "channel_update_routine", {
+    routineId: savedOnce.id,
+    limitPolicy: "skip",
+  });
+  pass(
+    "The agent hears that a one-time channel routine does not keep skip",
+    [once, onceAgain].every((call) => call.success && call.text.includes("limitPolicyNote")) &&
+      savedOnce.limitPolicy === "wait",
+    onceAgain.text,
+  );
+  const repeating = await callTool("repeating routine with skip", channelId, lead.id, "channel_update_routine", {
+    routineId: savedOnce.id,
+    schedule: { kind: "daily", time: "09:00" },
+    limitPolicy: "skip",
+  });
+  pass(
+    "A repeating channel routine keeps skip, with no note",
+    repeating.success &&
+      !repeating.text.includes("limitPolicyNote") &&
+      agents.listChannelRoutines(channelId).find((item) => item.id === savedOnce.id)?.limitPolicy === "skip",
+    repeating.text,
+  );
+  await callTool("delete one-time routine", channelId, lead.id, "channel_delete_routine", { routineId: savedOnce.id });
+
   limitedVisibleAgentId = tester.id;
   const limited = await callTool(
     "add for a limited member",
@@ -562,7 +595,7 @@ try {
     fromRunText,
   );
 
-  pass("Each change has one note", notes(channelId).length === 7);
+  pass("Each change has one note", notes(channelId).length === 11);
   report.notes = notes(channelId).map((entry) => entry.message.text);
 
   const workId = randomUUID();

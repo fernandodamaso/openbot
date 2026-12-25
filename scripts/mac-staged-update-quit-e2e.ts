@@ -8,6 +8,7 @@ import { sourceText } from "@openbot/i18n/source";
 import { createOpenBotLogger } from "@openbot/logging";
 import { Effect, Option, Schema } from "effect";
 import type { ProgressInfo, UpdateInfo } from "electron-updater";
+import { IdleRestart } from "../src/main/idle-restart";
 import { stageSquirrelUpdate } from "../src/main/mac-squirrel-stage";
 import {
   type UpdateAdapter,
@@ -238,6 +239,60 @@ async function runMissingDownloadScenario(
   return { name, events, phases, firstAttempt, downloads: updater.downloads };
 }
 
+async function runRestartNowWithMissingDownload() {
+  const events: string[] = [];
+  const directory = await mkdtemp(join(tmpdir(), "openbot-restart-now-"));
+  const downloadedFile = join(directory, `OpenBot-${RELEASE}-arm64-mac.zip`);
+  const updater = new ProbeUpdater(events, downloadedFile);
+  const service = new UpdateService(updater, {
+    currentVersion: CURRENT,
+    enabled: true,
+    autoDownload: true,
+    platform: "darwin",
+    initialCheckDelayMs: 3_600_000,
+    checkIntervalMs: 3_600_000,
+    beforeInstall: async () => {
+      events.push("beforeInstall");
+    },
+    stageInstall: () => Effect.sync(() => events.push("staged")),
+  });
+  const idleRestart = new IdleRestart({
+    updater: service,
+    describeReadiness: () => ({ safeToRestart: false, reasons: ["agent-turn"] }),
+    holdRoutines: () => events.push("routines held"),
+    releaseRoutines: () => events.push("routines released"),
+    recordHold: () => {},
+    relaunch: () => assert.fail("Unexpected relaunch"),
+    log: () => {},
+  });
+  const restartNow = async () => {
+    const settled = Promise.withResolvers<void>();
+    const listener = (status: UpdateStatus) => {
+      if (!status.idleRestart) settled.resolve();
+    };
+    idleRestart.request("update");
+    service.on("status", listener);
+    idleRestart.restartNow();
+    await settled.promise;
+    service.off("status", listener);
+  };
+  service.start();
+  const downloaded = phaseReached(service, "ready");
+  await Effect.runPromise(service.checkForUpdates());
+  await downloaded;
+  await rm(downloadedFile);
+
+  await restartNow();
+  if (service.getStatus().phase !== "ready") await phaseReached(service, "ready");
+  const missingDownload = events.splice(0);
+  await restartNow();
+  await updater.installed.promise;
+  idleRestart.dispose();
+  await Effect.runPromise(service.stop());
+  await rm(directory, { recursive: true, force: true });
+  return { name: "Restart now with a missing macOS download", missingDownload, installed: events };
+}
+
 async function runRejectedUpdate(entry: "install" | "stage") {
   const events: string[] = [];
   const updater = new ProbeUpdater(events);
@@ -300,7 +355,12 @@ async function runRejectedUpdate(entry: "install" | "stage") {
   }
 }
 
-const results: Array<ScenarioResult | MissingDownloadResult | Awaited<ReturnType<typeof runRejectedUpdate>>> = [];
+const results: Array<
+  | ScenarioResult
+  | MissingDownloadResult
+  | Awaited<ReturnType<typeof runRejectedUpdate>>
+  | Awaited<ReturnType<typeof runRestartNowWithMissingDownload>>
+> = [];
 results.push(await runRejectedUpdate("install"), await runRejectedUpdate("stage"));
 
 {
@@ -321,6 +381,21 @@ results.push(await runRejectedUpdate("install"), await runRejectedUpdate("stage"
   assert.deepEqual(result.events, ["beforeInstall staged=false", "quitAndInstall"]);
   assert.deepEqual(result.preparation, { staged: false });
   assert.deepEqual(result.recordsAtShutdown, { handover: null, install: null });
+  results.push(result);
+}
+
+{
+  const result = await runRestartNowWithMissingDownload();
+  assert.deepEqual(
+    result.missingDownload.toSorted(),
+    ["download 1", "download 2", "routines held", "routines released"],
+    "the routines run again when the restart only downloads the update again",
+  );
+  assert.deepEqual(
+    result.installed,
+    ["routines held", "staged", "beforeInstall", "quitAndInstall"],
+    "the routines stay held while the update installs",
+  );
   results.push(result);
 }
 

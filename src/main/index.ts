@@ -162,6 +162,7 @@ import { relaunchApp } from "./linux-appimage-relaunch";
 import { installLinuxDesktopEntry, updateLinuxLauncherIcon } from "./linux-desktop-entry";
 import { configureLinuxGpu, readLinuxGpuMode } from "./linux-gpu-mode";
 import { configureLinuxPasswordStore } from "./linux-password-store";
+import { saveRendererDownloadsWithoutFileWindow } from "./linux-renderer-downloads";
 import {
   keepAboveAppsXWayland,
   restartOnXWaylandForAboveApps,
@@ -1845,6 +1846,7 @@ if (!hasSingleInstanceLock) {
       if (forcedStartFailure === "hang") await new Promise<never>(() => {});
       configureContentSecurityPolicy();
       configureRendererPermissions();
+      saveRendererDownloadsWithoutFileWindow();
       if (!localServerChild) await Effect.runPromise(windows.restoreMainWindowBounds());
       if (process.platform === "darwin" && !localServerChild)
         setInitialWindowGlass(
@@ -2242,7 +2244,10 @@ if (!hasSingleInstanceLock) {
         process.platform === "darwin" ? built.screenAsk.onShortcutChange(tray.relabel) : null;
       const unsubscribeBackgroundTray = appBehavior.subscribe(syncBackground);
       const showRemoteControl = (memberNames: string[]) => tray.setRemoteControl(memberNames);
-      const announceRemoteControl = (memberName: string) => notifyRemoteControlStarted(language.translate, memberName);
+      const announceRemoteControl = (memberName: string) => {
+        if (serverMode || hostedServer) return;
+        notifyRemoteControlStarted(language.translate, memberName);
+      };
       host.on("remoteControlChanged", showRemoteControl);
       host.on("remoteControlStarted", announceRemoteControl);
       const showComputerUse = (sessions: readonly ComputerUseAgentSession[]) => {

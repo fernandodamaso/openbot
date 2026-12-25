@@ -129,6 +129,8 @@ export const messages = {
   "error.workflow.githubRepositoryMissing": "Pilih repositori untuk keluaran ini.",
   "error.workflow.githubItemMissing":
     "Keluaran ini tidak memiliki isu atau pull request. Mulai pelaksanaan dari peristiwa GitHub atau masukkan nomornya di bagian masukan.",
+  "error.workflow.githubItemOtherRepository":
+    "Peristiwa GitHub berasal dari {eventRepository}, tetapi keluaran ini diatur ke {repository}. Atur repositorinya ke “Sama dengan pemicu” atau masukkan nomornya di bagian masukan.",
   "error.workflow.githubPullRequestOnly": "Tindakan ini hanya berlaku untuk pull request.",
   "error.workflow.githubTextMissing":
     "Keluaran ini tidak memiliki teks untuk dikirim. Hubungkan langkah yang menulis teks.",

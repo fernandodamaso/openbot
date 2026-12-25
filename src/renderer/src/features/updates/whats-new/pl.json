@@ -1,5 +1,41 @@
 [
   {
+    "version": "0.96.4",
+    "date": "2026-12-25",
+    "notices": [
+      "Zaktualizuj dołączony serwer do wersji 0.96.4, aby korzystać z nowych funkcji serwera i poprawek.",
+      "W grupie WhatsApp ustawionej na „Każda wiadomość” Twoje własne wiadomości teraz też uruchamiają agentów i korzystają z ich tur."
+    ],
+    "groups": [
+      {
+        "type": "added",
+        "items": [
+          "Wybierz model i poziom wysiłku dla jednego wątku. Otwórz menu modelu w wątku. „Jak agent” przywraca model agenta.",
+          "Otrzymuj powiadomienie, gdy praca w kanale zatrzyma się przed końcem. Otwórz kanał, a potem wybierz „Dalej” lub przekaż zadanie innemu agentowi.",
+          "Zatwierdź wszystkie sugestie CRM, które widzisz, jednym kliknięciem. Wybierz „Zatwierdź wszystkie” w panelu „Sugestie”."
+        ]
+      },
+      {
+        "type": "changed",
+        "items": [
+          "Twoje wiadomości w czacie używają teraz Twojego koloru czatu. Aby wrócić do koloru agenta, ustaw „Kolor czatu” na „Brak”.",
+          "Pole wiadomości agenta ma znów jeden przycisk +. „Załącz pliki” jest pierwszą pozycją w jego menu."
+        ]
+      },
+      {
+        "type": "fixed",
+        "items": [
+          "OpenBot na Macu nie ulega już awarii, gdy „Czytaj zaznaczony tekst na głos” czyta tekst w samym OpenBot.",
+          "OpenBot na Linuksie nie zamyka się już, gdy pulpit nie może otworzyć okna plików. Teraz pokazuje, co zainstalować.",
+          "Rutyny znów działają, gdy „Uruchom ponownie teraz” wykryje, że brakuje pliku aktualizacji. Wcześniej pozostawały zatrzymane do czasu ponownego uruchomienia OpenBot.",
+          "Rutyna nie zatrzymuje się już w połowie planu, by potem pokazać się jako udana. Agent kontynuuje teraz pozostałe kroki.",
+          "Mac z włączoną opcją „Nie usypiaj komputera” nie zasypia, gdy OpenBot uruchamia się ponownie, aby zainstalować aktualizację.",
+          "Możesz otworzyć tę samą stronę przeglądarki agenta na dwóch urządzeniach naraz."
+        ]
+      }
+    ]
+  },
+  {
     "version": "0.96.3",
     "date": "2026-12-24",
     "notices": ["Zaktualizuj dołączony serwer do wersji 0.96.3, aby korzystać z nowych funkcji serwera i poprawek."],
@@ -322,7 +358,7 @@
     "version": "0.91.0",
     "date": "2026-12-16",
     "notices": [
-      "Zaktualizuj dołączony serwer do wersji 0.91.0, aby korzystać z nowych funkcji serwera.",
+      "Zaktualizuj dołączony serwer do wersji 0.91.1 lub nowszej, aby korzystać z nowych funkcji serwera.",
       "Jeśli wcześniej zapisano prywatny klucz SSH w Sejfie, wklej go ponownie."
     ],
     "groups": [

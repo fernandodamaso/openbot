@@ -11,6 +11,7 @@ import {
   isClaudeCompactionSummary,
   isClaudeInterruptMarker,
   isClaudeLocalCommand,
+  isClaudeLostBackgroundWork,
   isClaudeTaskNotification,
 } from "./conversation-snapshots";
 import {
@@ -45,7 +46,7 @@ export interface ClaudeSessionMessage {
   parent_tool_use_id: string | null;
   parent_agent_id: string | null;
   timestamp?: string;
-  task_run_id?: string;
+  taskNotification?: { runId: string | null };
   error?: string;
   is_api_error_message?: boolean;
 }
@@ -906,7 +907,7 @@ async function emitTurnFragments(
             !(await addItem({
               id: result.id,
               type: "toolCall",
-              status: "completed",
+              status: result.isError ? "failed" : "completed",
               ...(result.text ? { text: result.text } : {}),
             }))
           )
@@ -916,18 +917,12 @@ async function emitTurnFragments(
           if (stopped) break;
           continue;
         }
-        if (row.seq === turn.startSeq && isClaudeTaskNotification(text)) {
+        if (row.seq !== turn.startSeq || !text || isClaudeInterruptMarker(text) || isClaudeLocalCommand(text)) continue;
+        if (message.taskNotification || isClaudeTaskNotification(text)) {
           liveTurnId = taskNotificationTurnId(message);
-          wakeWithoutRun = liveTurnId === null && text.startsWith("<task-notification>");
-        }
-        if (
-          row.seq !== turn.startSeq ||
-          !text ||
-          isClaudeInterruptMarker(text) ||
-          isClaudeTaskNotification(text) ||
-          isClaudeLocalCommand(text)
-        )
+          wakeWithoutRun = liveTurnId === null && !isClaudeLostBackgroundWork(text);
           continue;
+        }
         if (
           !(await addItem({
             id: message.uuid,
@@ -990,9 +985,8 @@ async function emitTurnFragments(
 
 function taskNotificationTurnId(message: ClaudeSessionMessage): string | null {
   const taskId = [...messageText(message.message).matchAll(/<task-id>([^<]+)<\/task-id>/g)].at(-1)?.[1];
-  return taskId && message.task_run_id && message.session_id
-    ? claudeTaskTurnId(message.session_id, taskId, message.task_run_id)
-    : null;
+  const runId = message.taskNotification?.runId;
+  return taskId && runId && message.session_id ? claudeTaskTurnId(message.session_id, taskId, runId) : null;
 }
 
 function decodeTurnRow(raw: unknown): { seq: number; uuid: string; timestamp: string | null } {
@@ -1044,8 +1038,10 @@ async function readMessage(
   if (result.bytesRead !== row.length) throw new Error("Claude transcript changed while it was being read.");
   const parsed = parseRecord(buffer.toString("utf8"));
   if (!parsed || (parsed.type !== "user" && parsed.type !== "assistant" && parsed.type !== "system")) return null;
-  const taskRunId =
-    isRecord(parsed.origin) && parsed.origin.kind === "task-notification" ? stringOrNull(parsed.origin.runId) : null;
+  const taskNotification =
+    isRecord(parsed.origin) && parsed.origin.kind === "task-notification"
+      ? { runId: stringOrNull(parsed.origin.runId) }
+      : null;
   const source = forkedSource(parsed);
   return {
     type: parsed.type,
@@ -1055,7 +1051,7 @@ async function readMessage(
     parent_tool_use_id: stringOrNull(parsed.parentToolUseId ?? parsed.parent_tool_use_id),
     parent_agent_id: stringOrNull(parsed.parentAgentId ?? parsed.parent_agent_id),
     ...(parsed.timestamp ? { timestamp: String(parsed.timestamp) } : {}),
-    ...(taskRunId ? { task_run_id: taskRunId } : {}),
+    ...(taskNotification ? { taskNotification } : {}),
     ...(typeof parsed.error === "string" ? { error: parsed.error } : {}),
     ...(parsed.isApiErrorMessage === true ? { is_api_error_message: true } : {}),
   };
@@ -1104,7 +1100,7 @@ function historyFragments(messages: readonly ClaudeSessionMessage[], includeItem
         continue;
       }
       current = start(message, messageIndex);
-      if (includeItems && kind === "request")
+      if (includeItems && kind === "request" && !message.taskNotification)
         current.items.push({
           id: message.uuid,
           type: "userMessage",
@@ -1292,20 +1288,21 @@ function messageHasToolResult(message: unknown): boolean {
   return message.content.some((block) => isRecord(block) && block.type === "tool_result");
 }
 
-function messageToolResults(message: unknown): Array<{ id: string; text: string }> {
+function messageToolResults(message: unknown): Array<{ id: string; text: string; isError: boolean }> {
   if (!isRecord(message) || !Array.isArray(message.content)) return [];
   return message.content.filter(isRecord).flatMap((block) => {
     const id = getString(block, "tool_use_id");
     if (block.type !== "tool_result" || !id) return [];
+    const isError = block.is_error === true;
     const content = block.content;
-    if (typeof content === "string") return [{ id, text: content }];
-    if (!Array.isArray(content)) return [{ id, text: "" }];
+    if (typeof content === "string") return [{ id, text: content, isError }];
+    if (!Array.isArray(content)) return [{ id, text: "", isError }];
     const text = content
       .filter(isRecord)
       .filter((part) => part.type === "text" && typeof part.text === "string")
       .map((part) => String(part.text))
       .join("\n");
-    return [{ id, text }];
+    return [{ id, text, isError }];
   });
 }
 

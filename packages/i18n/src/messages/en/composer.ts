@@ -164,6 +164,7 @@ export const messages = defineMessages("composer", {
     "Open Settings → System → Sound, and select your microphone under Input.",
   "composer.voice.silentMicrophoneHelp.linux":
     "Open the sound settings of your computer, and select your microphone as the input device.",
+  "composer.voice.dictationFailed": "Could not start dictation.",
   "composer.voice.readFailed": "Could not read the reply aloud.",
   "composer.voice.languageUnsupported": "Could not read the reply aloud. This language is not available yet.",
   "composer.error.saveEditTryAgain": "Could not save this edit on this computer. Try again.",

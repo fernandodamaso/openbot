@@ -293,6 +293,8 @@ export const messages = {
   "mobile.chat.liveVoice.gptFailed":
     "GPT Live Voice konnte nicht starten. Hebe die Stummschaltung auf, um es erneut zu versuchen.",
   "mobile.chat.liveVoice.gptEnded": "GPT Live Voice wurde beendet. Hebe die Stummschaltung auf, um es neu zu starten.",
+  "mobile.chat.liveVoice.wordsKept":
+    "Der Agent hat deine letzten Worte nicht erhalten. Sie stehen im Nachrichtenfeld seines Chats.",
   "mobile.chat.liveVoice.gptFailedTitle": "GPT Live Voice konnte nicht starten",
   "mobile.chat.liveVoice.gptEndedTitle": "GPT Live Voice wurde beendet",
   "mobile.chat.liveVoice.gptMicrophoneOff":

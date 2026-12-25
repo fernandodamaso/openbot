@@ -105,7 +105,8 @@ function accountFailure(text: string): ProviderAccountFailed {
   return new ProviderAccountFailed({ cause: new Error(text) });
 }
 
-export function ownApiKeyNotice(account: AccountReadResult["account"] | undefined): string | null {
+export function ownAccountNotice(account: AccountReadResult["account"] | undefined): string | null {
+  if (account?.apiHost) return sourceText("status.provider.claudeCustomApiHost", { host: account.apiHost });
   return account?.type === CLAUDE_CLI_API_KEY_ACCOUNT_TYPE ? sourceText("status.provider.claudeOwnApiKey") : null;
 }
 
@@ -992,7 +993,7 @@ export class ProviderAccounts {
       state: "connected",
       email: signedIn.email ?? null,
       organization: signedIn.organization ?? null,
-      message: ownApiKeyNotice(signedIn),
+      message: ownAccountNotice(signedIn),
       refusedLogin: null,
       usesApiKey,
       checkedAt,

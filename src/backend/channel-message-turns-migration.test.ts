@@ -10,18 +10,14 @@ import {
   openHarnessDatabase,
   query,
   readTableRows,
-  releasedDatabaseCases,
+  schemaVersionsThatChange,
   seedEveryTable,
 } from "./migration-harness";
 import { LATEST_SCHEMA_VERSION, migrateOpenBotDatabase, NewerDatabaseError } from "./openbot-database-schema";
 
 const VERSION = 83;
 const INDEX = "channel_messages_turn";
-const SOURCES = new Set([VERSION - 1]);
-for (const released of releasedDatabaseCases()) {
-  const version = released.migrations.at(-1);
-  if (version && version >= 18 && version < VERSION) SOURCES.add(version);
-}
+const SOURCES = schemaVersionsThatChange({ tables: ["projection_channel_messages"], from: 18, through: 82 });
 
 const databases: DatabaseSync[] = [];
 afterEach(() => {
@@ -86,7 +82,7 @@ function expectHealthy(db: DatabaseSync): void {
 }
 
 describe("channel message turns migration", () => {
-  it.each([...SOURCES])("keeps all data from schema %i and gives the same turn answers", (version) => {
+  it.each(SOURCES)("keeps all data from schema %i and gives the same turn answers", (version) => {
     const db = open(version);
     const before = readTableRows(db);
     const answers = turnMessages(db, ["turn-a", "turn-b", "turn-a"]);

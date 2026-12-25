@@ -50,10 +50,9 @@ async function sendWithDraft(entry: QueuedSend): Promise<EmailSendResult> {
 function deliver(entry: QueuedSend): void {
   if (!queued.delete(entry)) return;
   clearTimeout(entry.timer);
-  const undelivered = (description: string) => {
-    const { t } = currentText();
+  const undelivered = (description?: string, label = currentText().t("mobile.emailCompose.failed")) => {
     clearSendStatus(entry.id);
-    entry.toast.show({ variant: "danger", label: t("mobile.emailCompose.failed"), description });
+    entry.toast.show({ variant: "danger", label, ...(description === undefined ? {} : { description }) });
     entry.restore(entry.draft.catch(() => null));
   };
   void sendWithDraft(entry)
@@ -62,7 +61,8 @@ function deliver(entry: QueuedSend): void {
       if (result.ok) {
         showSent(entry.id);
         entry.onSent();
-      } else undelivered(t(EMAIL_ERROR_KEYS[result.error]));
+      } else if (result.error === "maybe-sent") undelivered(undefined, t(EMAIL_ERROR_KEYS[result.error]));
+      else undelivered(t(EMAIL_ERROR_KEYS[result.error]));
     })
     .catch((error: unknown) => {
       const { t, errorMessage } = currentText();

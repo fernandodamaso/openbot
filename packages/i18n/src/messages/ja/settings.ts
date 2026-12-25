@@ -90,7 +90,7 @@ export const messages = {
   "settings.chatBackdrop.removeFailed": "背景を削除できませんでした。",
   "settings.chatColor.title": "チャットの色",
   "settings.chatColor.description":
-    "自分のメッセージの吹き出しに色を付けます。サーバーの他のメンバーにも表示されます。",
+    "自分のメッセージの吹き出しに色を付けます。サーバーの他のメンバーにも表示されます。「なし」にすると、吹き出しがエージェントの色になることがあります。",
   "settings.chatColor.yours": "自分のチャットの色",
   "settings.chatColor.agentLabel": "{name}のチャットの色",
   "settings.chatColor.none": "なし",
@@ -110,7 +110,7 @@ export const messages = {
   "settings.chatColor.blue": "青",
   "settings.bubbleStyle.title": "自分の吹き出し",
   "settings.bubbleStyle.description":
-    "エージェントとのチャットでは、自分の吹き出しがエージェントの色になります。表示されるのは自分だけです。",
+    "エージェントとのチャットでは、「塗りつぶし」と「淡色」は自分のチャットの色を使います。「なし」の場合はエージェントの色を使います。このスタイルが表示されるのは自分だけです。",
   "settings.bubbleStyle.solid": "塗りつぶし",
   "settings.bubbleStyle.tint": "淡色",
   "settings.bubbleStyle.classic": "クラシック",
@@ -679,7 +679,7 @@ export const messages = {
   },
   "settings.profile.deletion.sharedServers": {
     other:
-      "ほかの人が使っているサーバーを {count} 台所有しています。ほかの人を削除するか、サーバーを新しいオーナーに譲渡してください。",
+      "ほかの人が使っているサーバーを {count} 台所有しています。各サーバーの「サーバーの設定」>「メンバー」で、ほかの人を削除してください。そこに「所有権を移す」が表示されている場合は、代わりにそのサーバーを新しいオーナーに譲渡できます。",
   },
   "settings.profile.deletion.openBilling": "お支払いを開く",
   "settings.profile.deletion.action": "アカウントを削除",
@@ -1043,6 +1043,7 @@ export const messages = {
   "settings.voice.model.results": "結果",
   "settings.voice.model.noMatches": "検索に一致するモデルがありません。",
   "settings.voice.model.noSuggested": "あなたのすべての言語に強いモデルはここにありません。",
+  "settings.voice.model.noneKnowsWell": "これらの言語に強いモデルは、まだここにはありません：{languages}",
   "settings.voice.model.gradeHelp":
     "評価は、モデルがあなたの各言語をどれだけよく扱えるかを OpenBot が見積もったもので、A（最良）から C までです。3 つ以上の言語では、行に最も低い評価を表示します。ダッシュは、モデルがその言語に対応していないことを示します。",
   "settings.voice.model.parakeetUltra.description":

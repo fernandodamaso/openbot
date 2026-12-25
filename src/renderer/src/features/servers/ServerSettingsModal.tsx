@@ -34,6 +34,7 @@ import {
   Button,
   CalendarClock,
   Download,
+  ErrorReference,
   FlaskConical,
   Globe2,
   HardDrive,
@@ -160,6 +161,7 @@ export interface ServerSettingsModalProps {
   invites: TeamInviteSummary[];
   loading?: boolean;
   loadError?: string | null;
+  loadErrorReference?: string | null;
   restoreFocusTarget?: HTMLElement | null;
   onRetry: () => Promise<void>;
   onSaveIdentity: (input: { serverName: string; logo?: AvatarImageInput | null }) => Promise<void>;
@@ -526,9 +528,8 @@ export function ServerSettingsModal(props: ServerSettingsModalProps) {
       return true;
     } catch (error) {
       actionToast.error(t("server.settings.actionFailedTitle"), {
-        ...{
-          description: errorMessage(error, t("server.settings.actionFailed")),
-        },
+        error,
+        description: errorMessage(error, t("server.settings.actionFailed")),
         report: { operation: "settings", source: "action", cause_code: classifyFailure(error) },
       });
       return false;
@@ -693,14 +694,17 @@ export function ServerSettingsModal(props: ServerSettingsModalProps) {
       element?.style.setProperty("--settings-modal-floating-space", `${height}px`);
     },
   );
-  function measureToast(element: HTMLElement): void {
-    const observer = new ResizeObserver(() => setToastHeight(element.offsetHeight));
-    observer.observe(element);
-    setToastHeight(element.offsetHeight);
+  function measureToast() {
+    let observer: ResizeObserver | undefined;
     onCleanup(() => {
-      observer.disconnect();
+      observer?.disconnect();
       setToastHeight(0);
     });
+    return (element: HTMLElement) => {
+      observer = new ResizeObserver(() => setToastHeight(element.offsetHeight));
+      observer.observe(element);
+      setToastHeight(element.offsetHeight);
+    };
   }
   const saveBarDocked = () => section() === "general" && general.identityDirty();
 
@@ -835,7 +839,7 @@ export function ServerSettingsModal(props: ServerSettingsModalProps) {
         floatingContent={
           <Show when={props.loadError && (section() === "general" || section() === "members")}>
             <Alert
-              ref={measureToast}
+              ref={measureToast()}
               class="server-settings-error-toast"
               data-with-save-bar={saveBarDocked() ? "" : undefined}
               tone="danger"
@@ -847,6 +851,7 @@ export function ServerSettingsModal(props: ServerSettingsModalProps) {
               <AlertContent>
                 <AlertTitle>{t("server.settings.unavailableTitle")}</AlertTitle>
                 <AlertDescription>{props.loadError}</AlertDescription>
+                <ErrorReference reference={props.loadErrorReference} />
               </AlertContent>
               <AlertActions>
                 <Button

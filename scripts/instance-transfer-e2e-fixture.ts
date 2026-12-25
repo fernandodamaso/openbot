@@ -40,8 +40,7 @@ function offlineSkills(): TransferSkills {
     };
   }
   const catalog = {
-    create: libraryError("create"),
-    revise: libraryError("revise"),
+    importSkill: libraryError("importSkill"),
     withdraw: libraryError("withdraw"),
     list: libraryError("list"),
   };

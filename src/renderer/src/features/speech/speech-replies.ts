@@ -18,7 +18,7 @@ import type { VoiceCallEnding } from "@openbot/contracts/voice-call-ending";
 import { toast } from "@openbot/ui";
 import { currentText } from "@openbot/ui/text";
 import { desktopAnalytics } from "../../analytics";
-import { followSpeechModel, localSpeechReady, speechModelFindsLanguage } from "./speech-model";
+import { followSpeechModel, localSpeechReady, speechModelFindsLanguage, speechModelMessage } from "./speech-model";
 import {
   loadRecording,
   pauseSpeech,
@@ -41,6 +41,7 @@ import {
 } from "./speech-playback";
 import { speechPort } from "./speech-port";
 import { loadSpeechSpeed } from "./speech-speed";
+import { showReplyKeyNotice, voiceKeyMissing } from "./voice-key-notice";
 import { voiceServer, voiceServerLoaded } from "./voice-server";
 
 const DICTATION_LIFETIME_MS = 10 * 60_000;
@@ -809,6 +810,11 @@ async function speak(
 }
 
 export function reportSpeechVoiceMissing(openVoiceSettings: (() => void) | undefined): void {
+  const reason = speechModelMessage();
+  if (voiceKeyMissing(reason)) {
+    showReplyKeyNotice(reason);
+    return;
+  }
   const { t } = currentText();
   toast.info(t("chat.actions.readAloudVoiceMissing"), {
     id: "speech-voice-missing",
@@ -824,6 +830,10 @@ function reportUnreadableLanguage(): void {
 }
 
 function reportReadFailure(error: unknown): void {
+  if (voiceKeyMissing(error)) {
+    showReplyKeyNotice(error);
+    return;
+  }
   const { t, errorMessage } = currentText();
   toast.error(errorMessage(error, t("composer.voice.readFailed")), {
     report: { operation: "voice", source: "system", cause_code: "unknown" },

@@ -17,6 +17,7 @@ export interface ConversationPort {
     | "onScopedEvent"
     | "deleteConversationMessage"
     | "deleteTable"
+    | "discardDraftAttachment"
     | "listMemories"
     | "listPinnedMessages"
     | "listRoutines"

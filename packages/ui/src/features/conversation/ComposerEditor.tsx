@@ -41,6 +41,7 @@ import {
   automaticMentionSpaceAtCaretBoundary,
   type ComposerPasteResult,
   type ComposerSelection,
+  editorLineRange,
   editorText,
   editorTextOffset,
   indentListItems,
@@ -92,6 +93,7 @@ import {
   truncateComposerValue,
 } from "./composer-tokens";
 import { matchParts, trackEnteringPickerRows, trackPickerScrollFades } from "./mention-picker-motion";
+import { bindParagraphSelection } from "./paragraph-selection";
 import { type SendShortcut, submitsOnEnter } from "./send-shortcut";
 
 type PendingPaste = Promise<ComposerPasteResult | undefined> | undefined;
@@ -753,9 +755,24 @@ export function ComposerEditor(props: ComposerEditorProps) {
     if (!lineBreak && (event.inputType !== "insertText" || !event.data)) return;
     event.preventDefault();
     if (lineBreak) insertLineBreak(editor);
-    else if (event.data) insertPlainText(editor, event.data);
+    else if (event.data) {
+      const caret = caretAfterReplacement(editor, event.data);
+      insertPlainText(editor, event.data);
+      if (caret !== null) restoreEditorSelection(editor, { anchor: caret, focus: caret });
+    }
     emitValue();
+    savedCaret = readEditorSelection(editor)?.focus ?? savedCaret;
     updateMention();
+  }
+
+  function caretAfterReplacement(editor: HTMLDivElement, text: string): number | null {
+    if (savedCaret === null) return null;
+    const selection = readEditorSelection(editor);
+    if (!selection) return null;
+    const start = Math.min(selection.anchor, selection.focus);
+    const end = Math.max(selection.anchor, selection.focus);
+    if (start === end || savedCaret <= end) return null;
+    return savedCaret + text.length - (end - start);
   }
 
   function mentionAtSelection(): MentionContext | null {
@@ -1227,7 +1244,12 @@ export function ComposerEditor(props: ComposerEditorProps) {
       {/* biome-ignore lint/a11y/useSemanticElements: contenteditable is required for inline agent chips. */}
       {/* biome-ignore lint/a11y/useFocusableInteractive: Solid 2 uses the lowercase tabindex DOM attribute. */}
       <div
-        ref={(element) => (editor = element)}
+        ref={(element) => {
+          editor = element;
+          bindParagraphSelection(element, (_target, caret) =>
+            props.disabled || isComposing ? null : editorLineRange(element, caret),
+          );
+        }}
         class="composer-editor-surface"
         data-open-tag={props.onOpenTag ? "" : undefined}
         data-open-quote={props.onOpenQuote ? "" : undefined}

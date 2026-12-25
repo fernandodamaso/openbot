@@ -141,6 +141,8 @@ export const messages = {
   },
   "routine.history.ranLate": "Запущено с опозданием в {time}",
   "routine.history.nothingNew": "Ничего нового",
+  "routine.history.linkedFailed": "Сбой агента {name}: {reason}",
+  "routine.history.linkedUnfinished": "Агент {name} не завершил работу.",
   "routine.history.range": "{from} – {until}",
   "routine.history.activityFailed": "Запросы вебхука загрузить не удалось.",
   "routine.card.running": {

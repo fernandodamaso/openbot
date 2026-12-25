@@ -39,6 +39,7 @@ import {
 import { createTalkControl } from "../voice-talk-mode";
 import type { VoiceSend } from "./composer-actions";
 import { LEVEL_INTERVAL_MS, quietLevels } from "./live-voice-levels";
+import { usesUnsavedDefaultModel } from "./voice-store";
 
 const SPEECH_LOUDNESS = 0.3;
 const SPEECH_START_MS = 240;
@@ -104,6 +105,7 @@ export interface VoiceConversationDeps {
   end: () => void;
   keepWords: (words: string) => void;
   showFailure: (message: string) => void;
+  offerLanguageChoice: ((target: ConversationTarget) => void) | undefined;
 }
 
 interface Recording {
@@ -162,6 +164,7 @@ export function createVoiceConversation(deps: VoiceConversationDeps) {
   let leaving = false;
   const serverKind = deps.serverId === LOCAL_SERVER_ID ? "local" : "remote";
   let ownServer = false;
+  let usesDefaultParakeet = false;
   const downloadListeners: Array<() => void> = [];
   const downloads: Array<{ modelId: string; bytes: number; share: number }> = [];
   const transcription = () => {
@@ -394,6 +397,7 @@ export function createVoiceConversation(deps: VoiceConversationDeps) {
         void speech.prepareAgent(deps.agentId, deps.serverId).catch(() => undefined);
       const selected = VOICE_MODELS.find((candidate) => candidate.id === settings.modelId);
       ownServer = server?.routes.dictation === true;
+      usesDefaultParakeet = usesUnsavedDefaultModel(settings, server);
       cloud = !ownServer && selected?.kind === "cloud";
       preparation = "ready";
       analytics.track("voice_conversation_action", {
@@ -829,6 +833,7 @@ export function createVoiceConversation(deps: VoiceConversationDeps) {
     });
     if (delivered) {
       sentTurns += 1;
+      if (!transcriptionFailed) offerLanguageChoice();
       if (step === "waiting") await listenWhileWaiting(own);
       return;
     }
@@ -891,6 +896,17 @@ export function createVoiceConversation(deps: VoiceConversationDeps) {
     ]);
     clearTimeout(limit);
     if (!disposed) deps.end();
+  }
+
+  function offerLanguageChoice(): void {
+    if (!usesDefaultParakeet) return;
+    usesDefaultParakeet = false;
+    void deps.voice
+      .getSettings()
+      .then((settings) => {
+        if (!disposed && !settings.saved) deps.offerLanguageChoice?.(target);
+      })
+      .catch(() => undefined);
   }
 
   async function heardRecording(recording: Blob): Promise<string | undefined> {

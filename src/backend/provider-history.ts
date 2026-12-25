@@ -20,6 +20,7 @@ export interface ProviderHistoryRequest {
   items: "none" | "full";
   providerOnly?: boolean;
   resumeKey?: string;
+  background?: boolean;
 }
 
 export type ProviderHistoryConsumer = (

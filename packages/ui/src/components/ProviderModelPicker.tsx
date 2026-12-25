@@ -17,6 +17,7 @@ import type {
   ProviderRuntimeStatus,
 } from "@openbot/contracts/ipc";
 import {
+  accountModelSpeed,
   agentProviderCliName,
   agentProviderName,
   customAgentIdOfModel,
@@ -288,7 +289,18 @@ export function ProviderModelPicker(props: ProviderModelPickerProps) {
   const customIds = createMemo(() => customProviderIds(props.customProviders ?? []));
   const modelOption = (provider: string, id: string) =>
     findModelOption(props.modelOptions, props.agentStatus?.providers, provider, id);
-  const selectedModel = createMemo(() => modelOption(props.provider, props.value));
+  const selectedModel = createMemo(() => {
+    const option = modelOption(props.provider, props.value);
+    const accounts = props.agentStatus?.providers?.find((row) => row.id === props.provider)?.accounts;
+    const speed = accountModelSpeed(accounts, props.providerAccountId, props.value);
+    if (!option || !speed) return option;
+    const { fastServiceTier: _fast, ultrafastServiceTier: _ultrafast, ...rest } = option;
+    return {
+      ...rest,
+      ...(speed.fastServiceTier ? { fastServiceTier: speed.fastServiceTier } : {}),
+      ...(speed.ultrafastServiceTier ? { ultrafastServiceTier: speed.ultrafastServiceTier } : {}),
+    };
+  });
   const selectedFixed = createMemo(() => fixedModelSettings(selectedModel()));
   const activeProvider = (): RailId =>
     props.provider === "acp" || isCustomEndpointModel(props.provider, props.value, customIds())

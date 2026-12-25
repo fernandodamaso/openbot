@@ -442,6 +442,56 @@ try {
     "failed",
     sourceText("error.provider.modelServiceRefusedReason", { reason: "This model is not available in your region" }),
   );
+  const wrapped = (raw?: string) =>
+    `400: ${JSON.stringify({ message: "Provider returned error", code: 400, metadata: { ...(raw ? { raw } : {}), provider_name: "Decart" } })}`;
+  const grammarLimit = "bad request: guided_decoding.structural_tag grammar is over 65536 bytes";
+  const refusedText = sourceText("error.provider.modelServiceRefused");
+  for (const refusal of [
+    wrapped(grammarLimit),
+    `400 Provider returned error\n${grammarLimit}`,
+    wrapped(),
+    "400 Provider returned error",
+    "400 status code (no body)",
+    "400",
+  ])
+    await guardedCase(
+      `an unexplained refusal: ${refusal}`,
+      `REFUSAL-400 ${Buffer.from(refusal).toString("base64url")}`,
+      "failed",
+      refusedText,
+    );
+  for (const reason of [
+    "Your organization must be verified to use this model. Click on Verify Organization.",
+    "You're out of extra usage. Add more at claude.ai/settings/usage and keep going.",
+    "Invalid schema for function 'mcp__crm__create': schema must be an object",
+    "guided_decoding.structural_tag has an invalid schema for mcp__crm__create",
+    "Incorrect API key provided.",
+    "User location is not supported for the API use.",
+    "Content Exists Risk",
+    "image exceeds 5 MB maximum",
+    "content-blocked",
+  ])
+    for (const refusal of [
+      `400: ${reason}`,
+      wrapped(reason),
+      `${wrapped(JSON.stringify({ error: reason }))}\n${reason}`,
+    ])
+      await guardedCase(
+        `an explained refusal: ${refusal}`,
+        `REFUSAL-400 ${Buffer.from(refusal).toString("base64url")}`,
+        "failed",
+        refusal,
+      );
+  for (const refusal of [
+    '400: {"message":"Provider returned error","code":400,"metadata":{"previous_errors":[{"message":"Key expired"}]}}',
+    '400: {"message":"Provider returned error","param":"tools[3]"}',
+  ])
+    await guardedCase(
+      `a refusal with another detail: ${refusal}`,
+      `REFUSAL-400 ${Buffer.from(refusal).toString("base64url")}`,
+      "failed",
+      refusal,
+    );
   const side = await runCauseEffect(agents.startTask({ agentId: guarded.id, text: "First side message." }));
   await waitFor("the side thread to answer", () =>
     agents.readTask(guarded.id, side.id).messages.some((message) => message.text === "Done."),

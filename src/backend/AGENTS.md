@@ -75,6 +75,11 @@ a new install's, and that a second start changes nothing.
   CHECK ties two columns together.
 - Keep the focused migration test of each version: the harness proves that nothing else is lost, not
   every case of one migration.
+- Do not loop a focused test over every version. Migrations run in order, so an older source gives the
+  migration the same tables as a newer one until a version changes those tables. Name the tables that the
+  migration reads or writes in `schemaVersionsThatChange` (`migration-harness.ts`): it returns the first
+  version, each version that changed one of them, and the last version. The harness upgrades every
+  shipped version.
 
 ### Large tables
 

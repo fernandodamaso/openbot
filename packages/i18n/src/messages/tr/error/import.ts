@@ -133,4 +133,10 @@ export const messages = {
     "Dosyanın bazı bölümleri içe aktarılamadı. Diğer bölümler bu sunucuda, bu yüzden dosyayı yeniden içe aktarmayın.",
   "error.import.transferStalled":
     "Sunucu yanıt vermediği için yükleme durdu. Bağlantıyı kontrol edin, sonra tekrar deneyin.",
+  "error.import.transferDiskFull":
+    "Sunucuda aktarım dosyası için yeterli boş disk alanı yok. Sunucuda yer açın, sonra yeniden deneyin.",
+  "error.import.transferQuotaReached":
+    "Sunucu depolama sınırına ulaştı, bu yüzden aktarım dosyasını kaydedemiyor. Sunucuda yer açın, sonra yeniden deneyin.",
+  "error.import.transferStillPreparing":
+    "Sunucu dosyayı hâlâ hazırlıyor. Birkaç dakika bekleyin, sonra aynı seçimlerle yeniden deneyin.",
 } as const satisfies PartialTranslation<typeof source>;

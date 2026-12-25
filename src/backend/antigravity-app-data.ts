@@ -93,7 +93,7 @@ async function removeAbandonedCopies(home: string): Promise<void> {
   }
 }
 
-function processRuns(pid: number): boolean {
+export function processRuns(pid: number): boolean {
   try {
     process.kill(pid, 0);
     return true;

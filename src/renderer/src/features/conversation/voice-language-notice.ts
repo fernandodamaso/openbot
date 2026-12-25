@@ -10,14 +10,27 @@ function computerSpeaksOtherLanguage(): boolean {
   );
 }
 
-export function claimVoiceLanguageNotice(): boolean {
-  const key = computerSpeaksOtherLanguage() ? OTHER_LANGUAGE_STORAGE_KEY : STORAGE_KEY;
+function noticeKey() {
+  return computerSpeaksOtherLanguage() ? OTHER_LANGUAGE_STORAGE_KEY : STORAGE_KEY;
+}
+
+export function voiceLanguageNoticeShown(): boolean {
   try {
-    if (window.localStorage.getItem(key) !== null) return false;
-    window.localStorage.setItem(STORAGE_KEY, "shown");
-    window.localStorage.setItem(key, "shown");
-    return true;
+    return window.localStorage.getItem(noticeKey()) !== null;
   } catch {
-    return false;
+    return true;
   }
+}
+
+export function markVoiceLanguageNoticeShown(): void {
+  try {
+    window.localStorage.setItem(STORAGE_KEY, "shown");
+    window.localStorage.setItem(noticeKey(), "shown");
+  } catch {}
+}
+
+export function forgetVoiceLanguageNotice(): void {
+  try {
+    window.localStorage.removeItem(noticeKey());
+  } catch {}
 }

@@ -11,6 +11,10 @@
   position: absolute;
 }
 
+.picture-menu-trigger {
+  display: contents;
+}
+
 .image-gallery-tile {
   display: grid;
   width: 100%;

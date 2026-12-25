@@ -134,6 +134,7 @@ import { conversationMacAppsUnavailable } from "./marketplace-app-state";
 import { useMessageBackdropAction, watchAgentBackdrops } from "./message-backdrop";
 import { createMessageImageFiles, decodedPath } from "./message-image-files";
 import { nearWalletApi, useNearPaymentApproval } from "./near-payment-approval";
+import { ownChatColor } from "./own-chat-color";
 import { RoutineChatCard } from "./RoutineChatCard";
 import { createChatWebhookRoutines, RoutineWebhookChatCard } from "./RoutineWebhookChatCard";
 import { createRoutineRunFailures, type RoutineRunFailureSource } from "./routine-run-failures";
@@ -592,10 +593,6 @@ export function ConversationTimeline() {
       chatColor: member?.chatColor,
     };
   };
-  const ownChatColor = () =>
-    props.currentUserChatColor === undefined
-      ? props.presence.members.find((member) => props.isOwnSender(member.id))?.chatColor
-      : (props.currentUserChatColor ?? undefined);
   const teammateTurns = createMemo(() => teammateTurnIds(props.messages));
   const loadedMessageIds = createMemo(() => new Set(props.messages.map((message) => message.id)));
   const shownTeammateAnswer = (message: AgentMessage | undefined) => {
@@ -1192,7 +1189,7 @@ export function ConversationTimeline() {
                       name: t("chat.message.you"),
                       style: channel ? "classic" : bubbleStyle(),
                       agent: props.agent,
-                      chatColor: ownChatColor(),
+                      chatColor: ownChatColor(props),
                     });
                   if (channel && current) return channel.author(current);
                   return {

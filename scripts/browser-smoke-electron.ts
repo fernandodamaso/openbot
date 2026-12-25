@@ -876,7 +876,8 @@ async function main(): Promise<void> {
       recordingMaxAggregateBytes: 100 * 1024 * 1024,
       downloadStallMs: STALLED_DOWNLOAD_MS,
     });
-    if (!scenario || scenario === "background") await runBackgroundScenario(browser, origin);
+    if (scenario === "background") await runBackgroundScenario(browser, origin);
+    if (!scenario) await runUnlessTask("background", () => runBackgroundScenario(browser, origin));
     await runCauseEffect(browser.setVisible({ visible: true, bounds: { x: 0, y: 0, width: 800, height: 600 } }));
     if (scenario) {
       try {
@@ -976,7 +977,7 @@ async function main(): Promise<void> {
     await runUnlessTask("stuck-click-live-view", () => runStuckClickWithLiveViewScenario(browser, origin));
     await runUnlessTask("no-scripts", () => runNoScriptsScenario(browser, origin));
     await runUnlessTask("late-draw", () => runLateDrawScenario(browser, origin));
-    await runScreenshotFormatScenario(browser, origin, temporaryRoot);
+    await runUnlessTask("screenshot-format", () => runScreenshotFormatScenario(browser, origin, temporaryRoot));
     await runUnlessTask("site-data", () => runSiteDataScenario(browser, origin));
     const documentChangedTabs: string[] = [];
     const retainedDocumentChanges: Array<{ tabId: string; documentIds: ReadonlySet<string> }> = [];
@@ -1038,12 +1039,12 @@ async function main(): Promise<void> {
     process.stdout.write("BrowserHost: snapshot and actions passed.\n");
 
     await runUnlessTask("controls", () => runDoubleClickScenario(browser, origin));
-    await runRedirectNavigationScenario(browser, origin);
+    await runUnlessTask("redirect-navigation", () => runRedirectNavigationScenario(browser, origin));
     await runUnlessTask("select-postback", () => runSelectPostbackScenario(browser, origin));
-    await runFileInputPagesScenario(browser, origin, temporaryRoot);
+    await runUnlessTask("file-input-pages", () => runFileInputPagesScenario(browser, origin, temporaryRoot));
     await runUnlessTask("hidden-code-field", () => runHiddenCodeFieldScenario(browser, origin));
-    await runPickerFieldScenario(browser, origin);
-    await runStalledOpenScenario(browser, origin);
+    await runUnlessTask("picker-fields", () => runPickerFieldScenario(browser, origin));
+    await runUnlessTask("stalled-open", () => runStalledOpenScenario(browser, origin));
     const v2Tab = await runCauseEffect(browser.open(`${origin}/v2`, "smoke-thread", "smoke-bot"));
     const v2Contents = webContents
       .getAllWebContents()
@@ -1458,7 +1459,7 @@ async function main(): Promise<void> {
     await runCauseEffect(browser.snapshot(v2Tab.id));
     const noDomRefs = await v2Contents.executeJavaScript("document.querySelector('[data-openbot-ref]') === null", true);
     if (noDomRefs !== true) throw new Error("V2 snapshot mutated the page DOM.");
-    await runControlActions(browser, v2Tab.id, v2Contents);
+    await runUnlessTask("controls", () => runControlActions(browser, v2Tab.id, v2Contents));
     await runUnlessTask("controls", () => runKeyboardScenario(browser, origin, temporaryRoot));
     await runUnlessTask("controls", () => runCanvasGridScenario(browser, origin));
     const blockedTab = await runCauseEffect(browser.open(`${origin}/blocking-frame`, "smoke-thread", "smoke-bot"));
@@ -1769,7 +1770,7 @@ async function main(): Promise<void> {
     if (offViewportClick.success || !toolError(offViewportClick).includes("outside the current viewport")) {
       throw new Error("V2 click accepted an off-viewport point target.");
     }
-    await runDragAction(browser, v2Tab.id, v2Contents);
+    await runUnlessTask("controls", () => runDragAction(browser, v2Tab.id, v2Contents));
     const spaClick = await callBrowserTool(browser, "click", {
       tabId: v2Tab.id,
       target: { kind: "role", role: "button", name: "SPA", exact: true },
@@ -1845,8 +1846,8 @@ async function main(): Promise<void> {
         `V2 DOM-quiet wait did not recheck its matched text condition: ${toolError(invalidatedQuietWait)}`,
       );
     }
-    await runEvaluationScenario(browser, v2Tab.id, v2Contents);
-    await runLiveViewScenario(browser, v2Tab.id, v2Contents);
+    await runUnlessTask("evaluation", () => runEvaluationScenario(browser, v2Tab.id, v2Contents));
+    await runUnlessTask("live-view", () => runLiveViewScenario(browser, v2Tab.id, v2Contents));
     const timedOut = await callBrowserTool(browser, "wait_for", {
       tabId: v2Tab.id,
       text: "never appears",
@@ -2359,10 +2360,10 @@ async function main(): Promise<void> {
     await boundedContents.executeJavaScript("window.releaseHeldEvaluation(true); true");
     if (!(await heldEvaluation).success) throw new Error("The held evaluation failed.");
     await runCauseEffect(browser.close(boundedTab.id));
-    await runFocusScenario(browser, origin, window);
+    await runUnlessTask("focus", () => runFocusScenario(browser, origin, window));
     process.stdout.write("BrowserHost: V2 semantics, adaptive image, iframe, upload, waits, and emulation passed.\n");
 
-    await runIdentityScenario(browser, origin);
+    await runUnlessTask("identity", () => runIdentityScenario(browser, origin));
     if (googleLive) await runGoogleLiveProbe(browser);
     if (xLive) await runXLiveProbe(browser);
     if (whatsappLive) await runWhatsAppLiveProbe(browser);
@@ -2496,11 +2497,11 @@ async function main(): Promise<void> {
       throw new Error("The agent did not get a note that the stalled downloads stopped.");
     }
     process.stdout.write("BrowserHost: stalled download release passed.\n");
-    await runToolBoundaryScenario(browser, origin);
+    await runUnlessTask("tool-boundary", () => runToolBoundaryScenario(browser, origin));
     await runUnlessTask("popups", () => runPopupScenario(browser, origin));
-    await runAgentTabBackgroundScenario(browser, origin);
+    await runUnlessTask("agent-tab-background", () => runAgentTabBackgroundScenario(browser, origin));
     if (!process.argv.includes("--skip-secret-handoff")) await runSecretHandoffScenario(browser, origin);
-    await runStyledRadioScenario(browser, origin);
+    await runUnlessTask("styled-radio", () => runStyledRadioScenario(browser, origin));
     if (!controlPhases.includes("open:acting") || !controlPhases.includes("open:waiting")) {
       throw new Error(`Browser control lifecycle was not reported: ${controlPhases.join(", ")}`);
     }

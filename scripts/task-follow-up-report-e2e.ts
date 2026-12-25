@@ -7,6 +7,7 @@ import type { AgentEvent, AgentTurnOrigin } from "@openbot/contracts/ipc";
 import { type DynamicRecord, isDynamicRecord } from "@openbot/contracts/runtime-values";
 import { Effect } from "effect";
 import { ConversationRuntime } from "../src/backend/agent/conversation-runtime";
+import { HistoryTools } from "../src/backend/agent/history-tools";
 import type { OpenBotToolResponse } from "../src/backend/agent/routine-tools";
 import { AgentStore } from "../src/backend/agent-store";
 import { AgentTasks, type ShownTaskReport } from "../src/backend/agent-tasks/agent-tasks";
@@ -67,6 +68,7 @@ const answers = new Map<string, string>();
 const shown: ShownTaskReport[] = [];
 const reportWork: Promise<void>[] = [];
 const selfStartedTurns = new Set<string>();
+let taskHold: string | null = null;
 const tasks = new AgentTasks({
   store: threads,
   mailbox,
@@ -76,7 +78,7 @@ const tasks = new AgentTasks({
     emit: (_event: AgentEvent) => {},
     agent: (agentId) => store.list().find((agent) => agent.id === agentId),
     defaultTaskLimit: () => 4,
-    hold: () => null,
+    hold: () => taskHold,
     queued: () => {},
     messagedTask: () => {},
     reportShown: (shownReport) =>
@@ -319,7 +321,7 @@ try {
       const open = tasks.snapshot(agent.id).tasks.find((entry) => entry.id === taskId);
       return {
         mark: open?.continuedAnswerId ?? null,
-        works: tasks.works(task),
+        works: tasks.threadWork(task.threadId)?.state === "running",
         reportSaysContinues: tasks.taskReport(taskId, "")?.continues,
       };
     };
@@ -382,6 +384,99 @@ try {
     assert.equal(state().mark, null, "The mark does not come back after a turn that took a message.");
     await stopTurn("self-7", "interrupted");
     return { during, prompted };
+  });
+
+  await step("The history tools show that a task runs or waits for a follow-up", async () => {
+    const history = new HistoryTools({
+      store,
+      redact: (text) => text,
+      capturedSteps: () => Effect.succeed(null),
+      pageText: () => Effect.succeed(null),
+      recentThreads: (agentId, after, limit, last) => tasks.recent(agentId, after, limit, last),
+      threadWork: (threadId) => tasks.threadWork(threadId),
+    });
+    const value = await callTaskTool(agent.id, mainThread, "start_task", { title: "History", brief: "Do part one." });
+    const taskId = String(value.taskId);
+    const task = threads.task(taskId);
+    const brief = mailbox.queuedTaskMessages(agent.id, taskId)[0];
+    assert.ok(task && brief);
+    const look = async (readerThread = mainThread) => {
+      const list = toolValue(await runCauseEffect(history.threads(agent.id, readerThread, {})));
+      const pages = await Promise.all(
+        [
+          { tool: "history_read", input: {} },
+          { tool: "history_search", input: { query: "part" } },
+        ].map(async ({ tool, input }) =>
+          toolValue(await runCauseEffect(history.call(agent.id, task.threadId, tool, input, readerThread))),
+        ),
+      );
+      const listed = Array.isArray(list.threads) ? list.threads.filter(isDynamicRecord) : [];
+      const entry = listed.find((thread) => thread.taskId === taskId);
+      assert.ok(entry, "The list has the task.");
+      const stateOf = ({ running, waitingAgentMessages, outcome, previousOutcome }: DynamicRecord) => ({
+        running,
+        waitingAgentMessages,
+        outcome,
+        previousOutcome,
+      });
+      return {
+        list: stateOf(entry),
+        pages: pages.map((page) => ({ ...stateOf(page), noted: typeof page.stateNote === "string" })),
+      };
+    };
+    const state = (known: DynamicRecord) => ({
+      running: undefined,
+      waitingAgentMessages: undefined,
+      outcome: undefined,
+      previousOutcome: undefined,
+      ...known,
+    });
+    const both = (known: DynamicRecord) => ({
+      list: state(known),
+      pages: [
+        { ...state(known), noted: true },
+        { ...state(known), noted: true },
+      ],
+    });
+
+    await runTurn(brief.deliveryId, "history-1");
+    const firstTurn = await look();
+    assert.deepEqual(firstTurn, both({ running: true }));
+    answers.set("history-1", "Part one is done.");
+    await runCauseEffect(mailbox.markTerminal(brief.deliveryId, "completed"));
+    await endTurn(agent.id, task.threadId, "history-1", "completed");
+    const idlePage = { ...state({}), noted: false };
+    const idle = await look();
+    assert.deepEqual(idle, { list: state({ outcome: "completed" }), pages: [idlePage, idlePage] });
+
+    await callTaskTool(agent.id, mainThread, "message_task", { taskId, text: "Do part two." });
+    const waits = await look();
+    assert.deepEqual(waits, both({ waitingAgentMessages: 1, previousOutcome: "completed" }));
+    taskHold = "task-limit";
+    const held = toolValue(
+      await runCauseEffect(history.call(agent.id, task.threadId, "history_read", {}, mainThread)),
+    ).stateNote;
+    taskHold = null;
+    assert.match(String(held), /waits for a free thread/, "The note gives the reason of a wait.");
+    const followUp = mailbox.queuedTaskMessages(agent.id, taskId)[0];
+    assert.ok(followUp);
+    await runTurn(followUp.deliveryId, "history-2");
+    const runs = await look();
+    assert.deepEqual(runs, both({ running: true, previousOutcome: "completed" }));
+    assert.deepEqual((await look(task.threadId)).pages, [idlePage, idlePage], "The task gets no note about itself.");
+    await callTaskTool(agent.id, mainThread, "message_task", { taskId, text: "Do part three." });
+    const runsAndWaits = await look();
+    assert.deepEqual(runsAndWaits, both({ running: true, waitingAgentMessages: 1, previousOutcome: "completed" }));
+
+    const third = mailbox.queuedTaskMessages(agent.id, taskId)[0];
+    assert.ok(third);
+    mailbox.cancelNow(agent.id, third.deliveryId);
+    await runCauseEffect(mailbox.markTerminal(followUp.deliveryId, "interrupted"));
+    await endTurn(agent.id, task.threadId, "history-2", "interrupted");
+    tasks.close(threads.task(taskId) ?? task);
+    const closed = await look();
+    assert.deepEqual(closed, { list: state({ outcome: "interrupted" }), pages: [idlePage, idlePage] });
+    return { firstTurn, idle, waits, held, runs, runsAndWaits, closed };
   });
 
   await step("A shown answer for a member's request keeps the member and can end quietly", async () => {

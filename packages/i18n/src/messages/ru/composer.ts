@@ -169,6 +169,7 @@ export const messages = {
     "Откройте Параметры → Система → Звук и выберите микрофон в разделе «Ввод».",
   "composer.voice.silentMicrophoneHelp.linux":
     "Откройте настройки звука компьютера и выберите микрофон как устройство ввода.",
+  "composer.voice.dictationFailed": "Не удалось начать диктовку.",
   "composer.voice.readFailed": "Не удалось прочитать ответ вслух.",
   "composer.voice.languageUnsupported": "Не удалось прочитать ответ вслух. Этот язык пока недоступен.",
   "composer.error.saveEditTryAgain": "Не удалось сохранить это изменение на этом компьютере. Повторите попытку.",

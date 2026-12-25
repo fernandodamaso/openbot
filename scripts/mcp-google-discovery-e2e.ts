@@ -23,6 +23,7 @@ const cases = [
   "network error",
   "live OpenID",
   "custom client",
+  "unfinished",
 ] as const;
 
 async function check(scenario: (typeof cases)[number]) {
@@ -93,6 +94,15 @@ async function check(scenario: (typeof cases)[number]) {
       assert.equal(query.get("client_id"), "custom");
       assert.notEqual(page.pathname, "/o/oauth2/v2/auth");
       attempt.abandon();
+      await runCauseEffect(oauth.dropUnfinishedSignIn(gmail));
+      assert.equal(records.get(gmail)?.app?.clientId, "custom");
+    } else if (scenario === "unfinished") {
+      assert.ok(records.get(gmail)?.discovery);
+      await runCauseEffect(oauth.dropUnfinishedSignIn(gmail));
+      assert.ok(records.has(gmail), "The drop removed the record of a running sign-in.");
+      attempt.abandon();
+      await runCauseEffect(oauth.dropUnfinishedSignIn(gmail));
+      assert.equal(records.has(gmail), false, "An unfinished Google sign-in kept its record.");
     } else {
       assert.equal(page.pathname, scenario === "live OpenID" ? "/discovered" : "/o/oauth2/v2/auth");
       assert.equal(query.get("redirect_uri"), redirectUrl);

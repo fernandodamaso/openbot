@@ -160,6 +160,7 @@ export const messages = {
     "افتح إعدادات النظام ← الصوت، واختر الميكروفون تحت الإدخال. وتأكد أيضًا من السماح باستخدام الميكروفون في إعدادات النظام ← الخصوصية والأمن ← الميكروفون.",
   "composer.voice.silentMicrophoneHelp.windows": "افتح الإعدادات ← النظام ← الصوت، واختر الميكروفون تحت الإدخال.",
   "composer.voice.silentMicrophoneHelp.linux": "افتح إعدادات الصوت في الكمبيوتر، واختر الميكروفون كجهاز إدخال.",
+  "composer.voice.dictationFailed": "تعذّر بدء الإملاء.",
   "composer.voice.readFailed": "تعذّرت قراءة الرد بصوت عالٍ.",
   "composer.voice.languageUnsupported": "تعذّرت قراءة الرد بصوت عالٍ. هذه اللغة غير متاحة بعد.",
   "composer.error.saveEditTryAgain": "تعذّر حفظ هذا التعديل على هذا الحاسوب. حاول مرة أخرى.",

@@ -12,6 +12,7 @@ import {
   routineReportMessageId,
   TURN_FAILURE_NOTICE_ITEM_TYPE,
 } from "@openbot/contracts/ipc";
+import { shortMessageId } from "../short-message-id";
 import { ORDER_KEY_COLUMNS, ORDER_KEY_DESC } from "./conversation-queries";
 import type { DatabaseCore } from "./database-core";
 import {
@@ -23,6 +24,7 @@ import {
   requiredNumberColumn,
   requiredStringColumn,
 } from "./database-rows";
+import { storedMessageId } from "./stored-message-ids";
 
 const RESET_MEMO_THREADS = 4096;
 const PROGRESS_NOTE_SCAN = 1_000;
@@ -129,7 +131,8 @@ export class AgentHistoryQueries {
       OR (${ORDER_KEY_COLUMNS}) > (SELECT ${ORDER_KEY_COLUMNS} FROM boundary)
     )`;
     const bindings = [threadId, resetMessageId, selection.acrossResets ? 1 : 0];
-    const anchorId = selection.messageId ?? selection.before;
+    const requestedId = selection.messageId ?? selection.before;
+    const anchorId = requestedId && storedMessageId(this.#core.connection, threadId, requestedId);
     const anchor = anchorId
       ? (databaseRow(
           this.#core.statement(`${cte} SELECT message_id FROM allowed WHERE message_id = ?`).get(...bindings, anchorId),
@@ -208,11 +211,12 @@ export class AgentHistoryQueries {
     const last = selection.progressNotes && rows.length === limit ? rows.at(-1) : undefined;
     return {
       resetMessageId,
-      notesCutAt: last ? requiredStringColumn(last, "message_id") : null,
+      notesCutAt: last ? shortMessageId(requiredStringColumn(last, "message_id")) : null,
       messages: rows.flatMap((row) => {
-        const message = decodeConversationMessageJson(requiredStringColumn(row, "message_json"));
+        const [message] = decodeConversationMessageJson(requiredStringColumn(row, "message_json"));
+        if (!message) return [];
         const progressNote = optionalStringColumn(row, "item_type") === "commentary";
-        if (progressNote && !isShownNote(message.id, message.turnId)) return [];
+        if (progressNote && !isShownNote(requiredStringColumn(row, "message_id"), message.turnId)) return [];
         return [
           {
             message,

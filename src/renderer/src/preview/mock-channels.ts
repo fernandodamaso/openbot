@@ -337,7 +337,7 @@ export function createMockChannels(
     },
     clearChannelContext: async (channelId: string): Promise<void> => {
       const channel = requireChannel(channelId);
-      if ((tasks.get(channelId) ?? []).some((task) => ["queued", "running", "waiting"].includes(task.state)))
+      if (continuesWithoutPerson(tasks.get(channelId) ?? []))
         throw new Error(sourceText("error.backend.channelWaitBeforeNewConversation"));
       const list = messages.get(channelId) ?? [];
       const last = list.at(-1);
@@ -372,7 +372,7 @@ export function createMockChannels(
     },
     deleteChannelHistory: async (channelId: string): Promise<void> => {
       const channel = requireChannel(channelId);
-      if ((tasks.get(channelId) ?? []).some((task) => ["queued", "running", "waiting"].includes(task.state)))
+      if (continuesWithoutPerson(tasks.get(channelId) ?? []))
         throw new Error(sourceText("error.backend.channelWaitBeforeDeleteHistory"));
       messages.set(channelId, []);
       changed(channel.id, channel.revision);
@@ -521,6 +521,23 @@ export function createMockChannels(
     listChannelRoutineRuns: async (input: ListChannelRoutineRunsInput): Promise<ChannelRoutineRun[]> =>
       structuredClone((routineRuns.get(input.routineId) ?? []).slice(0, input.limit ?? 50)),
   };
+}
+
+function continuesWithoutPerson(tasks: readonly ChannelTask[]): boolean {
+  const heldByStoppedWork = (task: ChannelTask, seen: readonly string[] = [task.id]): boolean =>
+    task.dependencies.some((id) => {
+      const dependency = seen.includes(id) ? undefined : tasks.find((item) => item.id === id);
+      if (!dependency) return false;
+      return (
+        ["paused", "failed", "cancelled"].includes(dependency.state) || heldByStoppedWork(dependency, [...seen, id])
+      );
+    });
+  return tasks.some(
+    (task) =>
+      task.state === "running" ||
+      (task.state === "waiting" && task.retry?.at != null) ||
+      (task.state === "queued" && !heldByStoppedWork(task)),
+  );
 }
 
 function nextTrigger(routineId: string, schedule: RoutineSchedule, now: string): RoutineTrigger {

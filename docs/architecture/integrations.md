@@ -945,8 +945,25 @@ clears `every_message`, and setting a group to every message sets its mode to `r
 such a group starts the orchestrator, also without a mention or a reply to an OpenBot post
 (`answersEveryMessage` in `whatsapp-senders.ts`, `whatsapp-events.ts`). A message that quotes an
 OpenBot post continues that thread; all other messages of the group share one conversation, as a
-direct chat does. The owner's own messages in the group still get the `save` decision, because on a
-personal number OpenBot posts as the owner. Each turn prompt in such a group tells the agent to answer
+direct chat does.
+
+A message that the linked number itself sends in an allowed group follows the mode of the group, as a
+message of a member does (#7941). In a “Mentions only” group it starts work only when it mentions the
+number, replies to an OpenBot post, or replies to a request of the linked number, such as “stop”. A
+reply to another member's request is only saved, because there the owner answers that person. OpenBot's
+own posts are dropped by message ID (`isOwnPost`) before the sender decision.
+
+When a second OpenBot uses the same number, its posts look like messages of the owner. So the last 6
+characters of the message ID of each group post are a check value of the group and the rest of the ID
+(`groupPostId`). Each OpenBot only saves a post of the linked number with such an ID, or with a known
+status text (`isOtherOpenBotPost`). Thus two OpenBots do not answer each other. An OpenBot version
+without the check value never starts work for a group message of the linked number.
+`WhatsAppOwnMessageLimit` also limits the linked number's requests in each group as it does in “Message
+yourself”, for other programs that post with the number. A group gets no pause notice, and the messages
+stay in the history. The agent treats the owner in a group as any other
+member: `fromOwner` stays false, so the limits for private data and approvals do not change.
+
+In an “Every message” group, each turn prompt tells the agent to answer
 `NO_REPLY` when the message is not for it (`messaging-prompt.ts`), and OpenBot shows no status
 reactions there, so the group does not see 👀 on each message. The optional capability
 `whatsapp-every-message-v1`

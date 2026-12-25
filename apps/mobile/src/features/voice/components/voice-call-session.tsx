@@ -1,6 +1,7 @@
 import type { AgentProviderRef } from "@openbot/contracts/agent-providers";
 import type { ConversationMessage, QueueDelivery } from "@openbot/contracts/ipc";
 import { useQuery } from "@tanstack/react-query";
+import { useToast } from "heroui-native";
 import { useCallback, useEffect, useMemo, useRef, useSyncExternalStore } from "react";
 import { useCarPlayConnected } from "@/features/car-play/car-play-native";
 import { useChannel } from "@/features/channels/components/use-channels";
@@ -13,6 +14,7 @@ import {
 } from "@/features/chat/components/use-live-conversation";
 import { takesDictationLanguage, useActiveRecognition } from "@/features/chat/components/use-voice-dictation";
 import { useOutbox } from "@/features/chat/context/outbox-context";
+import { appendComposerDraft } from "@/features/chat/model/composer-drafts";
 import { type OutboxMessage, type OutboxTarget, outboxTargetKey } from "@/features/chat/model/outbox";
 import {
   useMobileWorkspaceReader,
@@ -21,6 +23,7 @@ import {
 import { queryKeys } from "@/features/workspace/model/query-keys";
 import { showsOnline } from "@/features/workspace/model/server-status";
 import type { MobileAgent } from "@/features/workspace/model/workspace-types";
+import { currentText } from "@/shared/lib/text";
 import { useAppForeground } from "@/shared/lib/use-app-foreground";
 import { replyVoiceReady } from "../model/reply-voice";
 import { showReplyVoiceMissing } from "../model/reply-voice-missing";
@@ -232,6 +235,7 @@ function GptVoiceCall({ request, online, source }: RunnerProps) {
   const voice = useVoiceSettings((state) => state.gptLiveVoice);
   const model = useVoiceSettings((state) => state.gptLiveModel);
   const recognition = useActiveRecognition();
+  const { toast } = useToast();
   const { serverId, id: agentId } = request.target;
   const live = useGptLiveConversation({
     active: true,
@@ -251,6 +255,10 @@ function GptVoiceCall({ request, online, source }: RunnerProps) {
         serverId,
       ),
     stopSession: (sessionId) => workspace().stopLiveVoice(sessionId, serverId),
+    keepWords: (words) => {
+      appendComposerDraft({ kind: "agent", serverId, id: agentId }, words);
+      toast.show({ label: currentText().t("mobile.chat.liveVoice.wordsKept") });
+    },
     onPhoneVoice: () => {
       markGptLiveMissing(serverId);
       const current = useVoiceCall.getState().request;

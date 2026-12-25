@@ -55,7 +55,11 @@ import {
   type RoutineResultChoice,
   RoutineResultDestinationField,
 } from "@openbot/ui/features/conversation/RoutineResultDestinationField";
-import { ROUTINE_RUN_STATUS_LABEL, RoutineRunHistory } from "@openbot/ui/features/conversation/RoutineRunHistory";
+import {
+  ROUTINE_RUN_STATUS_LABEL,
+  RoutineRunHistory,
+  shownRunStatus,
+} from "@openbot/ui/features/conversation/RoutineRunHistory";
 import { RoutineSchedulePicker } from "@openbot/ui/features/conversation/RoutineSchedulePicker";
 import { RoutineTimeField } from "@openbot/ui/features/conversation/RoutineTimeField";
 import { RoutineTriggerMenu } from "@openbot/ui/features/conversation/RoutineTriggerMenu";
@@ -148,6 +152,8 @@ const MISSED_POLICY_LABELS = {
   "run-once": "routine.settings.missedPolicy.runOnce",
 } as const satisfies Record<RoutineMissedPolicy, AppTextKey>;
 
+const LINKED_AGENTS_WORK_MS = 24 * 60 * 60_000;
+
 const NEW_ROUTINE_SCHEDULE: RoutineScheduleDraft = { kind: "daily", days: ROUTINE_EVERY_DAY, time: "09:00" };
 
 interface AgentRoutinesSettingsProps {
@@ -226,7 +232,7 @@ export function AgentRoutinesSettings(props: AgentRoutinesSettingsProps) {
   const [draft, setDraft] = createSignal<RoutineDraft | null>(null);
   const [runs, setRuns] = createSignal<RoutineRunFields[]>([]);
   const [onceRuns, setOnceRuns] = createStore<
-    Record<string, { updatedAt: string; status: RoutineRunFields["status"] }>
+    Record<string, { updatedAt: string; status: RoutineRunFields["status"]; endedAt: string }>
   >({});
   const [resultOptions, setResultOptions] = createSignal<RoutineResultConnectionOption[]>([]);
   const [savedModel, setSavedModel] = createSignal<RoutineModelChoice | null | undefined>(undefined);
@@ -297,7 +303,9 @@ export function AgentRoutinesSettings(props: AgentRoutinesSettingsProps) {
       const schedule = routineScheduleOf(routine);
       if (schedule.kind !== "once") continue;
       const status = onceStatus(routine);
-      if (status === "succeeded" || status === "cancelled") continue;
+      const endedAt = Date.parse(onceRuns[routine.id]?.endedAt ?? "");
+      const linkedAgentsMayWork = Date.now() - endedAt < LINKED_AGENTS_WORK_MS;
+      if (status === "cancelled" || (status === "succeeded" && !linkedAgentsMayWork)) continue;
       const scheduledFor = routineOnceInstant(schedule, routine.timezone).getTime();
       if (Date.parse(routine.updatedAt) < scheduledFor) continue;
       const history = await port.listRuns(routine.id, 1).catch(() => null);
@@ -312,7 +320,8 @@ export function AgentRoutinesSettings(props: AgentRoutinesSettingsProps) {
         (item) => item.kind === "scheduled" && Date.parse(item.scheduledFor) === scheduledFor,
       );
       setOnceRuns((state) => {
-        if (run) state[routine.id] = { updatedAt: routine.updatedAt, status: run.status };
+        if (run)
+          state[routine.id] = { updatedAt: routine.updatedAt, status: shownRunStatus(run), endedAt: run.updatedAt };
         else delete state[routine.id];
       });
     }

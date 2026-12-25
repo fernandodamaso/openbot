@@ -41,7 +41,11 @@ T3 Code.
 - One sample runs for each thread. A new turn or a newer sample stops the older one
   (`PromptSuggestions.sample`), which also stops a Pi copy.
 - The host masks the text with the chat text mask (`redactPostText` and the saved secret values),
-  and drops a text with no letter or digit or a text longer than 500 characters. Then it emits the
+  and drops a text with no letter or digit or a text longer than 500 characters. It also drops a
+  text with letters of a script (for example Han, Cyrillic or Arabic) that the last 5 user messages
+  of the chat do not use (#32858). Prompts of routines and hidden prompts of OpenBot (the welcome
+  prompt and reminders) do not count. Latin always passes, Han, Hiragana and Katakana count as one
+  script, and a chat whose user messages have no letter skips this check. Then it emits the
   AgentEvent `prompt-suggestion` with the public thread ID.
 - Each suggestion is one more short model request on the same provider account. Most of its input
   comes from the prompt cache.
@@ -76,6 +80,6 @@ event.
 ## Tests
 
 - `scripts/claude-prompt-suggestion-e2e.ts`: the agent service with a stand-in Claude CLI: masking,
-  the flag changes in a running session, the host drop while off, and no suggestion for a turn from
-  another agent.
+  the flag changes in a running session, the host drop while off, no suggestion for a turn from
+  another agent, and the script check.
 - `scripts/team-api-routes-e2e.ts`: the admin routes and the capability.

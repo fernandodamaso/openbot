@@ -19,7 +19,6 @@ import {
   customProviderOfModel,
   DEFAULT_CUSTOM_PROVIDER_HARNESS,
   DEFAULT_PROVIDER_ACCOUNT_ID,
-  isRunningAgentRequest,
   localVoiceModelBytes,
   type QueueSnapshot,
   queueHoldWorker,
@@ -162,6 +161,7 @@ export function ConversationComposer() {
     openTaggedReference,
     queuePanelVisible,
     queueOpen,
+    queueWait,
     renderedQueueDeliveries,
     releaseCutAttachments,
     removeAttachment,
@@ -809,12 +809,7 @@ export function ConversationComposer() {
                       canSteer={Boolean(props.activeTurnId) && !steerRefused()}
                       onSteer={sendQueued()}
                       sendsNow={!steers()}
-                      routineRuns={props.queue?.deliveries.some(
-                        (delivery) =>
-                          delivery.sender.kind === "routine" &&
-                          (delivery.status === "starting" || delivery.status === "running"),
-                      )}
-                      agentRequestRuns={props.queue?.deliveries.some(isRunningAgentRequest)}
+                      wait={queueWait()}
                       onRunAsTask={props.threads?.onRunQueuedMessage}
                       onCancel={props.onCancelQueuedMessage}
                       onEdit={editQueuedMessage}

@@ -7,12 +7,13 @@ import { promisify } from "node:util";
 import type { AgentSummary, ExportResult } from "@openbot/contracts/ipc";
 import type { AppTranslate } from "@openbot/i18n";
 import { Effect } from "effect";
-import { app, type BrowserWindow, dialog } from "electron";
+import { app, type BrowserWindow } from "electron";
 import type { AgentService } from "../backend/agent-service";
 import type { BrowserHost } from "../backend/browser-host";
 import type { MailboxStore } from "../backend/mailbox-store";
 import { type ArchiveOperationError, archiveCall, archiveFailure, archiveSync } from "./archive-effects";
 import { writeDirectoryZip } from "./directory-zip";
+import { showSaveDialog } from "./file-dialog";
 import type { ResourceMonitor } from "./resource-monitor";
 import type { StartAttemptsSummary } from "./start-attempts";
 import { TraceFile } from "./trace-file";
@@ -275,9 +276,7 @@ const chooseExportDestinationEffect = Effect.fn("Archive.chooseExportDestination
     filters,
     showsTagField: false,
   };
-  const result = parentWindow
-    ? yield* archiveCall(() => dialog.showSaveDialog(parentWindow, options))
-    : yield* archiveCall(() => dialog.showSaveDialog(options));
+  const result = yield* archiveCall(() => showSaveDialog(parentWindow, options));
   return result.canceled || !result.filePath ? null : result.filePath;
 });
 

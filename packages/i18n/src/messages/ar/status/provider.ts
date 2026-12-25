@@ -46,6 +46,8 @@ export const messages = {
     "أجاب Claude بالسرعة العادية. تعذّر على Claude Code استخدام الوضع السريع في هذا الدور.",
   "status.provider.claudeOwnApiKey":
     "Claude Code مضبوط لاستخدام مفتاح Anthropic API. تحتسب Anthropic كل طلب من رصيد API للمفتاح، وليس من خطة Claude الخاصة بك. لاستخدام خطتك، أزل المفتاح من إعدادات Claude Code أو من متغيرات البيئة، ثم أعد تشغيل OpenBot.",
+  "status.provider.claudeCustomApiHost":
+    "يرسل Claude Code طلبات هذا الحساب إلى {host}، لا إلى Anthropic. إعدادات Claude Code أو متغيرات البيئة تحدد هذا العنوان.",
   "status.provider.codexAccountShared":
     "حساب {provider} هذا متصل أيضًا في صف آخر ({account})، لذلك يستخدم الصفان حدود الخطة نفسها. لاستخدام حساب مختلف هنا، اختر «قطع الاتصال»، وسجّل الخروج من chatgpt.com في متصفحك، ثم اختر «تسجيل الدخول مرة أخرى».",
   "status.provider.accountRemovesAfterTurn":

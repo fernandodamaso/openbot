@@ -2820,8 +2820,10 @@ restrict or block a number that it sees as automated.
   senders.
 - **Read from WhatsApp.** WhatsApp gives a linked device every message of the account. OpenBot reads
   only the owner's own "Message yourself" chat, direct messages of the contacts the owner allowed, and
-  the groups the owner allowed, where a request starts only from a mention of the number or a reply in
-  a conversation that an agent answers. Every other chat is dropped when it arrives and is not stored.
+  the groups the owner allowed. In a group, a request starts only from a mention of the number or a
+  reply in a conversation that an agent answers. In a group set to “Every message”, each message is a
+  request. This includes the messages that the owner sends in the group from the linked number. The
+  agent and its provider get each request. Every other chat is dropped when it arrives and is not stored.
   When a device links, WhatsApp sends it a first part of the account's history; OpenBot keeps from it
   only contact names and the phone forms of contacts, in memory, and drops the messages. It does not
   ask WhatsApp for the full or recent history.
@@ -3327,7 +3329,8 @@ OpenBot reads the OpenRouter model list, Pi first refreshes its model catalog, a
 [Pi, Muse, and ACP registry setup](#pi-muse-and-acp-registry-setup). It also asks `openrouter.ai`,
 with the key, for the models that the key can use. To show which models have a faster speed, it
 reads OpenRouter's public list of zero-data-retention endpoints at most once an hour, with no key
-and no user data. When you choose Fast or Ultrafast for an OpenRouter agent, its requests ask
+and no user data. To leave out models that can only call tools and never write text, it reads
+OpenRouter's public model list at most once an hour, with no key and no user data. When you choose Fast or Ultrafast for an OpenRouter agent, its requests ask
 OpenRouter for that speed, which costs more per token. To show the key limit, the spend of this
 month and the balance in Usage, OpenBot also sends the key to `openrouter.ai/api/v1/key` and
 `openrouter.ai/api/v1/credits`. These requests contain no conversation, file, or model data. On a server,

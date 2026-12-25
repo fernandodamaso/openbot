@@ -276,6 +276,13 @@ try {
     await store.expect("a pinned copy that crashes is repaired", REPAIRED);
   });
 
+  await withStore(new Store("pinned-codex-refused", [oldCodex], false, pinnedLock), async (store) => {
+    store.damage(Buffer.concat([Buffer.from("\x7fELF"), Buffer.alloc(good.length - 4)]));
+    await store.resolveCli();
+    await store.statusEvent();
+    await store.expect("a pinned copy that Linux refuses is repaired", REPAIRED);
+  });
+
   await withStore(new Store("pinned-codex-manifest", [oldCodex], false, pinnedLock), async (store) => {
     writeFileSync(join(dirname(dirname(store.program())), "codex-package.json"), Buffer.alloc(32));
     store.damage();

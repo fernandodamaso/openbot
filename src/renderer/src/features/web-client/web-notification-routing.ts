@@ -229,16 +229,12 @@ export function createWebNotificationRouting(options: {
       level: rules ? "all" : level,
       agentLevels: rules ? null : (untrack(agentLevels)[hostId] ?? null),
       redact: null,
-    }).filter(
-      (reply) =>
-        !rules ||
-        notificationAllowed(
-          rules,
-          { kind: "channel", agentId: reply.agentId, channelId: reply.channelId },
-          "computer",
-          Date.now(),
-        ),
-    );
+      stopsSince: null,
+      allows: rules
+        ? (agentId, channelId) =>
+            notificationAllowed(rules, { kind: "channel", agentId, channelId }, "computer", Date.now())
+        : null,
+    });
     showWebChannelNotifications({ hostId, replies, onOpen: (channelId) => options.onOpenChannel(hostId, channelId) });
   }
   function setMuted(hostId: string, muted: boolean, durationMs?: number) {

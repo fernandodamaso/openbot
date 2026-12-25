@@ -260,6 +260,23 @@ non-login work. The host does not rewrite site scripts or weaken cross-origin se
 Input dispatch runs inside those checks and queues. Upload staging also uses the shared parser before
 it checks local file access.
 
+A page can ask for a passkey at load for the autofill list of its sign-in field
+(`navigator.credentials.get()` with `mediation: "conditional"`). Chrome opens no window for it. Electron
+has no such list and sends the request to the system at once, so Windows opened the "Windows Security"
+window over the user's apps with no click (Electron pull request 56372). On Windows, the tab preload keeps
+this request pending until the page stops it. It does not refuse it, because a site can ask again after
+each refusal. All other passkey requests still open Windows Hello, also after a click of the agent. On
+macOS and Linux, where Electron has no passkey window, the preload refuses the other requests at once,
+except those that a security key can answer.
+
+A page can also ask to create a passkey in the background after a sign-in
+(`navigator.credentials.create()` with `mediation: "conditional"`), and wait for the answer before it goes
+on. Chrome opens no window for it and refuses it at once when no password manager can save the passkey.
+Electron sends it to the system as a normal request and can wait for 3 minutes or more. On all systems,
+the tab preload refuses this request at once with `NotAllowedError`, so the sign-in can go on. All other
+requests to create a passkey go to Electron. `bun run test:browser-fingerprint` covers these requests with
+a virtual passkey device; CI does not run it.
+
 An agent tab refuses cookie banners (`browser-consent.ts`). On `dom-ready`, the host runs a small
 script of its own in an isolated world of the main frame. For up to 15 seconds, it looks for one
 visible reject button: the button of a common consent platform, or a button whose whole label
@@ -898,6 +915,18 @@ it.
 | Profile cleared or deleted | Every tab in that profile is closed, then its data is cleared. |
 | Takeover held | No agent tool touches that tab, `close_tab` included. |
 | Renderer crashed | Stays open. The next browser call loads the page again (see below). |
+
+While the OpenBot window itself has nothing to draw, Chromium draws a hidden view about one time each
+second, also with `backgroundThrottling` off, and the page still reports that it is visible. A capture
+makes Chromium draw the page. So while an agent turn
+uses a hidden tab, the host captures one pixel of it, waits 33 ms and starts again
+(`BrowserHost.#syncFrameHolds`), and its animations and games run at the full frame rate. The images are
+not used. The wait is necessary: a crashed page answers at once, and a loop with no wait blocks the main
+process. Do not use `beginFrameSubscription` for this: it copies each full picture into the main process,
+which then stalls the OpenBot window. The hold ends when the turn ends, when a view shows the tab, or
+when the idle check throttles or freezes the tab; the next agent call on the tab starts it again. On
+Linux with a hidden main window, the views stay visible in the background window and get no hold,
+because without a GPU the drawing uses the CPU of the server for the full turn.
 
 A tab has sound only while a person can see it on the host computer: it is the selected tab, the browser
 panel, the browser window or the picture-in-picture window shows it, and that window is not hidden or

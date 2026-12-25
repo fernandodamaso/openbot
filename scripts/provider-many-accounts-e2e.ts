@@ -243,6 +243,14 @@ function providerAccounts(store: ProviderAccountStore): TeamApiProviderAccounts 
         },
       ],
     }),
+    speeds: () => ({
+      providers: [
+        {
+          provider: PROVIDER,
+          accounts: accountIds(store).map((accountId) => ({ accountId, models: [{ id: "e2e-model" }] })),
+        },
+      ],
+    }),
     pools: () => {
       const pool = store.pool(PROVIDER);
       return { pools: pool ? [{ provider: PROVIDER, leftOut: [...pool.leftOut], inUse: null }] : [] };

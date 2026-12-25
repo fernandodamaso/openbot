@@ -25,4 +25,16 @@ export const messages = {
   "error.vault.agentsRequired": "Pilih minimal satu agen.",
   "error.vault.csvInvalid": "File ini bukan hasil ekspor kata sandi dalam format CSV.",
   "error.vault.csvTooLarge": "File CSV terlalu besar.",
+  "error.vault.csvRowTooLarge":
+    "Salah satu item dalam file CSV berukuran lebih dari {size} KB. Hapus catatannya, atau hapus item tersebut dari file, lalu impor file lagi.",
+  "error.vault.csvListTooLarge":
+    "File ini berisi terlalu banyak data masuk untuk Brankas server ini sehingga tidak ada yang diimpor. Brankas dapat menampilkan {limit} item dari server, dan lebih sedikit jika catatan item panjang. Impor file dengan data masuk yang lebih sedikit atau catatan yang lebih pendek.",
+  "error.vault.csvListFull": {
+    other:
+      "Brankas mengimpor {count} data masuk dari file ini dan tidak memiliki ruang untuk data masuk lainnya. Brankas dapat menampilkan {limit} item dari server, dan lebih sedikit jika catatan item panjang. Hapus beberapa item, lalu impor file lagi.",
+  },
+  "error.vault.csvPartlyImported": {
+    other:
+      "{reason} Brankas sudah mengimpor {count} data masuk sebelum kesalahan ini. Impor file lagi untuk menambahkan data masuk lainnya. Brankas melewati data masuk yang sudah ada.",
+  },
 } as const satisfies PartialTranslation<typeof source>;

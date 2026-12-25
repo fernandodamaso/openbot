@@ -9,11 +9,17 @@ const PORTAL_PATH = "/org/freedesktop/portal/desktop";
 const DBUS = "org.freedesktop.DBus";
 const FIRST_VERSION_FOR_FOLDERS = 3;
 const ANSWER_TIMEOUT = "2 seconds";
+const START_TIMEOUT = "10 seconds";
 const REQUEST_OWNER_NODE = /<node name="([^"/]+)"/gu;
 
 const decodeVersion = Schema.decodeUnknownEffect(Schema.Tuple([Schema.Struct({ value: Schema.Number })]));
 const decodeText = Schema.decodeUnknownEffect(Schema.Tuple([Schema.String]));
 const decodeProcessId = Schema.decodeUnknownEffect(Schema.Tuple([Schema.Number]));
+
+const openSessionBus = Effect.acquireRelease(
+  Effect.try(() => sessionBus().on("error", () => undefined)),
+  (opened) => Effect.sync(() => opened.disconnect()),
+);
 
 function call(bus: MessageBus, message: ConstructorParameters<typeof Message>[0]) {
   return Effect.tryPromise(() => bus.call(new Message(message))).pipe(Effect.map((reply) => reply?.body));
@@ -56,12 +62,18 @@ const processOf = Effect.fn("LinuxFilePickerPortal.processOf")(function* (bus: M
   return processId;
 });
 
+export const desktopOpensFileWindows = Effect.fn("LinuxFilePickerPortal.desktopOpensFileWindows")(
+  function* () {
+    return yield* portalOpensFilePickers(yield* openSessionBus);
+  },
+  Effect.scoped,
+  Effect.timeout(START_TIMEOUT),
+  Effect.catchCause(() => Effect.succeed(false)),
+);
+
 export const noFilePickerIsOpen = Effect.fn("LinuxFilePickerPortal.noFilePickerIsOpen")(
   function* () {
-    const bus = yield* Effect.acquireRelease(
-      Effect.try(() => sessionBus().on("error", () => undefined)),
-      (opened) => Effect.sync(() => opened.disconnect()),
-    );
+    const bus = yield* openSessionBus;
     if (!(yield* portalOpensFilePickers(bus))) return false;
     const owners = yield* requestOwners(bus);
     const processes = yield* Effect.all(owners.map((owner) => processOf(bus, owner)));

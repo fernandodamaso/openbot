@@ -145,4 +145,10 @@ export const messages = {
   "error.import.transferPartSkipped":
     "تعذّر استيراد بعض أجزاء الملف. الأجزاء الأخرى موجودة على هذا الخادم، لذا لا تستورد الملف مرة أخرى.",
   "error.import.transferStalled": "توقف الرفع لأن الخادم لم يستجب. تحقّق من الاتصال، ثم حاول مرة أخرى.",
+  "error.import.transferDiskFull":
+    "لا توجد مساحة خالية كافية على قرص الخادم لملف النقل. أفرغ مساحة على الخادم، ثم حاول مرة أخرى.",
+  "error.import.transferQuotaReached":
+    "وصل الخادم إلى حد التخزين، لذا لا يمكنه حفظ ملف النقل. أفرغ مساحة على الخادم، ثم حاول مرة أخرى.",
+  "error.import.transferStillPreparing":
+    "لا يزال الخادم يجهّز الملف. انتظر بضع دقائق، ثم حاول مرة أخرى بالاختيارات نفسها.",
 } as const satisfies PartialTranslation<typeof source>;

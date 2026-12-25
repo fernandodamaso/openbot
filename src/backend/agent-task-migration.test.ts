@@ -1,6 +1,7 @@
 // @vitest-environment node
 import { DatabaseSync } from "node:sqlite";
 import { afterEach, describe, expect, it } from "vitest";
+import { schemaVersionsThatChange } from "./migration-harness";
 import { LATEST_SCHEMA_VERSION, migrateOpenBotDatabase } from "./openbot-database-schema";
 
 const databases: DatabaseSync[] = [];
@@ -81,7 +82,7 @@ function insertTask(
 }
 
 describe("agent task migration", () => {
-  it.each(Array.from({ length: 30 }, (_, index) => index + 8))(
+  it.each(schemaVersionsThatChange({ tables: ["projection_threads"], from: 8, through: 37 }))(
     "preserves every row from released schema %i",
     (version) => {
       const db = databaseAtWithSeed(version);

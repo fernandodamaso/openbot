@@ -244,7 +244,6 @@ async function start() {
   );
   record("start", "the paid Starter server runs on the VPS01 test machine", true, running);
   ssh(address, `runuser -u user -- sh -c 'printf %s ${state.marker} > ${MARKER}' && sha256sum ${MARKER} | cut -c1-64`);
-  record("start", "a marker file is in the home of the server", true, { file: MARKER });
   ssh(address, `bash -s seed ${state.marker}`, SECRETS_PROBE);
   const before = secrets(address);
   record(
@@ -399,7 +398,6 @@ async function upgrade() {
     `UPDATE hosted_servers SET last_active_at = ${Date.now() - MOVE_IDLE_MS} WHERE server_id = ${quote(state.serverId)}`,
     z.unknown(),
   );
-  record("upgrade", "the server has no use for 10 minutes, so sync may move it", true, { idleMs: MOVE_IDLE_MS });
 }
 
 async function verify() {

@@ -91,7 +91,8 @@ export const messages = {
   "settings.chatBackdrop.saveFailed": "De achtergrond is niet opgeslagen.",
   "settings.chatBackdrop.removeFailed": "De achtergrond is niet verwijderd.",
   "settings.chatColor.title": "Chatkleur",
-  "settings.chatColor.description": "Geeft de ballonnen van je berichten een tint. Mensen op je servers zien hem ook.",
+  "settings.chatColor.description":
+    "Geeft de ballonnen van je berichten een tint. Mensen op je servers zien hem ook. Met 'Geen' kunnen je ballonnen de kleur van de agent krijgen.",
   "settings.chatColor.yours": "Jouw chatkleur",
   "settings.chatColor.agentLabel": "Chatkleur van {name}",
   "settings.chatColor.none": "Geen",
@@ -111,7 +112,7 @@ export const messages = {
   "settings.chatColor.blue": "Blauw",
   "settings.bubbleStyle.title": "Jouw ballonnen",
   "settings.bubbleStyle.description":
-    "In een chat met een agent krijgen je ballonnen de kleur van de agent. Alleen jij ziet dit.",
+    "In een chat met een agent gebruiken 'Vol' en 'Tint' jouw chatkleur. Staat die op 'Geen', dan gebruiken ze de kleur van de agent. Alleen jij ziet deze stijl.",
   "settings.bubbleStyle.solid": "Vol",
   "settings.bubbleStyle.tint": "Tint",
   "settings.bubbleStyle.classic": "Klassiek",
@@ -696,9 +697,9 @@ export const messages = {
     other: "Je betaalt voor {count} abonnementen. Zeg ze op in Facturering en wacht tot hun betaalde periode afloopt.",
   },
   "settings.profile.deletion.sharedServers": {
-    one: "Je bent eigenaar van {count} server die andere mensen gebruiken. Verwijder de andere mensen of draag de server over aan een nieuwe eigenaar.",
+    one: "Je bent eigenaar van {count} server die andere mensen gebruiken. Verwijder de andere mensen in Serverinstellingen > Leden. Als daar “Eigendom overdragen” staat, kun je de server in plaats daarvan overdragen aan een nieuwe eigenaar.",
     other:
-      "Je bent eigenaar van {count} servers die andere mensen gebruiken. Verwijder de andere mensen of draag de servers over aan nieuwe eigenaren.",
+      "Je bent eigenaar van {count} servers die andere mensen gebruiken. Verwijder voor elke server de andere mensen in Serverinstellingen > Leden. Als daar “Eigendom overdragen” staat, kun je die server in plaats daarvan overdragen aan een nieuwe eigenaar.",
   },
   "settings.profile.deletion.openBilling": "Facturering openen",
   "settings.profile.deletion.action": "Account verwijderen",
@@ -1061,6 +1062,7 @@ export const messages = {
   "settings.voice.model.results": "Resultaten",
   "settings.voice.model.noMatches": "Geen model past bij de zoekopdracht.",
   "settings.voice.model.noSuggested": "Geen model hier kent al je talen goed.",
+  "settings.voice.model.noneKnowsWell": "Nog geen model hier kent deze talen goed: {languages}.",
   "settings.voice.model.gradeHelp":
     "De cijfers zijn de schatting van OpenBot van hoe goed een model elk van je talen kent, van A (best) tot C. Met 3 of meer talen toont de rij het zwakste cijfer. Een streepje betekent dat het model de taal niet ondersteunt.",
   "settings.voice.model.parakeetUltra.description":

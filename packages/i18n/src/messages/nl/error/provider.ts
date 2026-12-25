@@ -287,6 +287,8 @@ export const messages = {
     "Het endpoint “{provider}” heeft een API-sleutel nodig. Voeg de sleutel toe bij Serverinstellingen → Aanbieders en probeer het daarna opnieuw.",
   "error.provider.customEndpointEffortRefused":
     "Het endpoint “{provider}” heeft het redeneerniveau van dit model geweigerd. Bewerk “{provider}” bij Serverinstellingen → Aanbieders. Houd bij Redeneerniveau alleen de niveaus die dit model accepteert, of kies Geen redenering. Probeer het daarna opnieuw.",
+  "error.provider.customEndpointEffortNeeded":
+    "Dit model heeft een van deze redeneerniveaus nodig: {levels}. Bewerk “{provider}” bij Serverinstellingen → Aanbieders. Kies bij Redeneerniveau alleen deze niveaus. Probeer het daarna opnieuw.",
   "error.provider.customEndpointNotFound":
     "OpenBot kan {host}, het adres van het endpoint “{provider}”, niet vinden. Controleer de basis-URL bij Serverinstellingen → Aanbieders. Klopt het adres, controleer dan de netwerkverbinding van de computer waarop OpenBot draait. Probeer het daarna opnieuw.\n{detail}",
   "error.provider.customEndpointRefused":
@@ -316,6 +318,10 @@ export const messages = {
     "OpenCode kan zijn eigen lokale service niet bereiken op de computer waarop het draait. Een firewall, een beveiligingsapp of een proxy- of VPN-app kan dit blokkeren. Sta OpenCode toe in die app en probeer het daarna opnieuw.",
   "error.provider.opencodeRateLimited":
     "De modelaanbieder heeft het verzoek geweigerd vanwege de limiet op het aantal verzoeken. Wacht een paar minuten of kies een ander model, en probeer het opnieuw.\n{detail}",
+  "error.provider.opencodeRateLimitedMinutes":
+    "De modelaanbieder heeft het verzoek geweigerd vanwege de limiet op het aantal verzoeken. Over ongeveer {minutes} min. neemt hij weer verzoeken aan. Wacht of kies een ander model, en probeer het opnieuw.\n{detail}",
+  "error.provider.opencodeRateLimitedHours":
+    "De modelaanbieder heeft het verzoek geweigerd vanwege de limiet op het aantal verzoeken. Over ongeveer {hours} u neemt hij weer verzoeken aan. Wacht of kies een ander model, en probeer het opnieuw.\n{detail}",
   "error.provider.opencodeBilling":
     "De modelaanbieder heeft het verzoek geweigerd vanwege de facturering van het account. Wachten lost dit niet op. Voeg een betaalmethode of tegoed toe in het account van de aanbieder, of kies een ander model.\n{detail}",
   "error.provider.opencodeInvalidUpload":
@@ -370,18 +376,26 @@ export const messages = {
     "De modelaanbieder heeft dit bericht geblokkeerd vanwege zijn veiligheidsregels. Stuur je verzoek opnieuw met andere woorden. Als hij ook je volgende berichten blokkeert, start dan een nieuwe chat of kies een ander model.",
   "error.provider.opencodeNetwork":
     "OpenCode kon geen verbinding maken met de modelaanbieder. Controleer de netwerkverbinding van de computer waarop OpenBot draait en probeer het opnieuw.\n{detail}",
+  "error.provider.opencodeConnectionClosed":
+    "De modelaanbieder heeft de verbinding gesloten voordat hij antwoordde. Dit gebeurt vaker in heel lange chats. Wacht een paar minuten en stuur je bericht dan opnieuw. Mislukt het weer, start dan een nieuwe chat of voeg een reservemodel toe in de agentinstellingen.\n{detail}",
   "error.provider.codexStateBusy":
     "ChatGPT bereidt na een eerdere start nog de lokale geschiedenis voor. Wacht een paar minuten en probeer het opnieuw.",
   "error.provider.codexWorkspaceMissing":
     "{provider} heeft de gekozen werkruimte niet geaccepteerd. Log opnieuw in en kies je persoonlijke account of een andere werkruimte.",
   "error.provider.codexThreadInUse":
     "Een andere Codex-app heeft deze chat open, zoals de Codex-desktopapp, de Codex CLI of een IDE-extensie. Maar één app tegelijk kan naar een Codex-chat schrijven. Sluit de chat in die app en stuur je bericht dan opnieuw.",
+  "error.provider.codexHistoryBusy":
+    "Codex was bezig met het opslaan van de chatgeschiedenis, dus dit bericht is niet gestart. Wacht even en stuur je bericht dan opnieuw. Gebeurt dit vaak, laat dan minder Codex-agents tegelijk werken.",
   "error.provider.codexManagedPolicyRefused":
     "Het Codex-beleid van je organisatie staat de toegang die deze agent gebruikt niet toe. Vraag je beheerder het beleid te wijzigen, of kies een andere provider voor deze agent.",
   "error.provider.realtimeLimitZero":
     "Linux heeft de provider gestopt, omdat OpenBot een realtime-CPU-limiet van 0 heeft. De limiet komt van je systeem. Installeer en start rtkit (`rtkit-daemon`), voer `systemctl --user restart xdg-desktop-portal` uit en start OpenBot daarna opnieuw. Alleen xdg-desktop-portal opnieuw starten helpt niet zolang rtkit ontbreekt.",
   "error.provider.cpuUnsupported":
     "De processor van deze computer kan deze aanbieder niet uitvoeren. Gebruik een andere aanbieder.",
+  "error.provider.programRefused":
+    "Het besturingssysteem van deze computer kan deze aanbieder niet starten. Gebruik een andere aanbieder.",
+  "error.provider.programRefusedUpdate":
+    "Het besturingssysteem van deze computer kan de nieuwe versie van {provider} niet starten. OpenBot blijft de huidige versie gebruiken.",
   "error.provider.largeMemoryPages":
     "Deze aanbieder kan niet draaien op deze Linux-kernel, omdat de kernel geheugenpagina’s groter dan 4 KiB gebruikt, zoals op Raspberry Pi 5 of Asahi Linux. Gebruik een kernel met pagina’s van 4 KiB of een andere aanbieder.",
   "error.provider.ipv6Missing":
@@ -521,6 +535,8 @@ export const messages = {
   "error.provider.kimiMissing": "Kimi is niet gedownload. Download het in OpenBot om door te gaan.",
   "error.provider.kimiOutdated": "Kimi CLI {version} is te oud. OpenBot vereist 1.52.0 of nieuwer.",
   "error.provider.kimiNotStarted": "Kimi kon niet starten. Voer `kimi --version` uit in een terminal.",
+  "error.provider.kimiNeedsGit":
+    "Kimi is niet gestart omdat het Git for Windows nodig heeft. Installeer Git for Windows via gitforwindows.org op de computer waarop OpenBot draait en probeer het opnieuw.",
   "error.provider.kimiVersionUnreadable": "Kan de versie van Kimi CLI niet lezen.",
   "error.provider.kimiSignIn": "Log in met Kimi Code om Kimi te gebruiken.",
   "error.provider.kimiAccessDenied":
@@ -586,6 +602,8 @@ export const messages = {
     "Claude Code gebruikt een Anthropic API-sleutel die niet geldig is in plaats van je Claude-abonnement. Verwijder de sleutel uit de Claude Code-instellingen of de omgevingsvariabelen en start OpenBot daarna opnieuw.",
   "error.provider.claudeCustomEndpointBilling":
     "Claude Code stuurt verzoeken naar {host}, niet naar Anthropic: de Claude Code-instellingen of de omgevingsvariabelen geven dit API-adres op. {host} weigerde het verzoek vanwege het tegoed van het account, niet vanwege je Claude-abonnement. Voeg tegoed toe aan je {host}-account, of kies een ander model in het modelmenu van de agent.\n{detail}",
+  "error.provider.claudeCustomEndpointAccountBilling":
+    "Het Claude-account van deze agent gebruikt {host}, dat het verzoek weigerde vanwege het tegoed. Voeg daar tegoed toe, of kies een ander Claude-account in het modelmenu. Voeg accounts toe in Aanbieders > Claude.\n{detail}",
   "error.provider.claudeServiceBlocked":
     "De Claude-dienst heeft dit verzoek geblokkeerd. Meestal is dit een kort probleem bij Claude, geen probleem met je account. Stuur het bericht over een paar minuten opnieuw.",
   "error.provider.foreignReasoning":
@@ -762,6 +780,10 @@ export const messages = {
     "Deze aangepaste agent is niet opgeslagen. Vernieuw de lijst en probeer het opnieuw.",
   "error.provider.customAgentWorkspaceOnly":
     "{reason}. ‘Alleen werkruimte’ blokkeert dit. Probeer ‘Volledige toegang’.",
+  "error.provider.qoderSessionFolder":
+    "‘Alleen werkruimte’ blokkeert het opslaan van deze chat door Qoder. Kies in Agentinstellingen > Mappen > Map toevoegen… alleen ‘~/{home}/projects/{folder}’ of voer het pad in. Gebruik ‘Volledige toegang’ alleen als je Qoder vertrouwt.",
+  "error.provider.qoderSessionBlocked":
+    "‘Alleen werkruimte’ blokkeert het opslaan van deze chat door Qoder. Kies in Agentinstellingen > Mappen > Map toevoegen… alleen de map van dit project in ‘~/{home}/projects’ of voer het pad in. Gebruik ‘Volledige toegang’ alleen als je Qoder vertrouwt.",
   "error.provider.customAgentModelsNotListed": "{agent} heeft zijn modellen niet getoond. {reason}",
   "error.provider.customAgentTooMany": "Je kunt maximaal {count} aangepaste agents opslaan.",
   "error.provider.customAgentEnvValueMissing": "Voer een waarde in voor {name}.",
@@ -859,6 +881,8 @@ export const messages = {
     "Pi is gestopt omdat ‘Alleen werkruimte’ een bestand blokkeert dat het gebruikt. Probeer ‘Volledige toegang’.",
   "error.provider.piThreadStopped":
     "Pi is onverwacht gestopt voordat deze beurt klaar was. Stuur een bericht om verder te gaan.",
+  "error.provider.piSummaryRefused":
+    "Het model kon deze chat niet samenvatten, dus de chat is niet gewijzigd. Kies een ander model in Agentinstellingen of start een nieuwe chat.",
   "error.provider.piModelInvalid": "Kies een Pi-model dat de aanbieder bevat.",
   "error.provider.piNetwork":
     "OpenBot kon geen verbinding maken met de modelaanbieder. Controleer de netwerkverbinding van de computer waarop OpenBot draait en probeer het opnieuw.\n{detail}",

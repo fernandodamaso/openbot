@@ -122,6 +122,8 @@ export const messages = {
   },
   "routine.history.ranLate": "晚於計劃，{time} 才執行",
   "routine.history.nothingNew": "沒有新內容",
+  "routine.history.linkedFailed": "{name} 失敗：{reason}",
+  "routine.history.linkedUnfinished": "{name} 未完成。",
   "routine.history.range": "{from} – {until}",
   "routine.history.activityFailed": "無法載入 Webhook 請求。",
   "routine.card.running": { other: "正在執行 {count} 個自動化任務" },

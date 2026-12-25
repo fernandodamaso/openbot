@@ -8,7 +8,7 @@ import type {
 } from "@openbot/contracts/ipc";
 import { AGENT_LIST_LIMIT_WITHOUT_LARGE_LISTS } from "@openbot/contracts/team-protocol/large-agent-lists-v1";
 import { sourceText } from "@openbot/i18n/source";
-import { createOpenBotLogger } from "@openbot/logging";
+import { createOpenBotLogger, toLogValue } from "@openbot/logging";
 import { Effect, Schema } from "effect";
 import type { AgentClient } from "../agent-client";
 import type { AgentStore } from "../agent-store";
@@ -360,7 +360,11 @@ export class ContextCompaction {
     if (this.#isStopping()) return;
     this.#usageTimer ??= setTimeout(() => {
       this.#usageTimer = null;
-      this.#changed();
+      try {
+        this.#changed();
+      } catch (error) {
+        logger.error("The context usage change could not be sent.", toLogValue(error));
+      }
     }, USAGE_CHANGE_DELAY_MS);
   }
 
@@ -578,6 +582,22 @@ export class ContextCompaction {
       return;
     }
     budget.pending = true;
+  }
+
+  showUnknownSize(threadId: string): void {
+    const display = this.#display.get(threadId);
+    if (!display) return;
+    display.usage = null;
+    if (display.compaction?.status !== "running") display.compaction = null;
+    this.#scheduleUsageChange();
+  }
+
+  forgetBudget(threadId: string): void {
+    const budget = this.#budgets.get(threadId);
+    if (!budget) return;
+    const { phase, compactionTurnId, refusal } = budget;
+    Object.assign(budget, { ...unknownBudget(), phase, compactionTurnId, refusal });
+    this.#background.drop(threadId);
   }
 
   retrying(threadId: string): boolean {

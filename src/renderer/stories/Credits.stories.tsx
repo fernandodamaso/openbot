@@ -30,6 +30,7 @@ function detailsCalls(initial: BillingDetails): BillingDetailsCalls {
 
 const NEW_BUYER: BillingDetails = { country: null, vatId: null, suggestedCountry: "DE" };
 const KNOWN_BUYER: BillingDetails = { country: "US", vatId: null };
+const POLISH_CONSUMER: BillingDetails = { country: "PL", vatId: null };
 const VAT_BUYER_WITHOUT_COMPANY: BillingDetails = { country: "PL", vatId: "PL1234567890" };
 
 function BuyStory(props: { calls: CreditsCalls; details?: BillingDetails; serverId?: string }) {
@@ -99,6 +100,10 @@ export default meta;
 type Story = StoryObj<typeof meta>;
 
 export const BuyForYou: Story = { render: () => <BuyStory calls={createMockCredits()} details={NEW_BUYER} /> };
+
+export const BuyAsPolishConsumer: Story = {
+  render: () => <BuyStory calls={createMockCredits()} details={POLISH_CONSUMER} />,
+};
 
 export const BuyWithVatIdWithoutCompany: Story = {
   render: () => <BuyStory calls={createMockCredits()} details={VAT_BUYER_WITHOUT_COMPANY} />,

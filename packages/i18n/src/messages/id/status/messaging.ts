@@ -11,6 +11,10 @@ export const messages = {
   "status.messaging.stalled":
     "Agen tidak menunjukkan kemajuan dalam waktu lama sehingga OpenBot mengakhiri permintaan ini. Kirim ulang pesan.",
   "status.messaging.noAnswer": "OpenBot selesai tanpa jawaban tertulis.",
+  "status.messaging.answerNotPosted":
+    "Agen sudah selesai, tetapi OpenBot tidak dapat memastikan bahwa jawabannya sudah diposting di sini. Jika Anda tidak melihatnya, kirim ulang pesan Anda.",
+  "status.messaging.answerNotConfirmed":
+    "OpenBot tidak dapat memastikan bahwa jawaban ini sudah diposting sehingga penerima mungkin tidak mendapatkannya.",
   "status.messaging.noAgent": "Belum ada agen yang dapat menjawab di sini. Tambahkan Slack Orchestrator di OpenBot.",
   "status.messaging.delegated": "Rekan tim sedang mengerjakannya. Jawaban akan muncul di sini.",
   "status.messaging.delegatedBehindOtherWork":

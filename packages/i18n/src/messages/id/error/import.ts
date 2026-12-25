@@ -170,4 +170,10 @@ export const messages = {
   "error.import.transferStalled": "Unggahan berhenti karena server tidak merespons. Periksa koneksi dan coba lagi.",
   "error.import.transferStepFailed": "Server ini tidak menyimpannya.",
   "error.import.transferNoSpace": "Ruang disk yang tersedia di server tidak cukup untuk file transfer ini.",
+  "error.import.transferDiskFull":
+    "Ruang disk yang tersedia di server tidak cukup untuk file transfer. Kosongkan ruang di server, lalu coba lagi.",
+  "error.import.transferQuotaReached":
+    "Server mencapai batas penyimpanannya, jadi tidak dapat menyimpan file transfer. Kosongkan ruang di server, lalu coba lagi.",
+  "error.import.transferStillPreparing":
+    "Server masih menyiapkan file. Tunggu beberapa menit, lalu coba lagi dengan pilihan yang sama.",
 } as const satisfies PartialTranslation<typeof source>;

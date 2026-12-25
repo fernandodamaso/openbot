@@ -407,6 +407,8 @@ export const messages = {
     "توقف الخادم برمز الخروج {code} قبل أن يُجيب ولم يكتب أي نص خطأ. يشغّل OpenBot الخادم بمتغيرات بيئة أقل من الطرفية، وليس في مجلد الطرفية. إذا احتاج إلى متغير، مثل مفتاح API، فأضف اسمه في تمرير متغيرات البيئة: سيحصل الخادم حينها على القيمة من الكمبيوتر الذي يشغّل OpenBot. إذا كان يقرأ ملفات من مجلد، فاضبط دليل العمل على ذلك المجلد: عندها لن يحصل على هذا الخادم إلا وكلاء Claude وCodex.",
   "error.backend.mcpServerDownloadFailed":
     "لم يبدأ الخادم، لأن تنزيله فشل. تحقّق من الاتصال بالإنترنت، ثم حاول مرة أخرى.",
+  "error.backend.mcpServerCaFileUnusable":
+    "لم يبدأ الخادم، لأن ملف الشهادة {path} غير موجود أو غير صالح. صحّح سطر cafile في ملف .npmrc أو .bunfig.toml في المجلد الرئيسي على الكمبيوتر الذي يشغّل OpenBot أو احذفه، ثم حاول مرة أخرى.",
   "error.backend.mcpServerFailedToStart": "لم يبدأ الخادم: {reason}",
   "error.backend.mcpServerProgramMissing":
     "تعذّر على OpenBot تشغيل خادم MCP {name}، لأن برنامجه غير مثبّت على الكمبيوتر الذي يشغّل OpenBot. ثبّت التطبيق الذي يوفّر {name} على ذلك الكمبيوتر، أو أوقف {name} في المتجر، التطبيقات.",
@@ -439,6 +441,18 @@ export const messages = {
     "تعذّر على {provider} تشغيل خادم MCP {name}، لأن الخادم غير متاح الآن. انتظر بضع دقائق، ثم ابدأ محادثة جديدة للمحاولة مرة أخرى.",
   "error.backend.mcpServerUnreachableInProvider":
     "تعذّر على {provider} الوصول إلى خادم MCP {name}. افتح {name} في المتجر، التطبيقات، وتأكد من أن عنوانه صحيح وأن الخادم يعمل. ثم ابدأ محادثة جديدة للمحاولة مرة أخرى.",
+  "error.backend.mcpServerProgramNotFoundForProvider":
+    "تعذّر على {provider} تشغيل خادم MCP {name}، لأن OpenBot لم يجد برنامجه. ابدأ دردشة جديدة للمحاولة مرة أخرى. إذا لم يبدأ بعد ذلك، افتح {name} في المتجر، التطبيقات، واختر تعديل، ثم تحقّق من أمره.",
+  "error.backend.mcpServerNameConflictForProvider":
+    "لا يمكن لـ {provider} استخدام خادم MCP {name}، لأن خادم MCP آخر له الاسم نفسه لدى {provider}. افتح {name} في المتجر، التطبيقات، واختر تعديل، ثم أعطه اسمًا مختلفًا.",
+  "error.backend.mcpServerWorkingDirectoryForProvider":
+    "لا يمكن لـ {provider} تشغيل خادم MCP {name}، لأن {provider} لا يمكنه تشغيل خادم في دليل عمل. ولا يزال بإمكان الوكلاء مع مزوّدين آخرين استخدام {name}.",
+  "error.backend.mcpServerWorkingDirectoryConfinedForProvider":
+    "تعذّر على {provider} تشغيل خادم MCP {name}، لأن وكيل «مساحة العمل فقط» لا يستطيع تشغيل خادم MCP في دليل عمل. امسح دليل العمل للخادم {name}، أو اختر الوصول الكامل في إعدادات الوكيل.",
+  "error.backend.mcpServerOverLimitForProvider":
+    "لا يحصل وكلاء {provider} على خادم MCP {name}، لأنهم يمكنهم استخدام عدد محدود فقط من خوادم MCP. لاستخدام {name}، أوقف خادم MCP لا يحتاجه الوكلاء.",
+  "error.backend.mcpServerConnectionForProvider":
+    "تعذّر على {provider} استخدام خادم MCP {name}، لأن OpenBot لم يتمكن من تجهيز اتصاله. أعد تشغيل OpenBot، ثم حاول مرة أخرى.",
   "error.backend.githubToolsNotStarted":
     "تعذّر على {provider} الحصول على أدوات GitHub، لأن GitHub لم يردّ. افتح GitHub في المتجر، التطبيقات، واربطه مرة أخرى إذا طلب منك ذلك. ثم ابدأ محادثة جديدة للمحاولة مرة أخرى.",
   "error.backend.computerUseNotStarted":
@@ -590,6 +604,8 @@ export const messages = {
     "ذاكرة هذا الخادم منخفضة، لذا لا يمكن للمتصفح فتح علامة تبويب أخرى. أغلق علامة تبويب، أو انتظر حتى ينتهي الوكلاء الآخرون.",
   "error.backend.browserNoMemory":
     "ذاكرة هذا الخادم شبه ممتلئة، لذا لا يمكن للمتصفح فتح علامة تبويب الآن. انتظر حتى ينتهي الوكلاء الآخرون، ثم حاول مرة أخرى.",
+  "error.backend.browserProcessLimit":
+    "تعذّر على المتصفح تشغيل هذه الصفحة، والسبب على الأرجح أن هذا الخادم بلغ حده الأقصى البالغ {limit} من العمليات وسلاسل التنفيذ. اطلب من مالك الخادم رفع هذا الحد، مثل حد العمليات في الحاوية الخاصة به، ثم أعد تشغيل OpenBot. {detail}",
   "error.backend.browserOpenFailed": "تعذّر فتح {url}: {reason}",
   "error.backend.popupSecureInput":
     "النوافذ المنبثقة محظورة أثناء الإدخال الآمن. أكمل الإدخال الآمن أو ألغه، ثم أعد المحاولة من الصفحة.",

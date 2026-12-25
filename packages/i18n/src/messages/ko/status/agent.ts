@@ -100,6 +100,8 @@ export const messages = {
     "{agents}을(를) 브라우저 프로필 {profile}(으)로 옮깁니다. 그 프로필의 로그인 정보와 쿠키를 사용하게 됩니다. 열린 탭은 닫힙니다.",
   "status.agent.commitCoAuthorOff": "모든 에이전트의 커밋에 OpenBot을 공동 작성자로 추가하지 않습니다.",
   "status.agent.commitCoAuthorOn": "모든 에이전트의 커밋에 OpenBot을 다시 공동 작성자로 추가합니다.",
+  "status.agent.whatsappReadOnly":
+    "WhatsApp 번호 {number}의 {place}을(를) 읽기 전용으로 바꿉니다. OpenBot은 계속 읽지만 더 이상 게시하거나 답하지 않습니다.",
   "status.agent.browserProfileNew":
     "새 브라우저 프로필 {profile}을(를) 만들고 {agents}을(를) 옮깁니다. 로그인 정보가 없습니다. 열린 탭은 닫힙니다.",
   "status.agent.browserProfileShared":
@@ -182,6 +184,10 @@ export const messages = {
   "status.agent.agentResponseReviewing": "다른 에이전트의 응답을 살펴보고 있어요…",
   "status.agent.commandRunningUnnamed": "명령을 실행하는 중…",
   "status.agent.toolStepWorking": "도구를 활용하는 다음 단계를 진행하고 있어요…",
+  "status.agent.toolsFinding": "알맞은 도구를 찾는 중…",
+  "status.agent.toolsReading": "도구 사용법을 읽는 중…",
+  "status.agent.toolUsing": "도구 “{tool}” 사용 중…",
+  "status.agent.appToolUsing": "{app}에서 “{tool}” 사용 중…",
   "status.agent.webSearching": "웹에서 “{query}” 검색 중…",
   "status.agent.urlFetching": "{host} 여는 중…",
   "status.agent.fileReading": "{name} 읽는 중…",

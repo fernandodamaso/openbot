@@ -134,4 +134,8 @@ export const messages = {
   "error.import.transferPartSkipped":
     "לא ניתן היה לייבא חלקים מהקובץ. החלקים האחרים נמצאים בשרת הזה, לכן אל תייבאו את הקובץ שוב.",
   "error.import.transferStalled": "ההעלאה נעצרה כי השרת לא ענה. בדוק את החיבור ונסה שוב.",
+  "error.import.transferDiskFull": "אין מספיק מקום פנוי בדיסק של השרת עבור קובץ ההעברה. פנו מקום בשרת ואז נסו שוב.",
+  "error.import.transferQuotaReached":
+    "השרת הגיע למגבלת האחסון שלו ולכן אינו יכול לשמור את קובץ ההעברה. פנו מקום בשרת ואז נסו שוב.",
+  "error.import.transferStillPreparing": "השרת עדיין מכין את הקובץ. המתינו כמה דקות ואז נסו שוב עם אותן בחירות.",
 } as const satisfies PartialTranslation<typeof source>;

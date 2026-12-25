@@ -2263,6 +2263,7 @@ export function createRemoteTeamPeer(
                       channelTaskWaitsV2: true,
                       channelTaskWaitsV3: true,
                       channelTaskStarts: true,
+                      channelStoppedWork: true,
                       mcpManyServers: true,
                       providerManyAccounts: true,
                       providerManyAccountsV2: true,

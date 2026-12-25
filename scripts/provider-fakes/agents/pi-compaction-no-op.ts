@@ -70,7 +70,7 @@ const handlers: Record<string, (command: RpcRecord) => void> = {
     const tokensBefore = contextTokens();
     log({ event: "compact", contextTokens: tokensBefore });
     if (existsSync(join(fakeDir, "compact-fails"))) {
-      refuse(command, "Summarization failed");
+      refuse(command, readFileSync(join(fakeDir, "compact-fails"), "utf8") || "Summarization failed");
       return;
     }
     if (!existsSync(join(fakeDir, "compacts"))) {

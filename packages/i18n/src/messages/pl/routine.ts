@@ -152,6 +152,8 @@ export const messages = {
   },
   "routine.history.ranLate": "Uruchomiono z opóźnieniem o {time}",
   "routine.history.nothingNew": "Nic nowego",
+  "routine.history.linkedFailed": "Niepowodzenie agenta {name}: {reason}",
+  "routine.history.linkedUnfinished": "Agent {name} nie ukończył pracy.",
   "routine.history.range": "{from} – {until}",
   "routine.history.activityFailed": "Nie udało się wczytać żądań webhooka.",
 

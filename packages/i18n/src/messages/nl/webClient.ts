@@ -42,6 +42,11 @@ export const messages = {
   "webClient.otherTab.title": "{name} is geopend in een ander tabblad",
   "webClient.otherTab.description": "OpenBot kan een server in één tabblad tegelijk gebruiken.",
   "webClient.otherTab.useHere": "Hier gebruiken",
+  "webClient.identityChanged.title": "{name} heeft een nieuwe identiteit",
+  "webClient.identityChanged.description":
+    "Deze browser kent een andere identiteit voor {name}. Dat is normaal als de eigenaar de server opnieuw instelt. Vraag het de eigenaar voordat je de nieuwe identiteit vertrouwt.",
+  "webClient.identityChanged.code": "Code van de nieuwe identiteit: {code}",
+  "webClient.identityChanged.trust": "Nieuwe identiteit vertrouwen",
   "webClient.agent.modelsFailed": "Kan de modellen van de server niet laden.",
   "webClient.agent.refreshFailed":
     "De agent is gemaakt, maar de werkruimte kan niet worden vernieuwd. Laad opnieuw voordat je het nog eens probeert.",
@@ -53,6 +58,8 @@ export const messages = {
     "Spraakherkenning is niet ingesteld op deze server. De eigenaar of een beheerder kan een model kiezen in Serverinstellingen → Agents → Spraakherkenning.",
   "webClient.voice.notUnderstood":
     "OpenBot kon deze opname niet verstaan. Spreek opnieuw. Gebeurt dit vaker, dan kan de eigenaar of een beheerder van deze server een ander model kiezen in Serverinstellingen → Agents → Spraakherkenning.",
+  "webClient.voice.liveTimedOut":
+    "Codex live spraak is niet op tijd gestart. Controleer de internetverbinding en probeer het opnieuw.",
   "webClient.settings.preferences.title": "Voorkeuren",
   "webClient.settings.preferences.description": "Kies de taal en geluiden van OpenBot in deze browser.",
   "webClient.error.checkConversation": "Controleer het gesprek voordat je opnieuw verstuurt.",

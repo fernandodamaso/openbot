@@ -110,6 +110,7 @@ const CODEX_TOOL_STALL_MS = 60 * 60_000;
 const CODEX_RETRY_STALL_MS = 25 * 60_000;
 const CODEX_PERSISTENT_TURN_STALL_MS = 25 * 60 * 60_000;
 const CODEX_STALL_CHECK_MS = 60_000;
+const CODEX_BACKGROUND_HISTORY_READ_MS = 10 * 60_000;
 const APP_TOOLS_REFRESH_WAIT_MS = 30_000;
 const OUTPUT_ITEM_TYPES: ReadonlySet<unknown> = new Set(["agentMessage", "reasoning", "userMessage", "plan"]);
 
@@ -821,15 +822,26 @@ export class CodexAppServerClient extends EventEmitter<ClientEvents> {
     return getString(getRecord(read, "thread"), "projectId") || null;
   });
 
+  #requestInBackground<T>(method: string, params: DynamicRecord, decoder: ResponseDecoder<T>) {
+    const child = this.#process;
+    const checkWhileWaiting = Effect.sleep(this.#requestTimeoutMs).pipe(
+      Effect.andThen(Effect.sync(() => this.#checkAnswering(child, this.#requestTimeoutMs))),
+      Effect.forever,
+    );
+    return Effect.raceFirst(this.request(method, params, decoder, CODEX_BACKGROUND_HISTORY_READ_MS), checkWhileWaiting);
+  }
+
   readonly readHistory = Effect.fn("CodexAppServer.readHistory")(function* (
     this: CodexAppServerClient,
     request: ProviderHistoryRequest,
     consume: ProviderHistoryConsumer,
   ) {
+    const readPage = <T>(method: string, params: DynamicRecord, decoder: ResponseDecoder<T>) =>
+      request.background ? this.#requestInBackground(method, params, decoder) : this.request(method, params, decoder);
     let cursor: string | undefined;
     const seenTurnCursors = new Set<string>();
     while (true) {
-      const page = yield* this.request(
+      const page = yield* readPage(
         "thread/turns/list",
         {
           threadId: request.threadId,
@@ -851,7 +863,7 @@ export class CodexAppServerClient extends EventEmitter<ClientEvents> {
         const seenItemCursors = new Set<string>();
         let itemOffset = 0;
         while (true) {
-          const itemPage = yield* this.request(
+          const itemPage = yield* readPage(
             "thread/items/list",
             {
               threadId: request.threadId,

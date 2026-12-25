@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "catalogVersion": "v10",
+  "catalogVersion": "v11",
   "sources": {
     "openai": {
       "repository": "https://github.com/openai/skills",

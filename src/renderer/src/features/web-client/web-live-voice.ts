@@ -1,5 +1,6 @@
 import { type AgentEvent, type CodexLiveModel, isCodexLiveModel, type TeamRealtimeEvent } from "@openbot/contracts/ipc";
 import { liveVoiceLanguages } from "@openbot/contracts/team-protocol/live-voice-v1";
+import { sourceText } from "@openbot/i18n/source";
 import { runTeamEffect } from "@openbot/team-client";
 import {
   askGeminiLiveVoice,
@@ -9,6 +10,7 @@ import {
   stopLiveVoice,
   type TeamApiRequest,
 } from "@openbot/team-client/team-api-requests";
+import { currentText } from "@openbot/ui/text";
 import { Effect } from "effect";
 import { createSignal } from "solid-js";
 import type { CodexLivePort } from "../conversation/stores/codex-live-conversation-store";
@@ -91,25 +93,41 @@ export function setWebGeminiLive(enabled: boolean): void {
   if (enabled) codexLive.set(false);
 }
 
+function startTimedOut(cause: unknown): boolean {
+  return cause instanceof Error && cause.message === sourceText("error.voice.live.timedOut");
+}
+
 export function webLiveVoicePort(
   request: () => TeamApiRequest,
+  callRequest: () => () => TeamApiRequest | undefined,
   onHostEvent: (listener: (event: AgentEvent | TeamRealtimeEvent) => void) => () => void,
   liveModel: () => CodexLiveModel | null,
   hostTakesLanguages: () => boolean,
 ): CodexLivePort {
+  const calls = new Map<string, () => TeamApiRequest | undefined>();
   return {
-    startLive: (input) => {
+    startLive: async (input) => {
       const model = liveModel();
-      return runTeamEffect(
+      const serverOfCall = callRequest();
+      const session = await runTeamEffect(
         startLiveVoice(request(), {
           ...input,
           ...(model ? { model } : {}),
           ...(hostTakesLanguages() ? { languages: liveVoiceLanguages(null, null, systemLocales()) } : {}),
-        }).pipe(Effect.mapError((error) => error.cause)),
+        }).pipe(
+          Effect.mapError((error) =>
+            startTimedOut(error.cause) ? new Error(currentText().t("webClient.voice.liveTimedOut")) : error.cause,
+          ),
+        ),
       );
+      calls.set(session.sessionId, serverOfCall);
+      return session;
     },
-    stopLive: (input) =>
-      runTeamEffect(stopLiveVoice(request(), input.sessionId).pipe(Effect.mapError((error) => error.cause))),
+    stopLive: async ({ sessionId }) => {
+      const server = calls.get(sessionId)?.();
+      if (!server) throw new Error(currentText().t("webClient.error.connectionClosed"));
+      return runTeamEffect(stopLiveVoice(server, sessionId).pipe(Effect.mapError((error) => error.cause)));
+    },
     onLiveEvent: (listener) =>
       onHostEvent((event) => {
         if (event.type !== "live-voice") return;

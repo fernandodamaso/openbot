@@ -177,6 +177,15 @@ export interface AgentContextState {
   } | null;
 }
 
+export function contextWindowAssumed(
+  usage: Pick<NonNullable<AgentContextState["usage"]>, "autoCompactAt"> & {
+    nativeManaged?: boolean | undefined;
+    estimated?: boolean | undefined;
+  },
+): boolean {
+  return usage.estimated === true && usage.autoCompactAt === null && !usage.nativeManaged;
+}
+
 function isContextCount(value: unknown): value is number {
   return typeof value === "number" && Number.isFinite(value) && value >= 0;
 }

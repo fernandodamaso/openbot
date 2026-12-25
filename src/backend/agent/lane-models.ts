@@ -20,6 +20,7 @@ export interface LaneModelHooks {
   allowed(agent: AgentSummary, choice: AgentModelChoice): boolean;
   offered(choice: AgentModelChoice): boolean;
   held(agent: AgentSummary, choice: AgentModelChoice): boolean;
+  mayTryRefused(agent: AgentSummary, choice: AgentModelChoice, chosenAt: number): boolean;
   ready(agent: AgentSummary, choice: AgentModelChoice): boolean;
   account(agent: AgentSummary, choice: AgentModelChoice): AgentModelChoice;
   effort(choice: AgentModelChoice, wanted: AgentReasoningEffort): AgentReasoningEffort;
@@ -44,12 +45,17 @@ export class LaneModels {
   readonly #database: OpenBotDatabase;
   readonly #hooks: LaneModelHooks;
   readonly #tables: LaneModelTables;
+  readonly #chosenAt = new Map<string, number>();
   readonly #lastRuns = new Map<string, { model: AgentBackupModelChoice; own: boolean }>();
 
   constructor(options: LaneModelsOptions, tables: LaneModelTables) {
     this.#database = options.database;
     this.#hooks = options.hooks;
     this.#tables = tables;
+  }
+
+  chosenByPerson(key: string): void {
+    this.#chosenAt.set(key, Date.now());
   }
 
   choose(
@@ -155,15 +161,17 @@ export class LaneModels {
   }
 
   runAgent(agent: AgentSummary, key: string | null): AgentSummary {
-    return this.runAgentOn(agent, key === null ? null : this.choice(key));
+    return this.runAgentOn(agent, key === null ? null : this.choice(key), key);
   }
 
-  runAgentOn(agent: AgentSummary, choice: AgentBackupModelChoice | null): AgentSummary {
+  runAgentOn(agent: AgentSummary, choice: AgentBackupModelChoice | null, key: string | null): AgentSummary {
     const own = this.#allowedChoice(agent, choice);
     if (!own) return agent;
     const target = this.#hooks.account(agent, own);
+    const chosenAt = key === null ? undefined : this.#chosenAt.get(key);
+    const triesRefused = chosenAt !== undefined && this.#hooks.mayTryRefused(agent, target, chosenAt);
     const chosen =
-      agent.backupModels?.automatic && this.#hooks.held(agent, target)
+      agent.backupModels?.automatic && !triesRefused && this.#hooks.held(agent, target)
         ? (this.#backup(agent, target) ?? { ...own, ...target })
         : { ...own, ...target };
     return onModel(agent, chosen, this.#hooks.effort(chosen, chosen.reasoningEffort ?? agent.reasoningEffort));

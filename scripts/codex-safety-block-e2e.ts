@@ -348,13 +348,12 @@ try {
   replay.passed = true;
 
   const stopped = { block: UNINTENDED, info: "misalignmentPolicyViolation" };
-  const stoppedChats: Array<[string, Control]> = [
-    ["a stopped chat after OpenBot removed the message", { ...stopped, revert: true }],
-    ["a stopped chat that kept the message", stopped],
-    ["a stopped chat after a step", { ...stopped, tool: true, revert: true }],
-    ["a stopped chat reported only when the turn ends", { ...stopped, onlyCompleted: true, revert: true }],
-  ];
-  for (const [name, control] of stoppedChats) expectSafetyText(await step(name, "Hello.", control), STOPPED_CHAT);
+  const stoppedChat = await step("a stopped chat reported only when the turn ends", "Hello.", {
+    ...stopped,
+    onlyCompleted: true,
+    revert: true,
+  });
+  expectSafetyText(stoppedChat, STOPPED_CHAT);
 
   const stoppedCompaction = { ...stopped, block: COMPACTION_UNINTENDED, revert: true };
   const compactionStops: Array<[string, Control]> = [

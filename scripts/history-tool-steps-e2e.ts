@@ -38,6 +38,7 @@ const agent = {
 } satisfies AgentSummary;
 
 const traces = new TurnTraces();
+const maskAppNames = (value: string) => value.replaceAll("privateName", "•••");
 function reply(turnId: string, createdAt: string, text: string, names: ToolFixture[]): ConversationMessage {
   traces.begin(turnId, createdAt, "claude");
   for (const [index, fixture] of names.entries()) {
@@ -46,8 +47,8 @@ function reply(turnId: string, createdAt: string, text: string, names: ToolFixtu
     const item = typeof fixture === "string" ? { type: "toolCall", name } : { type: "toolCall", ...fixture };
     traces.observe(turnId, id, "tool", {
       completed: false,
-      text: toolProgressText(item, false),
-      ...toolTraceDetail(item, (value) => value.replaceAll("privateName", "•••")),
+      text: toolProgressText(item, false, maskAppNames),
+      ...toolTraceDetail(item, maskAppNames),
     });
     if (name.endsWith("pending")) continue;
     const failed = name.endsWith("quote_generation") || name.endsWith("long_error");

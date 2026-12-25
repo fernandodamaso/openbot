@@ -276,6 +276,7 @@ export const messages = {
   "mobile.chat.liveVoice.gptFailed": "เริ่มเสียงสด GPT ไม่ได้ เปิดไมโครโฟนเพื่อลองอีกครั้ง",
   "mobile.chat.liveVoice.gptEnded": "เสียงสด GPT หยุดแล้ว เปิดไมโครโฟนเพื่อเริ่มอีกครั้ง",
   "mobile.chat.liveVoice.gptFailedTitle": "เริ่มเสียงสด GPT ไม่ได้",
+  "mobile.chat.liveVoice.wordsKept": "เอเจนต์ไม่ได้รับคำพูดสุดท้ายของคุณ คำพูดนั้นอยู่ในช่องพิมพ์ข้อความของแชทนั้น",
   "mobile.chat.liveVoice.gptEndedTitle": "เสียงสด GPT หยุดแล้ว",
   "mobile.chat.liveVoice.gptMicrophoneOff": "อนุญาตให้ OpenBot ใช้ไมโครโฟนในการตั้งค่า แล้วเปิดไมโครโฟนเพื่อลองอีกครั้ง",
   "mobile.chat.liveVoice.gptCodexMissingTitle": "เสียงสด GPT ไม่มีบนเซิร์ฟเวอร์นี้",

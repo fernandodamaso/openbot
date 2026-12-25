@@ -18,6 +18,7 @@ import { sourceText } from "@openbot/i18n/source";
 import { RoutineInputError } from "@openbot/team-client/routine-schedule";
 import {
   type RoutineToolTimezonePlace,
+  routineSavedByTool,
   routineToolArguments,
   routineToolPolicies,
   routineToolSchedule,
@@ -200,7 +201,7 @@ export function channelRoutineTool(
       ...routineToolPolicies(args),
     });
     return {
-      result: routine,
+      result: routineSavedByTool(routine, args),
       note: (agent, person) =>
         sourceText("status.agent.channelRoutineCreated", { agent, routine: routine.name, person }),
     };
@@ -246,7 +247,7 @@ export function channelRoutineTool(
   if (Object.keys(input).length === 2) throw new RoutineInputError("At least one routine update is required.");
   const routine = routines.update(input);
   return {
-    result: routine,
+    result: routineSavedByTool(routine, args),
     note: (agent, person) => sourceText("status.agent.channelRoutineUpdated", { agent, routine: routine.name, person }),
   };
 }

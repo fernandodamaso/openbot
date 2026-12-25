@@ -1,10 +1,11 @@
 import { isDynamicRecord, isOneOf, isString } from "../runtime-values";
-import { adminRoute, empty, fields, identifier, list, type OptionalRouteCodec, oneOf, string } from "./admin-wire";
+import { adminRoute, fields, identifier, list, type OptionalRouteCodec, oneOf, string } from "./admin-wire";
 
 export const LIVE_VOICE_CAPABILITY = "live-voice-v1";
 export const LIVE_VOICE_MODEL_CAPABILITY = "live-voice-model-v1";
 export const LIVE_VOICE_THREADS_CAPABILITY = "live-voice-threads-v1";
 export const LIVE_VOICE_LANGUAGES_CAPABILITY = "live-voice-languages-v1";
+export const LIVE_VOICE_UNSENT_WORDS_CAPABILITY = "live-voice-unsent-words-v1";
 
 export const LIVE_VOICE_ROUTES = {
   start: "/v1/live-voice/start",
@@ -21,6 +22,7 @@ const LANGUAGE_CODE_LIMIT = 3;
 const LANGUAGE_CODE = /^[a-z]{2,3}$/;
 export const LIVE_VOICE_TRANSCRIPT_LIMIT = 100_000;
 export const LIVE_VOICE_REASON_LIMIT = 4_000;
+export const LIVE_VOICE_WORDS_LIMIT = 100_000;
 
 const LIVE_VOICE_NAMES = [
   "juniper",
@@ -87,7 +89,10 @@ export const LIVE_VOICE_CODECS: ReadonlyMap<string, OptionalRouteCodec> = new Ma
       fields({ sessionId: identifier, sdp: string(SDP_LIMIT) }),
     ),
   ],
-  [LIVE_VOICE_ROUTES.stop, adminRoute(fields({ sessionId: identifier }), empty)],
+  [
+    LIVE_VOICE_ROUTES.stop,
+    adminRoute(fields({ sessionId: identifier }), fields({}, { unsentWords: string(LIVE_VOICE_WORDS_LIMIT) })),
+  ],
 ]);
 
 export interface LiveVoiceStartRequest {
@@ -125,6 +130,12 @@ export function decodeLiveVoiceStartRequest(value: unknown): LiveVoiceStartReque
 export function decodeLiveVoiceStopRequest(value: unknown): string {
   if (!isDynamicRecord(value) || !isIdentifier(value.sessionId)) throw new Error("Invalid live voice stop.");
   return value.sessionId;
+}
+
+export function decodeLiveVoiceStopResponse(value: unknown): string | undefined {
+  if (!isDynamicRecord(value) || value.unsentWords === undefined) return undefined;
+  if (!isText(value.unsentWords, LIVE_VOICE_WORDS_LIMIT)) throw new Error("Invalid live voice stop.");
+  return value.unsentWords;
 }
 
 export function decodeLiveVoiceSessionResponse(value: unknown): LiveVoiceSessionResponse {

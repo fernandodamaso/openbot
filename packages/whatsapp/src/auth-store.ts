@@ -39,6 +39,7 @@ export interface PostRecord {
   chatJid: string;
   threadKey: string;
   participant?: string;
+  fromMe?: true;
   own?: true;
 }
 
@@ -337,6 +338,7 @@ function parsePostRecord(text: string): PostRecord | undefined {
         chatJid: value.chatJid,
         threadKey: value.threadKey,
         ...(typeof value.participant === "string" ? { participant: value.participant } : {}),
+        ...(value.fromMe === true ? { fromMe: true } : {}),
         ...(value.own === true ? { own: true } : {}),
       }
     : undefined;

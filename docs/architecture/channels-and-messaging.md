@@ -96,7 +96,23 @@ ends (its newest message is an agent's and stopped streaming, and `openTasks` is
 channel has unread messages. Work that writes many messages, asks a question on the way, or passes
 parts to other agents thus notifies once, at its end. The desktop reads the agent list for a
 notification only when a reply is new, and it reads no channel list for a server whose replies
-cannot notify. The title of a prompt, an approval or
+cannot notify.
+
+Work that stops with no person's Stop also notifies (#6741). When the provider process exits, or
+OpenBot restarts, during a channel turn, the host pauses the task and stores `unexpectedStop` with the
+task revision and the time. Each later change of the task raises the revision, so Stop, Continue,
+Reassign and Cancel end the mark. A Stop by a person never sets it. On a host with
+`channel-stopped-work-v1`, each channel and side thread summary gives the newest marked stop of each
+agent as `stoppedWork` (agent and time). `newChannelStops` compares the times with the list before it,
+so one stop notifies once. The agent, level and rule filters run first, then each chat keeps one
+notification with a stop before a reply, so a muted agent never hides another agent's stop or reply. The first list
+after a start has no list before it: the desktop then shows only the stops of its own host since it
+started, which covers its own restart. It shows none of a joined server, and the web client shows none.
+When the provider does not start again and no other provider runs, no recovery follows, so
+`onProviderNotBack` settles the channel work, as it does a person's message in the agent's own chat. The notification uses the level, rules and
+mutes of a channel reply. A task that fails with an error does not use this mark.
+
+The title of a prompt, an approval or
 a takeover on a channel thread names the agent and the channel (`notification.channelTitle`), and a
 click opens the channel. The phone gets no channel reply notification. For a phone that sends
 `channel-attention-v1`, the host names the channel in the title of a prompt, an approval or a
@@ -392,6 +408,19 @@ ask a question: the routing model used that outcome to answer the person as Coor
 model that still returns the old `question` outcome routes to the lead, so the coordinator posts only
 routing failures. A message that mentions a member that can take work is never idle: routing that
 returns idle gives it to the mentioned members, as a person who is named in a group chat answers.
+A message of a person that names nobody and stops, pauses or corrects open work goes to that task (`taskIds`), in any
+language, also when a member that is not the lead works on it (#7704). A stop for everyone goes to each open task. The
+running turn of each task is interrupted, its open subtasks pause, and its owner gets the message as a follow-up. The task
+itself does not stay paused. When routing names several tasks, the host uses their root tasks, because a subtask gets the
+text of a message only when the message belongs to that subtask. When the owner of the root is deleted, the first named
+subtask gets the message and the others only pause. One failed interrupt does not keep the other members at work. The prompt gives routing the parent of each open task,
+says if the same person asked for it (`samePerson`), and lists the kinds of message that go to it (`accepts`: `stop`,
+`correction`). A task accepts none when it or its root is paused or failed. It accepts only `stop` when a running owner
+of it or its subtasks keeps messages until its turn ends ("Queue" is on, or the provider cannot steer). Routing answers
+with the kind (`message`), and the host checks it on the tasks as they are after routing. When a task does not accept the
+kind, the message becomes a new task of each owner, or of the lead for stopped work. An addition, a new request, a
+question about the work and an unclear message are routed by area. For a routine run or a message from another agent, the
+prompt has none of this: no rule, no kinds and no extra task fields. Thus these do not stop or correct the work of a person.
 An existing task that routing selects keeps its instruction, and the new message is its follow-up.
 Each selected owner or existing task adds one channel message from the lead, so the selection is
 visible and the user can correct it. Deterministic selection adds no message, and a lead that selects

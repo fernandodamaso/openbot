@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import type { DatabaseSync } from "node:sqlite";
 import { withCurrentAgentNames } from "@openbot/contracts/chat-tag-references";
+import { INPUT_LIMITS } from "@openbot/contracts/input-limits";
 import {
   CHANNEL_PREVIEW_LIMIT,
   CHANNEL_ROUTING_EVENT_ITEM_TYPE_PREFIX,
@@ -11,6 +12,7 @@ import {
   type ChannelPreview,
   type ChannelRoutingConversationEventAction,
   type ChannelSideThread,
+  type ChannelStoppedWork,
   type ChannelSummary,
   type ChannelTask,
   type ChannelThread,
@@ -28,7 +30,7 @@ import {
   withBrowserMember,
 } from "@openbot/contracts/ipc";
 import { markdownPreviewText } from "@openbot/contracts/markdown-preview-text";
-import { type DynamicRecord, isDynamicRecord, isString } from "@openbot/contracts/runtime-values";
+import { type DynamicRecord, isDynamicRecord, isString, isValueArray } from "@openbot/contracts/runtime-values";
 import { sourceText } from "@openbot/i18n/source";
 import { createOpenBotLogger } from "@openbot/logging";
 import { changesModelContent } from "./channel-history";
@@ -93,7 +95,11 @@ const CHANNEL_SUMMARY_ROWS_BY_ID_SQL = `${CHANNEL_SUMMARY_SELECT}
 
 const TASK_COUNTS_SQL = `SELECT
     COALESCE(SUM(json_extract(task_json, '$.state') = 'running'), 0) AS running,
-    COALESCE(SUM(json_extract(task_json, '$.state') IN ('queued', 'waiting', 'running')), 0) AS open
+    COALESCE(SUM(json_extract(task_json, '$.state') IN ('queued', 'waiting', 'running')), 0) AS open,
+    json_group_array(json_object(
+      'agentId', json_extract(task_json, '$.ownerAgentId'), 'at', json_extract(task_json, '$.unexpectedStop.at')
+    )) FILTER (WHERE json_extract(task_json, '$.state') = 'paused'
+      AND json_extract(task_json, '$.unexpectedStop.revision') = json_extract(task_json, '$.revision')) AS stopped
   FROM projection_channel_tasks WHERE channel_id = ?`;
 
 const TASK_COUNTS_WITHOUT_AGENTS_SQL = `${TASK_COUNTS_SQL}
@@ -102,6 +108,21 @@ const TASK_COUNTS_WITHOUT_AGENTS_SQL = `${TASK_COUNTS_SQL}
 interface TaskCounts {
   running: number;
   open: number;
+  stoppedWork: ChannelStoppedWork[];
+}
+
+function stoppedWorkOf(stopped: unknown): ChannelStoppedWork[] {
+  if (!isString(stopped)) return [];
+  const stops = JSON.parse(stopped);
+  if (!isValueArray(stops)) return [];
+  const newest = new Map<string, string>();
+  for (const stop of stops) {
+    if (!isDynamicRecord(stop) || !isString(stop.agentId) || !isString(stop.at)) continue;
+    if (stop.at > (newest.get(stop.agentId) ?? "")) newest.set(stop.agentId, stop.at);
+  }
+  return Array.from(newest, ([agentId, at]) => ({ agentId, at }))
+    .sort((left, right) => right.at.localeCompare(left.at))
+    .slice(0, INPUT_LIMITS.hostAgents);
 }
 
 const CHANNEL_THREADS_SQL =
@@ -497,7 +518,11 @@ export class ChannelStore {
         ? cachedStatement(connection, TASK_COUNTS_SQL).get(channelId)
         : cachedStatement(connection, TASK_COUNTS_WITHOUT_AGENTS_SQL).get(channelId, hiddenAgentIdsJson),
     );
-    const counts = { running: Number(row?.running ?? 0), open: Number(row?.open ?? 0) };
+    const counts = {
+      running: Number(row?.running ?? 0),
+      open: Number(row?.open ?? 0),
+      stoppedWork: stoppedWorkOf(row?.stopped),
+    };
     if (keep) this.#taskCounts.set(channelId, (this.#taskCounts.get(channelId) ?? new Map()).set(key, counts));
     return counts;
   }
@@ -616,6 +641,7 @@ export class ChannelStore {
           unreadCount: this.#unreadCount(channel.id, memberId, excludedId, hiddenAgentIdsJson, keepsCounts),
           activeTasks: tasks.running,
           openTasks: tasks.open,
+          ...(tasks.stoppedWork.length ? { stoppedWork: tasks.stoppedWork } : {}),
           lastMessage: latest ? channelPreview(latest, names) : null,
           threads: channel.archived
             ? []
@@ -730,6 +756,7 @@ export class ChannelStore {
         unreadCount: this.#unreadCount(channel.id, memberId, excludedId, hiddenAgentIdsJson, keepsCounts),
         activeTasks: tasks.running,
         openTasks: tasks.open,
+        ...(tasks.stoppedWork.length ? { stoppedWork: tasks.stoppedWork } : {}),
         lastMessage: latest ? channelPreview(latest, names) : null,
         threads: (threads.get(channel.id) ?? []).filter((thread) =>
           channel.members.some((item) => item.agentId === thread.agentId),

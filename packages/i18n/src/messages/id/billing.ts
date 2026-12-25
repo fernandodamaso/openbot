@@ -373,6 +373,7 @@ export const messages = {
   "billing.credits.images": { other: "{amount} gambar {model} ({resolution})" },
   "billing.credits.videos": { other: "{amount} video {model} ({seconds} dtk, {resolution})" },
   "billing.credits.pay": "Bayar {amount}",
+  "billing.credits.payExclVat": "Bayar {amount} + PPN",
   "billing.credits.confirmPay": "Konfirmasi dan bayar {amount}",
   "billing.credits.discount": "Diskon",
   "billing.credits.discountAmount": "−{amount}",

@@ -1,5 +1,41 @@
 [
   {
+    "version": "0.96.4",
+    "date": "2026-12-25",
+    "notices": [
+      "Atualize o servidor em que você entrou para a versão 0.96.4 para usar os novos recursos e correções do servidor.",
+      "Em um grupo do WhatsApp configurado como “Cada mensagem”, suas próprias mensagens agora também iniciam seus agentes e usam turnos de agente."
+    ],
+    "groups": [
+      {
+        "type": "added",
+        "items": [
+          "Escolha um modelo e um esforço de raciocínio para um tópico. Abra o menu de modelos no tópico. “Igual ao agente” volta ao modelo do agente.",
+          "Receba uma notificação quando o trabalho em um canal parar antes de terminar. Abra o canal e selecione “Continuar” ou passe a tarefa a outro agente.",
+          "Aprove com um clique todas as sugestões de CRM que você vê. Selecione “Aprovar todas” no painel “Sugestões”."
+        ]
+      },
+      {
+        "type": "changed",
+        "items": [
+          "Suas mensagens em um chat agora usam a sua própria cor do chat. Para voltar à cor do agente, defina “Cor do chat” como “Nenhuma”.",
+          "A caixa de mensagem de um agente tem de novo um só botão +. “Anexar arquivos” é o primeiro item do menu dele."
+        ]
+      },
+      {
+        "type": "fixed",
+        "items": [
+          "O OpenBot no Mac não trava mais quando “Ler o texto selecionado em voz alta” lê um texto do próprio OpenBot.",
+          "O OpenBot no Linux não fecha mais quando o ambiente gráfico não consegue abrir a janela de arquivos. Agora ele informa o que instalar.",
+          "As rotinas voltam a rodar quando “Reiniciar agora” percebe que o arquivo de atualização está faltando. Antes, elas ficavam paradas até você reiniciar o OpenBot.",
+          "Uma rotina não para mais no meio do plano e depois aparece como concluída com sucesso. O agente agora continua com as etapas abertas.",
+          "Um Mac com “Manter o computador ativo” ligado continua ativo enquanto o OpenBot reinicia para instalar uma atualização.",
+          "Você pode abrir a mesma página do navegador de um agente em dois dispositivos ao mesmo tempo."
+        ]
+      }
+    ]
+  },
+  {
     "version": "0.96.3",
     "date": "2026-12-24",
     "notices": [
@@ -328,7 +364,7 @@
     "version": "0.91.0",
     "date": "2026-12-16",
     "notices": [
-      "Atualize o servidor em que você entrou para a versão 0.91.0 para usar os novos recursos do servidor.",
+      "Atualize o servidor em que você entrou para a versão 0.91.1 ou mais recente para usar os novos recursos do servidor.",
       "Se você já salvou uma chave privada SSH no Vault, cole-a de novo."
     ],
     "groups": [

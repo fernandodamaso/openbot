@@ -4,7 +4,13 @@ import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import { AGENT_PROVIDERS, type AgentEvent, DEFAULT_PROVIDER_ACCOUNT_ID } from "@openbot/contracts/ipc";
+import { isDeepStrictEqual } from "node:util";
+import {
+  AGENT_PROVIDERS,
+  type AgentEvent,
+  accountModelSpeed,
+  DEFAULT_PROVIDER_ACCOUNT_ID,
+} from "@openbot/contracts/ipc";
 import { sourceText } from "@openbot/i18n/source";
 import { Effect } from "effect";
 import type { AgentBrowserHost } from "../src/backend/agent/turn-lifecycle";
@@ -58,6 +64,14 @@ const CATALOG = [
   { model: ROUTED_MODEL, displayName: "GPT-6 Vega" },
   { model: BACKUP_MODEL, displayName: "GPT-6 Astra" },
 ];
+const FAST_TIER = { id: "priority", name: "Fast" };
+const ULTRAFAST_TIER = { id: "ultrafast", name: "Ultrafast" };
+const catalogWithSpeeds = (serviceTiers: { id: string; name: string }[]) =>
+  CATALOG.map((item) => (item.model === BACKED_MODEL ? { ...item, serviceTiers } : item));
+const ACCOUNT_CATALOGS = {
+  default: catalogWithSpeeds([FAST_TIER]),
+  second: catalogWithSpeeds([FAST_TIER, ULTRAFAST_TIER]),
+};
 
 const FAKE_CODEX = `#!/usr/bin/env node
 const { appendFileSync, existsSync, readFileSync } = require("node:fs");
@@ -96,7 +110,7 @@ const answer = (message) => {
     case "initialize": return write({ id: message.id, result: {} });
     case "account/read": return write({ id: message.id, result: { account: { type: "chatgpt", email: account + "@example.com" } } });
     case "account/rateLimits/read": return write({ id: message.id, result: { rateLimits: { limitId: "codex", primary: null, secondary: weeklyWindow() }, rateLimitsByLimitId: null } });
-    case "model/list": return write({ id: message.id, result: { data: ${JSON.stringify(CATALOG)} } });
+    case "model/list": return write({ id: message.id, result: { data: ${JSON.stringify(ACCOUNT_CATALOGS)}[account] } });
     case "plugin/list": return write({ id: message.id, result: { marketplaces: [] } });
     case "config/read": return write({ id: message.id, result: config });
     case "config/batchWrite": return write({ id: message.id, result: {} });
@@ -326,6 +340,23 @@ const namesChatGptOnly = (result: CaseResult) =>
 
 try {
   await runCauseEffect(agents.initialize());
+
+  const codexAccounts = () => agents.getStatus().providers?.find((row) => row.id === "codex")?.accounts;
+  await waitFor("the model list of the second account", () => codexAccounts()?.some((account) => account.models));
+  const sharedModel = agents.listModels().find((model) => model.provider === "codex" && model.id === BACKED_MODEL);
+  const speeds = [DEFAULT_PROVIDER_ACCOUNT_ID, second.id].map((id) =>
+    accountModelSpeed(codexAccounts(), id, BACKED_MODEL),
+  );
+  pass(
+    "the second account has its own Ultrafast speed for a model that the first account serves without it",
+    sharedModel?.fastServiceTier === FAST_TIER.id &&
+      sharedModel.ultrafastServiceTier === undefined &&
+      isDeepStrictEqual(speeds, [
+        undefined,
+        { id: BACKED_MODEL, fastServiceTier: FAST_TIER.id, ultrafastServiceTier: ULTRAFAST_TIER.id },
+      ]),
+    { sharedModel, speeds },
+  );
 
   const withRoom = () => agents.getRuntimeSnapshot().agentsWithPoolRoom ?? [];
   const announced = () => {

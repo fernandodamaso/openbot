@@ -1,4 +1,5 @@
 import { type FileHandle, open } from "node:fs/promises";
+import { constants } from "node:os";
 import { crc32 } from "node:zlib";
 import { sourceText } from "@openbot/i18n/source";
 import { createOpenBotLogger } from "@openbot/logging";
@@ -231,6 +232,14 @@ function unreadableText(code: string | undefined) {
   }
 }
 
+export function fullDiskError(cause: unknown): Error | null {
+  if (!(cause instanceof Error) || !("code" in cause)) return null;
+  const quota = cause.code === "EDQUOT" || ("errno" in cause && cause.errno === -constants.errno.EDQUOT);
+  if (!quota && cause.code !== "ENOSPC") return null;
+  logger.warn("A transfer file could not be written.", { code: quota ? "EDQUOT" : "ENOSPC" });
+  return new Error(sourceText(quota ? "error.import.transferQuotaReached" : "error.import.transferDiskFull"));
+}
+
 async function readFrom<A>(label: () => string, read: () => Promise<A>): Promise<A> {
   try {
     return await read();
@@ -303,7 +312,7 @@ function crcBytes(crc: number): Uint8Array {
 async function writeAt(handle: FileHandle, bytes: Uint8Array, position: number): Promise<void> {
   for (let written = 0; written < bytes.length; ) {
     const { bytesWritten } = await handle.write(bytes, written, bytes.length - written, position + written);
-    if (bytesWritten <= 0) throw new Error(sourceText("error.import.transferNoSpace"));
+    if (bytesWritten <= 0) throw new Error(sourceText("error.import.transferDiskFull"));
     written += bytesWritten;
   }
 }

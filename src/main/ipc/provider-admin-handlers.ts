@@ -85,6 +85,11 @@ import {
 } from "@openbot/contracts/team-protocol/provider-account-pool-v1";
 import { providerAccountRelay } from "@openbot/contracts/team-protocol/provider-account-relays";
 import {
+  decodeHostProviderAccountSpeeds,
+  PROVIDER_ACCOUNT_SPEEDS_CAPABILITY,
+  PROVIDER_ACCOUNT_SPEEDS_ROUTES,
+} from "@openbot/contracts/team-protocol/provider-account-speeds-v1";
+import {
   isProviderAccountsReload,
   type ProviderAccountsReload,
 } from "@openbot/contracts/team-protocol/provider-accounts-events-v1";
@@ -250,6 +255,11 @@ export function providerAdminIpcHandlers({
         [PROVIDER_ACCOUNT_MODELS_CAPABILITY],
         PROVIDER_ACCOUNT_MODELS_ROUTES.list,
         decodeHostProviderAccountModels,
+      ),
+      speeds: optional(
+        [PROVIDER_ACCOUNT_SPEEDS_CAPABILITY],
+        PROVIDER_ACCOUNT_SPEEDS_ROUTES.list,
+        decodeHostProviderAccountSpeeds,
       ),
       pools: optional(
         [PROVIDER_ACCOUNT_POOL_CAPABILITY],

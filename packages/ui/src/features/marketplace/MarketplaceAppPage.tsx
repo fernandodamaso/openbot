@@ -35,7 +35,7 @@ import {
   TriangleAlert,
 } from "@openbot/ui";
 import { useText } from "@openbot/ui/text";
-import { createMemo, createSignal, For, Match, onSettled, Show, Switch, untrack } from "solid-js";
+import { createEffect, createMemo, createSignal, For, Match, onSettled, Show, Switch, untrack } from "solid-js";
 import { ProviderAccountRenameField } from "../../components/ProviderAccountList";
 import { type ConnectorDetail, ConnectorDetailPanel, connectorDescription } from "../connectors/ConnectorDetailPanel";
 import type { ConnectorId } from "../connectors/connectors";
@@ -679,7 +679,6 @@ function CustomServerPage(props: { scope: MarketplaceScope; app: CustomApp }) {
         setBusy(false);
         if (!removed) return;
         setConfirm(false);
-        props.scope.nav.back();
       });
   };
   return (
@@ -811,10 +810,12 @@ export function MarketplaceServerPage(props: {
 export function MarketplaceAppPage(props: { scope: MarketplaceScope; id: string; setup?: boolean }) {
   const { t } = useText();
   const model = () => props.scope.model;
-  const app = () =>
+  const custom = () => props.id.startsWith("custom:");
+  const listed = () =>
     model()
       .apps()
       .find((entry) => entry.id === props.id);
+  const app = createMemo<MarketplaceApp | undefined>((shown) => listed() ?? (custom() ? shown : undefined));
   const connector = () => {
     const current = app();
     if (current?.kind !== "connector") return undefined;
@@ -825,7 +826,7 @@ export function MarketplaceAppPage(props: { scope: MarketplaceScope; id: string;
     const current = app();
     return current?.kind === "plugin" ? current : undefined;
   };
-  const custom = () => {
+  const customApp = () => {
     const current = app();
     return current?.kind === "custom" ? current : undefined;
   };
@@ -833,6 +834,10 @@ export function MarketplaceAppPage(props: { scope: MarketplaceScope; id: string;
     const current = app();
     return current?.kind === "x" ? current : undefined;
   };
+  const gone = createMemo(() => custom() && !listed());
+  createEffect(gone, (left) => {
+    if (left) untrack(() => props.scope.nav.back());
+  });
   onSettled(() => {
     if (untrack(() => props.setup === true && connector()?.controller.ready() === true))
       consumeAppSetup(props.scope.nav, props.id);
@@ -841,11 +846,13 @@ export function MarketplaceAppPage(props: { scope: MarketplaceScope; id: string;
     <div class="marketplace-view marketplace-app-page">
       <Switch
         fallback={
-          <div class="marketplace-empty" role="alert">
-            <Text as="p" variant="body-sm" tone="muted">
-              {t("marketplace.plugins.missing")}
-            </Text>
-          </div>
+          <Show when={!custom()}>
+            <div class="marketplace-empty" role="alert">
+              <Text as="p" variant="body-sm" tone="muted">
+                {t("marketplace.plugins.missing")}
+              </Text>
+            </div>
+          </Show>
         }
       >
         <Match when={connector()}>
@@ -864,7 +871,7 @@ export function MarketplaceAppPage(props: { scope: MarketplaceScope; id: string;
           )}
         </Match>
         <Match when={plugin()}>{(current) => <PluginAppPage scope={props.scope} app={current()} />}</Match>
-        <Match when={custom()}>{(current) => <CustomServerPage scope={props.scope} app={current()} />}</Match>
+        <Match when={customApp()}>{(current) => <CustomServerPage scope={props.scope} app={current()} />}</Match>
         <Match when={x()}>
           {(current) => (
             <MarketplaceXAppPage

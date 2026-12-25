@@ -155,6 +155,7 @@ export const messages = {
     "開啟「系統設定」→「聲音」，在「輸入」中選擇你的麥克風。另外，請在「系統設定」→「隱私與安全性」→「麥克風」中確認已允許使用麥克風。",
   "composer.voice.silentMicrophoneHelp.windows": "開啟「設定」→「系統」→「聲音」，在「輸入」中選擇你的麥克風。",
   "composer.voice.silentMicrophoneHelp.linux": "開啟電腦的聲音設定，選擇你的麥克風作為輸入裝置。",
+  "composer.voice.dictationFailed": "無法開始聽寫。",
   "composer.voice.readFailed": "無法朗讀該回復。",
   "composer.voice.languageUnsupported": "無法朗讀回覆。暫不支援這種語言。",
   "composer.error.saveEditTryAgain": "無法在這台電腦上儲存此編輯。請重試。",

@@ -57,6 +57,7 @@ export const messages = {
   "mobile.settings.offers.popular": "Terpopuler",
   "mobile.settings.offers.creditsUnit": "Kredit",
   "mobile.settings.offers.rate": "{price} = {credits}",
+  "mobile.settings.offers.pricesExclVat": "Harga belum termasuk PPN.",
   "mobile.settings.offers.regularPrice": "Harga normal {price}",
   "mobile.settings.offers.recommended": "Disarankan",
   "mobile.settings.offers.packImages": { other: "{amount} gambar {model} ({resolution})" },

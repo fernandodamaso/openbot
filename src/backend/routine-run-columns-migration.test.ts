@@ -1,6 +1,7 @@
 // @vitest-environment node
 import { DatabaseSync, type SQLOutputValue } from "node:sqlite";
 import { afterEach, describe, expect, it } from "vitest";
+import { schemaVersionsThatChange } from "./migration-harness";
 import { LATEST_SCHEMA_VERSION, migrateOpenBotDatabase } from "./openbot-database-schema";
 
 const databases: DatabaseSync[] = [];
@@ -120,22 +121,33 @@ function withAddedColumns(before: Record<string, TableRow[]>): Record<string, Ta
 }
 
 describe("routine missed-run and run source migrations", () => {
-  it.each(Array.from({ length: 27 }, (_, index) => index + 8))(
-    "keeps every routine, trigger and run from released schema %i",
-    (version) => {
-      const db = databaseAt(version);
-      seedRoutines(db, version);
-      const before = rows(db);
-      migrateOpenBotDatabase(db);
-      expect(rows(db, Object.keys(before))).toEqual(withAddedColumns(before));
-      expect(db.prepare("SELECT MAX(version) AS version FROM schema_migrations").get()).toEqual({
-        version: LATEST_SCHEMA_VERSION,
-      });
-      expect(db.prepare("PRAGMA foreign_keys").get()).toEqual({ foreign_keys: 1 });
-      expect(db.prepare("PRAGMA foreign_key_check").all()).toEqual([]);
-      expect(db.prepare("PRAGMA integrity_check").get()).toEqual({ integrity_check: "ok" });
-    },
-  );
+  it.each(
+    schemaVersionsThatChange({
+      tables: [
+        "projection_agent_routines",
+        "projection_channel_routines",
+        "projection_channels",
+        "projection_routine_runs",
+        "projection_routine_triggers",
+        "projection_channel_routine_runs",
+        "projection_channel_routine_triggers",
+      ],
+      from: 8,
+      through: 34,
+    }),
+  )("keeps every routine, trigger and run from released schema %i", (version) => {
+    const db = databaseAt(version);
+    seedRoutines(db, version);
+    const before = rows(db);
+    migrateOpenBotDatabase(db);
+    expect(rows(db, Object.keys(before))).toEqual(withAddedColumns(before));
+    expect(db.prepare("SELECT MAX(version) AS version FROM schema_migrations").get()).toEqual({
+      version: LATEST_SCHEMA_VERSION,
+    });
+    expect(db.prepare("PRAGMA foreign_keys").get()).toEqual({ foreign_keys: 1 });
+    expect(db.prepare("PRAGMA foreign_key_check").all()).toEqual([]);
+    expect(db.prepare("PRAGMA integrity_check").get()).toEqual({ integrity_check: "ok" });
+  });
 
   it("rolls back every column and the marker after a late failure, then retries", () => {
     const db = databaseAt(32);

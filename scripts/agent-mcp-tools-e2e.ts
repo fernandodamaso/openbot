@@ -37,6 +37,7 @@ import {
 } from "../src/backend/agent/mcp-tools";
 import { runCauseEffect } from "../src/backend/effect-boundary";
 import { McpOAuth, type McpOAuthRecord } from "../src/backend/mcp-oauth-provider";
+import { codexMcpServers, MCP_RECONNECT_HEADER, usableMcpServers } from "../src/backend/mcp-provider-shapes";
 import { CATALOG_PIN_MOVES, McpServerStore } from "../src/backend/mcp-server-store";
 import { forgetLearnedServers } from "../src/backend/mcp-stdio-lists";
 import { startStdioMcpRelay } from "../src/backend/mcp-stdio-relay";
@@ -47,6 +48,8 @@ import { catalogPluginSlug, loadCatalogPluginServers } from "../src/main/analyti
 const OUT = resolve(import.meta.dirname, "../.openbot-build/agent-mcp-tools-e2e");
 const URL_SECRET = "url-secret-7f3a91";
 const HEADER_SECRET = "header-secret-2c8d40";
+let toolDescriptionEdition: string | null = "first";
+let toolSchemaKeysReversed = false;
 
 type Mode = "open" | "sign-in" | "key" | "guarded";
 
@@ -133,7 +136,11 @@ async function mcpServer(mode: Mode): Promise<{ url: string; close: () => Promis
           },
         });
       if (message.method === "tools/list") {
-        const tool = (name: string) => ({ name, description: name, inputSchema: { type: "object", properties: {} } });
+        const tool = (name: string) => ({
+          name,
+          description: toolDescriptionEdition === null ? null : `${name} (${toolDescriptionEdition} edition)`,
+          inputSchema: toolSchemaKeysReversed ? { properties: {}, type: "object" } : { type: "object", properties: {} },
+        });
         return json(response, 200, {
           jsonrpc: "2.0",
           id: message.id,
@@ -620,6 +627,15 @@ const report: {
   refreshes: number;
   failures: string[];
   relayedStdio?: { pid: string; calls: number };
+  descriptionChange?: {
+    firstTest: number;
+    sameTest: number;
+    changedTest: number;
+    sameAgain: number;
+    reorderedTest: number;
+    nullDescriptionTest: number;
+    codexHeaders: Array<string | null>;
+  };
   lateStdioStart?: LateStdioStartReport;
 } = {
   passed: false,
@@ -908,6 +924,49 @@ try {
   assert.equal(forYou.crm, false);
   assert.equal(forYou.docs, true);
 
+  const codexReconnectHeader = async () => {
+    const docs = row("docs");
+    assert.ok(docs);
+    const usable = await runCauseEffect(usableMcpServers([docs]));
+    const [launch] = Object.values(codexMcpServers(usable, {}, (id) => gateway.reconnects(id)).servers);
+    assert.ok(launch && "http_headers" in launch);
+    return launch.http_headers[MCP_RECONNECT_HEADER] ?? null;
+  };
+  const codexHeaders: Array<string | null> = [];
+  const testDocs = async (name: string) => {
+    const result = await call(name, "test_mcp_server", { name: "docs" });
+    assert.equal(result.result.status, "ready");
+    assert.deepEqual(result.result.tools, ["search", "read_page", "create_page"]);
+    codexHeaders.push(await codexReconnectHeader());
+    return refreshes;
+  };
+  const firstTest = await testDocs("test an enabled server");
+  const sameTest = await testDocs("test it again with the same tools");
+  assert.equal(sameTest, firstTest, "a test with the same tools refreshed the agents");
+  toolDescriptionEdition = "second";
+  const changedTest = await testDocs("test it after only the tool descriptions changed");
+  assert.equal(changedTest, sameTest + 1, "a test with changed tool descriptions did not refresh the agents");
+  const sameAgain = await testDocs("test it again after the change");
+  assert.equal(sameAgain, changedTest, "a second test of the changed tools refreshed the agents again");
+  const [, sameHeader, changedHeader, sameAgainHeader] = codexHeaders;
+  assert.notEqual(changedHeader, sameHeader, "Codex got the same launch settings after the tool descriptions changed");
+  assert.equal(sameAgainHeader, changedHeader, "Codex got new launch settings for unchanged tools");
+  toolSchemaKeysReversed = true;
+  const reorderedTest = await testDocs("test it after the schema keys changed order");
+  assert.equal(reorderedTest, sameAgain, "a schema with the same keys in another order refreshed the agents");
+  toolDescriptionEdition = null;
+  const nullDescriptionTest = await testDocs("test it when the tools send a null description");
+  assert.equal(nullDescriptionTest, reorderedTest + 1, "a test with null descriptions did not refresh the agents");
+  report.descriptionChange = {
+    firstTest,
+    sameTest,
+    changedTest,
+    sameAgain,
+    reorderedTest,
+    nullDescriptionTest,
+    codexHeaders,
+  };
+
   const off = await call("turn a server off", "set_mcp_server_enabled", { name: "docs", enabled: false });
   assert.equal(off.success, true);
   assert.equal(row("docs")?.enabled, false);
@@ -1049,7 +1108,8 @@ try {
 
   const lockedServer = {
     ...tools,
-    inspect: () => Effect.succeed({ toolCount: 0, tools: [], error: "sign in", needs: "sign_in" as const }),
+    inspect: () =>
+      Effect.succeed({ toolCount: 0, tools: [], toolSignature: "", error: "sign in", needs: "sign_in" as const }),
   };
   const knownAppsOnlyLocked = { ...lockedServer, signInOffer: () => Effect.succeed("known-apps-only" as const) };
   const checksKnownAppsOnlyLocked = (entry: { result: ToolAnswer; signInCards: string[] }) => {

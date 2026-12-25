@@ -1,6 +1,7 @@
 // @vitest-environment node
 import { DatabaseSync, type SQLOutputValue } from "node:sqlite";
 import { afterEach, describe, expect, it } from "vitest";
+import { schemaVersionsThatChange } from "./migration-harness";
 import { LATEST_SCHEMA_VERSION, migrateOpenBotDatabase } from "./openbot-database-schema";
 
 const databases: DatabaseSync[] = [];
@@ -8,7 +9,7 @@ afterEach(() => {
   for (const db of databases.splice(0)) db.close();
 });
 
-const SOURCES = Array.from({ length: 77 }, (_, index) => index + 8);
+const SOURCES = schemaVersionsThatChange({ tables: ["projection_agent_memories"], from: 8, through: 84 });
 
 function databaseAt(version: number): DatabaseSync {
   const db = new DatabaseSync(":memory:");

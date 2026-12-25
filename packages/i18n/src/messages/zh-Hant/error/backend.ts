@@ -376,6 +376,8 @@ export const messages = {
   "error.backend.mcpServerExitedSilentlyWithCode":
     "伺服器以退出程式碼 {code} 在響應之前就停止了，並且沒有輸出錯誤文字。OpenBot 啟動它時使用的環境變數比終端少，也不在終端所在的資料夾中啟動。如果它需要某個變數（例如 API 金鑰），請在「環境變數傳遞」中新增該變數名：伺服器會從執行 OpenBot 的電腦取得其值。如果它從某個資料夾讀取檔案，請將「工作資料夾」設為該資料夾：這樣只有 Claude 和 Codex 智慧體能使用此伺服器。",
   "error.backend.mcpServerDownloadFailed": "伺服器沒有啟動，因為下載失敗。請檢查網路連線，然後重試。",
+  "error.backend.mcpServerCaFileUnusable":
+    "伺服器沒有啟動，因為證書檔案 {path} 不存在或無效。請在執行 OpenBot 的電腦的主資料夾中，修改或刪除 .npmrc 或 .bunfig.toml 檔案裡的 cafile 行，然後重試。",
   "error.backend.mcpServerFailedToStart": "伺服器沒有啟動：{reason}",
   "error.backend.mcpServerProgramMissing":
     "OpenBot 無法啟動 MCP 伺服器 {name}，因為執行 OpenBot 的電腦上沒有安裝它的程式。請在那台電腦上安裝提供 {name} 的應用，或在 市場、應用 中關閉 {name}。",
@@ -407,6 +409,18 @@ export const messages = {
     "{provider} 無法啟動 MCP 伺服器 {name}，因為伺服器現在不可用。請等幾分鐘，然後開始新的聊天再試一次。",
   "error.backend.mcpServerUnreachableInProvider":
     "{provider} 無法連線到 MCP 伺服器 {name}。請在 市場、應用 中開啟 {name}，確認地址正確並且伺服器正在執行。然後開始新的聊天再試一次。",
+  "error.backend.mcpServerProgramNotFoundForProvider":
+    "{provider} 無法啟動 MCP 伺服器 {name}，因為 OpenBot 找不到它的程式。請開始新的對話後重試。如果仍無法啟動，請在 市場、應用 中開啟 {name}，選擇「編輯」，然後檢查它的命令。",
+  "error.backend.mcpServerNameConflictForProvider":
+    "{provider} 無法使用 MCP 伺服器 {name}，因為另一個 MCP 伺服器在 {provider} 中使用了相同的名稱。請在 市場、應用 中開啟 {name}，選擇「編輯」，然後給它換一個名稱。",
+  "error.backend.mcpServerWorkingDirectoryForProvider":
+    "{provider} 無法啟動 MCP 伺服器 {name}，因為 {provider} 無法在工作資料夾中啟動伺服器。使用其他提供方的智慧體仍可使用 {name}。",
+  "error.backend.mcpServerWorkingDirectoryConfinedForProvider":
+    "{provider} 無法啟動 MCP 伺服器 {name}，因為「僅工作區」智慧體無法在工作資料夾中啟動 MCP 伺服器。請清空 {name} 的工作資料夾，或在智慧體設定中選擇完全訪問。",
+  "error.backend.mcpServerOverLimitForProvider":
+    "{provider} 智慧體不會獲得 MCP 伺服器 {name}，因為它們只能使用有限數量的 MCP 伺服器。要使用 {name}，請關閉智慧體不需要的 MCP 伺服器。",
+  "error.backend.mcpServerConnectionForProvider":
+    "{provider} 無法使用 MCP 伺服器 {name}，因為 OpenBot 無法準備它的連線。請重新啟動 OpenBot 後重試。",
   "error.backend.githubToolsNotStarted":
     "{provider} 無法取得 GitHub 工具，因為 GitHub 沒有響應。請在 市場、應用 中開啟 GitHub，如果它提示，請重新連線。然後開始新的聊天再試一次。",
   "error.backend.computerUseNotStarted":
@@ -550,6 +564,8 @@ export const messages = {
   "error.backend.browserPageKeptOpen": "頁面保持開啟：有未儲存的更改。請儲存更改，或關閉分頁以放棄更改。",
   "error.backend.browserLowMemory": "該伺服器記憶體不足，因此瀏覽器無法再開啟分頁。請關閉一個分頁，或等其他助手完成。",
   "error.backend.browserNoMemory": "該伺服器記憶體幾乎耗盡，瀏覽器現在無法開啟分頁。請等其他助手結束後再試。",
+  "error.backend.browserProcessLimit":
+    "瀏覽器無法執行此頁面，可能是因為該伺服器已達到 {limit} 個程序和執行緒的上限。請讓伺服器所有者提高此上限，例如其容器的程序上限，然後重新啟動 OpenBot。{detail}",
   "error.backend.browserOpenFailed": "打不開 {url}：{reason}",
   "error.backend.popupSecureInput": "安全輸入期間會阻止彈出視窗。請完成或取消安全輸入，然後在頁面上重試。",
   "error.backend.popupUnsupportedType": "不支援此類彈出視窗。請使用頁面上的普通連結或登入按鈕。",

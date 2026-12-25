@@ -1,4 +1,10 @@
-import type { BrowserDockNote, LocalBrowserSecretResponse, QueueDelivery, QueueHold } from "@openbot/contracts/ipc";
+import type {
+  BrowserDockNote,
+  LocalBrowserSecretResponse,
+  QueueDelivery,
+  QueueHold,
+  QueueWait,
+} from "@openbot/contracts/ipc";
 import { ArrowUp, Button, ChevronDown, ChevronUp, X } from "@openbot/ui";
 import type { ComposerAgent, ComposerMcpServer, ComposerSkill } from "@openbot/ui/data";
 import { AgentAvatar } from "@openbot/ui/features/agents/AgentAvatar";
@@ -71,6 +77,7 @@ export interface BrowserDockProps {
   working: boolean;
   deliveries: QueueDelivery[];
   hold?: QueueHold | null | undefined;
+  queueWait?: QueueWait | null | undefined;
   editingDeliveryId?: string | null | undefined;
   canSteer: boolean;
   island: BrowserIslandContent | null;
@@ -651,6 +658,7 @@ export function BrowserDock(props: BrowserDockProps) {
                 variant="floating"
                 deliveries={queueRows()}
                 hold={props.hold}
+                wait={props.queueWait}
                 agents={props.agents}
                 skills={props.skills}
                 editingDeliveryId={props.editingDeliveryId}

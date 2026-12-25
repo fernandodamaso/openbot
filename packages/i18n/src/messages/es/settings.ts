@@ -91,7 +91,8 @@ export const messages = {
   "settings.chatBackdrop.saveFailed": "El fondo no se guardó.",
   "settings.chatBackdrop.removeFailed": "El fondo no se quitó.",
   "settings.chatColor.title": "Color del chat",
-  "settings.chatColor.description": "Tiñe las burbujas de tus mensajes. Las personas de tus servidores también lo ven.",
+  "settings.chatColor.description":
+    "Tiñe las burbujas de tus mensajes. Las personas de tus servidores también lo ven. Con «Ninguno», tus burbujas pueden tomar el color del agente.",
   "settings.chatColor.yours": "Tu color del chat",
   "settings.chatColor.agentLabel": "Color del chat de {name}",
   "settings.chatColor.none": "Ninguno",
@@ -111,7 +112,7 @@ export const messages = {
   "settings.chatColor.blue": "Azul",
   "settings.bubbleStyle.title": "Tus burbujas",
   "settings.bubbleStyle.description":
-    "En un chat con un agente, tus burbujas toman el color del agente. Solo tú lo ves.",
+    "En un chat con un agente, «Sólido» y «Tenue» usan tu color del chat. Si es «Ninguno», usan el color del agente. Solo tú ves este estilo.",
   "settings.bubbleStyle.solid": "Sólido",
   "settings.bubbleStyle.tint": "Tenue",
   "settings.bubbleStyle.classic": "Clásico",
@@ -716,9 +717,9 @@ export const messages = {
     other: "Pagas {count} planes. Cancélalos en Facturación y espera a que termine su periodo pagado.",
   },
   "settings.profile.deletion.sharedServers": {
-    one: "Tienes {count} servidor que usan otras personas. Quita a las otras personas o transfiere el servidor a un nuevo propietario.",
+    one: "Tienes {count} servidor que usan otras personas. Quita a las otras personas en Ajustes del servidor > Miembros. Si allí aparece «Transferir propiedad», también puedes transferir el servidor a un nuevo propietario.",
     other:
-      "Tienes {count} servidores que usan otras personas. Quita a las otras personas o transfiere los servidores a nuevos propietarios.",
+      "Tienes {count} servidores que usan otras personas. En cada servidor, quita a las otras personas en Ajustes del servidor > Miembros. Si allí aparece «Transferir propiedad», también puedes transferir ese servidor a un nuevo propietario.",
   },
   "settings.profile.deletion.openBilling": "Abrir Facturación",
   "settings.profile.deletion.action": "Eliminar cuenta",
@@ -1092,6 +1093,7 @@ export const messages = {
   "settings.voice.model.results": "Resultados",
   "settings.voice.model.noMatches": "Ningún modelo coincide con la búsqueda.",
   "settings.voice.model.noSuggested": "Ningún modelo de aquí conoce bien todos tus idiomas.",
+  "settings.voice.model.noneKnowsWell": "Ningún modelo de aquí conoce bien todavía estos idiomas: {languages}.",
   "settings.voice.model.gradeHelp":
     "Las notas son la estimación de OpenBot de lo bien que un modelo conoce cada uno de tus idiomas, de A (la mejor) a C. Con 3 o más idiomas, la fila muestra la nota más baja. Un guion significa que el modelo no admite el idioma.",
   "settings.voice.model.parakeetUltra.description":

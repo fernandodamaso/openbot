@@ -302,6 +302,7 @@ export function createMockVoice(options: MockVoiceOptions, { emit, schedule }: M
     stopLive: async ({ sessionId }) => {
       liveAnswerers.get(sessionId)?.close();
       liveAnswerers.delete(sessionId);
+      return undefined;
     },
     onLiveEvent: (listener) => {
       liveListeners.add(listener);

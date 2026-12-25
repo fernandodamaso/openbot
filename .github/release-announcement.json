@@ -1,10 +1,10 @@
 {
-  "version": "0.96.3",
+  "version": "0.96.4",
   "highlights": [
-    "Update your joined server to 0.96.3 to use the new server features and fixes.",
-    "Pictures in chats, agent pictures and server logos show again after OpenBot starts.",
-    "A message that you send at the moment when a Claude agent finishes now gets its answer.",
-    "Agents can read Apple Calendar again on a Mac with many calendars, and enter correct dates on websites.",
-    "Files that an agent attaches to a reply now show below the text."
+    "Update your joined server to 0.96.4 to use the new server features and fixes.",
+    "Choose a model and a reasoning effort for one thread.",
+    "Get a notification when work in a channel stops before it is finished, then continue or reassign it.",
+    "OpenBot no longer crashes when it reads selected text aloud on a Mac, or when a Linux desktop cannot open the file window.",
+    "A routine no longer stops in the middle of its plan and then shows as succeeded."
   ]
 }

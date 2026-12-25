@@ -2,6 +2,7 @@ import {
   type AgentModelOption,
   type AgentProviderId,
   type AgentReasoningEffort,
+  accountModelSpeed,
   agentProviderName,
   DEFAULT_PROVIDER_ACCOUNT_ID,
   type ForeignProviderId,
@@ -178,6 +179,7 @@ export function AgentRuntimeFields({
   const accountModels = poolModels.length ? [...ownModels, ...poolModels] : ownModels;
   const options = withAccountModels(models.data?.filter((option) => option.provider === provider) ?? [], accountModels);
   const selected = options.find((option) => option.id === model);
+  const accountSpeed = model === undefined ? undefined : accountModelSpeed(accounts, accountId, model);
   const enabled = available && !saving && options.length > 0;
   const showsModel = foreignProvider === undefined && (!hostDefault || provider !== undefined);
   const spentLimit = useSpentLimitText(serverId, showsModel ? provider : undefined, accountId, model);
@@ -350,7 +352,9 @@ export function AgentRuntimeFields({
           </SettingsRow>
         ) : null}
       </SettingsSection>
-      {fastMode && showsModel && selected?.fastServiceTier ? <AgentSpeedField {...fastMode} model={selected} /> : null}
+      {fastMode && showsModel && selected && (accountSpeed ?? selected).fastServiceTier ? (
+        <AgentSpeedField {...fastMode} model={selected} accountSpeed={accountSpeed} />
+      ) : null}
       {models.isError ? (
         <RetryLine
           message={t("mobile.agent.runtime.modelsFailed")}

@@ -47,7 +47,7 @@ export interface CustomEndpointsHooks {
   noteModelRemoved(agent: AgentSummary, removed: AgentModelChoice): void;
   providerAvailable(provider: AgentProvider): boolean;
   preference(): ProviderPreference;
-  offersNoMore(limit: UsageLimitKey): boolean;
+  offersNoMoreTo(limit: UsageLimitKey, agentId: string): boolean;
 }
 
 export const MODEL_REMOVED_RETURN_CAUSE = "model-removed";
@@ -540,7 +540,7 @@ export class CustomEndpoints {
   }
 
   #offered(provider: AgentProvider, agent: AgentSummary, model: AgentModelOption): boolean {
-    return !this.#hooks.offersNoMore({ provider, accountId: agentProviderAccount(agent), model: model.id });
+    return !this.#hooks.offersNoMoreTo({ provider, accountId: agentProviderAccount(agent), model: model.id }, agent.id);
   }
 
   moveAgentsOffRefusedModel(limit: UsageLimitKey): Effect.Effect<void> {

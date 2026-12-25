@@ -29,6 +29,8 @@ export const messages = {
   "error.skill.replaceModified": "Questa skill contiene modifiche locali. Per proseguire, conferma la sostituzione.",
   "error.skill.removeModified": "Questa skill contiene modifiche locali. Conferma la rimozione per cancellarle.",
   "error.skill.notFound": "Nessuna skill trovata.",
+  "error.skill.folderSkillToggle":
+    "OpenBot non ha installato questa skill, quindi non può attivarla né disattivarla. Modificala o rimuovila in {location}.",
   "error.skill.disableModified":
     "Questa skill contiene modifiche locali. Prima di disattivarla, salva o riconcilia le due copie del provider.",
   "error.skill.disableDifferentChanges":
@@ -49,6 +51,8 @@ export const messages = {
   "error.skill.tooManySkills": "Un agente può avere al massimo {limit} skill.",
   "error.skill.ownSkillExists":
     "Questo agente ha già una propria skill chiamata {slug}. Chiedi all'agente di rinominare o eliminare quella skill, poi aggiungi di nuovo questa skill.",
+  "error.skill.ownCopyOlder":
+    "La skill {slug} di questo agente è una revisione precedente di questa skill. Sostituisci i suoi file con questa revisione, poi aggiungi di nuovo la skill.",
   "error.skill.managedSlug": "OpenBot dà a ogni agente la propria skill {slug}. Dai un altro nome a questa skill.",
   "error.skill.templateMarkdownTooLarge": "{name}: SKILL.md supera 64 KB. Accorcialo prima di pubblicare.",
   "error.skill.localNoRevisions": "La skill locale non ha alcuna revisione pubblicata.",

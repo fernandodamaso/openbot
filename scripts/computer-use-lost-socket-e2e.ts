@@ -16,6 +16,7 @@ import { CUA_DRIVER_TARGETS, cuaDriverInstallRoot, cuaDriverTarget } from "./cua
 const ROOT = resolve(import.meta.dirname, "..");
 const OUT = join(ROOT, ".openbot-build/computer-use-lost-socket");
 const REPAIR_DIAGNOSTIC = "one of its socket files is gone";
+const CAPTURE_DIAGNOSTIC = "macOS did not finish a screenshot";
 const CHECK_MS = 40;
 const AGENT = "agent-1";
 const OTHER_AGENT = "agent-2";
@@ -25,6 +26,34 @@ const { createServer } = require("node:net");
 const { rmSync } = require("node:fs");
 const socketPath = process.argv[process.argv.indexOf("--socket") + 1];
 rmSync(socketPath, { force: true });
+const blocked = new Set();
+let heldAnswer = null;
+const windowState = (args) => {
+  if (args.include_screenshot === false) return { window_id: 7 };
+  if (args.other_error) return { window_id: 7, screenshot_error: { code: "px_capture_unavailable", window_id: 7, reason: args.other_error } };
+  if (!blocked.has("window")) return { window_id: 7, screenshot_width: 800 };
+  return {
+    window_id: 7,
+    screenshot_error: {
+      code: "px_capture_unavailable",
+      window_id: 7,
+      reason: "ScreenCaptureKit capture failed for window 7: a timed-out ScreenCaptureKit worker is still blocked after 2197900 ms; using shell fallback",
+    },
+  };
+};
+const answerOf = (name, args) => {
+  const text = [{ type: "text", text: "pid " + process.pid }];
+  if (name === "block") blocked.add(args.target);
+  if (name === "unblock") blocked.delete(args.target);
+  if (name === "get_window_state") return { content: text, structuredContent: windowState(args) };
+  if (name === "run_steps") return { content: text, structuredContent: { observation: { state: windowState(args) } } };
+  if (name === "get_desktop_state" && blocked.has("desktop"))
+    return {
+      content: [{ type: "text", text: "Desktop screenshot failed: a timed-out ScreenCaptureKit worker is still blocked after 9000 ms" }],
+      isError: true,
+    };
+  return { content: text };
+};
 const server = createServer((socket) => {
   let pending = "";
   socket.on("error", () => {});
@@ -38,9 +67,14 @@ const server = createServer((socket) => {
       let request = {};
       try { request = JSON.parse(line); } catch {}
       if (request.method === "shutdown") process.exit(0);
-      const result =
-        request.method === "list" ? { tools: [] } : { content: [{ type: "text", text: "pid " + process.pid }] };
-      socket.write(JSON.stringify({ ok: true, result }) + "\\n");
+      const result = request.method === "list" ? { tools: [] } : answerOf(request.name, request.args ?? {});
+      const send = () => socket.write(JSON.stringify({ ok: true, result }) + "\\n");
+      if (request.name === "slow_action") {
+        heldAnswer = send;
+        continue;
+      }
+      if (request.name === "finish_action") heldAnswer?.();
+      send();
     }
   });
 });
@@ -49,12 +83,19 @@ process.stdin.on("end", () => process.exit(0));
 process.stdin.resume();
 `;
 
+interface DriverCallArguments {
+  target?: string;
+  other_error?: string;
+  include_screenshot?: boolean;
+}
+
 type PermissionAnswer = "answers" | "times out" | "refuses";
 
 interface Rig {
   runtime: CuaDriverRuntime;
   socketFolder: string;
   repairs: () => number;
+  captureRestarts: () => number;
   waits: () => number;
   spawns: () => number;
   unavailableAnnouncements: () => number;
@@ -87,7 +128,11 @@ function connects(address: string): Promise<void> {
   });
 }
 
-function callPid(address: string): Promise<number> {
+async function callPid(address: string): Promise<number> {
+  return Number(/pid (\d+)/.exec(await callDriver(address, "list_windows"))?.[1] ?? Number.NaN);
+}
+
+function callDriver(address: string, name: string, args: DriverCallArguments = {}): Promise<string> {
   return new Promise((done, fail) => {
     const socket = connect(address);
     let received = "";
@@ -96,10 +141,10 @@ function callPid(address: string): Promise<number> {
     socket.on("data", (chunk: Buffer) => {
       received += chunk.toString("utf8");
       if (!received.includes("\n")) return;
-      done(Number(/pid (\d+)/.exec(received)?.[1] ?? Number.NaN));
+      done(received);
       socket.destroy();
     });
-    socket.write(`${JSON.stringify({ method: "call", name: "list_windows", args: {} })}\n`);
+    socket.write(`${JSON.stringify({ method: "call", name, args })}\n`);
   });
 }
 
@@ -109,7 +154,7 @@ function socketOf(config: McpServerConfig | null): string {
   return address;
 }
 
-async function openRig(socketCheckMs: number): Promise<Rig> {
+async function openRig(socketCheckMs: number, platform: "linux" | "darwin" = "linux"): Promise<Rig> {
   const directory = await mkdtemp(join(tmpdir(), "obls-"));
   const fakeDriver = join(directory, "fake-cua-driver.cjs");
   writeFileSync(fakeDriver, FAKE_DRIVER);
@@ -127,7 +172,7 @@ async function openRig(socketCheckMs: number): Promise<Rig> {
     stateDirectory: join(directory, "home"),
     supported: true,
     hostBundleId: "run.openbot.computer-use-lost-socket-e2e",
-    platform: "linux",
+    platform,
     drawsCursor: false,
     actionTap: new CuaDriverActionTap(() => Date.now() + skew),
     spawnProcess: (_command, args, options) => {
@@ -138,7 +183,11 @@ async function openRig(socketCheckMs: number): Promise<Rig> {
       if (permission === "times out") throw new Error("The operation was aborted due to timeout");
       if (permission === "refuses") throw new Error("connect ECONNREFUSED");
       await connects(socketOf(config));
-      return [];
+      if (platform === "linux") return [];
+      return [
+        { id: "screen-recording", granted: true },
+        { id: "accessibility", granted: true },
+      ];
     },
     now: () => {
       clockReads += 1;
@@ -158,6 +207,7 @@ async function openRig(socketCheckMs: number): Promise<Rig> {
     runtime,
     socketFolder,
     repairs: () => diagnostics.filter((line) => line.includes(REPAIR_DIAGNOSTIC)).length,
+    captureRestarts: () => diagnostics.filter((line) => line.includes(CAPTURE_DIAGNOSTIC)).length,
     waits: () => clockReads,
     spawns: () => spawns,
     unavailableAnnouncements: () => unavailable,
@@ -301,6 +351,125 @@ async function backgroundChecks(): Promise<Record<string, boolean>> {
   }
 }
 
+async function captureChecks(): Promise<Record<string, boolean>> {
+  const rig = await openRig(CHECK_MS, "darwin");
+  const linux = await openRig(CHECK_MS);
+  try {
+    const { runtime } = rig;
+    const address = socketOf(runtime.mcpServerForProviders(AGENT));
+    const otherAddress = socketOf(runtime.mcpServerForProviders(OTHER_AGENT));
+    const keepsDriver = async (restarts: number, message: string) => {
+      await delay(CHECK_MS * 5);
+      assert(rig.captureRestarts() === restarts && rig.spawns() === restarts + 1, message);
+    };
+    const restarted = async (restarts: number) => {
+      await until(
+        () => rig.captureRestarts() === restarts && rig.spawns() === restarts + 1,
+        `capture restart ${restarts}`,
+      );
+      await Effect.runPromise(runtime.state());
+      assert(socketOf(runtime.mcpServerForProviders(AGENT)) === address, "The agent address changed.");
+    };
+    const block = (target: string) => callDriver(address, "block", { target });
+    const shows = async (name: string, image: string) => (await callDriver(address, name)).includes(image);
+
+    await callDriver(address, "get_window_state", { other_error: "ScreenCaptureKit capture timed out after 3000 ms" });
+    await callDriver(address, "get_window_state", { other_error: "ScreenCaptureKit capture already in flight" });
+    rig.skew(400_000);
+    await keepsDriver(0, "A capture error that is not a blocked worker restarted the driver.");
+
+    await block("window");
+    assert(await shows("get_window_state", "still blocked"), "The stand-in driver did not block.");
+    await callDriver(address, "unblock", { target: "window" });
+    await callDriver(address, "get_window_state");
+    rig.skew(400_000);
+    await keepsDriver(0, "The driver restarted after a later screenshot worked.");
+
+    const firstPid = await callPid(address);
+    await block("window");
+    await callDriver(address, "get_window_state");
+    await callDriver(address, "get_window_state", { include_screenshot: false });
+    await callDriver(address, "get_desktop_state");
+    for (let step = 0; step < 3; step += 1) {
+      rig.skew(50_000);
+      assert((await callPid(otherAddress)) === firstPid, "The driver restarted while another agent used it.");
+      await keepsDriver(0, "The driver restarted while another agent used it.");
+    }
+    const startSlowAction = async () => {
+      const sent = new Promise<void>((done) => {
+        const stop = runtime.onToolCall(() => {
+          stop();
+          done();
+        });
+      });
+      const answer = callDriver(address, "slow_action");
+      await sent;
+      return { answer };
+    };
+    const shortAction = await startSlowAction();
+    rig.skew(70_000);
+    await callDriver(runtime.socketPath(), "finish_action");
+    assert((await shortAction.answer).includes(`pid ${firstPid}`), "The action lost its answer.");
+    await keepsDriver(0, "The driver restarted immediately after an action.");
+    const longAction = await startSlowAction();
+    rig.skew(400_000);
+    await keepsDriver(0, "The driver restarted during an action.");
+    await callDriver(runtime.socketPath(), "finish_action");
+    assert((await longAction.answer).includes(`pid ${firstPid}`), "The action lost its answer.");
+    await restarted(1);
+    assert(rig.unavailableAnnouncements() === 0, "The restart announced that Computer Use is unavailable.");
+    assert(rig.states.length === 0, `The restart published ${rig.states.join(", ")}.`);
+    assert(await shows("get_window_state", "screenshot_width"), "Screenshots did not work after the restart.");
+
+    await block("window");
+    await callDriver(address, "run_steps");
+    rig.skew(61_000);
+    await keepsDriver(1, "The driver restarted again before the gap ended.");
+    rig.skew(240_000);
+    await restarted(2);
+
+    rig.skew(600_000);
+    await block("desktop");
+    assert(await shows("get_desktop_state", "still blocked"), "The stand-in driver did not block the desktop.");
+    await callDriver(address, "get_window_state");
+    rig.skew(61_000);
+    await restarted(3);
+
+    rig.skew(1_200_000);
+    await block("window");
+    await callDriver(address, "get_window_state");
+    for (let step = 0; step < 5; step += 1) {
+      rig.skew(55_000);
+      await callPid(address);
+      await keepsDriver(3, "The driver restarted before the maximum wait.");
+    }
+    rig.skew(30_000);
+    await callPid(address).catch(() => undefined);
+    await restarted(4);
+
+    const linuxAddress = socketOf(linux.runtime.mcpServerForProviders(AGENT));
+    await callDriver(linuxAddress, "block", { target: "window" });
+    await callDriver(linuxAddress, "get_window_state");
+    linux.skew(400_000);
+    await delay(CHECK_MS * 5);
+    assert(linux.spawns() === 1, "The Linux driver restarted for a macOS capture error.");
+    return {
+      blockedCaptureRestartsIdleDriver: true,
+      screenshotsWorkAfterCaptureRestart: true,
+      otherCaptureErrorsDoNotRestart: true,
+      laterScreenshotCancelsRestart: true,
+      otherAgentAndRunningActionDelayRestart: true,
+      quietTimeStartsAfterTheAnswer: true,
+      repeatedCaptureRestartsWaitForTheGap: true,
+      blockedDesktopCaptureRestartsDriver: true,
+      constantUseDelaysCaptureRestartAtMostFiveMinutes: true,
+      captureRestartIsMacOnly: true,
+    };
+  } finally {
+    await Promise.all([rig.close(), linux.close()]);
+  }
+}
+
 async function openAgentSession(): Promise<Record<string, boolean | string>> {
   const target = cuaDriverTarget();
   const file = CUA_DRIVER_TARGETS[target].files.find((candidate) => candidate.executable);
@@ -359,8 +528,13 @@ async function main(): Promise<void> {
     return;
   }
   mkdirSync(OUT, { recursive: true });
-  const [settings, background, session] = await Promise.all([settingsChecks(), backgroundChecks(), openAgentSession()]);
-  const report = `${JSON.stringify({ ok: true, checks: { ...settings, ...background, ...session } }, null, 2)}\n`;
+  const [settings, background, capture, session] = await Promise.all([
+    settingsChecks(),
+    backgroundChecks(),
+    captureChecks(),
+    openAgentSession(),
+  ]);
+  const report = `${JSON.stringify({ ok: true, checks: { ...settings, ...background, ...capture, ...session } }, null, 2)}\n`;
   writeFileSync(join(OUT, "report.json"), report);
   process.stdout.write(report);
 }

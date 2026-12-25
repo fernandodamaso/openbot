@@ -172,6 +172,7 @@ export const messages = {
   "composer.voice.silentMicrophoneHelp.windows": "Apri Impostazioni → Sistema → Audio e scegli il microfono in Input.",
   "composer.voice.silentMicrophoneHelp.linux":
     "Apri le impostazioni audio del computer e scegli il microfono come dispositivo di ingresso.",
+  "composer.voice.dictationFailed": "Impossibile avviare la dettatura.",
   "composer.voice.readFailed": "Impossibile leggere la risposta ad alta voce.",
   "composer.voice.languageUnsupported":
     "Impossibile leggere la risposta ad alta voce. Questa lingua non è ancora disponibile.",

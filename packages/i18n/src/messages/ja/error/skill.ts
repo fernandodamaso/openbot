@@ -29,6 +29,8 @@ export const messages = {
   "error.skill.replaceModified": "このスキルにはローカルの変更があります。続けるには置き換えを確認してください。",
   "error.skill.removeModified": "このスキルにはローカルの変更があります。変更を削除するには削除を確認してください。",
   "error.skill.notFound": "スキルが見つかりません。",
+  "error.skill.folderSkillToggle":
+    "このスキルは OpenBot がインストールしたものではないため、有効・無効を切り替えられません。{location} で編集または削除してください。",
   "error.skill.disableModified":
     "このスキルにはローカルの変更があります。無効にする前に、両方のプロバイダーのコピーを保存するか一致させてください。",
   "error.skill.disableDifferentChanges":
@@ -50,6 +52,8 @@ export const messages = {
   "error.skill.tooManySkills": "エージェントに追加できるスキルは {limit} 個までです。",
   "error.skill.ownSkillExists":
     "このエージェントには {slug} という名前の独自のスキルがすでにあります。エージェントにそのスキルの名前の変更か削除を頼んでから、このスキルをもう一度追加してください。",
+  "error.skill.ownCopyOlder":
+    "このエージェント独自の {slug} スキルは、このスキルの古いリビジョンです。そのファイルをこのリビジョンに置き換えてから、スキルをもう一度追加してください。",
   "error.skill.managedSlug":
     "OpenBot はすべてのエージェントに独自の {slug} スキルを提供します。このスキルには別の名前を付けてください。",
   "error.skill.templateMarkdownTooLarge": "{name}: SKILL.md が 64 KB を超えています。公開する前に短くしてください。",

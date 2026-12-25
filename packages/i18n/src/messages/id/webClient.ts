@@ -48,6 +48,11 @@ export const messages = {
   "webClient.otherTab.title": "{name} terbuka di tab lain",
   "webClient.otherTab.description": "OpenBot hanya dapat menggunakan satu tab untuk setiap server pada satu waktu.",
   "webClient.otherTab.useHere": "Gunakan di sini",
+  "webClient.identityChanged.title": "{name} memiliki identitas baru",
+  "webClient.identityChanged.description":
+    "Browser ini mengenal identitas yang berbeda untuk {name}. Ini wajar jika pemilik menyiapkan ulang server. Tanyakan kepada pemilik sebelum memercayai identitas baru ini.",
+  "webClient.identityChanged.code": "Kode identitas baru: {code}",
+  "webClient.identityChanged.trust": "Percayai identitas baru",
   "webClient.agent.modelsFailed": "Gagal memuat model server.",
   "webClient.agent.refreshFailed": "Agen dibuat, tetapi ruang kerja gagal disegarkan. Muat ulang sebelum mencoba lagi.",
   "webClient.agent.unconfirmed":
@@ -58,6 +63,8 @@ export const messages = {
     "Pengenalan ucapan belum disiapkan di server ini. Pemilik atau admin dapat memilih model di Pengaturan server → Agen → Pengenalan ucapan.",
   "webClient.voice.notUnderstood":
     "OpenBot tidak dapat memahami rekaman ini. Coba bicara lagi. Jika masalah berlanjut, pemilik atau admin server dapat memilih model lain di Pengaturan server → Agen → Pengenalan ucapan.",
+  "webClient.voice.liveTimedOut":
+    "Suara langsung Codex tidak dimulai tepat waktu. Periksa koneksi internet dan coba lagi.",
   "webClient.settings.preferences.title": "Preferensi",
   "webClient.settings.preferences.description": "Pilih bahasa dan suara OpenBot di browser ini.",
   "webClient.error.checkConversation": "Periksa percakapan sebelum mengirim ulang.",

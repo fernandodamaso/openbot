@@ -48,6 +48,7 @@ import type { ComposerDraft, ConversationProps, ConversationTarget } from "../co
 import type { AttachmentUploadStore } from "./attachment-upload-store";
 import { conversationOwnerId } from "./composer-store";
 import { type PendingSend, type PendingSendStore, pendingSendRestorable } from "./pending-send-store";
+import { busyMessagesSteer } from "./queue-store";
 
 const { t, errorMessage } = currentText();
 
@@ -1077,7 +1078,7 @@ export function createComposerActions(deps: ComposerActionsDeps) {
   }
 
   function hostSteers(): boolean {
-    return agentSteers() && (deps.props.agent?.busyMessageMode ?? deps.props.defaultBusyMessageMode) === "steer";
+    return agentSteers() && busyMessagesSteer(deps.props);
   }
 
   function steerComposer(): void {

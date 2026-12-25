@@ -241,6 +241,7 @@ const questionReady = Promise.withResolvers<void>();
 const checkedIssues: number[] = [];
 const statuses = new Map<number, FeedbackStatus>();
 let nextIssue = 9001;
+const REFUSED_ISSUE = 9100;
 const database = new OpenBotDatabase(userData);
 const store = new AgentStore(userData, home, database);
 const mailbox = new MailboxStore(userData, store.sharedRoot, store.database);
@@ -252,6 +253,7 @@ const agents = new AgentService({
   offProviders: AGENT_PROVIDERS.filter((provider) => provider !== "codex"),
   timezone: () => "UTC",
   channelRemotePerson: (personId) => personId === MEMBER.id,
+  personCanAdminister: (personId) => personId !== MEMBER.id,
   feedbackFacts: { platform: bugReportPlatform(process.platform), version: "0.0.0-e2e", os: "e2e (arm64)" },
   feedback: {
     signedIn: () => true,
@@ -267,6 +269,7 @@ const agents = new AgentService({
     send: (feedback) =>
       Effect.sync(() => {
         sent.push(feedback);
+        if (feedback.sameAs === REFUSED_ISSUE) return { status: "closed" as const };
         return {
           status: "sent" as const,
           url: feedbackIssueUrl(nextIssue),
@@ -659,6 +662,41 @@ try {
     "The phone offers the same settings link",
     mobile.some((row) => row.id === cards[0]?.id && row.kind === "proactivity-setting"),
   );
+  const whatsappSwitch = "WhatsApp: Personal number";
+  const whatsappQueries = ["WhatsApp unknown senders pairing code", "stop the whatsapp code reply to strangers"];
+  const otherQueries = ["pair a phone with a qr code", "unknown senders pairing code", "what is the code font"];
+  const whatsappPlaceQueries = [...whatsappQueries, ...otherQueries];
+  const whatsappStart = toolLogs().length;
+  await runCauseEffect(
+    agents.sendMessage(
+      {
+        agentId: agent.id,
+        text: `${CALL_MARK} ${whatsappPlaceQueries.map((setting) => `<<ARGS${JSON.stringify({ __tool: "show_setting", setting })}ARGS>>`).join(" ")}`,
+      },
+      PERSON,
+    ),
+  );
+  const whatsappPlaceTitles = new Map<string, string[]>();
+  for (const [index, setting] of whatsappPlaceQueries.entries()) {
+    const match = await logged(setting, whatsappStart + index);
+    assert.ok(match.success, setting);
+    const result: { serverPlaces?: { title: string }[]; next: string } = JSON.parse(match.text);
+    assert.ok(!result.next.includes("is not a setting"), setting);
+    whatsappPlaceTitles.set(
+      setting,
+      (result.serverPlaces ?? []).map((place) => place.title),
+    );
+  }
+  pass(
+    "A WhatsApp question about the code reply finds the Personal number switch first",
+    whatsappQueries.every((setting) => whatsappPlaceTitles.get(setting)?.[0] === whatsappSwitch),
+    JSON.stringify(Object.fromEntries(whatsappPlaceTitles)),
+  );
+  pass(
+    "A question that does not name WhatsApp does not show the WhatsApp switch",
+    otherQueries.every((setting) => !whatsappPlaceTitles.get(setting)?.includes(whatsappSwitch)),
+    JSON.stringify(Object.fromEntries(whatsappPlaceTitles)),
+  );
   const idle = () =>
     waitFor("the turn to end", () =>
       agents
@@ -750,6 +788,109 @@ try {
   await logged("declined removal", otherIndex);
   pass("The messages sent no report", sent.length === sentBefore);
   await idle();
+  const refusedIndex = toolLogs().length;
+  const useCase = { __tool: "send_feedback", kind: "idea", title: "Pin a web app", text: "Pin my dashboard." };
+  const comment = { ...useCase, same_as: REFUSED_ISSUE };
+  const commentCard = await nextCard("the comment on a report that this account did not send", () =>
+    say(`${CALL_MARK} <<ARGS${JSON.stringify(comment)}ARGS>>`),
+  );
+  await runCauseEffect(agents.respondToApproval({ requestId: commentCard.requestId, decision: "accept" }));
+  const refused = await logged("refused comment", refusedIndex);
+  pass(
+    "A refused comment gives the possible reasons and offers a new report",
+    refused.success &&
+      refused.text.includes('"not_accepted"') &&
+      refused.text.includes("Nothing was posted") &&
+      refused.text.includes("cannot confirm that this account sent it") &&
+      refused.text.includes("call send_feedback again without same_as"),
+    refused.text,
+  );
+  await idle();
+  const newReportIndex = toolLogs().length;
+  const newReportCard = await nextCard("a new card for the same text as a new report", () =>
+    say(`${CALL_MARK} <<ARGS${JSON.stringify(useCase)}ARGS>>`),
+  );
+  await runCauseEffect(agents.respondToApproval({ requestId: newReportCard.requestId, decision: "accept" }));
+  const newReport = await logged("new report after a refused comment", newReportIndex);
+  pass(
+    "The user can send the refused text as a new report",
+    newReport.text.includes('"sent"') && sent.at(-1)?.sameAs === null,
+    newReport.text,
+  );
+  await idle();
+
+  const familyId = "120363000000000001@g.us";
+  const contactId = "15557654321";
+  const messagingStore = agents.messaging.store;
+  const whatsapp = messagingStore.ensureConnection("whatsapp", "15551230000", "My number");
+  messagingStore.updateConnection(whatsapp.connectionId, { enabled: true });
+  messagingStore.addAllowedSender(whatsapp.connectionId, { id: familyId, kind: "group", name: "Family" });
+  messagingStore.addAllowedSender(whatsapp.connectionId, { id: contactId, kind: "contact", name: "" });
+  const readOnlyIds = () =>
+    messagingStore
+      .allowedSenders(whatsapp.connectionId)
+      .filter((sender) => sender.readOnly)
+      .map((sender) => sender.id);
+  const readOnlyCall = (place: string, extra: { connection?: string; readOnly?: boolean } = {}) =>
+    `${CALL_MARK} <<ARGS${JSON.stringify({ __tool: "messaging_change_post", connection: whatsapp.connectionId, place, action: "read_only", ...extra })}ARGS>>`;
+  const readOnlyCards = approvals.length;
+  for (const [name, send] of [
+    ["A Discord message", () => receive("message-read-only", readOnlyCall(familyId))],
+    ["Another member who is not an admin", () => say(readOnlyCall(familyId), MEMBER)],
+    ["The user's own WhatsApp chat", () => say(readOnlyCall("15551230000@s.whatsapp.net"))],
+    ["A Discord connection", () => say(readOnlyCall(familyId, { connection: connection.connectionId }))],
+    ["An extra argument", () => say(readOnlyCall(familyId, { readOnly: false }))],
+  ] as const) {
+    const index = toolLogs().length;
+    await send();
+    const refused = await logged(`read_only: ${name}`, index);
+    await waitFor("the Discord queue to drain", () => openDeliveries(linkId).length === 0);
+    await idle();
+    pass(
+      `${name} cannot make a WhatsApp place read only, and no card shows`,
+      !refused.success && approvals.length === readOnlyCards && readOnlyIds().length === 0,
+      refused.text,
+    );
+  }
+  for (const [decision, status, expected] of [
+    ["decline", "declined", []],
+    ["accept", "changed", [familyId]],
+  ] as const) {
+    const index = toolLogs().length;
+    const readOnlyCard = await nextCard("the read only card", () => say(readOnlyCall(familyId)));
+    assert.equal(
+      readOnlyCard.reason,
+      sourceText("status.agent.whatsappReadOnly", { place: "Family", number: "+15551230000" }),
+    );
+    pass(`The group does not change before the ${decision}`, readOnlyIds().length === 0);
+    await runCauseEffect(agents.respondToApproval({ requestId: readOnlyCard.requestId, decision }));
+    const result = await logged(`read_only: ${decision}`, index);
+    await idle();
+    pass(
+      `The owner's ${decision} gives ${status}`,
+      JSON.parse(result.text).status === status && isDeepStrictEqual(readOnlyIds(), expected),
+      result.text,
+    );
+  }
+  const againIndex = toolLogs().length;
+  const cardsBeforeAgain = approvals.length;
+  await say(readOnlyCall(familyId));
+  const unchanged = await logged("read_only: again", againIndex);
+  await idle();
+  pass(
+    "A second request for a read only group shows no card",
+    JSON.parse(unchanged.text).status === "unchanged" && approvals.length === cardsBeforeAgain,
+    unchanged.text,
+  );
+  const contactIndex = toolLogs().length;
+  const contactCard = await nextCard("the contact's card", () => say(readOnlyCall(`${contactId}@s.whatsapp.net`)));
+  await runCauseEffect(agents.respondToApproval({ requestId: contactCard.requestId, decision: "accept" }));
+  await logged("read_only: contact", contactIndex);
+  await idle();
+  pass(
+    "A contact changes by its chat ID, and the card shows its number when it has no name",
+    contactCard.reason?.includes(`+${contactId}`) === true && readOnlyIds().includes(contactId),
+  );
   nextIssue = 9002;
   const statusTitle = "Search: no results";
   const statusIndex = toolLogs().length;

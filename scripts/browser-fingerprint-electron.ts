@@ -458,6 +458,127 @@ async function main(): Promise<void> {
     }
 
     {
+      const url = `http://localhost:${fixturePort}/passkey`;
+      const tab = await runCauseEffect(host.open(url, THREAD_ID, "fixture-agent"));
+      const passkeys = webContents.getAllWebContents().find((item) => item.getURL() === url);
+      assert(passkeys, "Missing the passkey page.");
+      const ownUserAgent = passkeys.getUserAgent();
+      passkeys.session.on("select-webauthn-account", (event, details, select) => {
+        event.preventDefault();
+        select(details.accounts[0]?.credentialId);
+      });
+      passkeys.debugger.attach("1.3");
+      await passkeys.debugger.sendCommand("WebAuthn.enable");
+      await passkeys.debugger.sendCommand("WebAuthn.addVirtualAuthenticator", {
+        options: {
+          protocol: "ctap2",
+          transport: "internal",
+          hasResidentKey: true,
+          hasUserVerification: true,
+          isUserVerified: true,
+          automaticPresenceSimulation: true,
+        },
+      });
+      const loadAs = async (userAgent: string) => {
+        const loaded = new Promise<void>((resolve) => passkeys.once("did-finish-load", () => resolve()));
+        passkeys.setUserAgent(userAgent);
+        passkeys.reload();
+        await loaded;
+        assert.equal(await page(passkeys, "navigator.userAgent", z.string()), userAgent);
+      };
+      const passkeyRequest = '{ publicKey: { challenge: new Uint8Array(32), rpId: "localhost" } }';
+      const answer = (options: string) =>
+        page(
+          passkeys,
+          `navigator.credentials.get({ ...${passkeyRequest}, ...${options} })
+            .then((credential) => credential.type, (error) => error.name)`,
+          z.string(),
+        );
+      const autofillThenSelect = (view: string) =>
+        page(
+          passkeys,
+          `(async () => {
+            const view = ${view};
+            const stop = new view.AbortController();
+            let autofill = "pending";
+            const stopped = view.navigator.credentials
+              .get({ ...${passkeyRequest}, mediation: "conditional", signal: stop.signal })
+              .then((credential) => { autofill = credential.type; }, (error) => { autofill = error.name; });
+            const selected = await view.navigator.credentials
+              .get(${passkeyRequest})
+              .then((credential) => credential.type, (error) => error.name);
+            const beforeStop = autofill;
+            stop.abort();
+            await stopped;
+            return { selected, beforeStop, afterStop: autofill };
+          })()`,
+          z.object({ selected: z.string(), beforeStop: z.string(), afterStop: z.string() }),
+        );
+      const held = { selected: "public-key", beforeStop: "pending", afterStop: "AbortError" };
+
+      const windowsUserAgent = ownUserAgent.replace(/\([^)]*\)/, "(Windows NT 10.0; Win64; x64)");
+      const macUserAgent = ownUserAgent.replace(/\([^)]*\)/, "(Macintosh; Intel Mac OS X 10_15_7)");
+      const createPasskey = (options: string, view = "window") =>
+        page(
+          passkeys,
+          `(() => {
+            const stop = new AbortController();
+            const created = ${view}.navigator.credentials.create({ publicKey: {
+              challenge: new Uint8Array(32), rp: { id: "localhost", name: "fixture" },
+              user: { id: new Uint8Array(8), name: "fixture", displayName: "fixture" },
+              pubKeyCredParams: [{ type: "public-key", alg: -7 }],
+              authenticatorSelection: { residentKey: "required", userVerification: "required" },
+            }, signal: stop.signal, ...${options} }).then((credential) => credential.type, (error) => error.name);
+            if (${options}.mediation === "conditional") stop.abort();
+            return created;
+          })()`,
+          z.string(),
+        );
+      for (const userAgent of [windowsUserAgent, macUserAgent, ownUserAgent]) {
+        await loadAs(userAgent);
+        assert.equal(await createPasskey('{ mediation: "conditional" }'), "NotAllowedError");
+        assert.equal(
+          await createPasskey(
+            '{ mediation: "conditional" }',
+            "document.body.appendChild(document.createElement('iframe')).contentWindow",
+          ),
+          "NotAllowedError",
+        );
+        assert.equal(await createPasskey('{ mediation: "conditional", signal: AbortSignal.abort() }'), "AbortError");
+        assert.equal(await createPasskey("{}"), "public-key");
+        assert.equal(
+          await page(passkeys, "navigator.credentials.create.toString()", z.string()),
+          "function create() { [native code] }",
+        );
+      }
+      recordCase("background-passkey-creation-is-refused-at-once-and-a-normal-one-works");
+
+      await loadAs(windowsUserAgent);
+      assert.deepEqual(await autofillThenSelect("window"), held);
+      recordCase("windows-passkey-autofill-waits-and-a-selected-passkey-signs-in");
+      assert.deepEqual(
+        await autofillThenSelect("document.body.appendChild(document.createElement('iframe')).contentWindow"),
+        held,
+      );
+      recordCase("windows-passkey-autofill-in-a-blank-frame-waits");
+      assert.equal(
+        await answer('{ mediation: "conditional", signal: AbortSignal.abort(new DOMException("", "DataError")) }'),
+        "DataError",
+      );
+      recordCase("windows-stopped-passkey-autofill-fails-with-the-reason-of-the-page");
+      assert.equal(
+        await page(passkeys, "navigator.credentials.get.toString()", z.string()),
+        "function get() { [native code] }",
+      );
+
+      await loadAs(macUserAgent);
+      assert.equal(await answer("{}"), "NotAllowedError");
+      recordCase("mac-passkey-request-is-refused-at-once");
+      passkeys.debugger.detach();
+      await runCauseEffect(host.close(tab.id));
+    }
+
+    {
       await call("evaluate", {
         tabId,
         expression: `(() => {

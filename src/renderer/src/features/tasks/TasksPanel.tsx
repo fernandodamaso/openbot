@@ -1,4 +1,4 @@
-import { type AgentApproval, LOCAL_SERVER_ID } from "@openbot/contracts/ipc";
+import { type AgentApproval, type AvatarColor, LOCAL_SERVER_ID } from "@openbot/contracts/ipc";
 import { currentText } from "@openbot/ui/text";
 import { appendVoiceTranscript } from "@openbot/ui/voice-recording";
 import { createEffect, createSignal, onCleanup } from "solid-js";
@@ -32,6 +32,7 @@ const VOICE_TARGET_AGENT_ID = "tasks";
 interface TasksPanelProps {
   serverId: string;
   hostName: string;
+  ownChatColor?: AvatarColor | undefined;
   onBack?: (() => void) | undefined;
 }
 

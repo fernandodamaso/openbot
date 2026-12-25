@@ -25,3 +25,8 @@ export function lowMemoryWaitText(memory: HostMemory | null): string {
   if (memory?.host === "computer") return sourceText("error.agent.lowMemoryComputer");
   return sourceText("error.agent.lowMemoryServer");
 }
+
+export interface HostProcessLimit {
+  limitHits(): number | null;
+  reachedLimit(hitsAtStart: number | null): number | null;
+}

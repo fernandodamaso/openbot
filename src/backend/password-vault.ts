@@ -1,6 +1,9 @@
 import type { PasswordManagerId } from "@openbot/contracts/ipc";
+import { isWebProtocol, websiteUrl } from "@openbot/contracts/vault-website";
 import { Effect, Schema } from "effect";
 import { getDomain } from "tldts";
+
+export { isWebProtocol, websiteUrl };
 
 export const PASSWORD_MANAGER_BRANDS = {
   onepassword: "1Password",
@@ -81,20 +84,6 @@ export function vaultLoginReport(
 ): Effect.Effect<VaultLoginReport | null, PasswordVaultError> {
   if (vault.loginReport) return vault.loginReport(origin, agentId);
   return vault.loginsFor(origin, agentId).pipe(Effect.map((logins) => logins && { logins, skipped: [] }));
-}
-
-export function websiteUrl(value: string): URL | null {
-  const trimmed = value.trim();
-  if (!trimmed) return null;
-  try {
-    return new URL(/^[a-z][a-z0-9+.-]*:\/\//iu.test(trimmed) ? trimmed : `https://${trimmed}`);
-  } catch {
-    return null;
-  }
-}
-
-export function isWebProtocol(url: URL): boolean {
-  return url.protocol === "https:" || url.protocol === "http:";
 }
 
 export function websiteMatchesOrigin(website: VaultWebsite, origin: string): boolean {

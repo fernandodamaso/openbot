@@ -109,6 +109,8 @@ export const messages = {
   "routine.history.skippedMore": { other: "Lebih dari {count} dilewati: tidak berjalan sesuai jadwal" },
   "routine.history.ranLate": "Terlambat dijalankan pada pukul {time}",
   "routine.history.nothingNew": "Tidak ada yang baru",
+  "routine.history.linkedFailed": "{name} gagal: {reason}",
+  "routine.history.linkedUnfinished": "{name} tidak selesai.",
   "routine.history.range": "{from} – {until}",
   "routine.history.activityFailed": "Gagal memuat permintaan webhook.",
   "routine.card.running": { other: "Menjalankan {count} rutinitas" },

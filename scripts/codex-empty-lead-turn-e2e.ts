@@ -29,6 +29,7 @@ const fakeCodex = join(root, "codex");
 const fakeLog = join(root, "codex.jsonl");
 const countsFile = join(root, "empty-counts.json");
 const releaseFile = join(root, "release-held-teammate");
+const codexGoneFile = join(root, "codex-gone");
 const PRIMARY = defaultProviderModel("codex");
 const BACKUP = `${PRIMARY}-backup`;
 const BLOCK = "UserPromptSubmit operation blocked by hook: Request refused.";
@@ -72,6 +73,7 @@ if (process.argv.includes("--version")) {
   process.stdout.write("codex-cli 0.160.1\\n");
   process.exit(0);
 }
+if (existsSync(${JSON.stringify(codexGoneFile)})) process.exit(1);
 const LOG = ${JSON.stringify(fakeLog)};
 const COUNTS = ${JSON.stringify(countsFile)};
 const RELEASE = ${JSON.stringify(releaseFile)};
@@ -241,6 +243,7 @@ const decide = (text, model) => {
         case "channel-hook-warning": return { ...base, hook: "completed", reply: "Done." };
       }
     }
+    if (mode.startsWith("channel-exit-")) return { kind: "result", mode, calls: [], empty: false, crash: run === 1, reply: "Team done." };
     if (mode === "channel-narration-only" || mode === "channel-narration-after-step") return { kind: "narration", mode, after: true, only: mode === "channel-narration-only", calls: [], empty: false, reply: "" };
     if (mode.startsWith("channel-step-")) {
       const base = { kind: "result", mode, calls: [], step: true, empty: true, reply: "Team done." };
@@ -812,6 +815,7 @@ async function stepsInChannel(leadId: string, mode: string, from: "person" | "ro
     );
   return {
     task,
+    stoppedWork: () => agents.channels.store.list(person.id).find((item) => item.id === channelId)?.stoppedWork,
     resume: (taskId: string) =>
       command({ type: "resume", operationId: randomUUID(), channelId, taskId, recipientAgentId: null }),
     runs: (turnMode = mode) => fakeTurns().filter((turn) => turn.mode === turnMode).length,
@@ -2005,6 +2009,17 @@ try {
     return { error: stopped.error, replies: channel.replies() };
   });
 
+  await check("in a channel, a provider exit marks the stopped work, and Continue ends the mark (#6741)", async () => {
+    const channel = await stepsInChannel(lead.id, "channel-exit-back", "person");
+    const stopped = await channel.task(lead.id, "paused");
+    assert.equal(channel.stoppedWork()?.[0]?.agentId, lead.id);
+    assert.equal(channel.runs(), 1, "The work does not run again before the person clicks Continue.");
+    await channel.resume(stopped.id);
+    await channel.task(lead.id, "completed");
+    assert.equal(channel.stoppedWork(), undefined, "The mark stays after Continue.");
+    return { error: stopped.error, runs: channel.runs(), replies: channel.replies() };
+  });
+
   await check(
     "an empty turn for a teammate result that a restart gave again after its turn started ends quietly",
     async () => {
@@ -2281,6 +2296,14 @@ try {
     assert.equal(outcome.delivery, "failed", JSON.stringify(outcome));
     assert.ok(outcome.errors.includes(NO_ANSWER), JSON.stringify(outcome));
     return outcome;
+  });
+
+  await check("in a channel, work stops and is marked when the provider does not come back (#6741)", async () => {
+    writeFileSync(codexGoneFile, "");
+    const channel = await stepsInChannel(lead.id, "channel-exit-gone", "person");
+    const stopped = await channel.task(lead.id, "paused");
+    assert.equal(channel.stoppedWork()?.[0]?.agentId, lead.id);
+    return { error: stopped.error };
   });
 
   report.passed = true;

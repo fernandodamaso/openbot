@@ -39,6 +39,12 @@ function runWaitsKey(runId: string): string {
   return `routine:run-waits:${runId}`;
 }
 
+export interface LinkedRoutineStep {
+  agentId: string;
+  status: string;
+  error: string | null;
+}
+
 export interface RunWaits {
   missed: readonly string[];
   woken: readonly string[];
@@ -192,6 +198,30 @@ export class AgentRoutineStore extends RoutineStore {
       runs.flatMap((run) => (run.status === "succeeded" ? [quietRunKey(run.id)] : [])),
     );
     return runs.map((run) => (quiet.get(quietRunKey(run.id)) === true ? { ...run, quiet: true } : run));
+  }
+
+  linkedSteps(runs: readonly RoutineRun[]): ReadonlyMap<string, LinkedRoutineStep[]> {
+    const steps = new Map<string, LinkedRoutineStep[]>();
+    const ended = runs.filter((run) => run.status === "succeeded");
+    if (ended.length === 0) return steps;
+    const rows = cachedStatement(
+      this.database.connection,
+      `SELECT step.run_id, step.agent_id, step.status, step.error FROM routine_flow_steps AS step
+       JOIN projection_routine_runs AS run ON run.run_id = step.run_id
+       WHERE step.run_id IN (SELECT value FROM json_each(?))
+         AND step.agent_id <> run.agent_id AND step.status <> 'skipped'
+       ORDER BY step.created_at, step.step_id`,
+    ).all(JSON.stringify(ended.map((run) => run.id)));
+    for (const row of databaseRows(rows)) {
+      const runId = requiredStringColumn(row, "run_id");
+      const step = {
+        agentId: requiredStringColumn(row, "agent_id"),
+        status: requiredStringColumn(row, "status"),
+        error: isString(row.error) ? row.error : null,
+      };
+      steps.set(runId, [...(steps.get(runId) ?? []), step]);
+    }
+    return steps;
   }
 
   rememberQuietRun(run: RoutineRun): void {

@@ -29,6 +29,8 @@ export const messages = {
   "error.skill.replaceModified": "במיומנות הזו יש שינויים מקומיים. יש לאשר את ההחלפה כדי להמשיך.",
   "error.skill.removeModified": "במיומנות הזו יש שינויים מקומיים. יש לאשר את ההסרה כדי למחוק אותם.",
   "error.skill.notFound": "המיומנות לא נמצאה.",
+  "error.skill.folderSkillToggle":
+    "OpenBot לא התקין את המיומנות הזאת, ולכן אין לו אפשרות להפעיל או לכבות אותה. אפשר לערוך או להסיר אותה ב-{location}.",
   "error.skill.disableModified": "במיומנות הזו יש שינויים מקומיים. יש לשמור או ליישב את שני עותקי הספק לפני ההשבתה.",
   "error.skill.disableDifferentChanges":
     "המיומנות הזו שונתה בשתי דרכים שונות. יש לבקש מהסוכן לשמור רק גרסה אחת, ואז להשבית שוב את המיומנות.",
@@ -47,6 +49,8 @@ export const messages = {
   "error.skill.tooManySkills": "לסוכן יכולות להיות עד {limit} מיומנויות.",
   "error.skill.ownSkillExists":
     "לסוכן הזה כבר יש מיומנות משלו בשם {slug}. יש לבקש מהסוכן לשנות את שם המיומנות הזו או למחוק אותה, ואז להוסיף את המיומנות הזו שוב.",
+  "error.skill.ownCopyOlder":
+    "המיומנות {slug} של הסוכן הזה היא גרסה ישנה יותר של המיומנות הזו. יש להחליף את הקבצים שלה בגרסה הזו, ואז להוסיף את המיומנות שוב.",
   "error.skill.managedSlug": "OpenBot נותן לכל סוכן מיומנות {slug} משלו. יש לתת למיומנות הזו שם אחר.",
   "error.skill.templateMarkdownTooLarge": "{name}: SKILL.md גדול מ-64 KB. יש לקצר אותו לפני הפרסום.",
   "error.skill.localNoRevisions": "למיומנות מקומית אין גרסאות שפורסמו.",

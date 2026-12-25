@@ -56,6 +56,7 @@ export interface RoutineFlowsDependencies {
   delivery(deliveryId: string): RoutineFlowDelivery | null;
   laterTurns(deliveryId: string): { turnIds: string[]; waiting: boolean } | null;
   turnAnswer(agentId: string, turnId: string): string | null;
+  stoppedByPerson(agentId: string, turnId: string): boolean;
   runAnswer(agentId: string, deliveryId: string): string | null;
   agentName(agentId: string): string;
   sendHandoff(input: {
@@ -289,6 +290,12 @@ class RoutineFlows extends Context.Service<RoutineFlows, RoutineFlowsShape>()("o
             return !answer.waiting && store.settleStep(step.id, "succeeded", answer.output, null);
           }
           if (delivery.status === "cancelled") return store.settleStep(step.id, "cancelled", null, delivery.error);
+          if (
+            delivery.status === "interrupted" &&
+            delivery.turnId &&
+            dependencies.stoppedByPerson(step.agentId, delivery.turnId)
+          )
+            return store.settleStep(step.id, "cancelled", null, delivery.error);
           if (delivery.status === "failed" || delivery.status === "interrupted")
             return store.settleStep(step.id, "failed", null, delivery.error);
           return false;

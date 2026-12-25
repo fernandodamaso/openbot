@@ -136,7 +136,9 @@ function turn(text: string): void {
   const answeredTool = /ANSWER-AFTER (\S+)/u.exec(text)?.[1];
   const blocked = guardrailError(text);
   const full = [...text.matchAll(/FULL-SESSION-([A-Z]+)/gu)].at(-1)?.[1];
-  if (full) fullSession(full);
+  const refusal = [...text.matchAll(/REFUSAL-400 (\S+)/gu)].at(-1)?.[1];
+  if (refusal) assistant([], "error", Buffer.from(refusal, "base64url").toString());
+  else if (full) fullSession(full);
   else if (blocked) assistant([], "error", blocked);
   else if (text.includes("TOO-LONG")) {
     if (!refuseTooLong(text)) done();

@@ -154,6 +154,7 @@ export const messages = {
     "打开“系统设置”→“声音”，在“输入”中选择你的麦克风。另外，请在“系统设置”→“隐私与安全性”→“麦克风”中确认已允许使用麦克风。",
   "composer.voice.silentMicrophoneHelp.windows": "打开“设置”→“系统”→“声音”，在“输入”中选择你的麦克风。",
   "composer.voice.silentMicrophoneHelp.linux": "打开电脑的声音设置，选择你的麦克风作为输入设备。",
+  "composer.voice.dictationFailed": "无法开始听写。",
   "composer.voice.readFailed": "无法朗读该回复。",
   "composer.voice.languageUnsupported": "无法朗读回复。暂不支持这种语言。",
   "composer.error.saveEditTryAgain": "无法在这台电脑上保存此编辑。请重试。",

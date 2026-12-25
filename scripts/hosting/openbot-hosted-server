@@ -144,6 +144,36 @@ if [ "${1:-}" = --watchdog ]; then
   done
   exit 0
 fi
+display_files_blocked() {
+  local folder=$1 bytes=$2 error
+  error=$(
+    export LC_ALL=C
+    exec 2>&1
+    probe=$(mktemp -d "$folder/openbot-space.XXXXXX") || exit 0
+    { head -c "$bytes" /dev/zero >"$probe/1" && : >"$probe/2" && : >"$probe/3"; } || true
+    rm -rf "$probe"
+  ) || true
+  [[ $error == *"No space left on device"* || $error == *"Disk quota exceeded"* ]]
+}
+
+if [ "${1:-}" != --in-session ]; then
+  waiting=""
+  while true; do
+    if display_files_blocked /tmp 24576; then
+      folder=/tmp
+    elif [ "${TMPDIR:-/tmp}" != /tmp ] && display_files_blocked "$TMPDIR" 0; then
+      folder=TMPDIR
+    else
+      break
+    fi
+    if [ "$waiting" != "$folder" ]; then
+      echo "OpenBot is waiting for space in $folder. It checks again every 30 seconds." >&2
+      waiting=$folder
+    fi
+    sleep 30
+  done
+fi
+
 state="$HOME/.config/openbot-hosted"
 mode=hosted
 if [ -r /opt/OpenBot/hosted/mode ] && [ "$(</opt/OpenBot/hosted/mode)" = self ]; then mode=self; fi

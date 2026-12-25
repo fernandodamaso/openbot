@@ -266,6 +266,26 @@ export const RunHistoryStatuses: Story = {
   ),
 };
 
+export const LinkedAgentFailed: Story = {
+  render: () => (
+    <RoutinesStory
+      localHost
+      routines={[morningBrief]}
+      runs={[
+        {
+          ...storyRun("run-linked-reason", "succeeded", "scheduled", 1),
+          linkedFailure: { agentId: "agent-mail", agentName: "Mail", error: "The mail server refused the sign-in." },
+        },
+        {
+          ...storyRun("run-linked-unfinished", "succeeded", "scheduled", 25),
+          linkedFailure: { agentId: "agent-mail", agentName: "Mail", error: null },
+        },
+        storyRun("run-linked-done", "succeeded", "scheduled", 49),
+      ]}
+    />
+  ),
+};
+
 export const MissedRuns: Story = {
   render: () => (
     <RoutinesStory

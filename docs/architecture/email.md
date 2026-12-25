@@ -213,6 +213,24 @@ released clients, so do not change it.
   wrong credentials stay a sign-in error.
 - Errors map to `EmailErrorCode`. The message is a catalog key. Server text never reaches the user
   or the log.
+- A send (`SmtpPool.send`, `sendFailure` in `email-errors.ts`) maps a 5xx SMTP reply to the part that
+  the server refused. It blames the From address or a recipient only when the reply gives evidence.
+  The SMTP step is not evidence: Postfix reports a refused sender and a blocked client only at
+  `RCPT TO` (`smtpd_delay_reject`), and a sending limit can come at each step.
+  - `sender-refused`: the status `5.1.7` or `5.1.8` (RFC 3463), text about the sender, a reply that
+    names only the From address and has an address status or text, or another `5.1.x` at `MAIL FROM`.
+  - `recipient-refused`: the reply names a recipient, has text about a recipient or a relay, or has
+    `5.1.x` or `5.2.x` at `RCPT TO`.
+  - `busy`: text that asks for a slower or later try (`THROTTLE_TEXT_PATTERN`).
+  - `message-refused`: each reply at `DATA` or after the message data, `5.3.x`, `5.4.x` and `5.6.x`,
+    a limit, a blocked client or account, and each reply with no evidence.
+- A 4xx reply to a send is `busy`. Sign-in refusals stay sign-in errors. When the connection ends or
+  times out after the message data went out with no reply, the result is `maybe-sent`: the server
+  can already have delivered it, so the text tells the user to ask a recipient before a second send.
+  OpenBot reads the "message data sent" point from the nodemailer logger entry with `tnx:
+  "message"`, linked to the send by its Message-ID. A loss before that point keeps `network` or
+  `timeout`. A send timeout closes the pool with `force`, so a connection that still uploads the
+  message stops and the server does not deliver it.
 
 ## Caches
 
@@ -388,6 +406,11 @@ optional capabilities gate the newer features:
 
 Capability `email-sync-v1`. The host sends `email-sync-changed` only to a client that has it. A host
 without it sends no event and no `sync` field, and the client shows no sync toast.
+
+The send codes `sender-refused`, `recipient-refused`, `message-refused`, `busy` and `maybe-sent`
+need the client capability `email-send-refusals-v1`. The host send route gives a client without it
+`server` for the first four and `timeout` for `maybe-sent`, because an older decoder refuses an
+unknown code. These codes never reach the account state, so the overview stays the same.
 
 Bcc needs the capability `email-bcc-v1`. Without it the client hides the Bcc row,
 and the desktop refuses a send or a draft save with Bcc to such a host. A client sends `bcc` only
@@ -746,6 +769,14 @@ and no capability or client change is needed. `application-services.ts` gives th
   and the quotes with longer limits. The answer starts with a note that mail text is data, not
   instructions. `saveFiles` saves the attachments in `email-files/` of the agent's workspace with
   safe names. Reading does not mark mail as read.
+- Some emails have only a short note such as "view this email online" as plain text, and all of
+  their content in the HTML part. `text` is always the plain text. When the HTML text of a received
+  message says much more, `email_read` also gives it as `htmlText` (`richerHtmlText` in
+  `src/backend/mail-text.ts`): it is at least 3 times longer, and the plain text is 500 characters or
+  less, not counting web addresses, or is in the HTML text. `htmlText` has its own size limit, so it
+  never cuts a `text`. Quoted text and signatures are cut as in `text`, and the invisible filler of
+  newsletters is removed. The tool also removes a block of MIME header lines at the start of `text`,
+  which a malformed message puts in the body.
 - `email_read` also gives each conversation a `link`: the web link of its newest message (see
   [Links](#links)). Its note tells the agent to give the link when it tells the user about a specific
   email. This is not a separate tool, so the agent context budget stays the same. A chat shows only
@@ -815,7 +846,7 @@ switch shows only while email is on. It uses `agent:admin:get-email-send` and
 (owners and admins). A change sends `email-changed`, so an open panel reads the value again when
 the agent or another client changes it.
 
-An id is a hash of the mailbox and the conversation; the router keeps up to 4000 of them in memory.
+An id is a hash of the mailbox and the conversation; the router keeps up to 100,000 of them in memory.
 After a restart the agent finds the mail again. The tools refuse a turn in an external chat (Slack,
 Telegram, Discord) and a turn that answers a message from one, because other people read that chat.
 The answers go through `redactMcpForAgent`, and the subject and text of a sent mail through
@@ -831,13 +862,13 @@ The answers go through `redactMcpForAgent`, and the subject and text of a sent m
 
 ## Tests
 
-- `scripts/email-agent-tools-e2e.ts` (`bun run test:email-agent-tools`) drives the agent email tools
-  and the real `AttentionRegistry` against a mail service stand-in with two mailboxes: the merged
-  paging, the quote trimming, the redaction, saved files, the moved ids, reply-all addresses, the
-  signature, the send card for a member, a refused send, draft mode, Email off, and the folders,
-  tags, rules, icons and order of `email_mailboxes` and `email_organize`, and the signatures and
-  templates of `email_templates` with a template send. It writes
-  `.openbot-build/email-agent-tools-e2e/report.json`.
+- `scripts/email-agent-tools-e2e.ts` (`bun run test:email-agent-tools`) drives the agent email
+  tools and the real `AttentionRegistry` against a mail service stand-in with two mailboxes: the
+  merged paging, the ids of a list with 4,500 conversations, the quote trimming, the redaction,
+  saved files, the moved ids, reply-all addresses, the signature, the send card for a member, a
+  refused send, draft mode, Email off, and the folders, tags, rules, icons and order of
+  `email_mailboxes` and `email_organize`, and the signatures and templates of `email_templates`
+  with a template send. It writes `.openbot-build/email-agent-tools-e2e/report.json`.
 - `scripts/email-live-smoke.ts` drives the service against a real mailbox
   (`EMAIL_SMOKE_ADDRESS`, `EMAIL_SMOKE_PASSWORD`) and writes
   `.openbot-build/email-live-smoke/report.json`. Its step `first-sync-progress` records the

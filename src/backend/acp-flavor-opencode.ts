@@ -216,6 +216,12 @@ function isOpenCodeStorageFailure(error: unknown, pattern = OPENCODE_STORAGE_FAI
   return typeof data.details === "string" && pattern.test(data.details);
 }
 
+const OPENCODE_CONNECTION_CLOSED = /\bwebsocket_connection_limit_reached\b|\bNo response\.create frame\b/u;
+
+function isOpenCodeConnectionClosed(error: unknown, detail: string): boolean {
+  return error instanceof RequestError && error.code === -32603 && OPENCODE_CONNECTION_CLOSED.test(detail);
+}
+
 function isOpenCodeEventTooLarge(error: unknown): boolean {
   return (
     error instanceof RequestError &&
@@ -251,10 +257,36 @@ const OPENCODE_STATUS_PREFIX = /^Provider request failed with HTTP \d{3}: /u;
 
 const NO_REFUSAL_REASON = /^(?:$|<|[{[]|Provider request failed with HTTP \d{3}\b)/u;
 
+function readableRefusalReason(text: string): string | null {
+  const reason = text.replace(/\s+/gu, " ").trim().replace(OPENCODE_STATUS_PREFIX, "");
+  return NO_REFUSAL_REASON.test(reason) ? null : reason;
+}
+
+const CHAT_ERROR_LIMIT = 300;
+
+const REFUSAL_REASON_ROOM = [
+  ["error.provider.opencodeRateLimited", 139],
+  ["error.provider.opencodeBilling", 71],
+  ["error.provider.opencodeModelUnavailable", 200],
+  ["error.provider.opencodeProviderFailed", 155],
+] as const satisfies readonly (readonly [keyof SourceMessages, number])[];
+
+function openCodeShownFailure(error: unknown, message: string, redact: (text: string) => string): string | null {
+  if (!(error instanceof RequestError)) return null;
+  const advice = REFUSAL_REASON_ROOM.find(([key]) => sourceTextValues(message, key) !== null);
+  const reason = redact(error.message.replace(/^Internal error:\s*/u, ""));
+  if (!advice || Array.from(reason).length <= advice[1]) return null;
+  const readable = readableRefusalReason(reason);
+  if (readable === null) return null;
+  if (Array.from(readable).length <= advice[1]) return sourceText(advice[0], { detail: readable });
+  const reasonAlone = shownFailureDetail(readable, CHAT_ERROR_LIMIT);
+  return userErrorMessage(reasonAlone, message) === reasonAlone ? reasonAlone : null;
+}
+
 function endpointRefusal(provider: string, savedReason: string): string {
   const withoutReason = sourceText("error.provider.customEndpointAccessRefused", { provider });
-  const reason = savedReason.replace(/\s+/gu, " ").trim().replace(OPENCODE_STATUS_PREFIX, "");
-  if (NO_REFUSAL_REASON.test(reason)) return withoutReason;
+  const reason = readableRefusalReason(savedReason);
+  if (reason === null) return withoutReason;
   const withReason = sourceText("error.provider.customEndpointRefusalReason", {
     provider,
     detail: shownFailureDetail(reason, ENDPOINT_REFUSAL_ROOM - provider.length),
@@ -343,20 +375,43 @@ const OPENCODE_REQUEST_FAILURES = [
 ] as const satisfies readonly (readonly [keyof SourceMessages, RegExp])[];
 
 const FREE_LIMIT_LONGEST_RESET_MS = 7 * 86_400_000;
-const FREE_LIMIT_MINUTES_SHOWN_BELOW = 120;
+const LIMIT_MINUTES_SHOWN_BELOW = 120;
 
-function openCodeFreeLimitText(retryAfterMs: unknown): string {
+function shownLimitWait(
+  retryAfterMs: unknown,
+  longestMs: number,
+): { unit: "minutes" | "hours"; amount: number } | null {
   if (
     typeof retryAfterMs !== "number" ||
     !Number.isFinite(retryAfterMs) ||
     retryAfterMs <= 0 ||
-    retryAfterMs > FREE_LIMIT_LONGEST_RESET_MS
+    retryAfterMs > longestMs
   )
-    return sourceText("error.provider.opencodeFreeLimit");
+    return null;
   const minutes = Math.ceil(retryAfterMs / 60_000);
-  return minutes < FREE_LIMIT_MINUTES_SHOWN_BELOW
-    ? sourceText("error.provider.opencodeFreeLimitResetMinutes", { count: minutes })
-    : sourceText("error.provider.opencodeFreeLimitResetHours", { count: Math.ceil(minutes / 60) });
+  return minutes < LIMIT_MINUTES_SHOWN_BELOW
+    ? { unit: "minutes", amount: minutes }
+    : { unit: "hours", amount: Math.ceil(minutes / 60) };
+}
+
+function openCodeFreeLimitText(retryAfterMs: unknown): string {
+  const wait = shownLimitWait(retryAfterMs, FREE_LIMIT_LONGEST_RESET_MS);
+  if (!wait) return sourceText("error.provider.opencodeFreeLimit");
+  return wait.unit === "minutes"
+    ? sourceText("error.provider.opencodeFreeLimitResetMinutes", { count: wait.amount })
+    : sourceText("error.provider.opencodeFreeLimitResetHours", { count: wait.amount });
+}
+
+const RATE_LIMIT_WAIT_REASON_ROOM = 103;
+
+function openCodeRateLimitText(retryAfterMs: unknown, reason: string): string {
+  const detail = shownFailureDetail(reason);
+  const wait = shownLimitWait(retryAfterMs, LONGEST_LIMIT_RESET_MS);
+  if (!wait || Array.from(reason).length > RATE_LIMIT_WAIT_REASON_ROOM)
+    return sourceText("error.provider.opencodeRateLimited", { detail });
+  return wait.unit === "minutes"
+    ? sourceText("error.provider.opencodeRateLimitedMinutes", { minutes: wait.amount, detail })
+    : sourceText("error.provider.opencodeRateLimitedHours", { hours: wait.amount, detail });
 }
 
 const FULL_CONTEXT_MIN_ROOM = 512;
@@ -516,6 +571,11 @@ function openCodeRequestFailure(
       reason,
       shownFailureDetail(redact(reason)),
     );
+  if (
+    matched === "error.provider.opencodeRateLimited" ||
+    (matched === undefined && errorName === "provider.rate-limit")
+  )
+    return openCodeRateLimitText(isRecord(error.data) ? error.data.retryAfterMs : undefined, redact(reason));
   if (!matched && namesMissingModelOrAddress(error, reason))
     return requestNotFound(shownFailureDetail(redact(reason), NOT_FOUND_REASON_LIMIT), endpoint);
   const key =
@@ -600,6 +660,8 @@ function isOpenCodeEffortGone(error: unknown): boolean {
 }
 
 const OPENCODE_CALL_NAMES_SESSION_SINCE = "2.0.0";
+const OPENCODE_REPLY_COUNTS_WHOLE_TURN_SINCE = "2.0.0";
+const OPENCODE_DEFAULT_CONTEXT_WINDOW = 200_000;
 
 export const OPENCODE_ACP_FLAVOR: AcpFlavor = {
   sessionEffortGone: isOpenCodeEffortGone,
@@ -651,12 +713,19 @@ export const OPENCODE_ACP_FLAVOR: AcpFlavor = {
       logger.warn("OpenCode could not write its session storage.", { detail: redact(detail) });
       return sourceText("error.provider.opencodeStorageFailure");
     }
+    if (!endpoint && isOpenCodeConnectionClosed(error, detail)) {
+      logger.warn("The model provider closed the OpenCode connection before it answered.", { detail: redact(detail) });
+      return sourceText("error.provider.opencodeConnectionClosed", {
+        detail: shownFailureDetail(detail.replace(/^RequestError:\s*Internal error:\s*/u, "")),
+      });
+    }
     if (endpoint && isReasoningEffortRefusal(error)) {
       logger.warn("A custom endpoint refused the reasoning effort.", { detail });
       return sourceText("error.provider.customEndpointEffortRefused", { provider: endpoint.name });
     }
     return openCodeRequestFailure(error, detail, redact, log, endpoint, contextUse, refusal, offersLowerEffort);
   },
+  shownFailure: openCodeShownFailure,
   failureCause: (error, _answer, endpoint) => openCodeFailureCause(error, endpoint),
   planLimit: isOpenCodePlanLimit,
   limitRetryAfter: (error) =>
@@ -672,6 +741,7 @@ export const OPENCODE_ACP_FLAVOR: AcpFlavor = {
     isOpenCodeServerLost(error) ? sourceText("error.provider.opencodeLocalServiceBlocked") : null,
   emptyAnswerFailure: ({ reasoned }) =>
     sourceText(reasoned ? "error.provider.opencodeReasoningWithoutAnswer" : "error.provider.opencodeNoAnswer"),
+  emptyReasonedReply: /^[\p{Terminal_Punctuation}\p{Dash_Punctuation}…]{1,5}$/u,
   textToolCallFailure: (answer, ranTool) => {
     const reply = withoutLeftoverToolTags(answer);
     const failed = reply.trim() ? endsWithToolCall(reply) || isJsonToolCall(reply) : answer.trim() !== "" && !ranTool;
@@ -721,6 +791,10 @@ export const OPENCODE_ACP_FLAVOR: AcpFlavor = {
   messagePerId: true,
   mcpServersPerDirectory: true,
   sessionProcessesBefore: OPENCODE_CALL_NAMES_SESSION_SINCE,
+  estimatedContext: {
+    agentBefore: OPENCODE_REPLY_COUNTS_WHOLE_TURN_SINCE,
+    windowTokens: OPENCODE_DEFAULT_CONTEXT_WINDOW,
+  },
   mcpConnectLimitMs: 30_000,
   mcpConnectsOneByOnePerUrl: { acrossFoldersBefore: "2.5.0" },
   openToolStallMs: 30 * 60_000,

@@ -2,6 +2,7 @@
 import { DatabaseSync, type SQLOutputValue } from "node:sqlite";
 import { afterEach, describe, expect, it } from "vitest";
 import { CRM_TABLES_AFTER_MIGRATION } from "./crm/crm-schema";
+import { schemaVersionsThatChange } from "./migration-harness";
 import { THREAD_EVENT_COMPACTION_TABLES_AFTER_MIGRATION } from "./migrations/0065-thread-event-compaction";
 import { LATEST_SCHEMA_VERSION, migrateOpenBotDatabase } from "./openbot-database-schema";
 
@@ -127,18 +128,17 @@ function insertProxy(db: DatabaseSync, values: Partial<ProxyFixture> = {}): void
 }
 
 describe("browser proxy migration", () => {
-  it.each(Array.from({ length: 48 }, (_, index) => index + 8))(
-    "preserves every row from released schema %i",
-    (version) => {
-      const db = databaseAt(version);
-      seed(db, version);
-      if (version < 55) migrateUpTo(db, 55);
-      const before = contents(db);
-      migrateOpenBotDatabase(db);
-      expect(contents(db)).toEqual({ ...withNoMemorySite(before), ...PROXY_TABLES, ...LATER_TABLES });
-      expectHealthy(db);
-    },
-  );
+  it.each(
+    schemaVersionsThatChange({ tables: ["browser_profiles", "projection_agent_memories"], from: 8, through: 55 }),
+  )("preserves every row from released schema %i", (version) => {
+    const db = databaseAt(version);
+    seed(db, version);
+    if (version < 55) migrateUpTo(db, 55);
+    const before = contents(db);
+    migrateOpenBotDatabase(db);
+    expect(contents(db)).toEqual({ ...withNoMemorySite(before), ...PROXY_TABLES, ...LATER_TABLES });
+    expectHealthy(db);
+  });
 
   it("rolls back the tables and the marker after a late failure, then retries", () => {
     const db = databaseAt(55);

@@ -154,6 +154,7 @@ export function BrowserDockSurface() {
             working={dock().working}
             deliveries={dock().deliveries}
             hold={dock().hold}
+            queueWait={dock().queueWait}
             editingDeliveryId={dock().editingDeliveryId}
             canSteer={dock().canSteer}
             island={dock().island}

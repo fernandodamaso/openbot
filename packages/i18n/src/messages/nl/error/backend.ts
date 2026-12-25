@@ -455,6 +455,8 @@ export const messages = {
     "De server is gestopt met afsluitcode {code} voordat hij antwoordde en schreef geen fouttekst. OpenBot start hem met minder omgevingsvariabelen dan een terminal, en niet in de map van de terminal. Als hij een variabele nodig heeft, zoals een API-sleutel, voeg de naam dan toe onder Omgevingsvariabelen doorgeven: de server krijgt de waarde dan van de computer waarop OpenBot draait. Als hij bestanden uit een map leest, stel Werkmap dan in op die map: dan krijgen alleen Claude- en Codex-agents deze server.",
   "error.backend.mcpServerDownloadFailed":
     "De server is niet gestart, omdat de download is mislukt. Controleer de internetverbinding en probeer het opnieuw.",
+  "error.backend.mcpServerCaFileUnusable":
+    "De server is niet gestart, omdat het certificaatbestand {path} ontbreekt of ongeldig is. Corrigeer of verwijder de regel cafile in het bestand .npmrc of .bunfig.toml in de thuismap van de computer waarop OpenBot draait, en probeer het opnieuw.",
   "error.backend.mcpServerFailedToStart": "De server is niet gestart: {reason}",
   "error.backend.mcpServerProgramMissing":
     "OpenBot kon de MCP-server {name} niet starten, omdat het programma ervan niet is geïnstalleerd op de computer waarop OpenBot draait. Installeer de app die {name} levert op die computer, of zet {name} uit in Marktplaats, Apps.",
@@ -487,6 +489,18 @@ export const messages = {
     "{provider} kon de MCP-server {name} niet starten, omdat de server nu niet beschikbaar is. Wacht een paar minuten en begin dan een nieuwe chat om het opnieuw te proberen.",
   "error.backend.mcpServerUnreachableInProvider":
     "{provider} kon de MCP-server {name} niet bereiken. Open {name} in Marktplaats, Apps, en controleer of het adres klopt en of de server draait. Begin daarna een nieuwe chat om het opnieuw te proberen.",
+  "error.backend.mcpServerProgramNotFoundForProvider":
+    "{provider} kon de MCP-server {name} niet starten, omdat OpenBot het programma ervan niet heeft gevonden. Start een nieuwe chat om het opnieuw te proberen. Start hij nog steeds niet, open dan {name} in Marktplaats, Apps, kies Bewerken en controleer de opdracht.",
+  "error.backend.mcpServerNameConflictForProvider":
+    "{provider} kan de MCP-server {name} niet gebruiken, omdat een andere MCP-server voor {provider} dezelfde naam heeft. Open {name} in Marktplaats, Apps, kies Bewerken en geef hem een andere naam.",
+  "error.backend.mcpServerWorkingDirectoryForProvider":
+    "{provider} kan de MCP-server {name} niet starten, omdat {provider} geen server in een werkmap kan starten. Agenten met andere providers kunnen {name} nog gebruiken.",
+  "error.backend.mcpServerWorkingDirectoryConfinedForProvider":
+    "{provider} kon de MCP-server {name} niet starten, omdat een agent met Alleen werkruimte geen MCP-server in een werkmap kan starten. Maak de werkmap van {name} leeg, of kies Volledige toegang in de instellingen van de agent.",
+  "error.backend.mcpServerOverLimitForProvider":
+    "{provider}-agenten krijgen de MCP-server {name} niet, omdat ze maar een beperkt aantal MCP-servers kunnen gebruiken. Zet een MCP-server uit die de agenten niet nodig hebben om {name} te gebruiken.",
+  "error.backend.mcpServerConnectionForProvider":
+    "{provider} kon de MCP-server {name} niet gebruiken, omdat OpenBot de verbinding niet kon voorbereiden. Start OpenBot opnieuw en probeer het nog eens.",
   "error.backend.githubToolsNotStarted":
     "{provider} kon de GitHub-tools niet ophalen, omdat GitHub niet antwoordde. Open GitHub in Marktplaats, Apps, en verbind het opnieuw als daarom wordt gevraagd. Begin daarna een nieuwe chat om het opnieuw te proberen.",
   "error.backend.computerUseNotStarted":
@@ -648,6 +662,8 @@ export const messages = {
     "Deze server heeft weinig geheugen, dus de browser kan geen tabblad meer openen. Sluit een tabblad, of wacht tot andere agents klaar zijn.",
   "error.backend.browserNoMemory":
     "Deze server heeft bijna geen geheugen meer, dus de browser kan nu geen tabblad openen. Wacht tot andere agents klaar zijn en probeer het dan opnieuw.",
+  "error.backend.browserProcessLimit":
+    "De browser kon deze pagina niet uitvoeren, waarschijnlijk omdat deze server zijn limiet van {limit} processen en threads heeft bereikt. Vraag de eigenaar van de server om die limiet te verhogen, bijvoorbeeld de proceslimiet van de container, en start OpenBot daarna opnieuw. {detail}",
   "error.backend.browserOpenFailed": "Kan {url} niet openen: {reason}",
   "error.backend.popupSecureInput":
     "Pop-ups worden geblokkeerd tijdens beveiligde invoer. Rond de beveiligde invoer af of annuleer deze, en probeer het opnieuw vanaf de pagina.",

@@ -1,4 +1,5 @@
-import type { QueueDelivery } from "@openbot/contracts/ipc";
+import { agentSteersTurns } from "@openbot/contracts/agent-providers";
+import { type QueueDelivery, type QueueWait, queueWaitCause, runningWaitCause } from "@openbot/contracts/ipc";
 import { awaitingReplyEnded } from "@openbot/ui/features/conversation/AwaitingReplies";
 import { agentActivityExitDuration } from "@openbot/ui/features/conversation/activity-timing";
 import { type Accessor, createEffect, createMemo, createSignal, onCleanup, untrack } from "solid-js";
@@ -13,6 +14,19 @@ export interface QueueStoreDeps {
   startingDeliveryIds: Accessor<ReadonlySet<string>>;
 }
 
+export function busyMessagesSteer(props: ConversationProps): boolean {
+  return (props.agent?.busyMessageMode ?? props.defaultBusyMessageMode) === "steer";
+}
+
+function hostOmitsSteerMark(props: ConversationProps): boolean {
+  return (
+    props.server?.kind === "remote" &&
+    props.agent !== undefined &&
+    agentSteersTurns(props.agent, props.modelOptions) &&
+    busyMessagesSteer(props)
+  );
+}
+
 export function createQueueStore(deps: QueueStoreDeps) {
   const activeDeliveries = createMemo(() => activeQueueDeliveries(deps.props.queue, deps.props.activeTurnId));
   const orderedQueuedDeliveries = createMemo(() => queuedDeliveriesInOrder(deps.props.queue));
@@ -25,6 +39,11 @@ export function createQueueStore(deps: QueueStoreDeps) {
     if (deps.props.queue?.hold) return presented;
     const starting = deps.startingDeliveryIds();
     return starting.size ? presented.filter((delivery) => !starting.has(delivery.id)) : presented;
+  });
+  const queueWait = createMemo((): QueueWait | null => {
+    const cause = runningWaitCause(activeDeliveries());
+    const turnWaits = queueWaitCause(deps.props.queue?.deliveries, deps.props.activeTurnId) !== null;
+    return cause && { cause, marksUserMessages: turnWaits && hostOmitsSteerMark(deps.props) };
   });
   const awaitingReplies = createMemo(() => {
     const hidden = deps.hiddenAwaitingReplyIds();
@@ -83,5 +102,6 @@ export function createQueueStore(deps: QueueStoreDeps) {
     setRenderedQueueDeliveries,
     queuePanelVisible,
     queueOpen,
+    queueWait,
   };
 }

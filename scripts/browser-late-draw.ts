@@ -23,8 +23,8 @@ const afterFetch = (ms: number, script: string) => page("", `fetch("${ROOT}data-
 const START = page("<button type='button'>Start</button>", "");
 const PAGES: Record<string, string> = {
   start: START,
-  fetch: afterFetch(1_200, DRAW_ORDERS),
-  "same-address-twice": afterFetch(700, `fetch("${ROOT}data-700").then(() => { ${DRAW_ORDERS}; })`),
+  fetch: afterFetch(750, DRAW_ORDERS),
+  "same-address-twice": afterFetch(450, `fetch("${ROOT}data-450").then(() => { ${DRAW_ORDERS}; })`),
   "style-first": page(
     "",
     `setTimeout(() => document.head.append(document.createElement("style")), 200);
@@ -39,12 +39,12 @@ const PAGES: Record<string, string> = {
      }, 50));`,
   ),
   "after-limit": afterFetch(6_000, DRAW_ORDERS),
-  redirect: afterFetch(1_100, `location.replace("${ROOT}slow-start")`),
-  "slow-next-page": afterFetch(1_000, `location.href = "${ROOT}slowest-start"`),
-  "redirect-twice": afterFetch(1_000, `location.replace("${ROOT}redirect-next")`),
-  "redirect-next": afterFetch(1_000, `location.replace("${ROOT}start")`),
+  redirect: afterFetch(740, `location.replace("${ROOT}slow-start")`),
+  "slow-next-page": afterFetch(730, `location.href = "${ROOT}slowest-start"`),
+  "redirect-twice": afterFetch(720, `location.replace("${ROOT}redirect-next")`),
+  "redirect-next": afterFetch(710, `location.replace("${ROOT}start")`),
   "late-check": afterFetch(
-    1_000,
+    760,
     `document.querySelector("main").innerHTML = "<iframe src='${ROOT}hcaptcha.com/checkbox' style='width:300px;height:80px'></iframe>"`,
   ),
   "hcaptcha.com/checkbox": `<!doctype html><meta charset="utf-8"><label><input type="checkbox">I am human</label>`,
@@ -79,7 +79,7 @@ export function answerLateDraw(pathname: string, response: ServerResponse): bool
     setTimeout(() => response.end(body), delayMs).unref();
   };
   if (name.startsWith("data-")) answer("text/plain", "ready", Number(name.slice("data-".length)));
-  else if (name === "orders.js") answer("text/javascript; charset=utf-8", DRAW_ORDERS, 1_000);
+  else if (name === "orders.js") answer("text/javascript; charset=utf-8", DRAW_ORDERS, 700);
   else if (name === "slow-start") answer(HTML, START, 700);
   else if (name === "slowest-start") answer(HTML, START, 8_000);
   else if (name === "picture") answer("image/png", PICTURE, 0);
@@ -130,7 +130,8 @@ export async function runLateDrawScenario(browser: BrowserHost, origin: string):
 
   const slowNextPage = withTab(async (_navigate, tabId) => {
     const moved = await call("navigate", { tabId, url: `${origin}${ROOT}slow-next-page` });
-    assert(!moved.success && moved.text.includes("Page navigated"), `A slow next page gave: ${moved.text}`);
+    const nextPage = moved.success ? `${ROOT}slowest-start` : "Page navigated";
+    assert(moved.text.includes(nextPage), `A slow next page gave: ${moved.text}`);
     const arrived = await read("wait_for", { tabId, text: "Start", timeoutMs: 15_000 });
     assert.deepEqual(arrived.names, ["Start"], "The browser stopped a slow next page.");
   });

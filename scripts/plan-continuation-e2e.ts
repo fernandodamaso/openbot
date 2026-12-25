@@ -4789,6 +4789,7 @@ try {
         },
         laterTurns: (deliveryId) => current.service.routineLaterTurns(deliveryId),
         turnAnswer: (id, turnId) => routines.answerToHandOn(id, turnId),
+        stoppedByPerson: (id, turnId) => current.service.turnStoppedByPerson(id, turnId),
         runAnswer: (id, deliveryId) =>
           routineRunAnswer(mailbox.getDelivery(deliveryId), (turnId) => routines.answerToHandOn(id, turnId)),
         agentName: (id) => id,

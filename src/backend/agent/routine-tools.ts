@@ -54,6 +54,18 @@ export function routineToolPolicies(args: DynamicRecord): {
   };
 }
 
+const ONE_TIME_LIMIT_POLICY_NOTE =
+  'limitPolicy "skip" was not saved. A one-time routine always uses "wait", so a usage limit does not skip it. Tell the user.';
+
+export function routineSavedByTool<Saved extends { trigger: { schedule: RoutineSchedule } }>(
+  routine: Saved,
+  args: DynamicRecord,
+): Saved & { limitPolicyNote?: string } {
+  return routine.trigger.schedule.kind === "once" && args.limitPolicy === "skip"
+    ? { ...routine, limitPolicyNote: ONE_TIME_LIMIT_POLICY_NOTE }
+    : routine;
+}
+
 export function routineToolRunPlace(args: DynamicRecord): { runIn?: RoutineRunPlace } {
   const { runIn } = args;
   if (runIn === undefined) return {};

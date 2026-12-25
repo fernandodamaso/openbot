@@ -40,6 +40,10 @@ export type UpdateCheckOutcome = {
 
 type DownloadedUpdateInfo = UpdateInfo & { readonly downloadedFile?: string };
 
+class UpdateWaitingForSpace extends Schema.TaggedError<UpdateWaitingForSpace>()("UpdateWaitingForSpace", {
+  cause: Schema.Literals(["/tmp", "TMPDIR"]),
+}) {}
+
 export type UpdateAdapter = {
   allowPrerelease: boolean;
   autoDownload: boolean;
@@ -53,6 +57,7 @@ export type UpdateAdapter = {
   on(event: "update-downloaded", listener: (info: DownloadedUpdateInfo) => void): unknown;
   on(event: "error", listener: (error: Error) => void): unknown;
   quitAndInstall: (isSilent?: boolean, isForceRunAfter?: boolean) => void;
+  temporarySpaceBlocker?: () => Effect.Effect<UpdateWaitingForSpace["cause"] | undefined>;
   isUserWithinRollout?: (info: UpdateInfo) => boolean | Promise<boolean>;
 };
 
@@ -218,6 +223,7 @@ export class UpdateService extends EventEmitter<UpdateServiceEvents> {
   #pendingInstallRequests = 0;
   #installHandedOver = false;
   #installedCopyRestart: Deferred.Deferred<boolean> | null = null;
+  #installedCopyRestarted = false;
   #operation: UpdateOperation = "check";
   #history: UpdateDiagnosticEvent[] = [];
   readonly #logLock = Semaphore.makeUnsafe(1);
@@ -357,7 +363,7 @@ export class UpdateService extends EventEmitter<UpdateServiceEvents> {
     this.#scheduleCheck(this.#options.initialCheckDelayMs, true);
   }
 
-  readonly installHandedOff = () => this.#teardownCommitted;
+  readonly installHandedOff = () => this.#teardownCommitted || this.#installedCopyRestarted;
 
   getStatus(): UpdateStatus {
     const status = { ...this.#status };
@@ -642,13 +648,17 @@ export class UpdateService extends EventEmitter<UpdateServiceEvents> {
     });
   }
 
-  stageUpdate(): Effect.Effect<void, UpdateOperationFailure> {
+  stageUpdate(): Effect.Effect<void, UpdateOperationFailure | UpdateWaitingForSpace> {
     return Effect.gen({ self: this }, function* () {
       if (!this.#canInstall() || this.#installStarted)
         return yield* new UpdateOperationFailure({ cause: new Error(sourceText("error.update.notReady")) });
       if (this.#managedByHost) return yield* new UpdateOperationFailure({ cause: new Error(MANAGED_HOST_MESSAGE) });
       if (yield* this.#downloadAgainIfMissing())
         return yield* new UpdateOperationFailure({ cause: new Error(sourceText("error.update.notReady")) });
+      if (this.#updater.temporarySpaceBlocker) {
+        const blocked = yield* this.#updater.temporarySpaceBlocker();
+        if (blocked) return yield* new UpdateWaitingForSpace({ cause: blocked });
+      }
       const stage = this.#stage();
       if (this.#staging?.version === this.#downloadedVersion) return yield* stage;
       this.#pendingInstallRequests += 1;
@@ -768,6 +778,7 @@ export class UpdateService extends EventEmitter<UpdateServiceEvents> {
         Effect.onExit((exit) =>
           Effect.gen({ self: this }, function* () {
             const restarted = Exit.isSuccess(exit) && exit.value;
+            this.#installedCopyRestarted = restarted;
             if (!restarted) this.#installedCopyRestart = null;
             yield* Deferred.succeed(result, restarted);
           }),

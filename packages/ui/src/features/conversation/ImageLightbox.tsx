@@ -17,6 +17,7 @@ import {
 import { useText } from "../../text";
 import type { AttachmentMediaSource } from "./AttachmentCards";
 import { CheckIcon, CloseIcon, CopyIcon, DownloadIcon } from "./ConversationIcons";
+import { canCopyImages, drawPng, pngFile } from "./image-clipboard";
 import { justifiedGalleryLayout } from "./image-gallery-layout";
 import { createImageLoadRetry } from "./image-load-retry";
 import {
@@ -34,6 +35,7 @@ import {
 } from "./lightbox-motion";
 import { fittedImageWheel } from "./lightbox-wheel";
 import { rememberedMediaSize, rememberMediaSize } from "./media-size-memory";
+import { type LoadOriginalImage, PictureMenu } from "./PictureMenu";
 import { createSteadyImageUrl } from "./steady-image-url";
 import { type Camera, ZoomControls } from "./ZoomControls";
 
@@ -42,6 +44,7 @@ export interface ImageCopies {
   copyUrl(image: AttachmentSummary): string | undefined;
   fullUrl(image: AttachmentSummary): string | null | undefined;
   loadFull?(image: AttachmentSummary): Promise<boolean>;
+  loadOriginal?: LoadOriginalImage;
 }
 
 export interface ImageLightboxOpening {
@@ -207,47 +210,49 @@ export function ImageGallery(props: {
                 height: `${box()?.height ?? 0}px`,
               }}
             >
-              <Button
-                variant="ghost"
-                type="button"
-                class={["image-gallery-tile", { "image-gallery-tile-missing": isMissing() }]}
-                data-attachment-id={image().id}
-                onBlur={(event) => event.currentTarget.removeAttribute("data-viewer-return")}
-                disabled={isMissing() && !props.onDownload}
-                data-cuelume-tap={isMissing() ? undefined : "open"}
-                aria-label={
-                  !isMissing()
-                    ? t("chat.image.preview", { name: image().name })
-                    : props.onDownload
-                      ? t("chat.image.download", { name: image().name })
-                      : t("chat.image.unavailable")
-                }
-                onClick={(event) => {
-                  if (!isMissing()) props.onOpen(image(), event.currentTarget);
-                  else props.onDownload?.(image());
-                }}
-              >
-                <Show when={!isMissing()} fallback={props.onDownload ? <DownloadIcon /> : <X aria-hidden="true" />}>
-                  <Show when={!loaded()}>
-                    <span class="image-gallery-tile-loading">
-                      <Spinner />
-                    </span>
+              <PictureMenu image={image()} loadOriginal={copies()?.loadOriginal} onDownload={props.onDownload}>
+                <Button
+                  variant="ghost"
+                  type="button"
+                  class={["image-gallery-tile", { "image-gallery-tile-missing": isMissing() }]}
+                  data-attachment-id={image().id}
+                  onBlur={(event) => event.currentTarget.removeAttribute("data-viewer-return")}
+                  disabled={isMissing() && !props.onDownload}
+                  data-cuelume-tap={isMissing() ? undefined : "open"}
+                  aria-label={
+                    !isMissing()
+                      ? t("chat.image.preview", { name: image().name })
+                      : props.onDownload
+                        ? t("chat.image.download", { name: image().name })
+                        : t("chat.image.unavailable")
+                  }
+                  onClick={(event) => {
+                    if (!isMissing()) props.onOpen(image(), event.currentTarget);
+                    else props.onDownload?.(image());
+                  }}
+                >
+                  <Show when={!isMissing()} fallback={props.onDownload ? <DownloadIcon /> : <X aria-hidden="true" />}>
+                    <Show when={!loaded()}>
+                      <span class="image-gallery-tile-loading">
+                        <Spinner />
+                      </span>
+                    </Show>
+                    <Show when={retry.attempt() + 1} keyed>
+                      <img
+                        src={url() ?? ""}
+                        alt=""
+                        decoding="async"
+                        draggable={false}
+                        ref={(node) => {
+                          element = node;
+                        }}
+                        onLoad={(event) => measure(event.currentTarget)}
+                        onError={failImage}
+                      />
+                    </Show>
                   </Show>
-                  <Show when={retry.attempt() + 1} keyed>
-                    <img
-                      src={url() ?? ""}
-                      alt=""
-                      decoding="async"
-                      draggable={false}
-                      ref={(node) => {
-                        element = node;
-                      }}
-                      onLoad={(event) => measure(event.currentTarget)}
-                      onError={failImage}
-                    />
-                  </Show>
-                </Show>
-              </Button>
+                </Button>
+              </PictureMenu>
             </li>
           );
         }}
@@ -310,27 +315,13 @@ function fitScreenPixels(
   image.style.setProperty("--image-lightbox-screen-height", `${height / ratio}px`);
 }
 
-const canCopyImages = () => typeof ClipboardItem !== "undefined" && typeof navigator.clipboard?.write === "function";
-
-function drawPng(source: CanvasImageSource, width: number, height: number): Promise<Blob> {
-  const canvas = new OffscreenCanvas(width, height);
-  canvas.getContext("2d")?.drawImage(source, 0, 0);
-  return canvas.convertToBlob({ type: "image/png" });
-}
-
 async function pngImage(image: HTMLImageElement): Promise<Blob> {
   const file = await fetch(image.currentSrc).then(
     (response) => (response.ok ? response.blob() : undefined),
     () => undefined,
   );
-  if (file?.type === "image/png") return file;
-  const bitmap = file && (await createImageBitmap(file).catch(() => undefined));
-  if (!bitmap) return drawPng(image, image.naturalWidth, image.naturalHeight);
-  try {
-    return await drawPng(bitmap, bitmap.width, bitmap.height);
-  } finally {
-    bitmap.close();
-  }
+  const png = file && (await pngFile(file).catch(() => undefined));
+  return png ?? drawPng(image, image.naturalWidth, image.naturalHeight);
 }
 
 const selectsText = (viewer: Node) => {

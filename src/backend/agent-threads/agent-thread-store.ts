@@ -287,7 +287,8 @@ export class AgentThreadStore {
     return thread?.agentId === agentId ? thread : null;
   }
 
-  branchSource(threadId: string, messageId: string): ConversationMessage[] | null {
+  branchSource(threadId: string, shownMessageId: string): ConversationMessage[] | null {
+    const messageId = this.#database.storedMessageId(threadId, shownMessageId);
     const db = this.#database.connection;
     const chosen = databaseRow(
       db
@@ -311,7 +312,7 @@ export class AgentThreadStore {
         )
         .all(messageId, threadId),
     );
-    return rows.map((row) => decodeConversationMessageJson(requiredStringColumn(row, "message_json")));
+    return rows.flatMap((row) => decodeConversationMessageJson(requiredStringColumn(row, "message_json")));
   }
 
   branch(input: AgentThreadBranchInput): AgentThreadRecord {

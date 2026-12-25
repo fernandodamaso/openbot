@@ -14,7 +14,7 @@ import { Cause, Context, Effect, Exit, Fiber, Layer, ManagedRuntime, Schema, Sco
 import { isEmptyRunAnswer, isNoUpdateAnswer } from "../agent/routine-quiet-runs";
 import { firstRunAnswer } from "../agent/routine-run-answer";
 import type { MessagingPostFailure } from "../messaging/messaging-threads";
-import { WhatsAppPostNeedsConfirmation } from "../messaging/messaging-types";
+import { WhatsAppPostNeedsConfirmation, WhatsAppPostWaitsForConnection } from "../messaging/messaging-types";
 import type { RoutineResultOutgoing, RoutineResultStore } from "./routine-result-store";
 
 const logger = createOpenBotLogger("routine-results");
@@ -169,6 +169,7 @@ class RoutineResults extends Context.Service<RoutineResults, RoutineResultsShape
             .post(item.destination.connectionId, item.destination.placeId, item.text)
             .pipe(
               Effect.provideService(WhatsAppPostNeedsConfirmation, true),
+              Effect.provideService(WhatsAppPostWaitsForConnection, item.attempts === 0),
               Effect.onExit((exit) =>
                 Exit.isSuccess(exit)
                   ? Effect.void

@@ -24,6 +24,10 @@ function homeDownloadsFolder(): string {
   return join(homedir(), "Downloads");
 }
 
+export function downloadsFolder(): string {
+  return systemDownloadsFolder() ?? homeDownloadsFolder();
+}
+
 export async function downloadsSaveDialogPath(fileName: string): Promise<string> {
   const system = systemDownloadsFolder();
   if (system) return join(system, fileName);

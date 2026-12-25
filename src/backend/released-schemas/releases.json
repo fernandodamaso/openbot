@@ -1130,6 +1130,11 @@
       "tag": "v0.96.2",
       "newInstall": { "migrations": [[0, 81], 89], "objects": [[0, 236], "2abbfa23a3207b0c"] },
       "upgraded": { "migrations": [[0, 84], 89], "objects": [[0, 236], "2abbfa23a3207b0c"] }
+    },
+    {
+      "tag": "v0.96.3",
+      "newInstall": { "migrations": [[0, 82], 90], "objects": [[0, 237], "0783ed489dda4a72"] },
+      "upgraded": { "migrations": [[0, 85], 90], "objects": [[0, 237], "0783ed489dda4a72"] }
     }
   ],
   "statements": {
@@ -1143,6 +1148,7 @@
     "060e73905e00cbe7": "CREATE TABLE crm_private_fields (\n    field TEXT NOT NULL PRIMARY KEY CHECK(field IN ('name', 'contactName', 'contactEmail', 'phone',\n      'billingEmail', 'domain', 'taxId', 'address', 'stripeCustomerId', 'notes', 'amounts', 'dates', 'status',\n      'tags', 'plans', 'method', 'owner'))\n  )",
     "06b774f493e0ddf6": "CREATE TABLE projection_thread_activities (\n    activity_id TEXT PRIMARY KEY,\n    thread_id TEXT NOT NULL REFERENCES projection_threads(thread_id) ON DELETE CASCADE,\n    turn_id TEXT,\n    activity_type TEXT NOT NULL,\n    payload_json TEXT NOT NULL CHECK(json_valid(payload_json)),\n    created_at TEXT NOT NULL,\n    last_event_sequence INTEGER NOT NULL\n  )",
     "074c68f03672f050": "CREATE INDEX crm_proposals_customer ON crm_proposals(customer_id) WHERE customer_id IS NOT NULL",
+    "0783ed489dda4a72": "CREATE TABLE agent_thread_models (\n    thread_id TEXT PRIMARY KEY REFERENCES projection_agent_threads(thread_id) ON DELETE CASCADE,\n    provider TEXT NOT NULL,\n    model TEXT NOT NULL,\n    provider_account_id TEXT,\n    reasoning_effort TEXT,\n    updated_at TEXT NOT NULL\n  )",
     "0800b8f4be22d040": "CREATE TABLE projection_channel_routines (\n    routine_id TEXT PRIMARY KEY,\n    channel_id TEXT NOT NULL REFERENCES projection_channels(channel_id) ON DELETE CASCADE,\n    name TEXT NOT NULL,\n    instruction TEXT NOT NULL,\n    active INTEGER NOT NULL CHECK(active IN (0, 1)),\n    timezone TEXT NOT NULL,\n    created_at TEXT NOT NULL,\n    updated_at TEXT NOT NULL,\n    last_event_sequence INTEGER NOT NULL\n  )",
     "087697f3ede0f213": "CREATE TABLE projection_pinned_thread_messages (\n    thread_id TEXT NOT NULL REFERENCES projection_threads(thread_id) ON DELETE CASCADE,\n    message_id TEXT NOT NULL CHECK(length(message_id) > 0),\n    pinned_at TEXT NOT NULL,\n    pinned_by_kind TEXT NOT NULL CHECK(pinned_by_kind IN ('person', 'agent')),\n    pinned_by_id TEXT CHECK(pinned_by_id IS NULL OR length(pinned_by_id) > 0),\n    pinned_by_name TEXT,\n    PRIMARY KEY(thread_id, message_id),\n    CHECK(\n      (pinned_by_kind = 'agent' AND pinned_by_id IS NOT NULL AND pinned_by_name IS NULL) OR\n      (pinned_by_kind = 'person' AND (pinned_by_id IS NULL) = (pinned_by_name IS NULL))\n    )\n  )",
     "09994a47a86e513a": "CREATE TRIGGER agent_memory_insert AFTER INSERT ON projection_agent_memories BEGIN\n    INSERT INTO agent_memory_selections(memory_id) VALUES (new.memory_id);\n    INSERT INTO agent_memory_search(rowid, text) VALUES (new.rowid, new.text);\n  END",

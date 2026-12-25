@@ -146,9 +146,9 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           REPOSITORY: ${{ github.repository }}
           RUN_ID: ${{ github.run_id }}
-          BACKLOG_MIN: 4
+          BACKLOG_MIN: 1
           GITHUB_MAX: 18
-          OVERFLOW_JOBS: 5
+          OVERFLOW_JOBS: 6
         run: |
           if [ "$CI_RUNNER" != openbot-ci ]; then
             echo "runner=$CI_RUNNER" >> "$GITHUB_OUTPUT"
@@ -232,7 +232,7 @@ jobs:
     name: Check
     needs: detect
     if: ${{ (!cancelled() && (needs.detect.result != 'success' || needs.detect.outputs.code == 'true' || needs.detect.outputs.docs == 'true')) && !contains(fromJSON(needs.detect.outputs.passed || '[]'), 'check') }}
-    runs-on: ${{ fromJSON(needs.detect.outputs.ci_runner == 'openbot-ci' && '["openbot-ci-big"]' || '["ubuntu-latest"]') }}
+    runs-on: ${{ fromJSON((needs.detect.outputs.overflow_runner || 'ubuntu-latest') == 'openbot-ci' && '["openbot-ci-big"]' || '["ubuntu-latest"]') }}
     timeout-minutes: 60
     env:
       CODE: ${{ needs.detect.result != 'success' || needs.detect.outputs.code == 'true' }}
@@ -409,7 +409,7 @@ jobs:
               sudo apt-get install --no-install-recommends --yes xvfb
 
       - name: Run the browser smoke test
-        run: bun run test:browser --jobs=4 --skip-slow-script-page
+        run: bun run test:browser --jobs=6 --skip-slow-script-page
 
       - name: Remember that this job passed
         if: success() && needs.detect.outputs.pass_keys != ''
@@ -421,7 +421,7 @@ jobs:
     name: Tests (desktop)
     needs: detect
     if: ${{ (needs.detect.outputs.code == 'true') && !contains(fromJSON(needs.detect.outputs.passed || '[]'), 'tests-desktop') }}
-    runs-on: ${{ fromJSON(needs.detect.outputs.overflow_runner == 'openbot-ci' && '["openbot-ci-big"]' || '["ubuntu-latest"]') }}
+    runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
       - name: Check out repository
@@ -720,43 +720,43 @@ jobs:
       - name: Validate the remote Compose files
         run: bun run remote:check:compose
 
+      - parallel:
+          - name: Run the share extension page E2E test
+            if: ${{ !cancelled() }}
+            run: bun run test:mobile-share-sender
 
-      - name: Run the share extension page E2E test
-        if: ${{ !cancelled() }}
-        run: bun run test:mobile-share-sender
+          - name: Run the mobile chart view E2E test
+            if: ${{ !cancelled() && needs.detect.outputs.mobile_charts == 'true' }}
+            run: bun run test:mobile-chart-view
 
-      - name: Run the mobile chart view E2E test
-        if: ${{ !cancelled() && needs.detect.outputs.mobile_charts == 'true' }}
-        run: bun run test:mobile-chart-view
+          - name: Run the long thinking step E2E test when the desktop job is off
+            if: ${{ !cancelled() && needs.detect.outputs.desktop != 'true' }}
+            run: bun scripts/thinking-step-long-text-e2e.ts
 
-      - name: Run the long thinking step E2E test when the desktop job is off
-        if: ${{ !cancelled() && needs.detect.outputs.desktop != 'true' }}
-        run: bun scripts/thinking-step-long-text-e2e.ts
+          - name: Run the phone connection E2E test when the Signal job is off
+            if: ${{ !cancelled() && needs.detect.outputs.remote != 'true' }}
+            run: bun run test:remote-peer-signal-home
 
-      - name: Run the phone connection E2E test when the Signal job is off
-        if: ${{ !cancelled() && needs.detect.outputs.remote != 'true' }}
-        run: bun run test:remote-peer-signal-home
+          - name: Run the mobile stream reconcile E2E test
+            if: ${{ !cancelled() }}
+            run: bun run test:mobile-stream-reconcile
 
-      - name: Run the mobile stream reconcile E2E test
-        if: ${{ !cancelled() }}
-        run: bun run test:mobile-stream-reconcile
+          - name: Run the mobile update server E2E test
+            if: ${{ !cancelled() && needs.detect.outputs.mobile_ota == 'true' }}
+            run: bun run test:mobile-ota
 
-      - name: Run the mobile update server E2E test
-        if: ${{ !cancelled() && needs.detect.outputs.mobile_ota == 'true' }}
-        run: bun run test:mobile-ota
+          - name: Run the mobile OTA release notes E2E test
+            if: ${{ !cancelled() && needs.detect.outputs.mobile_ota == 'true' }}
+            env:
+              GIT_AUTHOR_NAME: ci
+              GIT_AUTHOR_EMAIL: ci@example.invalid
+              GIT_COMMITTER_NAME: ci
+              GIT_COMMITTER_EMAIL: ci@example.invalid
+            run: bun run test:mobile-ota-notes
 
-      - name: Run the mobile OTA release notes E2E test
-        if: ${{ !cancelled() && needs.detect.outputs.mobile_ota == 'true' }}
-        env:
-          GIT_AUTHOR_NAME: ci
-          GIT_AUTHOR_EMAIL: ci@example.invalid
-          GIT_COMMITTER_NAME: ci
-          GIT_COMMITTER_EMAIL: ci@example.invalid
-        run: bun run test:mobile-ota-notes
-
-      - name: Run the mobile release announcement E2E test
-        if: ${{ !cancelled() && needs.detect.outputs.mobile_ota == 'true' }}
-        run: bun run test:mobile-release-announcement
+          - name: Run the mobile release announcement E2E test
+            if: ${{ !cancelled() && needs.detect.outputs.mobile_ota == 'true' }}
+            run: bun run test:mobile-release-announcement
 
       - name: Upload the E2E reports
         if: always()
@@ -828,7 +828,7 @@ jobs:
     name: API
     needs: detect
     if: ${{ (needs.detect.outputs.api == 'true' || needs.detect.outputs.api_tests == 'true') && !contains(fromJSON(needs.detect.outputs.passed || '[]'), 'api') }}
-    runs-on: ${{ fromJSON(needs.detect.outputs.ci_runner == 'openbot-ci' && '["openbot-ci-big"]' || '["ubuntu-latest"]') }}
+    runs-on: ${{ fromJSON((needs.detect.outputs.overflow_runner || 'ubuntu-latest') == 'openbot-ci' && '["openbot-ci-big"]' || '["ubuntu-latest"]') }}
     timeout-minutes: 30
     strategy:
       fail-fast: false
@@ -864,19 +864,36 @@ jobs:
           install: ignore-scripts
 
       - parallel:
-          - name: Check API
+          - name: Typecheck API
             if: needs.detect.outputs.api_tests == 'true'
-            run: |
-              for name in typecheck:api test:api test:billing-snapshot test:credits test:account-deletion test:session-ticket-replica; do
-                bun run "$name"
-              done
+            run: bun run typecheck:api
+
+          - name: Run the API tests
+            if: needs.detect.outputs.api_tests == 'true'
+            run: bun run test:api
+
+          - name: Run the billing snapshot E2E test
+            if: needs.detect.outputs.api_tests == 'true'
+            run: bun run test:billing-snapshot
+
+          - name: Run the credits E2E test
+            if: needs.detect.outputs.api_tests == 'true'
+            run: bun run test:credits
+
+          - name: Run the account deletion E2E test
+            if: needs.detect.outputs.api_tests == 'true'
+            run: bun run test:account-deletion
+
+          - name: Run the session ticket replica E2E test
+            if: needs.detect.outputs.api_tests == 'true'
+            run: bun run test:session-ticket-replica
 
           - name: Run the access token revoke E2E test
             if: needs.detect.outputs.api_tests == 'true'
             run: bun run test:access-token-revoke
 
-      - name: Build the preview Worker
-        run: bun run api:build:check
+          - name: Build the preview Worker
+            run: bun run api:build:check
 
       - name: Upload preview build
         if: ${{ (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository) && (matrix.shard == 1 || matrix.shard == 0) }}
@@ -931,14 +948,20 @@ jobs:
         with:
           install: ignore-scripts
 
+      - parallel:
+          - name: Check the account Worker and its objects
+            run: |
+              bun run --cwd apps/auth-api build:account
+              bun scripts/auth-api-server-size.ts
+              bun scripts/cloudflare-objects-e2e.ts
+
+          - name: Build the web and landing Workers
+            run: |
+              bun run --cwd apps/auth-api build:web
+              bun run --cwd apps/auth-api build:landing
+
       - name: Check the separate Cloudflare deployments
-        run: |
-          bun run --cwd apps/auth-api build:account
-          bun scripts/auth-api-server-size.ts
-          bun scripts/cloudflare-objects-e2e.ts
-          bun run --cwd apps/auth-api build:landing
-          bun run --cwd apps/auth-api build:web
-          node --import tsx apps/auth-api/scripts/cloudflare-frontends-e2e.ts
+        run: node --import tsx apps/auth-api/scripts/cloudflare-frontends-e2e.ts
 
       - name: Remember that this job passed
         if: success() && github.event_name == 'pull_request' && needs.detect.outputs.pass_keys != ''

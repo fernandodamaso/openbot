@@ -93,6 +93,8 @@ export const messages = {
     "העבר את {agents} לפרופיל הדפדפן {profile}. הם יקבלו את ההתחברויות והעוגיות שלו. הכרטיסיות הפתוחות שלהם ייסגרו.",
   "status.agent.commitCoAuthorOff": "להפסיק להוסיף את OpenBot כמחבר שותף בקומיטים של כל הסוכנים.",
   "status.agent.commitCoAuthorOn": "להוסיף שוב את OpenBot כמחבר שותף בקומיטים של כל הסוכנים.",
+  "status.agent.whatsappReadOnly":
+    "להפוך את {place} לקריאה בלבד במספר WhatsApp {number}. OpenBot ממשיך לקרוא אותו, אבל לא מפרסם ולא עונה בו יותר.",
   "status.agent.browserProfileNew":
     "צור את פרופיל הדפדפן החדש {profile} והעבר אליו את {agents}. אין בו התחברויות. הכרטיסיות הפתוחות שלהם ייסגרו.",
   "status.agent.browserProfileShared":
@@ -176,6 +178,10 @@ export const messages = {
   "status.agent.agentResponseReviewing": "בודק את התשובה של הסוכן האחר…",
   "status.agent.commandRunningUnnamed": "מריץ פקודה…",
   "status.agent.toolStepWorking": "עובד על השלב הבא בעזרת כלים…",
+  "status.agent.toolsFinding": "מחפש את הכלי המתאים…",
+  "status.agent.toolsReading": "קורא איך להשתמש בכלים…",
+  "status.agent.toolUsing": "משתמש בכלי ״{tool}״…",
+  "status.agent.appToolUsing": "משתמש ב־״{tool}״ ב־{app}…",
   "status.agent.webSearching": "מחפש ברשת את ״{query}״…",
   "status.agent.urlFetching": "מבקר ב-{host}…",
   "status.agent.fileReading": "קורא את הקובץ {name}…",

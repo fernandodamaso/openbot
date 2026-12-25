@@ -922,12 +922,17 @@
   display: flex;
   flex: 0 1 auto;
   min-width: 0;
-  max-width: 720px;
   height: 100%;
   align-items: center;
   align-self: stretch;
   gap: 0;
   margin-inline-start: calc(-1 * var(--openbot-space-2));
+}
+
+@media (min-width: 721px) {
+  .page-header.dashboard-header > .dashboard-tab-row:not(.page-header-identity):not(.dashboard-header-actions) {
+    margin-inline-end: calc(2 * var(--openbot-space-6));
+  }
 }
 
 .dashboard-tab-row .agent-threads-header {

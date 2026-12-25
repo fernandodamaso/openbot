@@ -32,3 +32,37 @@ export function vaultPrimaryWebsite(website: string): string {
   };
   return addresses.find(isWeb) ?? addresses[0] ?? "";
 }
+
+export function websiteUrl(value: string): URL | null {
+  const trimmed = value.trim();
+  if (!trimmed) return null;
+  try {
+    return new URL(/^[a-z][a-z0-9+.-]*:\/\//iu.test(trimmed) ? trimmed : `https://${trimmed}`);
+  } catch {
+    return null;
+  }
+}
+
+export function isWebProtocol(url: URL): boolean {
+  return url.protocol === "https:" || url.protocol === "http:";
+}
+
+function isWebAddress(address: string): boolean {
+  const url = websiteUrl(address);
+  return url !== null && isWebProtocol(url);
+}
+
+export function vaultWebAddressList(website: string): string {
+  return vaultWebsiteAddresses(website).filter(isWebAddress).join(",");
+}
+
+export function vaultAddressListKey(website: string): string {
+  const addresses = vaultWebsiteAddresses(website);
+  const web = addresses.filter(isWebAddress);
+  return (web.length > 0 ? web : addresses)
+    .map((address) => {
+      const url = websiteUrl(address);
+      return url ? `${url.protocol}//${url.hostname}` : address;
+    })
+    .join(",");
+}

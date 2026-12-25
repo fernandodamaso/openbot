@@ -3,7 +3,7 @@ import { Button, ConfirmDialog, Progress, SwitchField } from "@openbot/ui";
 import { createEffect, createSignal, For, Show } from "solid-js";
 import { RotateCcw, TriangleAlert } from "../../icons";
 import { useText } from "../../text";
-import { restartReasonKeys } from "../updates/restart-reasons";
+import { restartReasonKeys, restartWaitingKey } from "../updates/restart-reasons";
 import { formatElapsed, StepIcon, type StepStatus } from "./server-steps";
 
 export type ServerUpdateStage = "offer" | "downloading" | "waiting" | "restarting" | "online" | "failed";
@@ -135,7 +135,7 @@ export function ServerUpdateDialog(props: {
     if (current?.stage === "restarting") return t("server.update.dialog.restartRunning", { version: version() });
     if (current?.stage === "waiting")
       return current.waitingFor.length > 0
-        ? t("server.update.dialog.restartWaiting", {
+        ? t(restartWaitingKey(current.waitingFor), {
             reasons: format.list(restartReasonKeys(current.waitingFor).map((key) => t(key))),
           })
         : t("server.update.dialog.restartSoon");

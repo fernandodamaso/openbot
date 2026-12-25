@@ -164,6 +164,8 @@ export const messages = {
   },
   "routine.history.ranLate": "عمل متأخرًا في {time}",
   "routine.history.nothingNew": "لا جديد",
+  "routine.history.linkedFailed": "فشل {name}: {reason}",
+  "routine.history.linkedUnfinished": "لم يُكمل {name} عمله.",
   "routine.history.range": "{from} – {until}",
   "routine.history.activityFailed": "تعذّر تحميل طلبات webhook.",
 

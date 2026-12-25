@@ -451,6 +451,8 @@ export const messages = {
     "Il server si è fermato con il codice di uscita {code} prima di rispondere e non ha scritto alcun testo di errore. OpenBot lo avvia con meno variabili d'ambiente di un terminale, e non nella cartella del terminale. Se gli serve una variabile, come una chiave API, aggiungi il suo nome in Variabili d'ambiente passate: il server riceve allora il valore dal computer che esegue OpenBot. Se legge file da una cartella, imposta Directory di lavoro su quella cartella: allora solo gli agenti Claude e Codex ricevono questo server.",
   "error.backend.mcpServerDownloadFailed":
     "Il server non si è avviato perché il download non è riuscito. Controlla la connessione a internet, poi riprova.",
+  "error.backend.mcpServerCaFileUnusable":
+    "Il server non si è avviato perché il file del certificato {path} manca o non è valido. Correggi o rimuovi la riga cafile nel file .npmrc o .bunfig.toml della cartella home del computer che esegue OpenBot, poi riprova.",
   "error.backend.mcpServerFailedToStart": "Il server non si è avviato: {reason}",
   "error.backend.mcpServerProgramMissing":
     "OpenBot non è riuscito ad avviare il server MCP {name}, perché il suo programma non è installato sul computer che esegue OpenBot. Installa l’app che fornisce {name} su quel computer, oppure disattiva {name} in Marketplace, App.",
@@ -483,6 +485,18 @@ export const messages = {
     "{provider} non è riuscito ad avviare il server MCP {name}, perché il server ora non è disponibile. Attendi qualche minuto, poi avvia una nuova chat per riprovare.",
   "error.backend.mcpServerUnreachableInProvider":
     "{provider} non è riuscito a raggiungere il server MCP {name}. Apri {name} in Marketplace, App, e verifica che l’indirizzo sia corretto e che il server sia attivo. Poi avvia una nuova chat per riprovare.",
+  "error.backend.mcpServerProgramNotFoundForProvider":
+    "{provider} non è riuscito ad avviare il server MCP {name} perché OpenBot non ha trovato il suo programma. Avvia una nuova chat per riprovare. Se ancora non si avvia, apri {name} in Marketplace, App, scegli Modifica e controlla il suo comando.",
+  "error.backend.mcpServerNameConflictForProvider":
+    "{provider} non può usare il server MCP {name} perché un altro server MCP ha lo stesso nome per {provider}. Apri {name} in Marketplace, App, scegli Modifica e dagli un nome diverso.",
+  "error.backend.mcpServerWorkingDirectoryForProvider":
+    "{provider} non può avviare il server MCP {name} perché {provider} non può avviare un server in una directory di lavoro. Gli agenti con altri provider possono ancora usare {name}.",
+  "error.backend.mcpServerWorkingDirectoryConfinedForProvider":
+    "{provider} non è riuscito ad avviare il server MCP {name} perché un agente con Solo workspace non può avviare un server MCP in una directory di lavoro. Svuota la directory di lavoro di {name} o scegli Accesso completo nelle impostazioni dell’agente.",
+  "error.backend.mcpServerOverLimitForProvider":
+    "Gli agenti {provider} non ricevono il server MCP {name} perché possono usare solo un numero limitato di server MCP. Per usare {name}, disattiva un server MCP che non serve agli agenti.",
+  "error.backend.mcpServerConnectionForProvider":
+    "{provider} non è riuscito a usare il server MCP {name} perché OpenBot non è riuscito a preparare la sua connessione. Riavvia OpenBot e riprova.",
   "error.backend.githubToolsNotStarted":
     "{provider} non è riuscito a ottenere gli strumenti di GitHub, perché GitHub non ha risposto. Apri GitHub in Marketplace, App, e collegalo di nuovo se te lo chiede. Poi avvia una nuova chat per riprovare.",
   "error.backend.computerUseNotStarted":
@@ -643,6 +657,8 @@ export const messages = {
     "Questo server ha poca memoria, quindi il browser non può aprire un’altra scheda. Chiudi una scheda oppure attendi che gli altri agenti finiscano.",
   "error.backend.browserNoMemory":
     "Su questo server la memoria è quasi finita, quindi il browser non può aprire una scheda ora. Attendi che gli altri agenti finiscano, poi riprova.",
+  "error.backend.browserProcessLimit":
+    "Il browser non è riuscito a eseguire questa pagina, probabilmente perché questo server ha raggiunto il limite di {limit} processi e thread. Chiedi al proprietario del server di aumentare questo limite, ad esempio il limite di processi del suo container, poi riavvia OpenBot. {detail}",
   "error.backend.browserOpenFailed": "Apertura di {url} non riuscita: {reason}",
   "error.backend.popupSecureInput":
     "I popup sono bloccati durante l’inserimento sicuro. Termina o annulla l’inserimento sicuro, poi riprova dalla pagina.",

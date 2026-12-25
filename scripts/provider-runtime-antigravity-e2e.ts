@@ -5,6 +5,7 @@ import { copyFile, cp, mkdir, mkdtemp, readFile, rm, stat, writeFile } from "nod
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import type { ProviderRuntimeSnapshot } from "@openbot/contracts/ipc";
+import { sourceText } from "@openbot/i18n/source";
 import { zipSync } from "fflate";
 import lockValue from "../native-runtime.lock.json";
 import { runCauseEffect } from "../src/backend/effect-boundary";
@@ -30,6 +31,7 @@ const GITHUB_LATEST_URL = "https://api.github.com/repos/google-antigravity/antig
 const BLOCKLIST_URL = "https://raw.githubusercontent.com/openbot-hub/openbot/main/provider-runtime-blocklist.json";
 const TARGETS: readonly RuntimeTarget[] = ["darwin-arm64", "darwin-x64", "linux-x64", "linux-arm64", "win32-x64"];
 const WAIT_MS = 15_000;
+const REFUSED_PROGRAM = "\x7fELF\x02\x01\x01\x00 program file that the system refuses";
 
 interface FakeArchive {
   version: string;
@@ -52,6 +54,8 @@ interface Report {
     offerAfterManual: string | null;
   };
   firstInstall?: { version: string | null; offer: string | null };
+  refusedProgram?: { phase: string; message: string | null };
+  refusedUpdate?: { phase: string; message: string | null; version: string | null };
   systemManualUpdate?: { offerBefore: string | null; versionAfter: string | null };
   rejectedRepair?: { versionAfterRepair: string | null; offerAfterRepair: string | null };
   changedNewerCopy?: Record<string, ChangedCopyResult>;
@@ -80,11 +84,15 @@ function currentTarget(): RuntimeTarget {
   return target;
 }
 
-async function buildFakeAntigravityArchive(version: string, target: RuntimeTarget): Promise<FakeArchive> {
+async function buildFakeAntigravityArchive(
+  version: string,
+  target: RuntimeTarget,
+  program = `#!/bin/sh\necho ${version}\n`,
+): Promise<FakeArchive> {
   const executable = target === "win32-x64" ? "antigravity.exe" : "antigravity";
   const assetName = antigravityAssetName(target);
   const url = antigravityReleaseUrl(version, target);
-  const binaryBytes = Buffer.from(`#!/bin/sh\necho ${version}\n`, "utf8");
+  const binaryBytes = Buffer.from(program, "utf8");
   const work = await mkdtemp(join(tmpdir(), "openbot-agy-e2e-archive-"));
   try {
     let archiveBytes: Buffer;
@@ -309,6 +317,53 @@ try {
     assert.equal(installed.version, "1.5.5");
     assert.equal(installed.availableVersion, "1.5.6");
     report.firstInstall = { version: installed.version, offer: installed.availableVersion ?? null };
+
+    if (process.platform === "linux") {
+      const refusedArchive = await buildFakeAntigravityArchive("1.5.4", target, REFUSED_PROGRAM);
+      const refused = new ProviderRuntimeManager({
+        root: join(root, "refused-program"),
+        lock: lockWithAntigravity(refusedArchive),
+        isProviderOn: (provider) => provider === "antigravity",
+        availableDiskBytes: async () => Number.MAX_SAFE_INTEGER,
+        fetchImpl: mockFetchFor({ archives: [refusedArchive] }),
+      });
+      managers.push(refused);
+      await runCauseEffect(refused.initialize());
+      await runCauseEffect(refused.downloadAndWait("antigravity")).catch(() => undefined);
+      const { phase, message } = refused.getStatus().providers.antigravity;
+      report.refusedProgram = { phase, message };
+      assert.deepEqual(report.refusedProgram, {
+        phase: "download-error",
+        message: sourceText("error.provider.programRefused"),
+      });
+
+      const refusedNewVersion = await buildFakeAntigravityArchive("1.5.6", target, REFUSED_PROGRAM);
+      const updateRoot = join(root, "refused-update");
+      await seedInstalledPinned(updateRoot, v1);
+      const refusedUpdate = new ProviderRuntimeManager({
+        root: updateRoot,
+        lock: bundledLock,
+        isProviderOn: (provider) => provider === "antigravity",
+        availableDiskBytes: async () => Number.MAX_SAFE_INTEGER,
+        fetchImpl: mockFetchFor({
+          upstream: refusedNewVersion,
+          remoteLock: bundledLock,
+          archives: [v1, refusedNewVersion],
+        }),
+      });
+      managers.push(refusedUpdate);
+      await runCauseEffect(refusedUpdate.initialize());
+      refusedUpdate.startUpdateChecks();
+      await runCauseEffect(refusedUpdate.checkForUpdates()).catch(() => undefined);
+      await runCauseEffect(refusedUpdate.downloadAndWait("antigravity")).catch(() => undefined);
+      const kept = refusedUpdate.getStatus().providers.antigravity;
+      report.refusedUpdate = { phase: kept.phase, message: kept.message, version: kept.version };
+      assert.deepEqual(report.refusedUpdate, {
+        phase: "download-error",
+        message: sourceText("error.provider.programRefusedUpdate", { provider: "Gemini" }),
+        version: "1.5.4",
+      });
+    }
 
     const systemUpdate = new ProviderRuntimeManager({
       root: join(root, "system-update"),

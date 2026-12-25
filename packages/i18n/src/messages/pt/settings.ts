@@ -92,7 +92,7 @@ export const messages = {
   "settings.chatBackdrop.removeFailed": "O fundo não foi removido.",
   "settings.chatColor.title": "Cor do chat",
   "settings.chatColor.description":
-    "Dá um tom aos balões das suas mensagens. As pessoas dos seus servidores também a veem.",
+    'Dá um tom aos balões das suas mensagens. As pessoas dos seus servidores também a veem. Com "Nenhuma", seus balões podem ficar com a cor do agente.',
   "settings.chatColor.yours": "Sua cor do chat",
   "settings.chatColor.agentLabel": "Cor do chat de {name}",
   "settings.chatColor.none": "Nenhuma",
@@ -111,7 +111,8 @@ export const messages = {
   "settings.chatColor.green": "Verde",
   "settings.chatColor.blue": "Azul",
   "settings.bubbleStyle.title": "Seus balões",
-  "settings.bubbleStyle.description": "Em um chat com um agente, seus balões ficam com a cor do agente. Só você vê.",
+  "settings.bubbleStyle.description":
+    'Em um chat com um agente, "Sólido" e "Suave" usam sua cor do chat. Se for "Nenhuma", usam a cor do agente. Só você vê esse estilo.',
   "settings.bubbleStyle.solid": "Sólido",
   "settings.bubbleStyle.tint": "Suave",
   "settings.bubbleStyle.classic": "Clássico",
@@ -714,9 +715,9 @@ export const messages = {
     other: "Você paga por {count} planos. Cancele-os em Cobrança e aguarde o fim dos períodos pagos.",
   },
   "settings.profile.deletion.sharedServers": {
-    one: "Você é dono de {count} servidor que outras pessoas usam. Remova as outras pessoas ou passe o servidor para um novo dono.",
+    one: "Você é dono de {count} servidor que outras pessoas usam. Remova as outras pessoas em Configurações de servidor > Membros. Se “Transferir propriedade” aparecer ali, você também pode passar o servidor para um novo dono.",
     other:
-      "Você é dono de {count} servidores que outras pessoas usam. Remova as outras pessoas ou passe os servidores para novos donos.",
+      "Você é dono de {count} servidores que outras pessoas usam. Em cada servidor, remova as outras pessoas em Configurações de servidor > Membros. Se “Transferir propriedade” aparecer ali, você também pode passar esse servidor para um novo dono.",
   },
   "settings.profile.deletion.openBilling": "Abrir Cobrança",
   "settings.profile.deletion.action": "Excluir conta",
@@ -1086,6 +1087,7 @@ export const messages = {
   "settings.voice.model.results": "Resultados",
   "settings.voice.model.noMatches": "Nenhum modelo corresponde à pesquisa.",
   "settings.voice.model.noSuggested": "Nenhum modelo aqui conhece bem todos os seus idiomas.",
+  "settings.voice.model.noneKnowsWell": "Nenhum modelo aqui conhece bem estes idiomas ainda: {languages}.",
   "settings.voice.model.gradeHelp":
     "As notas são a estimativa do OpenBot de quão bem um modelo conhece cada um dos seus idiomas, de A (a melhor) a C. Com 3 ou mais idiomas, a linha mostra a nota mais baixa. Um traço significa que o modelo não suporta o idioma.",
   "settings.voice.model.parakeetUltra.description":
