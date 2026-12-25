@@ -51,7 +51,11 @@ process.stdout.on("error", (error) => {
   if (error.code === "EPIPE") process.exit(0);
   throw error;
 });
-const write = (message) => process.stdout.write(JSON.stringify(message) + "\\n");
+const unsubscribed = new Set();
+const write = (message) => {
+  if (message.method && unsubscribed.has(message.params?.threadId)) return;
+  process.stdout.write(JSON.stringify(message) + "\\n");
+};
 const answer = (message) => {
   const params = message.params || {};
   switch (message.method) {
@@ -63,7 +67,9 @@ const answer = (message) => {
     case "config/read": return write({ id: message.id, result: config });
     case "config/batchWrite": return write({ id: message.id, result: {} });
     case "thread/start": return write({ id: message.id, result: { thread: { id: "thread-" + process.pid + "-" + (++threads), turns: [] } } });
-    case "thread/resume": return write({ id: message.id, result: { thread: { id: params.threadId, turns: [] } } });
+    case "thread/backgroundTerminals/list": return write({ id: message.id, result: { data: [], nextCursor: null } });
+    case "turn/interrupt": return write({ id: message.id, result: {} });
+    case "thread/resume": unsubscribed.delete(params.threadId); return write({ id: message.id, result: { thread: { id: params.threadId, turns: [] } } });
     case "thread/unsubscribe": return write({ id: message.id, result: { status: "Unsubscribed" } });
     case "thread/archive": return write({ id: message.id, result: {} });
     case "thread/turns/list": {
@@ -79,8 +85,19 @@ const answer = (message) => {
     case "thread/read": return write({ id: message.id, result: { thread: { id: params.threadId, turns: [] } } });
     case "turn/start": {
       const turnId = "turn-" + process.pid + "-" + (++turns);
+      const text = JSON.stringify(params.input);
+      if (text.includes("Lose the events.")) unsubscribed.add(params.threadId);
+      if (text.includes("End before the reply.")) {
+        write({ method: "turn/started", params: { threadId: params.threadId, turn: { id: turnId } } });
+        write({ method: "turn/completed", params: { threadId: params.threadId, turn: { id: turnId, status: "completed" } } });
+        return write({ id: message.id, result: { turn: { id: turnId, status: "inProgress", items: [] } } });
+      }
       write({ id: message.id, result: { turn: { id: turnId, status: "inProgress", items: [] } } });
       write({ method: "turn/started", params: { threadId: params.threadId, turn: { id: turnId } } });
+      if (text.includes("Keep working.")) {
+        const item = { type: "commandExecution", id: "command-" + turnId, command: "sleep 60", status: "inProgress" };
+        return write({ method: "item/started", params: { threadId: params.threadId, turnId, item } });
+      }
       setTimeout(() => {
         const item = { type: "agentMessage", id: "message-" + turnId, text: "Done.", phase: "final_answer" };
         write({ method: "item/completed", params: { threadId: params.threadId, turnId, item } });
@@ -141,7 +158,20 @@ interface Report {
     readAgain: number;
     hungProcessReplaced: boolean;
   };
+  silentTurn?: SilentTurnReport[];
+  endedBeforeReply?: { stallChecks: number; errors: number };
   error?: string;
+}
+
+interface SilentTurnReport {
+  endedBy: "stall limit" | "stop";
+  statusAt14Minutes: string | undefined;
+  status: string | undefined;
+  notices: number;
+  resumedBeforeNext: boolean;
+  nextStatus: string | undefined;
+  sameProcess: boolean;
+  otherStillWorks: boolean;
 }
 
 const report: Report = { passed: false };
@@ -222,6 +252,7 @@ await writeFile(fakeCodex, FAKE_CODEX, { mode: 0o755 });
 const database = new OpenBotDatabase(userData);
 const store = new AgentStore(userData, home, database);
 const mailbox = new MailboxStore(userData, store.sharedRoot, store.database);
+const codexClients: InstanceType<typeof CodexAppServerClient>[] = [];
 const agents = new AgentService({
   store,
   mailbox,
@@ -230,8 +261,97 @@ const agents = new AgentService({
   preferredProvider: "codex",
   offProviders: AGENT_PROVIDERS.filter((provider) => provider !== "codex"),
   computerUseMcpServer: () => MCP_SERVER,
+  clientFactory: (_provider, cli, _confinement, environment) => {
+    const codex = new CodexAppServerClient(cli.executable, REQUEST_TIMEOUT_MS, environment);
+    codexClients.push(codex);
+    return codex;
+  },
 });
 const client = new CodexAppServerClient(fakeCodex, REQUEST_TIMEOUT_MS);
+const STALLED = sourceText("error.agent.turnStalled", { provider: "ChatGPT" });
+
+async function checkSilentTurn(endedBy: SilentTurnReport["endedBy"]): Promise<SilentTurnReport> {
+  const create = async (name: string) => {
+    const created = await runCauseEffect(
+      agents.createAgent({
+        name,
+        description: "Checks a turn with no events.",
+        avatarSeed: "codex-silent",
+        avatarHue: null,
+        initialMessage: "First message.",
+      }),
+    );
+    await waitFor(`the first turn of ${name}`, () => {
+      const { deliveries } = agents.listQueue(created.id);
+      return deliveries.length > 0 && deliveries.every(({ status }) => status === "completed");
+    });
+    return created.id;
+  };
+  const send = async (agentId: string, text: string) => {
+    const id = (await runCauseEffect(agents.sendMessage({ agentId, text }))).deliveries[0]?.id;
+    if (!id) throw new Error("The message has no delivery.");
+    return id;
+  };
+  const delivery = (id: string) => mailbox.getDelivery(id)?.delivery;
+  const other = await create(`Busy ${endedBy}`);
+  const silent = await create(`Silent ${endedBy}`);
+  const otherId = await send(other, "Keep working.");
+  await waitFor("the other turn", () => delivery(otherId)?.status === "running");
+  const silentId = await send(silent, "Lose the events.");
+  const turnId = await waitFor("the silent turn", () => delivery(silentId)?.turnId);
+  const nextId = await send(silent, "Next message.");
+  const pid = lastStartPid();
+  const from = Date.now();
+  const pass = async (first: number, last: number) => {
+    for (let minute = first; minute <= last; minute++)
+      for (const codex of codexClients) await runCauseEffect(codex.checkStalls(from + minute * 60_000));
+  };
+  await pass(1, 14);
+  const statusAt14Minutes = delivery(silentId)?.status;
+  if (endedBy === "stop") await runCauseEffect(agents.interrupt(silent, turnId));
+  else await pass(15, 16);
+  await waitFor("the next message", () => delivery(nextId)?.status === "completed", 30_000);
+  const chat = await runCauseEffect(agents.readConversation(silent));
+  const calls = protocol().filter(({ threadId, method }) => {
+    const session = store.activeProviderSession(silent)?.externalSessionId;
+    return threadId === session && (method === "turn/start" || method === "thread/resume");
+  });
+  const result = {
+    endedBy,
+    statusAt14Minutes,
+    status: delivery(silentId)?.status,
+    notices: chat.messages.filter(({ text }) => text.includes(STALLED)).length,
+    resumedBeforeNext: calls.at(-1)?.method === "turn/start" && calls.at(-2)?.method === "thread/resume",
+    nextStatus: delivery(nextId)?.status,
+    sameProcess: lastStartPid() === pid,
+    otherStillWorks: delivery(otherId)?.status === "running",
+  };
+  const otherTurn = delivery(otherId)?.turnId;
+  if (otherTurn) await runCauseEffect(agents.interrupt(other, otherTurn));
+  return result;
+}
+
+async function checkEndBeforeReply() {
+  const ended = new CodexAppServerClient(fakeCodex, REQUEST_TIMEOUT_MS);
+  let errors = 0;
+  ended.on("notification", ({ method }) => {
+    if (method === "error") errors += 1;
+  });
+  ended.start();
+  await runCauseEffect(ended.request("initialize", {}, decodeRecordResponse));
+  await runCauseEffect(
+    ended.request(
+      "turn/start",
+      { threadId: "thread-early", input: [{ type: "text", text: "End before the reply." }] },
+      decodeRecordResponse,
+    ),
+  );
+  const from = Date.now();
+  let stallChecks = 0;
+  for (; stallChecks < 20; stallChecks++) await runCauseEffect(ended.checkStalls(from + (stallChecks + 1) * 60_000));
+  await runCauseEffect(ended.stop());
+  return { stallChecks, errors };
+}
 
 try {
   let exitMessage: string | null = null;
@@ -380,7 +500,21 @@ try {
       Result.isFailure(hungResult) && hungReadExit === sourceText("error.provider.codexUnresponsive"),
   };
 
+  report.silentTurn = [await checkSilentTurn("stall limit"), await checkSilentTurn("stop")];
+  report.endedBeforeReply = await checkEndBeforeReply();
+
   report.passed =
+    report.silentTurn.every(
+      (turn) =>
+        turn.statusAt14Minutes === "running" &&
+        turn.status === (turn.endedBy === "stop" ? "interrupted" : "failed") &&
+        turn.notices === (turn.endedBy === "stop" ? 0 : 1) &&
+        turn.resumedBeforeNext &&
+        turn.nextStatus === "completed" &&
+        turn.sameProcess &&
+        turn.otherStillWorks,
+    ) &&
+    report.endedBeforeReply.errors === 0 &&
     report.slowHistory.sessions === 3 &&
     report.slowHistory.read === 3 &&
     report.slowHistory.mostAtOnce === 1 &&

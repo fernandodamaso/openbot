@@ -87,19 +87,25 @@ export const readCodexRoutesToOpenai = Effect.fn("Agent.readCodexRoutesToOpenai"
 
 const REALTIME_ROUTE_SETTINGS = ["experimental_realtime_ws_base_url", "experimental_realtime_webrtc_call_base_url"];
 
-function codexVoiceChatgptRoute(config: unknown) {
-  const providerId = getString(config, "model_provider")?.trim();
-  if (!providerId || providerId === OPENAI_PROVIDER_ID) return null;
-  if (getRecord(getRecord(config, "model_providers"), providerId)?.requires_openai_auth !== true) return null;
-  if (REALTIME_ROUTE_SETTINGS.some((setting) => getString(config, setting)?.trim())) return null;
-  return { model_provider: OPENAI_PROVIDER_ID };
-}
+const usesChatgptSignIn = (client: AgentClient) =>
+  client.request("getAuthStatus", { includeToken: false, refreshToken: false }, decodeRecordResponse).pipe(
+    Effect.map((status) => getString(status, "authMethod") === "chatgpt"),
+    Effect.orElseSucceed(() => false),
+  );
 
 export const readCodexVoiceChatgptRoute = Effect.fn("Agent.readCodexVoiceChatgptRoute")(function* (
   client: AgentClient,
 ) {
   const response = yield* client.request("config/read", { includeLayers: false }, decodeRecordResponse);
-  return codexVoiceChatgptRoute(getRecord(response, "config"));
+  const config = getRecord(response, "config");
+  if (REALTIME_ROUTE_SETTINGS.some((setting) => getString(config, setting)?.trim())) return null;
+  const providerId = getString(config, "model_provider")?.trim() || OPENAI_PROVIDER_ID;
+  const usesOpenai = providerId === OPENAI_PROVIDER_ID;
+  if (!usesOpenai && getRecord(getRecord(config, "model_providers"), providerId)?.requires_openai_auth !== true)
+    return null;
+  const providerRoute = usesOpenai ? null : { model_provider: OPENAI_PROVIDER_ID };
+  if (codexRoutesToOpenai({ ...config, model_provider: OPENAI_PROVIDER_ID })) return providerRoute;
+  return (yield* usesChatgptSignIn(client)) ? { ...providerRoute, openai_base_url: "" } : providerRoute;
 });
 
 const AZURE_ROUTE_MARKERS = [

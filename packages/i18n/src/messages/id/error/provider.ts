@@ -20,6 +20,8 @@ export const messages = {
   "error.provider.acpServerLostEnded": "Koneksi {provider} terputus sehingga OpenBot mengakhiri prosesnya.",
   "error.provider.acpModelLimited":
     "{provider} tidak dapat menjalankan model ini saat ini. Coba lagi sebentar lagi, atau pilih model lain.",
+  "error.provider.acpProviderFailed":
+    "Terjadi kesalahan di pihak {provider}, jadi balasannya berhenti. Kirim ulang pesan Anda atau pilih model lain.",
   "error.provider.acpStopUnfinished":
     "{provider} tidak menyelesaikan giliran yang dihentikan sehingga OpenBot mengakhiri prosesnya.",
   "error.provider.acpSettingsTimedOut": "{provider} tidak merespons tepat waktu. Coba lagi sebentar lagi.",
@@ -117,10 +119,14 @@ export const messages = {
     "Runtime gagal diinstal karena program lain sedang membuka filenya. Tutup program itu dan coba lagi.",
   "error.provider.runtimeInstallFailed":
     "Unduhan selesai, tetapi OpenBot gagal menginstal file. Antivirus atau program lain mungkin memblokirnya. Coba lagi.",
+  "error.provider.runtimeFilesNotInstalled":
+    "Unduhan selesai, tetapi OpenBot gagal menginstal file di komputer ini. Coba lagi. Jika kesalahan berlanjut, laporkan masalah ini ke OpenBot.",
   "error.provider.runtimeSetupFailed": "OpenBot gagal menyelesaikan penyiapan. Coba lagi.",
   "error.provider.metadataHttp": "Unduhan metadata runtime gagal dengan HTTP {status}.",
   "error.provider.metadataIntegrity": "Metadata runtime gagal dalam pemeriksaan integritas.",
   "error.provider.diskSpace": "Ruang disk yang tersedia tidak cukup untuk penyedia ini.",
+  "error.provider.storageLimit":
+    "OpenBot mencapai batas penyimpanannya di komputer ini. Kosongkan ruang, lalu coba lagi.",
   "error.provider.unexpectedVersion": "Runtime penyedia mengembalikan versi yang tidak sesuai.",
   "error.provider.metadataNoData": "Unduhan metadata runtime tidak menghasilkan data.",
   "error.provider.metadataTooLarge": "Metadata runtime terlalu besar.",
@@ -308,6 +314,8 @@ export const messages = {
     "OpenCode tidak menggunakan kunci yang Anda simpan di OpenBot. OpenCode menggunakan kunci OpenCode Go lain yang disimpannya sendiri dan OpenCode Go menolak kunci itu. Untuk menghapusnya, jalankan `opencode auth logout opencode-go` di terminal pada komputer yang menjalankan agen dan pilih kuncinya. Lalu coba lagi.",
   "error.provider.opencodeGoRequestRefused":
     "OpenCode Go menolak permintaan. Kunci API baru tidak akan mengatasinya. Paket OpenCode Go Anda mungkin tidak aktif atau OpenCode Go memblokir jaringan Anda. Beberapa layanan memblokir VPN, proksi, atau negara tertentu. Pastikan paket Anda aktif di OpenCode Console atau nonaktifkan VPN, lalu coba lagi. Anda juga dapat memilih model lain.",
+  "error.provider.opencodeGoRefusalReason":
+    "OpenCode Go menolak permintaan. Periksa paket dan kunci API Anda di OpenCode Console, atau pilih model lain.\n{detail}",
   "error.provider.opencodeServiceFailure":
     "OpenCode gagal menyelesaikan giliran ini karena layanan lokalnya bermasalah. Coba lagi. Jika kesalahan berlanjut, hubungkan kembali OpenCode di Pengaturan.",
   "error.provider.opencodeStorageFailure":
@@ -390,6 +398,8 @@ export const messages = {
   "error.provider.realtimeLimitZero":
     "Linux menghentikan penyedia karena sistem Anda menetapkan batas CPU waktu nyata OpenBot sebesar 0. Instal dan mulai rtkit (`rtkit-daemon`), jalankan `systemctl --user restart xdg-desktop-portal`, lalu mulai ulang OpenBot. Memulai ulang xdg-desktop-portal saja tidak akan membantu jika rtkit belum terinstal.",
   "error.provider.cpuUnsupported": "Prosesor komputer ini tidak dapat menjalankan penyedia ini. Gunakan penyedia lain.",
+  "error.provider.programNotAllowed":
+    "Komputer ini tidak mengizinkan OpenBot memulai program dari folder datanya. Minta orang yang mengelola komputer ini untuk mengizinkannya.",
   "error.provider.programRefused":
     "Sistem operasi komputer ini tidak dapat memulai penyedia ini. Gunakan penyedia lain.",
   "error.provider.programRefusedUpdate":
@@ -720,6 +730,8 @@ export const messages = {
     "Gemini tidak dapat membuka file pengaturan akun ini sehingga tidak dapat masuk. Hapus akun ini dan tambahkan kembali.",
   "error.provider.geminiSettingsUnreadable":
     "Gemini tidak dapat membuka file pengaturannya di komputer ini sehingga tidak dapat masuk. Tutup aplikasi lain yang menggunakan Gemini, lalu tutup dan buka kembali OpenBot.",
+  "error.provider.geminiAccountDisabled":
+    "Google menonaktifkan akun Google ini untuk Gemini. Pemblokiran berlaku untuk akun, bukan untuk pesan Anda. Pilih model dari penyedia lain, atau minta Google mengaktifkan kembali akun ini: {link}",
   "error.provider.geminiVerificationRequired":
     "Google harus memverifikasi akun Anda sebelum Gemini dapat menjawab. Verifikasi akun Google di browser, lalu kirim ulang pesan Anda.",
   "error.provider.geminiSignInVerifyAccount":
@@ -843,6 +855,8 @@ export const messages = {
     "Akun lain berada di luar kumpulan atau mencapai batas penggunaan. Masuk lagi atau kembalikan akun ke kumpulan di Pengaturan server > Penyedia.",
   "error.provider.poolNoneReady":
     "Tidak ada akun lain yang siap di kumpulan. Masuk lagi atau periksa akun di Pengaturan server > Penyedia.",
+  "error.provider.workflowChatClaudeKey":
+    "Sesi masuk Claude Anda kedaluwarsa. Masuk lagi, atau gunakan kunci API Anda: di Pengaturan server > Penyedia, pilih Putuskan koneksi untuk akun Claude yang sudah keluar. Semua agen di akun itu lalu memakai kunci tersebut.",
   "error.provider.sessionSettingUnavailable": "Pengaturan ini tidak tersedia dalam sesi penyedia saat ini.",
   "error.provider.sessionSettingInvalid": "Nilai ini tidak tersedia untuk pengaturan tersebut.",
   "error.provider.sessionSettingsBusy": "Tunggu hingga giliran saat ini selesai sebelum mengubah pengaturan sesi.",

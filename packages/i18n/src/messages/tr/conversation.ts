@@ -204,6 +204,7 @@ export const messages = {
   "conversation.voice.replyFailed": "Ajan yanıt veremedi. Nedeni sohbette görünüyor.",
   "conversation.voice.offline": "Sunucu bağlı değil. Yeniden bağlandığında konuşma devam eder.",
   "conversation.speech.label": "{name} yanıtı sesli okuyor",
+  "conversation.speech.preparing": "Ses hazırlanıyor…",
   "conversation.speech.stop": "Okumayı durdur",
   "conversation.panels.openWorkspaceFailed": "Çalışma alanının klasörü açılamadı",
   "conversation.panels.tryAgain": "Yeniden deneyin.",

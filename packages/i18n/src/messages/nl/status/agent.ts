@@ -41,10 +41,18 @@ export const messages = {
   "status.agent.routineSkippedUsageLimit": "Overgeslagen: gebruikslimiet bereikt",
   "status.agent.routineSkippedNotRunning": "Overgeslagen: OpenBot was niet actief",
   "status.agent.modelSwitchedForError": "Fout bij de aanbieder. Overgeschakeld naar {model}.",
+  "status.agent.modelSwitchedForErrorReason": "Overgeschakeld naar {model} na een fout bij de aanbieder: {reason}",
+  "status.agent.modelSwitchCauseOutputLimit": "Het antwoord van het model was drie keer langer dan de outputlimiet.",
+  "status.agent.modelSwitchCauseContextFull":
+    "Deze chat heeft het contextvenster van het model gevuld, dus het model had geen ruimte meer om te antwoorden.",
+  "status.agent.modelSwitchCauseStalled": "{provider} reageerde niet meer.",
+  "status.agent.modelSwitchCauseConnectionLost": "{provider} heeft de verbinding verloren.",
   "status.agent.modelSwitchedForNoAnswer":
     "{previous} beëindigde de beurt zonder antwoord. Overgeschakeld naar {model}.",
   "status.agent.modelSwitchedForSpentBalance":
     "{previous} heeft geen tegoed meer. Overgeschakeld naar {model}. Voeg tegoed toe en selecteer het daarna om het weer te gebruiken.",
+  "status.agent.modelSwitchedForDisabledAccount":
+    "Google heeft dit Google-account uitgeschakeld voor Gemini. Overgeschakeld naar {model}. Vraag Google hier om het account weer in te schakelen: {link}",
   "status.agent.modelSwitchedForNoLicense":
     "Google zegt dat je account {previous} niet kan gebruiken. Overgeschakeld naar {model}. Selecteer het om het opnieuw te proberen.",
   "status.agent.modelReturnedAfterError": "Teruggeschakeld naar {model} na de fout bij de aanbieder.",
@@ -194,6 +202,7 @@ export const messages = {
   "status.agent.agentCoordinating": "Ik stem af met een andere agent…",
   "status.agent.agentResponseReviewing": "Ik bekijk het antwoord van de andere agent…",
   "status.agent.commandRunningUnnamed": "Een opdracht wordt uitgevoerd…",
+  "status.agent.stepsRunning": { one: "{count} stap wordt uitgevoerd…", other: "{count} stappen worden uitgevoerd…" },
   "status.agent.toolStepWorking": "Ik werk de volgende stap met een tool af…",
   "status.agent.toolsFinding": "Zoekt de juiste tool…",
   "status.agent.toolsReading": "Leest hoe de tools werken…",

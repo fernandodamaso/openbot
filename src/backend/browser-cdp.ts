@@ -379,6 +379,7 @@ const COUNT_TYPED_KEYS = `
   };
   typedKeys.view.addEventListener('keydown', typedKeys.listener, true);
   globalThis.openbotTypedKeys = typedKeys;`;
+const FIELD_KEEPS_VALUE = `const keepsValue = (value, text) => value === text || (value.length === text.length && /^(?:\\*+|•+|●+)$/.test(value));`;
 const TYPED_KEY_ARRIVED_FUNCTION = `function(expected) {
   const typedKeys = globalThis.openbotTypedKeys;
   if (!typedKeys) return true;
@@ -894,10 +895,11 @@ export class BrowserCdpEngine {
         send,
         node.backendNodeId,
         `function(origin, text) {
+                ${FIELD_KEEPS_VALUE}
                 if (!this.isConnected || this.ownerDocument !== document || location.origin !== origin || this.disabled || this.readOnly || this.type !== 'password') throw new Error('Authentication target changed.');
                 Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(this, text);
                 this.dispatchEvent(new InputEvent('input', { bubbles: true, composed: true, inputType: 'insertText' }));
-                if (this.value !== text) throw new Error('Authentication field did not keep the value.');
+                if (!keepsValue(this.value, text)) throw new Error('Authentication field did not keep the value.');
               }`,
         [nodes.origin, text],
         node.sessionId,
@@ -999,7 +1001,7 @@ export class BrowserCdpEngine {
                   const kept = yield* this.#callOnNode(
                     send,
                     node.backendNodeId,
-                    `function(text) { return this.value === text || { kept: this.value.length, maxLength: this.maxLength }; }`,
+                    `function(text) { ${FIELD_KEEPS_VALUE} return keepsValue(this.value, text) || { kept: this.value.length, maxLength: this.maxLength }; }`,
                     [text],
                     node.sessionId,
                     node.contextId,

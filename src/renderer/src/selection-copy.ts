@@ -1,3 +1,5 @@
+import { markedSelectionText, type NodeMarkers, selectedTaskMarkers, withStartMarker } from "./selection-copy-tasks";
+
 for (const type of ["copy", "cut"] as const) window.addEventListener(type, writeSelection);
 
 function writeSelection(event: ClipboardEvent): void {
@@ -8,14 +10,14 @@ function writeSelection(event: ClipboardEvent): void {
   if (!selection || selection.isCollapsed || selection.rangeCount === 0) return;
   const handled = event.defaultPrevented;
   if (handled && !event.clipboardData.getData("text/html").includes("katex-mathml")) return;
-  const native = selection.toString().replace(/\u00a0/gu, " ");
+  const ranges = Array.from({ length: selection.rangeCount }, (_, index) => selection.getRangeAt(index));
+  const markers = selectedTaskMarkers(ranges);
+  const native = markedSelectionText(selection, markers).replace(/\u00a0/gu, " ");
   const text = isEditable(event.target) ? native : native.replace(/^\s*\n|\n\s*$/gu, "");
   if (!text) return;
   const container = document.createElement("div");
-  for (let index = 0; index < selection.rangeCount; index += 1) {
-    container.append(rangeFragment(selection.getRangeAt(index)));
-  }
-  if (!handled) event.clipboardData.setData("text/plain", text);
+  for (const range of ranges) container.append(rangeFragment(range, markers.byRange.get(range)));
+  if (!handled) event.clipboardData.setData("text/plain", withStartMarker(text, markers));
   event.clipboardData.setData("text/html", container.innerHTML);
   event.preventDefault();
   if (cut) document.execCommand("delete", false);
@@ -91,42 +93,53 @@ function isEditable(target: EventTarget | null): boolean {
   return element instanceof HTMLElement && element.isContentEditable;
 }
 
-function rangeFragment(range: Range): Node {
+function rangeFragment(range: Range, markers: NodeMarkers = new Map()): Node {
   const common = range.commonAncestorContainer;
   const root = common instanceof Element ? common : common.parentElement;
   const fragment = document.createDocumentFragment();
   if (!root) return fragment;
-  copyChildren(root, fragment, range, common instanceof Text ? common : null);
-  let wrapped: Node = fragment;
+  copyChildren(root, fragment, range, markers, common instanceof Text ? common : null);
+  let wrapped: Node = common instanceof Text ? withMarker(common, fragment, markers) : fragment;
   for (let ancestor: Element | null = root; ancestor && ancestor !== document.body; ancestor = ancestor.parentElement) {
-    const tag = ancestor.localName;
-    if (!KEPT_TAGS.has(tag)) continue;
-    const element = keptElement(ancestor);
-    element.append(wrapped);
-    wrapped = element;
+    if (KEPT_TAGS.has(ancestor.localName)) {
+      const element = keptElement(ancestor);
+      element.append(wrapped);
+      wrapped = element;
+    }
+    wrapped = withMarker(ancestor, wrapped, markers);
   }
   return wrapped;
 }
 
-function copyChildren(element: Element, parent: Node, range: Range, onlyText: Text | null): void {
+function withMarker(source: Node, copy: Node, markers: NodeMarkers): Node {
+  const marker = markers.get(source);
+  if (!marker) return copy;
+  const marked = document.createDocumentFragment();
+  marked.append(marker, copy);
+  return marked;
+}
+
+function copyChildren(element: Element, parent: Node, range: Range, markers: NodeMarkers, onlyText: Text | null): void {
   if (onlyText) {
     copyText(onlyText, parent, range);
     return;
   }
   for (const child of element.childNodes) {
     if (!range.intersectsNode(child)) continue;
+    const marker = markers.get(child);
+    if (marker) parent.appendChild(document.createTextNode(marker));
     if (child instanceof Text) copyText(child, parent, range);
-    else if (child instanceof Element) copyElement(child, parent, range);
+    else if (child instanceof Element) copyElement(child, parent, range, markers);
   }
 }
 
-function copyElement(element: Element, parent: Node, range: Range): void {
+function copyElement(element: Element, parent: Node, range: Range, markers: NodeMarkers): void {
   const tag = element.localName;
   if (SKIPPED_TAGS.has(tag) || element.getAttribute("aria-hidden") === "true") return;
   const style = getComputedStyle(element);
   if (style.display === "none") return;
   if (style.visibility !== "visible") {
-    copyChildren(element, parent, range, null);
+    copyChildren(element, parent, range, markers, null);
     return;
   }
   if (tag === "br") {
@@ -142,7 +155,7 @@ function copyElement(element: Element, parent: Node, range: Range): void {
   if (!KEPT_TAGS.has(tag) && element.parentElement?.closest("pre")) {
     const line = BLOCK_DISPLAY.test(style.display) && element.parentElement.matches("pre, code");
     if (line && parent.hasChildNodes()) parent.appendChild(document.createTextNode("\n"));
-    copyChildren(element, parent, range, null);
+    copyChildren(element, parent, range, markers, null);
     return;
   }
   const copy = KEPT_TAGS.has(tag)
@@ -150,7 +163,7 @@ function copyElement(element: Element, parent: Node, range: Range): void {
     : BLOCK_DISPLAY.test(style.display)
       ? document.createElement("div")
       : null;
-  copyChildren(element, copy ?? parent, range, null);
+  copyChildren(element, copy ?? parent, range, markers, null);
   if (copy && (copy.hasChildNodes() || EMPTY_KEPT_TAGS.has(tag))) parent.appendChild(copy);
 }
 

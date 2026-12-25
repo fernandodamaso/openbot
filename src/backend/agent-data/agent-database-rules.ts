@@ -189,6 +189,12 @@ export function checkAgentSql(sql: string, mode: AgentDatabaseMode): AgentDataba
     return { ok: false, message: `${effective.toUpperCase()} is not available. query_data runs SELECT.` };
   }
 
+  if ((effective === "update" || effective === "delete") && !scanned.words.includes("where")) {
+    return {
+      ok: false,
+      message: `This ${effective.toUpperCase()} has no WHERE clause, so it would ${effective} every row. Nothing changed. Add a WHERE clause that names the rows. If you mean every row, add WHERE true.`,
+    };
+  }
   if (WRITE_KEYWORDS.has(effective)) return { ok: true, value: sql };
   if (READ_KEYWORDS.has(effective)) {
     return { ok: false, message: "Use query_data to read rows. execute_data changes data." };

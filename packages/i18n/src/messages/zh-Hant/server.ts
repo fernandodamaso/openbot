@@ -3,6 +3,10 @@ import type { PartialTranslation } from "../../message";
 import type { messages as source } from "../en/server";
 
 export const messages = {
+  "server.mcp.place": "應用執行位置",
+  "server.mcp.placeLocal": "在此伺服器的電腦上",
+  "server.mcp.placeLocalHint": "使用本機地址。其他電腦無法連線。",
+  "server.mcp.placeRemote": "在另一台電腦或雲端",
   "server.mcp.relayHint": "請求和回覆會經過 OpenBot。OpenBot 不會儲存它們。",
   "server.connection.planEnded": "{name} 的方案已到期",
   "server.connection.wakeFailed": "{name} 啟動失敗",

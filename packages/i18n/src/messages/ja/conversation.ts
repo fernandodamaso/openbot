@@ -200,6 +200,7 @@ export const messages = {
   "conversation.voice.replyFailed": "エージェントが応答できませんでした。理由はチャットに表示されています。",
   "conversation.voice.offline": "サーバーに接続していません。再接続すると会話を続けます。",
   "conversation.speech.label": "{name} が返信を読み上げています",
+  "conversation.speech.preparing": "音声を準備中…",
   "conversation.speech.stop": "読み上げを停止",
   "conversation.panels.openWorkspaceFailed": "ワークスペースのフォルダーを開けませんでした",
   "conversation.panels.tryAgain": "もう一度お試しください。",

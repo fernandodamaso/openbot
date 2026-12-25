@@ -5,6 +5,7 @@ import { jidNormalizedUser, proto, type WAMessage } from "@openbot/whatsapp/bail
 import { Effect } from "effect";
 import type { InboundMessage, MessagingTransport, TransportSink } from "../messaging-types";
 import {
+  arrivedWithoutContent,
   freshUpsert,
   sentAt,
   userJid,
@@ -130,8 +131,8 @@ export class WhatsAppTransport implements MessagingTransport {
 
   async #read(message: WAMessage, live: boolean, historyOnly: boolean): Promise<void> {
     const dedupKey = whatsAppDedupKey(message);
-    if (!dedupKey || message.messageStubType === proto.WebMessageInfo.StubType.CIPHERTEXT) return;
-    if (historyOnly ? this.#seen.has(dedupKey) : this.#remember(dedupKey)) return;
+    if (!dedupKey) return;
+    if (historyOnly || arrivedWithoutContent(message) ? this.#seen.has(dedupKey) : this.#remember(dedupKey)) return;
     const { session, store, chats } = this.#handle;
     let event: WhatsAppEvent | null;
     try {

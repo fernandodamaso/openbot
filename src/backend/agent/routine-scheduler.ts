@@ -400,14 +400,27 @@ export class RoutineScheduler implements RoutineDueSource {
     if (delivery?.sender.kind !== "routine") return false;
     const run = this.#workflowRuns.run(delivery.sender.runId);
     if (!run) return false;
-    const step = this.#workflowRuns
-      .agentStepsOf(run.id, delivery.recipientAgentId)
+    const step = this.#workflowStepOf(run.id, delivery.recipientAgentId, deliveryId);
+    return step !== undefined && feedsWorkingStep(run.graph, step.nodeId);
+  }
+
+  workflowStepOfTurn(turnId: string): string | null {
+    const delivery = this.#mailbox.findDeliveryByTurn(turnId)?.delivery;
+    if (delivery?.sender.kind !== "routine") return null;
+    const { runId } = delivery.sender;
+    if (this.#workflowRuns.handoffSource(runId) === null) return null;
+    const step = this.#workflowStepOf(runId, delivery.recipientAgentId, delivery.id) ?? this.#workflowRuns.step(runId);
+    return step?.status === "running" ? step.id : null;
+  }
+
+  #workflowStepOf(runId: string, agentId: string, deliveryId: string) {
+    return this.#workflowRuns
+      .agentStepsOf(runId, agentId)
       .find(
         (candidate) =>
           candidate.deliveryId === deliveryId ||
           this.#mailbox.deliveryForKey(`workflow-step:${candidate.id}`)?.delivery.id === deliveryId,
       );
-    return step !== undefined && feedsWorkingStep(run.graph, step.nodeId);
   }
 
   endTimeForDelivery(deliveryId: string): string | undefined {

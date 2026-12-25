@@ -118,6 +118,7 @@ export const messages = {
   "agent.error.mcpNotStarted": "MCP 서버가 시작되지 않았어요",
   "agent.error.mcpNotStartedSeveral": "MCP 서버가 시작되지 않았어요",
   "agent.error.openMarketplace": "마켓플레이스 열기",
+  "agent.error.folderHeld": "에이전트 폴더가 아직 삭제되지 않았어요",
   "agent.error.provider": "제공자 오류",
   "agent.error.run": "{provider} · {model}",
   "agent.error.providerNamed": "{provider} 오류",

@@ -6333,9 +6333,7 @@ try {
     for (const [key, status] of [
       ["error.agent.stopBeforeDelete", 409],
       ["error.agent.deletionBusy", 409],
-      ["error.agent.deleteWhenFolderFree", 409],
       ["error.agent.deleteIncomplete", 500],
-      ["error.agent.deleteFolderLocked", 500],
       ["error.agent.deleteFolderNoPermission", 500],
     ] as const) {
       deleteFailure = sourceText(key);
@@ -30364,7 +30362,8 @@ try {
         text(deniedResult).includes("denied") &&
         askTimedOut.status === 200 &&
         !unansweredResult.success &&
-        text(unansweredResult) === askReason &&
+        text(unansweredResult).includes("open the OpenBot side panel in Chrome") &&
+        !text(unansweredResult).includes(askReason) &&
         extensionLate.status === 200 &&
         !queuedTooLongResult.success &&
         text(queuedTooLongResult).includes("sent no answer in time") &&

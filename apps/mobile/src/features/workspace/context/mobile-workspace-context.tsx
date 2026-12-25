@@ -2470,6 +2470,7 @@ export function MobileWorkspaceProvider({ children }: PropsWithChildren) {
       });
       if (event.type === "turn-progress" || event.type === "agent-task-step") {
         const step = event.type === "agent-task-step" ? event.step : undefined;
+        const callId = event.type === "turn-progress" ? event.callId : undefined;
         const { agentId, threadId, turnId, detail, error } = event;
         const messages =
           taskThreadMessages(queryClient, queryScope, serverId, agentId, threadId) ??
@@ -2478,7 +2479,7 @@ export function MobileWorkspaceProvider({ children }: PropsWithChildren) {
         const after = latestThoughtId(messages, turnId);
         liveState.update("turnLinesByServer", (current) => {
           const previous = current[serverId] ?? {};
-          const next = appendTurnStepLine(previous, turnId, detail, after, error, step);
+          const next = appendTurnStepLine(previous, turnId, detail, after, error, step, callId);
           return next === previous ? current : { ...current, [serverId]: next };
         });
       }

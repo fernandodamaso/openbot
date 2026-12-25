@@ -208,7 +208,7 @@ export const messages = {
   "agentSettings.runtime.workingDirectory": "دليل العمل",
   "agentSettings.runtime.notAvailable": "غير متاح بعد",
   "agentSettings.runtime.fullAccessNote": "يعمل الوكيل بوصول كامل إلى الحاسوب من مساحة عمله والمجلد المشترك.",
-  "agentSettings.runtime.askNote": "يسألك قبل أن يستخدم أداة من OpenBot أو ينشر موقعًا، وعندما يطلب مزوّده الموافقة.",
+  "agentSettings.runtime.askNote": "يسألك قبل الإجراءات الحساسة، مثل نشر موقع، وعندما يطلب مزوّده الموافقة.",
   "agentSettings.runtime.fullNote": "يعمل دون أن يسأل، إلا في الأسئلة التي يوجّهها إليك.",
 
   "agentSettings.access.workspace": "مساحة العمل فقط",

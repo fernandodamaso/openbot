@@ -131,7 +131,7 @@ export class TurnTraces {
       }
     }
     if (step.kind !== "tool") step.kind = kind;
-    if (kind === "tool" && step.text === undefined && event.text)
+    if (kind === "tool" && event.text && (step.text === undefined || (!event.completed && step.endedAt === null)))
       step.text = event.text.slice(0, CONVERSATION_TRACE_TEXT_LIMIT);
     if (kind === "tool" && step.toolName === undefined && event.toolName)
       step.toolName = event.toolName.slice(0, CONVERSATION_TRACE_TEXT_LIMIT);

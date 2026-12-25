@@ -198,6 +198,7 @@ export const messages = {
   "conversation.voice.replyFailed": "เอเจนต์ตอบไม่ได้ ดูสาเหตุได้ในแชท",
   "conversation.voice.offline": "เซิร์ฟเวอร์ไม่ได้เชื่อมต่อ บทสนทนาจะดำเนินต่อเมื่อเชื่อมต่ออีกครั้ง",
   "conversation.speech.label": "{name} กำลังอ่านคำตอบออกเสียง",
+  "conversation.speech.preparing": "กำลังเตรียม…",
   "conversation.speech.stop": "หยุดอ่าน",
   "conversation.panels.openWorkspaceFailed": "เปิดโฟลเดอร์เวิร์กสเปซไม่สำเร็จ",
   "conversation.panels.tryAgain": "ลองอีกครั้ง",

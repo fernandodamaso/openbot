@@ -1409,7 +1409,11 @@ window.
   Chrome does not give the window of a side panel, so each side panel sends its window ID over its
   `openbot-panel` port; a panel without one, or a panel page in a tab, counts as not in view.
   While a card waits, the OpenBot toolbar icon shows the badge "!". The card waits 100 s, then the
-  command fails with `timeout`. A command also has a deadline 10 s before the host gives up on it
+  command fails with `timeout`. The host replaces the released text of that timeout
+  (`APPROVAL_UNANSWERED` in `client-browser-tools.ts`) with the steps to open the side panel, so the
+  extension must keep that text. A side panel that opens closes the offscreen page. When a command of
+  that page still runs, the worker keeps its answer for 120 s, and the side panel, which uses the same
+  remote session, sends it. Only a page with the same server and account gets the answer. A command also has a deadline 10 s before the host gives up on it
   (120 s from its arrival): after the deadline it does not act, so the agent is never told "timeout"
   for an action that then runs. These ask every time, also on an allowed site, and have no "Always":
   typing into a password field, typing or choosing an option in a field with `autocomplete="cc-*"`, or a field inside a frame or a closed shadow root, which the extension cannot see into (card and login fields are often there); fields in an open shadow root are checked as usual; a download; and a click, key,

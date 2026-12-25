@@ -406,7 +406,7 @@ export const messages = {
   "mobile.agent.access.autoApproveLocked": "Bu ana makinede Turbo modu açık, bu yüzden her ajan otomatik onaylar.",
   "mobile.agent.access.workspaceNote": "Ajan, ana makinedeki çalışma alanında ve paylaşılan klasörde çalışır.",
   "mobile.agent.access.askNote":
-    "Ajan bir OpenBot aracı kullanmadan veya bir site yayımlamadan önce ve sağlayıcısı onay istediğinde size sorar.",
+    "Ajan, site yayımlamak gibi hassas işlemlerden önce ve sağlayıcısı onay istediğinde size sorar.",
   "mobile.agent.access.fullNote": "Ajan, size sorduğu sorular hariç, sormadan hareket eder.",
   "mobile.agent.access.fullTitle": "Bu ajana sınırsız erişim vermek istiyor musunuz?",
   "mobile.agent.access.askTitle": "Bu ajan çalışma alanının dışında çalışabilsin mi?",

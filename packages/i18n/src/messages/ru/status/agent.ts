@@ -39,9 +39,17 @@ export const messages = {
   "status.agent.routineSkippedUsageLimit": "Пропущено: достигнут лимит использования",
   "status.agent.routineSkippedNotRunning": "Пропущено: OpenBot не был запущен",
   "status.agent.modelSwitchedForError": "Ошибка провайдера. Переключено на {model}.",
+  "status.agent.modelSwitchedForErrorReason": "Переключено на {model} после ошибки провайдера: {reason}",
+  "status.agent.modelSwitchCauseOutputLimit": "Ответ модели три раза превысил её лимит вывода.",
+  "status.agent.modelSwitchCauseContextFull":
+    "Этот чат заполнил контекстное окно модели, поэтому модели не хватило места для ответа.",
+  "status.agent.modelSwitchCauseStalled": "{provider} перестал отвечать.",
+  "status.agent.modelSwitchCauseConnectionLost": "{provider} потерял соединение.",
   "status.agent.modelSwitchedForNoAnswer": "{previous} завершил ход без ответа. Переключено на {model}.",
   "status.agent.modelSwitchedForSpentBalance":
     "У {previous} закончились кредиты. Выполнено переключение на {model}. Чтобы снова использовать эту модель, пополните кредиты и выберите её.",
+  "status.agent.modelSwitchedForDisabledAccount":
+    "Google отключил этот аккаунт Google для Gemini. Выполнено переключение на {model}. Чтобы попросить Google снова включить аккаунт: {link}",
   "status.agent.modelSwitchedForNoLicense":
     "Google сообщает, что ваш аккаунт не может использовать {previous}. Выполнено переключение на {model}. Чтобы попробовать снова, выберите эту модель.",
   "status.agent.modelReturnedAfterError": "После ошибки провайдера снова используется {model}.",
@@ -191,6 +199,12 @@ export const messages = {
   "status.agent.agentCoordinating": "Согласую действия с другим агентом…",
   "status.agent.agentResponseReviewing": "Изучаю ответ другого агента…",
   "status.agent.commandRunningUnnamed": "Выполнение команды…",
+  "status.agent.stepsRunning": {
+    one: "Выполнение {count} шага…",
+    few: "Выполнение {count} шагов…",
+    many: "Выполнение {count} шагов…",
+    other: "Выполнение {count} шага…",
+  },
   "status.agent.toolStepWorking": "Выполняю следующий шаг с инструментом…",
   "status.agent.toolsFinding": "Поиск подходящего инструмента…",
   "status.agent.toolsReading": "Чтение инструкций к инструментам…",

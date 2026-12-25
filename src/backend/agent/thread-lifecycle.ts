@@ -755,6 +755,7 @@ export class ThreadLifecycle {
       }
       if (
         this.#conversation.loadedClientFor(session.externalSessionId) !== client ||
+        client.mustResume?.(session.externalSessionId) ||
         this.#turnContextChanged(client, session.externalSessionId, turnContext)
       ) {
         const resumed = yield* Effect.result(this.resumeThread(currentAgent, client, session.externalSessionId));
@@ -1170,6 +1171,7 @@ export class ThreadLifecycle {
         sharedRoot,
         [...new Set([...workspace.runtimeWorkspaceRoots.slice(2), ...unwritableAgentFolders(agent)])],
         this.#mcpTaskThread(publicThreadId),
+        this.#conversation.isExecutionThread(publicThreadId),
       ),
       serviceName: "openbot",
       dynamicTools: visibleDynamicTools(client.provider),
@@ -1817,6 +1819,7 @@ export class ThreadLifecycle {
     sharedRoot = this.#store.sharedRoot,
     folders?: readonly string[],
     mcpTask = false,
+    reactionsRefused = false,
   ): DynamicRecord {
     const memoryEnabled = agentOpenBotMemoryActive(agent);
     const memories = memoryEnabled ? this.#memories.essentialFor(agent.id) : [];
@@ -1826,6 +1829,7 @@ export class ThreadLifecycle {
       computerUseNotReady: agentComputerUseEnabled(agent) && !hasComputerUse(mcpServers),
       mcpTask,
       sideThread,
+      reactionsRefused,
       passwordVault: this.#passwordVaultConnected(),
       vaultItems: this.#vaultItems(agent.id),
       serverHost: this.#serverHost,
@@ -1998,6 +2002,7 @@ export class ThreadLifecycle {
         sharedRoot,
         [...new Set([...workspace.runtimeWorkspaceRoots.slice(2), ...unwritableAgentFolders(agent)])],
         this.#mcpTaskThread(publicThreadId),
+        this.#conversation.isExecutionThread(publicThreadId),
       ),
       ...(client.provider === "codex" ? {} : { dynamicTools: visibleDynamicTools(client.provider) }),
       ...(yield* this.codexConfigEffect(

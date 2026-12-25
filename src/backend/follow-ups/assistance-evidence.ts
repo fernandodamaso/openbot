@@ -266,6 +266,7 @@ export function chatEvidence(
   zone: string,
   now: number,
   repeated: ReadonlySet<Input>,
+  factsSaved = false,
 ) {
   let facts = [...old];
   const sources = new Set<Input>();
@@ -290,6 +291,19 @@ export function chatEvidence(
     const correctionGiven = correction.test(text);
     const withdrawn = schedule && (completed || eventDenial(text));
     const event = schedule && !withdrawn ? next : null;
+    const asksForWork =
+      (!schedule && (correctionGiven || completed)) || !!next || hasWork(text) || references(text).size > 0;
+    if (factsSaved) {
+      const saved = facts.findIndex(
+        ({ fact }) => fact.id === input.signal.messageId && fact.localTime === event?.fact.localTime,
+      );
+      const plan = facts[saved];
+      if (repeated.has(input) && !plan) continue;
+      sources.add(input);
+      if (plan) conflicts.push(...scheduleConflicts(facts.slice(0, saved), plan, zone));
+      if (!event && !withdrawn && (!schedule || own.test(text)) && asksForWork) review = true;
+      continue;
+    }
     const matched =
       schedule && matchEvent(facts, text, input.signal.at, zone, { event, change: correctionGiven, withdrawn });
     const replaced = matched ? matched.previous : undefined;
@@ -319,7 +333,7 @@ export function chatEvidence(
       continue;
     }
     if (withdrawn || (schedule && (!own.test(text) || replaced))) continue;
-    if ((!schedule && (correctionGiven || completed)) || next || hasWork(text) || references(text).size) review = true;
+    if (asksForWork) review = true;
   }
   const pair = conflicts
     .filter(({ previous, current }) => facts.includes(previous) && facts.includes(current))

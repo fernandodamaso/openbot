@@ -89,7 +89,10 @@ export function TriggerNode(props: {
     return trigger() === "manual" ? t("workflow.trigger.runWorkflow") : t("workflow.trigger.runNow");
   };
   const start = () => {
-    if (isGitHub()) return board.github()?.runLastEvent(props.id);
+    if (isGitHub()) {
+      board.showLatestRun();
+      return board.github()?.runLastEvent(props.id);
+    }
     return board.runFrom ? board.runFrom(props.id) : run.start();
   };
   const nextRun = () => {

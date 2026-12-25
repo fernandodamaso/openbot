@@ -151,9 +151,9 @@ import { currentText } from "@openbot/ui/text";
 import { Effect } from "effect";
 import { createSignal } from "solid-js";
 import type { GitHubConnectorPort } from "../connectors/github-connector-port";
-import { isTaskEvent } from "../tasks/tasks-port";
 import {
   checkPicture,
+  isWorkflowBuilderEvent,
   keptPicture,
   libraryPictures,
   type WorkflowHost,
@@ -437,7 +437,7 @@ export function webWorkflowHost(options: WebWorkflowHostOptions): WorkflowHost {
         const events = options.onHostEvent((event) => {
           if (event.type === "agent-task-conversation")
             apply({ ...event, snapshot: withoutPreviewUrls(event.snapshot) });
-          else if (isTaskEvent(event)) apply(event);
+          else if (isWorkflowBuilderEvent(event)) apply(event);
         });
         const reconnect = options.onReconnect(reload);
         return () => {

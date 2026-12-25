@@ -108,6 +108,7 @@ export const messages = defineMessages("mobile.workflow", {
   "mobile.workflow.status.stopping": "Stopping",
   "mobile.workflow.status.done": "Done",
   "mobile.workflow.status.failed": "Failed",
+  "mobile.workflow.status.failedAttempt": "Failed · attempt {attempt}",
   "mobile.workflow.status.stopped": "Stopped",
   "mobile.workflow.status.skipped": "Skipped",
   "mobile.workflow.status.notRun": "Not run",

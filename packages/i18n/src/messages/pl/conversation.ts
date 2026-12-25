@@ -212,6 +212,7 @@ export const messages = {
   "conversation.voice.replyFailed": "Agent nie mógł odpowiedzieć. Powód jest widoczny na czacie.",
   "conversation.voice.offline": "Serwer nie jest połączony. Rozmowa będzie kontynuowana po ponownym połączeniu.",
   "conversation.speech.label": "{name} czyta odpowiedź na głos",
+  "conversation.speech.preparing": "Przygotowuję głos…",
   "conversation.speech.stop": "Zatrzymaj czytanie",
   "conversation.panels.openWorkspaceFailed": "Nie udało się otworzyć folderu obszaru roboczego",
   "conversation.panels.tryAgain": "Spróbuj ponownie.",

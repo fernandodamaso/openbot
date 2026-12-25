@@ -13,6 +13,7 @@ import { Effect } from "effect";
 import type { AgentBrowserHost } from "../src/backend/agent/turn-lifecycle";
 import { getRecord, getString, isRecord } from "../src/backend/protocol";
 import { completeLines } from "./complete-lines";
+import { installFakeAgent } from "./provider-fakes/host";
 
 const OUT = resolve(import.meta.dirname, "../.openbot-build/codex-lost-steer-e2e");
 const root = await mkdtemp(join(tmpdir(), "openbot-lost-steer-"));
@@ -21,10 +22,12 @@ const home = join(root, "home");
 const logPath = join(root, "protocol.jsonl");
 const controlPath = join(root, "control.json");
 const fakeCodex = join(root, "codex");
+const fakeVibe = join(root, "vibe-acp");
 
 process.env.HOME = home;
 process.env.CODEX_HOME = join(home, ".codex");
 process.env.OPENBOT_CODEX_PATH = fakeCodex;
+process.env.OPENBOT_MISTRAL_PATH = fakeVibe;
 process.env.OPENBOT_FAKE_CODEX_LOG = logPath;
 process.env.OPENBOT_FAKE_CODEX_CONTROL = controlPath;
 mkdirSync(home, { recursive: true });
@@ -360,6 +363,8 @@ async function setControl(control: FakeControl): Promise<void> {
 }
 
 await writeFile(fakeCodex, FAKE_CODEX, { mode: 0o755 });
+await setControl({ mode: "lost" });
+await installFakeAgent(fakeVibe, "busy-teammate", { FAKE_CONTROL: controlPath });
 const database = new OpenBotDatabase(userData);
 const store = new AgentStore(userData, home, database);
 const mailbox = new MailboxStore(userData, store.sharedRoot, store.database);
@@ -369,7 +374,7 @@ const agents = new AgentService({
   mailbox,
   browser,
   preferredProvider: "codex",
-  offProviders: AGENT_PROVIDERS.filter((provider) => provider !== "codex"),
+  offProviders: AGENT_PROVIDERS.filter((provider) => provider !== "codex" && provider !== "mistral"),
   busyMessageMode: () => busyMessageMode,
 });
 
@@ -604,6 +609,81 @@ try {
   await releaseAll();
 
   busyMessageMode = "steer";
+  for (const { name, work, side, answers, note } of [
+    {
+      name: "provider that cannot steer",
+      work: "HOLD-TURN",
+      side: null,
+      answers: false,
+      note: /do not send it again\. If it is urgent, the user can click Send now/,
+    },
+    {
+      name: "provider that cannot steer, answer for information",
+      work: "HOLD-TURN",
+      side: null,
+      answers: true,
+      note: /do not send it again\.$/,
+    },
+    {
+      name: "provider that cannot steer and waits for an approval",
+      work: "NEEDS-APPROVAL",
+      side: null,
+      answers: false,
+      note: /do not send it again\. The recipient waits for a person's approval: tell the user now\.$/,
+    },
+    {
+      name: "provider that cannot steer, approval in another thread",
+      work: "HOLD-TURN",
+      side: "NEEDS-APPROVAL",
+      answers: false,
+      note: /do not send it again\. If it is urgent, the user can click Send now/,
+    },
+  ]) {
+    await setControl({ mode: "teammate" });
+    const busy = await runCauseEffect(
+      agents.createAgent({
+        name,
+        description: "Takes no message during a turn.",
+        provider: "mistral",
+        model: "fake",
+        avatarSeed: "busy-teammate",
+        avatarHue: null,
+        initialMessage: work,
+      }),
+    );
+    await running(busy.id);
+    if (side) await runCauseEffect(agents.startTask({ agentId: busy.id, text: side }));
+    const approvals = () => agents.getRuntimeSnapshot().pendingApprovals.filter(({ agentId }) => agentId === busy.id);
+    if ([work, side].includes("NEEDS-APPROVAL")) await waitFor("the approval", () => approvals().length === 1);
+    const question = answers
+      ? await runCauseEffect(
+          mailbox.enqueue({
+            sender: { kind: "agent", agentId: busy.id },
+            recipientAgentIds: [asker.id],
+            text: "Which folder is it?",
+            expectsReply: false,
+          }),
+        )
+      : null;
+    const text = `Message for the ${name}.`;
+    const sent = await sendAs(asker.id, busy.id, {
+      text,
+      expectsReply: false,
+      ...(question ? { replyToMessageId: question.messageId } : {}),
+    });
+    report.waits.push({ name, ...sent });
+    assert.equal(sent.outcome, "queued", `${name}: wrong outcome`);
+    assert.equal(sent.queuedBecause, "provider-unsupported", `${name}: wrong reason`);
+    assert.match(sent.note ?? "", note, `${name}: wrong note`);
+    await setControl({ mode: "teammate", release: true });
+    for (const { requestId } of approvals())
+      await runCauseEffect(agents.respondToApproval({ requestId, decision: "accept" }));
+    await waitFor(`${name}: the message to run by itself`, () =>
+      agents.listQueue(busy.id).deliveries.some((item) => item.text === text && item.status === "completed"),
+    );
+  }
+  await releaseAll();
+
   const startedInputs = () =>
     completeLines(readFileSync(logPath, "utf8"))
       .filter(Boolean)

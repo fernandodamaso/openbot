@@ -366,6 +366,7 @@ try {
   for (const [text, status, expectedErrors, lastAnswer] of [
     ["TOO-LONG-AFTER-STEP", "completed", [], "Done."],
     ["TOO-LONG-AGAIN", "failed", [tooLarge], null],
+    ["TOO-LONG-NO-ROOM", "completed", [], "Done."],
   ] as const) {
     const label = `a refusal after a step (${text})`;
     const result = await runCase(text);

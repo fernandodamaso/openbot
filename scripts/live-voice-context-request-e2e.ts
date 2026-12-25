@@ -67,6 +67,7 @@ interface CodexVoiceConfig {
     readonly gateway: { readonly base_url: string; readonly requires_openai_auth: boolean };
   };
   readonly experimental_realtime_ws_base_url?: string;
+  readonly openai_base_url?: string;
 }
 
 class VoiceServer extends EventEmitter<ClientEvents> implements AgentClient {
@@ -81,6 +82,7 @@ class VoiceServer extends EventEmitter<ClientEvents> implements AgentClient {
   threadModel: string | null = null;
   voiceStart: ReturnType<typeof getRecord> | null = null;
   codexConfig: CodexVoiceConfig = {};
+  authMethod = "chatgpt";
   managed = false;
   speechGate: Deferred.Deferred<"say" | "refuse"> | null = null;
   startError: string | null = null;
@@ -100,6 +102,7 @@ class VoiceServer extends EventEmitter<ClientEvents> implements AgentClient {
   request<T>(method: string, params: unknown, decode: ResponseDecoder<T>) {
     return Effect.gen({ self: this }, function* () {
       if (method === "config/read") return decode({ config: this.codexConfig });
+      if (method === "getAuthStatus") return decode({ authMethod: this.authMethod });
       if (method === "thread/start") {
         this.threadConfig = getRecord(params, "config");
         this.threadModel = getString(params, "model");
@@ -188,7 +191,7 @@ const events: VoiceLiveEvent[] = [];
 const summaries: string[] = [];
 let summaryText = "Summary with private-value.";
 const prepared: string[] = [];
-const routes: { provider: unknown; model: string | null }[] = [];
+const routes: { provider: unknown; baseUrl: unknown; model: string | null }[] = [];
 let voiceModel: { model: unknown; voice: unknown } | null = null;
 const startErrors: { message: string; text: string }[] = [];
 const refusals: { signedOut: boolean; text: string | null }[] = [];
@@ -300,7 +303,12 @@ const START_ERRORS = [
 
 async function startAgain() {
   const session = await Effect.runPromise(voice.start({ agentId: agent.id, sdp: "offer" }, null, owner));
-  return { provider: server.threadConfig?.model_provider ?? null, model: server.threadModel, session };
+  return {
+    provider: server.threadConfig?.model_provider ?? null,
+    baseUrl: server.threadConfig?.openai_base_url ?? null,
+    model: server.threadModel,
+    session,
+  };
 }
 
 async function refusedText() {
@@ -1016,7 +1024,35 @@ try {
   };
   const keyedGatewayRoute = await startAgain();
   assert.deepEqual([keyedGatewayRoute.provider, keyedGatewayRoute.model], [null, agent.model]);
-  routes.push(defaultRoute, gatewayRoute, realtimeGatewayRoute, keyedGatewayRoute);
+  const localGateway: CodexVoiceConfig = { openai_base_url: "http://127.0.0.1:3425/backend-api/codex" };
+  server.codexConfig = localGateway;
+  const localGatewayRoute = await startAgain();
+  assert.deepEqual(
+    [localGatewayRoute.provider, localGatewayRoute.baseUrl, localGatewayRoute.model],
+    [null, "", agentProviderDescriptor("codex").defaultModel],
+  );
+  server.codexConfig = { ...GATEWAY_CONFIG, ...localGateway };
+  const bothGatewaysRoute = await startAgain();
+  assert.deepEqual([bothGatewaysRoute.provider, bothGatewaysRoute.baseUrl], ["openai", ""]);
+  server.codexConfig = localGateway;
+  server.authMethod = "apikey";
+  const keyedLocalGatewayRoute = await startAgain();
+  assert.deepEqual([keyedLocalGatewayRoute.baseUrl, keyedLocalGatewayRoute.model], [null, agent.model]);
+  server.authMethod = "chatgpt";
+  server.codexConfig = { ...localGateway, experimental_realtime_ws_base_url: "ws://127.0.0.1:3425/v1" };
+  const localRealtimeRoute = await startAgain();
+  assert.deepEqual([localRealtimeRoute.baseUrl, localRealtimeRoute.model], [null, agent.model]);
+  server.codexConfig = {};
+  routes.push(
+    defaultRoute,
+    gatewayRoute,
+    realtimeGatewayRoute,
+    keyedGatewayRoute,
+    localGatewayRoute,
+    bothGatewaysRoute,
+    keyedLocalGatewayRoute,
+    localRealtimeRoute,
+  );
 
   assert.equal(server.voiceStart && "model" in server.voiceStart, false);
   await Effect.runPromise(voice.start({ agentId: agent.id, sdp: "offer", model: "gpt-live-1.2" }, "maple", owner));
@@ -1312,7 +1348,7 @@ const report = {
   unsentCases: Object.fromEntries(Object.entries(unsentCases).map(([name, words]) => [name, words.slice(0, 200)])),
   summaries: summaries.length,
   stopped: !server.running,
-  routes: routes.map(({ provider, model }) => ({ provider, model })),
+  routes: routes.map(({ provider, baseUrl, model }) => ({ provider, baseUrl, model })),
   voiceModel,
   threadCall: { sentTo: sentTo.at(-1), spoken: threadCall },
   startErrors,

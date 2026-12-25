@@ -790,6 +790,12 @@ export class ProviderAccounts {
     this.#host.changed();
   }).bind(this);
 
+  planless(provider: AgentProviderId, accountId: string): boolean {
+    if (provider === "claude" && accountId === CLAUDE_API_KEY_ACCOUNT_ID) return true;
+    const account = this.account(provider, accountId);
+    return account !== null && this.#planless(account);
+  }
+
   planAccounts(provider: AgentProviderId): string[] {
     if (!this.#support(provider)) return [];
     return this.#store

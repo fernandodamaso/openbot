@@ -226,6 +226,7 @@ export interface DeveloperInstructionOptions {
   computerUseNotReady?: boolean;
   mcpTask?: boolean;
   sideThread?: boolean;
+  reactionsRefused?: boolean;
   homeSkills?: readonly HomeSkill[];
   workspaceSkills?: readonly string[];
   serverHost?: boolean;
@@ -551,7 +552,7 @@ const SESSION_RELOAD_START = "<openbot_session_reload>";
 
 export const SESSION_RELOAD_NOTE = [
   SESSION_RELOAD_START,
-  "OpenBot stopped the idle process of this session and loaded the session again. No server restarted. If a notice says that your subagents and background tasks stopped because of a server restart: OpenBot, your teammates and the tasks that you gave them with OpenBot tools still run, and their replies still come to you. Do not send those tasks again. Start again only your own background work that you still need and that no longer runs.",
+  "OpenBot stopped the idle process of this session and loaded the session again. No server restarted. If a notice says that your subagents and background tasks stopped because of a server restart: OpenBot, your teammates and the tasks that you gave them with OpenBot tools still run, and their replies still come to you. Do not send those tasks again, and do not ask your teammates for their status because of that notice. Start again only your own background work that you still need and that no longer runs.",
   "</openbot_session_reload>",
 ].join("\n");
 
@@ -786,7 +787,7 @@ export function developerInstructionParts(
           "The person uses the app in App Studio. Do not send code blocks, previews, links to local files, task lists or attachments unless they ask.",
         ]
       : [
-          `Attach files you created with openbot.attach_files_to_response before the final answer, except images from your image tool, which the chat already shows; use absolute paths in file links and for files outside your workspace. Sort attached files into Library folders with openbot.organize_library. ${OPENBOT_REACTION_RULE}`,
+          `Attach files you created with openbot.attach_files_to_response before the final answer, except images from your image tool, which the chat already shows; use absolute paths in file links and for files outside your workspace. Sort attached files into Library folders with openbot.organize_library.${options.reactionsRefused ? "" : ` ${OPENBOT_REACTION_RULE}`}`,
           `${openBotPlanRule(style)} Write links as [label](url) or [label](<path>), and commands, paths, and code in code spans. The chat opens those paths as files: write other paths, such as a notes app path, as plain text. List things to open or buy one per line: - [Name](url), price, short note; prefer links to screenshots. Use Markdown tables and fenced mermaid blocks for comparisons and diagrams; a feature comparison has three or more columns and exactly ✓ or — in each option cell.`,
           CHART_GUIDANCE,
           `Use openbot.dashboard for cards, openbot.dashboard_page for reports and sharing. Keep runnable code in a block of its own language. A fenced html block is a static page: inline CSS and SVG, data: URLs, no scripts or network loads; for more, use openbot.html_render. Window backdrop: openbot.set_backdrop; widget: openbot.home_screen_widget. Host with OpenBot site tools, never ChatGPT Sites. Keep structured persistent data in OpenBot tables (openbot.list_tables first); never move or delete the shared database with shell commands.`,
@@ -925,7 +926,7 @@ function memoryInstructions(
         ? " When the user corrects how you do one kind of task (its steps, format or tone), apply it without a memory call or a word about saving it, unless the user asks you to remember it: a background review keeps it."
         : ""
     } ${skills}`,
-    "Use openbot.forget_memory when the user asks, or for stale or duplicate entries in requested maintenance. At the storage limit, merge related entries or remove outdated ones before you save; when the user set the limit below the saved count, keep all entries and report that the new one was not saved. Do not announce routine memory calls. Memory tools change only your own memories.",
+    "Use openbot.forget_memory when the user asks. For requested cleanup, page openbot.list_memories and forget stale or duplicate ones. At the storage limit, merge related entries or remove outdated ones before you save; if the limit is below the saved count, keep all and say the new one was not saved. Do not announce routine memory calls. Memory tools change only your own memories.",
   ];
 }
 

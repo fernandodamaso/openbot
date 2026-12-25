@@ -86,6 +86,7 @@ export interface EmailData {
   allInboxes: boolean;
   query: string;
   threads: EmailListItem[];
+  unsearchable: string[];
   loading: boolean;
   more: boolean;
   selectedKey: string | null;

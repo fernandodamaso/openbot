@@ -45,6 +45,7 @@ const { NO_PROVIDER_CREDENTIALS } = await import("../src/backend/provider-driver
 
 const CALL_MARK = "PROFILE-CALL";
 const HOLD_MARK = "PROFILE-HOLD";
+const KEY_HOME_MARK = "e2e-api-key-account";
 const MODEL = "gpt-6-luna";
 const OTHER_MODEL = "gpt-6-sol";
 const ACCOUNT_MODEL = "gpt-6.1-sol";
@@ -74,9 +75,13 @@ const ENDPOINT = {
 } as const;
 
 const FAKE_CODEX = `#!/usr/bin/env node
-const { appendFileSync, existsSync } = require("node:fs");
+const { appendFileSync, existsSync, writeFileSync } = require("node:fs");
 if (process.argv.includes("--version")) {
   process.stdout.write("codex-cli 0.160.1\\n");
+  process.exit(0);
+}
+if (process.argv.includes("--with-api-key")) {
+  writeFileSync(process.env.CODEX_HOME + "/${KEY_HOME_MARK}", "");
   process.exit(0);
 }
 const LOG = ${JSON.stringify(fakeLog)};
@@ -100,7 +105,7 @@ const answer = (message) => {
   const params = message.params || {};
   switch (message.method) {
     case "initialize": return write({ id: message.id, result: {} });
-    case "account/read": return write({ id: message.id, result: { account: { type: "chatgpt", email: process.env.CODEX_HOME.startsWith(${JSON.stringify(accountsRoot)}) ? "team-b@example.com" : "codex@example.com" } } });
+    case "account/read": return write({ id: message.id, result: { account: existsSync(process.env.CODEX_HOME + "/${KEY_HOME_MARK}") ? { type: "apiKey" } : { type: "chatgpt", email: process.env.CODEX_HOME.startsWith(${JSON.stringify(accountsRoot)}) ? "team-b@example.com" : "codex@example.com" } } });
     case "account/rateLimits/read": return write({ id: message.id, result: { rateLimits: process.env.CODEX_HOME.startsWith(${JSON.stringify(accountsRoot)}) ? ${JSON.stringify(TEAM_LIMITS)} : ${JSON.stringify(OWN_LIMITS)}, rateLimitsByLimitId: null } });
     case "model/list": return write({ id: message.id, result: { data: process.env.CODEX_HOME.startsWith(${JSON.stringify(accountsRoot)}) ? ${JSON.stringify(ACCOUNT_CATALOG)} : ${JSON.stringify(CATALOG)} } });
     case "plugin/list": return write({ id: message.id, result: { marketplaces: [] } });
@@ -233,6 +238,11 @@ const report: {
     personChoice: { model: string; account: string | null; pin: string | null };
     pinnedBefore: string | null;
     created: { model: string; account: string | null; pin: string | null };
+  };
+  keyAccount?: {
+    id: string;
+    poolAccount: string;
+    choices: { strategy: string; picked: string | null; afterMessage: string | null; backInPool: string | null }[];
   };
   liveVoice?: { saved: string | null; afterRemove: string | null; automatic: string | null };
   checks: { name: string; passed: boolean }[];
@@ -1109,7 +1119,46 @@ try {
     personChoice.model === ACCOUNT_MODEL && personChoice.account === second.id && personChoice.pin === null,
     JSON.stringify(personChoice),
   );
+  await runCauseEffect(agents.connectProviderAccountKey("codex", null, "sk-e2e-account-key-2290"));
+  const keyAccount = accounts.list("codex").find((account) => account.id !== second.id);
+  assert.ok(keyAccount, "The API key account was not created.");
+  await waitFor("the API key account to connect", () =>
+    agents
+      .getStatus()
+      .providers?.find((row) => row.id === "codex")
+      ?.accounts?.some(
+        (account) => account.id === keyAccount.id && account.state === "connected" && account.usesApiKey,
+      ),
+  );
+  const afterMessage = async (agentId: string) => {
+    const sent = await runCauseEffect(agents.sendMessage({ agentId, text: "Hello again." }));
+    const sentId = sent.deliveries[0]?.id;
+    assert.ok(sentId, "pool strategy turn: no delivery");
+    await waitFor("the pool strategy turn to end", () => mailbox.getDelivery(sentId)?.delivery.status === "completed");
+    return choiceOf(agentId).account;
+  };
+  const keyChoices: NonNullable<typeof report.keyAccount>["choices"] = [];
+  for (const strategy of ["fillFirst", "spread"] as const) {
+    await runCauseEffect(accounts.setPool("codex", { leftOut: ["default"], strategy }));
+    await runCauseEffect(agents.updateAgent({ agentId: pooled.id, model: MODEL, providerAccountId: keyAccount.id }));
+    const picked = choiceOf(pooled.id).account;
+    const kept = await afterMessage(pooled.id);
+    await runCauseEffect(agents.updateAgent({ agentId: pooled.id, model: MODEL, providerAccountId: null }));
+    keyChoices.push({ strategy, picked, afterMessage: kept, backInPool: await afterMessage(pooled.id) });
+  }
+  report.keyAccount = { id: keyAccount.id, poolAccount: second.id, choices: keyChoices };
+  pass(
+    "With Pool accounts on, an agent that a person puts on an API key account stays on it",
+    keyChoices.every((choice) => choice.picked === keyAccount.id && choice.afterMessage === keyAccount.id),
+    JSON.stringify(report.keyAccount),
+  );
+  pass(
+    "With Pool accounts on, a person can move an agent from an API key account back to the pool",
+    keyChoices.every((choice) => choice.backInPool === second.id),
+    JSON.stringify(report.keyAccount),
+  );
   await runCauseEffect(accounts.setPool("codex", null));
+  await runCauseEffect(agents.removeProviderAccount("codex", keyAccount.id));
 
   await runCauseEffect(accounts.setLiveVoiceAccount(second.id));
   const reloaded = new ProviderAccountStore(join(userData, "openbot-provider-accounts-v1.json"), accountsRoot);

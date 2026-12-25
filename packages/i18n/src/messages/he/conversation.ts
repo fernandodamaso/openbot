@@ -205,6 +205,7 @@ export const messages = {
   "conversation.voice.replyFailed": "הסוכן לא הצליח לענות. הצ׳אט מציג את הסיבה.",
   "conversation.voice.offline": "השרת לא מחובר. השיחה תמשיך כשהוא יתחבר שוב.",
   "conversation.speech.label": "{name} מקריא את התשובה",
+  "conversation.speech.preparing": "מכין את ההקראה…",
   "conversation.speech.stop": "הפסקת ההקראה",
   "conversation.panels.openWorkspaceFailed": "לא ניתן לפתוח את תיקיית סביבת העבודה",
   "conversation.panels.tryAgain": "יש לנסות שוב.",

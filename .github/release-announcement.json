@@ -1,10 +1,10 @@
 {
-  "version": "0.96.4",
+  "version": "0.96.5",
   "highlights": [
-    "Update your joined server to 0.96.4 to use the new server features and fixes.",
-    "Choose a model and a reasoning effort for one thread.",
-    "Get a notification when work in a channel stops before it is finished, then continue or reassign it.",
-    "OpenBot no longer crashes when it reads selected text aloud on a Mac, or when a Linux desktop cannot open the file window.",
-    "A routine no longer stops in the middle of its plan and then shows as succeeded."
+    "Update your joined server to 0.96.5 to use the new server features and fixes.",
+    "Connect an app on another computer or in the cloud to any server that is signed in to OpenBot, with MCP access.",
+    "Providers no longer stay at \"Checking\" after an update because of a large Gemini folder.",
+    "An agent can no longer change or delete every row of a shared table by mistake.",
+    "The built-in browser keeps you signed in to Discord and similar websites."
   ]
 }

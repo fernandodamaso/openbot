@@ -22,6 +22,7 @@ import {
   type AgentClient,
   type AgentProvider,
   type DiagnosticOrigin,
+  type ModelResponseSignal,
   MuseSessionInUseError,
   RequestTimeoutError,
 } from "./agent-client";
@@ -221,6 +222,7 @@ export class MuseAgentClient extends EventEmitter<ClientEvents> implements Agent
     [...this.#threads.values()].some(
       (thread) => thread.backgroundWork || thread.liveSubagents.size > 0 || (thread.museRuns && !thread.turn),
     ) || [...this.#children.values()].some((child) => child.runsBackgroundWork());
+  modelResponseSignal = (): ModelResponseSignal => ({ method: "openbot/usage", precedesCalls: true });
   notify(): void {}
   respond(id: RequestId, result: unknown): void {
     this.#requests.resolve(id, result);

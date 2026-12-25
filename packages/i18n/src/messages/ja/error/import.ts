@@ -85,6 +85,8 @@ export const messages = {
   "error.import.transferSettingsInvalid": "ファイル内のアプリ設定は無効なため、インポートされません。",
   "error.import.transferModelMissing":
     "{name}: モデル「{model}」はまだここで利用できないため、エージェントはデフォルトのモデルを使います。プロバイダーの準備ができたら、モデルを選択し直してください。",
+  "error.import.transferModelWaits":
+    "{name}: エージェントのモデルは「{model}」のままです。エージェントを使うには {provider} を接続してください。",
   "error.import.transferSettingSkipped": "{name} はインポートされません。{reason}",
   "error.import.transferRoutineModelMissing":
     "{name}: ルーティン「{routine}」のモデル「{model}」はここではまだ利用できないため、エージェントのモデルを使用します。",

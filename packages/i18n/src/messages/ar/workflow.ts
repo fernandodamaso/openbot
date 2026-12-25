@@ -89,6 +89,7 @@ export const messages = {
   "workflow.node.stop": "إيقاف",
   "workflow.node.retry": "إعادة المحاولة",
   "workflow.node.failed": "فشل",
+  "workflow.node.failedAttempt": "فشل · المحاولة {attempt}",
   "workflow.node.runTime": "{seconds} s",
   "workflow.node.name": "اسم الخطوة",
   "workflow.node.stepsDone": {
@@ -751,6 +752,7 @@ export const messages = {
   "workflow.runs.cancelConfirm": "إلغاء",
   "workflow.runs.stopRun": "إيقاف {item}",
   "workflow.runs.retryRun": "إعادة محاولة {item}",
+  "workflow.runs.retriedAt": "أُعيدت المحاولة · {time}",
   "workflow.runs.removeQueued": "إزالة {item}",
   "workflow.runs.next": "التالي",
   "workflow.runs.stopped": "متوقف",

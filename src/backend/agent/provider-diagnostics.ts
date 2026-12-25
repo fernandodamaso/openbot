@@ -1,4 +1,4 @@
-import { sourceText } from "@openbot/i18n/source";
+import { sourceText, sourceTextValues } from "@openbot/i18n/source";
 import type { CauseCode } from "@openbot/telemetry";
 import { getString, isRecord } from "../protocol";
 
@@ -365,10 +365,36 @@ export const GEMINI_INVALID_CREDENTIALS = /\bRequest had invalid authentication 
 
 export const GEMINI_LICENSE_REFUSED = /\b(?:do(?:es)? not|don't) have a valid license\b/iu;
 
-export function isGeminiLicenseRefusal(provider: string | undefined, message: string): boolean {
+function isGeminiLicenseRefusal(provider: string | undefined, message: string): boolean {
   if (provider !== "antigravity") return false;
   const shownRefusal = sourceText("error.provider.antigravityLicenseRefused", { detail: "" }).trimEnd();
   return GEMINI_LICENSE_REFUSED.test(message) || message.startsWith(shownRefusal);
+}
+
+export const GEMINI_ACCOUNT_DISABLED = /\bhas been disabled in this account for violation of Terms of Service\b/iu;
+
+const GEMINI_APPEAL_LINK =
+  /\bSubmit Appeal: (https:\/\/(?:(?:[\w-]+\.)*google(?:\.com)?|forms\.gle)\/[^\s<>"'`)\]}\\]+)/u;
+const GEMINI_APPEAL_PAGE = "https://antigravity.google.com/appeal";
+
+export function geminiAppealLink(text: string): string {
+  return (
+    sourceTextValues(text, "error.provider.geminiAccountDisabled")?.link ??
+    GEMINI_APPEAL_LINK.exec(text)?.[1]?.replace(/[.,;:]+$/u, "") ??
+    GEMINI_APPEAL_PAGE
+  );
+}
+
+export function isGeminiAccountDisabled(provider: string | undefined, message: string): boolean {
+  return (
+    provider === "antigravity" &&
+    (GEMINI_ACCOUNT_DISABLED.test(message) ||
+      sourceTextValues(message, "error.provider.geminiAccountDisabled") !== null)
+  );
+}
+
+export function isLastingGeminiRefusal(provider: string | undefined, message: string): boolean {
+  return isGeminiLicenseRefusal(provider, message) || isGeminiAccountDisabled(provider, message);
 }
 
 const IMAGE_COUNT_LIMIT =

@@ -2291,6 +2291,14 @@
   font-variant-numeric: tabular-nums;
 }
 
+.wfn-runs-row-time .wfn-runs-retried-icon {
+  display: inline-block;
+  width: var(--openbot-icon-xs);
+  height: var(--openbot-icon-xs);
+  margin-inline-end: var(--openbot-space-1);
+  vertical-align: text-bottom;
+}
+
 .wfn-runs-row-time[data-state="running"] {
   color: var(--openbot-success-text);
 }

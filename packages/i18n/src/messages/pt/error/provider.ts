@@ -20,6 +20,8 @@ export const messages = {
   "error.provider.acpServerLostEnded": "O {provider} perdeu a conexão, então o OpenBot encerrou o processo dele.",
   "error.provider.acpModelLimited":
     "O {provider} não pode executar este modelo agora. Tente de novo em instantes ou escolha outro modelo.",
+  "error.provider.acpProviderFailed":
+    "O {provider} teve um erro do lado dele, então a resposta parou. Envie sua mensagem de novo ou escolha outro modelo.",
   "error.provider.acpStopUnfinished":
     "O {provider} não terminou uma rodada interrompida, então o OpenBot encerrou o processo dele.",
   "error.provider.acpSettingsTimedOut": "O {provider} não respondeu a tempo. Tente novamente em instantes.",
@@ -118,10 +120,14 @@ export const messages = {
     "Não foi possível instalar o ambiente de execução porque outro programa está com os arquivos dele abertos. Feche esse programa e tente de novo.",
   "error.provider.runtimeInstallFailed":
     "O download terminou, mas o OpenBot não conseguiu instalar os arquivos. Um antivírus ou outro programa pode bloqueá-los. Tente novamente.",
+  "error.provider.runtimeFilesNotInstalled":
+    "O download terminou, mas o OpenBot não conseguiu instalar os arquivos neste computador. Tente novamente. Se o erro continuar, relate o problema ao OpenBot.",
   "error.provider.runtimeSetupFailed": "O OpenBot não conseguiu concluir a configuração. Tente novamente.",
   "error.provider.metadataHttp": "O download dos metadados do runtime falhou com HTTP {status}.",
   "error.provider.metadataIntegrity": "Os metadados do runtime falharam na verificação de integridade.",
   "error.provider.diskSpace": "Falta espaço livre em disco para este provedor.",
+  "error.provider.storageLimit":
+    "O OpenBot atingiu seu limite de armazenamento neste computador. Libere espaço e tente novamente.",
   "error.provider.unexpectedVersion": "O runtime do provedor retornou uma versão inesperada.",
   "error.provider.metadataNoData": "O download dos metadados do runtime não retornou dados.",
   "error.provider.metadataTooLarge": "Os metadados do ambiente de execução são grandes demais.",
@@ -311,6 +317,8 @@ export const messages = {
     "O OpenCode não usou a chave que você salvou no OpenBot. Ele usou outra chave do OpenCode Go que o próprio OpenCode guarda, e o OpenCode Go recusou essa chave. Para remover essa chave, execute `opencode auth logout opencode-go` em um terminal no computador que executa o agente e escolha a chave. Depois, tente novamente.",
   "error.provider.opencodeGoRequestRefused":
     "O OpenCode Go recusou a solicitação. Uma nova chave de API não resolve isso. Seu plano do OpenCode Go pode não estar ativo, ou o OpenCode Go pode bloquear sua rede: alguns serviços bloqueiam VPNs, proxies ou alguns países. Verifique se o seu plano está ativo no OpenCode Console ou desative a VPN e tente novamente. Você também pode escolher outro modelo.",
+  "error.provider.opencodeGoRefusalReason":
+    "O OpenCode Go recusou a solicitação. Verifique seu plano e sua chave de API no OpenCode Console ou escolha outro modelo.\n{detail}",
   "error.provider.opencodeServiceFailure":
     "O OpenCode não conseguiu concluir este turno porque o serviço local dele falhou. Tente novamente. Se o erro continuar, reconecte o OpenCode em Configurações.",
   "error.provider.opencodeStorageFailure":
@@ -396,6 +404,8 @@ export const messages = {
     "O Linux parou o provedor porque o OpenBot tem um limite de CPU em tempo real igual a 0. O limite vem do seu sistema. Instale e inicie o rtkit (`rtkit-daemon`), execute `systemctl --user restart xdg-desktop-portal` e depois reinicie o OpenBot. Reiniciar apenas o xdg-desktop-portal não resolve enquanto o rtkit estiver ausente.",
   "error.provider.cpuUnsupported":
     "O processador deste computador não consegue executar este provedor. Use outro provedor.",
+  "error.provider.programNotAllowed":
+    "Este computador não permite que o OpenBot inicie programas da pasta de dados dele. Peça à pessoa que gerencia este computador para permitir.",
   "error.provider.programRefused":
     "O sistema operacional deste computador não consegue iniciar este provedor. Use outro provedor.",
   "error.provider.programRefusedUpdate":
@@ -724,6 +734,8 @@ export const messages = {
     "O Gemini não consegue abrir o arquivo de configurações desta conta, então não consegue entrar. Remova esta conta e adicione-a novamente.",
   "error.provider.geminiSettingsUnreadable":
     "O Gemini não consegue abrir o arquivo de configurações dele neste computador, então não consegue entrar. Feche os outros apps que usam o Gemini e depois feche e abra o OpenBot novamente.",
+  "error.provider.geminiAccountDisabled":
+    "O Google desativou esta conta do Google para o Gemini. O bloqueio é da conta, não da sua mensagem. Escolha um modelo de outro provedor ou peça ao Google para reativar a conta: {link}",
   "error.provider.geminiVerificationRequired":
     "O Google precisa verificar sua conta antes que o Gemini possa responder. Verifique sua conta do Google em um navegador e envie sua mensagem novamente.",
   "error.provider.geminiSignInVerifyAccount":
@@ -844,6 +856,8 @@ export const messages = {
     "As outras contas estão fora do grupo ou atingiram o limite de uso. Entre novamente ou volte uma conta ao grupo em Configurações de servidor > Provedores.",
   "error.provider.poolNoneReady":
     "Nenhuma outra conta do grupo está pronta. Entre novamente ou verifique as contas em Configurações de servidor > Provedores.",
+  "error.provider.workflowChatClaudeKey":
+    "Seu login em Claude expirou. Entre novamente ou use sua chave de API: em Configurações de servidor > Provedores, selecione Desconectar na conta Claude sem login. Todos os agentes dessa conta passam a usar a chave.",
   "error.provider.sessionSettingUnavailable": "Esta configuração não está disponível na sessão atual do provedor.",
   "error.provider.sessionSettingInvalid": "Este valor não está disponível para a configuração.",
   "error.provider.sessionSettingsBusy": "Aguarde o turno atual terminar antes de mudar uma configuração de sessão.",

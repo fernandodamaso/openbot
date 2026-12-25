@@ -109,6 +109,7 @@ export const messages = {
   "mobile.workflow.status.stopping": "נעצר",
   "mobile.workflow.status.done": "הסתיים",
   "mobile.workflow.status.failed": "נכשל",
+  "mobile.workflow.status.failedAttempt": "נכשל · ניסיון {attempt}",
   "mobile.workflow.status.stopped": "נעצר",
   "mobile.workflow.status.skipped": "דולג",
   "mobile.workflow.status.notRun": "לא הורץ",

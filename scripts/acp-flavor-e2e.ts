@@ -132,6 +132,23 @@ const CURSOR_CONNECTION_CASES = [
   ["quoted SSL error", `SAY:The last run stopped with Error: ${CURSOR_SSL_ERROR}`, false],
   ["explained SSL error", `SAY:Error: ${CURSOR_SSL_ERROR}\nThis means that the connection broke.`, false],
 ] as const;
+const CURSOR_FAILED = sourceText("error.provider.acpProviderFailed", { provider: "Cursor" });
+const CURSOR_MISSING_RESOURCE =
+  "NonRetriableError: Provider Error We're having trouble finding the resource you requested. If the problem persists, please contact support.";
+const CURSOR_DISK_FULL = "NonRetriableError: Out of disk space. Free some space and try again.";
+const CURSOR_PROVIDER_CASES = [
+  ["provider error reply", `SAY:Error: ${CURSOR_MISSING_RESOURCE}`, "provider_internal_error", CURSOR_FAILED],
+  ["provider error refusal", `REFUSE:${CURSOR_MISSING_RESOURCE}`, "provider_internal_error", CURSOR_FAILED],
+  ["quoted provider error", `SAY:The last run stopped with Error: ${CURSOR_MISSING_RESOURCE}`, null, null],
+  ["disk-full reply", `SAY:Error: ${CURSOR_DISK_FULL}`, null, null],
+  [
+    "disk-full refusal",
+    `REFUSE:${CURSOR_DISK_FULL}`,
+    "provider_internal_error",
+    `RequestError: Internal error: ${CURSOR_DISK_FULL}`,
+  ],
+] as const;
+const CURSOR_FOLLOW_UP = "The background build passed.";
 const {
   mcpServersLoadWithSession: _waitsForMcpServers,
   enableMcpServers: _changesCursorSettings,
@@ -1394,6 +1411,26 @@ try {
     assert.equal(result.error, lost ? CURSOR_LOST : null, `Cursor ${name}: the turn error.`);
     assert.equal(result.reply.trim(), lost ? "" : text.slice("SAY:".length), `Cursor ${name}: the agent's reply.`);
   }
+
+  for (const [name, text, cause, error] of CURSOR_PROVIDER_CASES) {
+    cursorCause = null;
+    const result = await runTurn(cursorClient, cursorThread, { text, timeoutMs: 10_000 });
+    report.cursorConnection.push({ name, cause: cursorCause, ...result });
+    assert.equal(result.status, cause ? "failed" : "completed", `Cursor ${name}: the turn status.`);
+    assert.equal(cursorCause, cause, `Cursor ${name}: the failure cause.`);
+    assert.equal(result.error, error, `Cursor ${name}: the turn error.`);
+    assert.equal(result.reply.trim(), cause ? "" : text.slice("SAY:".length), `Cursor ${name}: the agent's reply.`);
+  }
+
+  cursorCause = null;
+  const followUp = await runTurn(cursorClient, cursorThread, {
+    text: `SAY:Error: ${CURSOR_MISSING_RESOURCE}THEN:${CURSOR_FOLLOW_UP}`,
+    timeoutMs: 10_000,
+  });
+  report.cursorConnection.push({ name: "follow-up after a provider error", cause: cursorCause, ...followUp });
+  assert.equal(followUp.status, "completed", "Cursor follow-up after a provider error: the turn completes.");
+  assert.equal(followUp.error, null, "Cursor follow-up after a provider error: no turn error.");
+  assert.equal(followUp.reply.trim(), CURSOR_FOLLOW_UP, "Cursor follow-up after a provider error: the agent's reply.");
 
   for (const kind of ["OPENREAD", "DONEREAD"]) {
     const lateStepThread = await startThread(cursorClient, { cwd: workspace });

@@ -618,7 +618,9 @@ function RunTime(props: { id: string }) {
         <Show when={board.status(props.id) === "failed"}>
           <span class="wfn-run-time" data-failed role="status">
             <CircleX aria-hidden="true" />
-            {t("workflow.node.failed")}
+            {board.tries(props.id) > 1
+              ? t("workflow.node.failedAttempt", { attempt: format.number(board.tries(props.id)) })
+              : t("workflow.node.failed")}
           </span>
         </Show>
       }

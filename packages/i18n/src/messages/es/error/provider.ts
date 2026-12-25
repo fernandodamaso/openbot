@@ -20,6 +20,8 @@ export const messages = {
   "error.provider.acpServerLostEnded": "{provider} perdió su conexión, así que OpenBot terminó su proceso.",
   "error.provider.acpModelLimited":
     "{provider} no puede usar este modelo ahora. Inténtalo de nuevo en un momento o elige otro modelo.",
+  "error.provider.acpProviderFailed":
+    "{provider} tuvo un error de su lado, así que la respuesta se detuvo. Envía tu mensaje de nuevo o elige otro modelo.",
   "error.provider.acpStopUnfinished": "{provider} no terminó un turno detenido, así que OpenBot terminó su proceso.",
   "error.provider.acpSettingsTimedOut": "{provider} no respondió a tiempo. Vuelve a intentarlo en un momento.",
   "error.provider.acpPlanUsedUp":
@@ -118,11 +120,15 @@ export const messages = {
     "No se pudo instalar el entorno de ejecución porque otro programa tiene sus archivos abiertos. Ciérralo e inténtalo de nuevo.",
   "error.provider.runtimeInstallFailed":
     "La descarga terminó, pero OpenBot no pudo instalar los archivos. Un antivirus u otro programa puede bloquearlos. Vuelve a intentarlo.",
+  "error.provider.runtimeFilesNotInstalled":
+    "La descarga terminó, pero OpenBot no pudo instalar los archivos en este equipo. Vuelve a intentarlo. Si el error continúa, informa del problema a OpenBot.",
   "error.provider.runtimeSetupFailed": "OpenBot no pudo terminar la configuración. Vuelve a intentarlo.",
   "error.provider.metadataHttp": "La descarga de metadatos del entorno de ejecución falló con HTTP {status}.",
   "error.provider.metadataIntegrity":
     "Los metadatos del entorno de ejecución no superaron la comprobación de integridad.",
   "error.provider.diskSpace": "No hay suficiente espacio libre en disco para este proveedor.",
+  "error.provider.storageLimit":
+    "OpenBot alcanzó su límite de almacenamiento en este equipo. Libera espacio y vuelve a intentarlo.",
   "error.provider.unexpectedVersion": "El entorno de ejecución del proveedor devolvió una versión inesperada.",
   "error.provider.metadataNoData": "La descarga de metadatos del entorno de ejecución no devolvió datos.",
   "error.provider.metadataTooLarge": "Los metadatos del entorno de ejecución son demasiado grandes.",
@@ -312,6 +318,8 @@ export const messages = {
     "OpenCode no usó la clave que guardaste en OpenBot. Usó otra clave de OpenCode Go que OpenCode guarda por su cuenta, y OpenCode Go rechazó esa clave. Para quitar esa clave, ejecuta `opencode auth logout opencode-go` en una terminal del equipo que ejecuta el agente y elige la clave. Luego inténtalo de nuevo.",
   "error.provider.opencodeGoRequestRefused":
     "OpenCode Go rechazó la solicitud. Una clave de API nueva no lo soluciona. Puede que tu plan de OpenCode Go no esté activo, o que OpenCode Go bloquee tu red: algunos servicios bloquean VPN, proxies o algunos países. Comprueba que tu plan esté activo en OpenCode Console o desactiva la VPN, y luego inténtalo de nuevo. También puedes elegir otro modelo.",
+  "error.provider.opencodeGoRefusalReason":
+    "OpenCode Go rechazó la solicitud. Revisa tu plan y tu clave de API en OpenCode Console, o elige otro modelo.\n{detail}",
   "error.provider.opencodeServiceFailure":
     "OpenCode no pudo completar este turno porque falló su servicio local. Inténtalo de nuevo. Si el error continúa, vuelve a conectar OpenCode en Ajustes.",
   "error.provider.opencodeStorageFailure":
@@ -396,6 +404,8 @@ export const messages = {
   "error.provider.realtimeLimitZero":
     "Linux detuvo el proveedor porque OpenBot tiene un límite de CPU en tiempo real de 0. El límite viene de tu sistema. Instala e inicia rtkit (`rtkit-daemon`), ejecuta `systemctl --user restart xdg-desktop-portal` y luego reinicia OpenBot. Reiniciar solo xdg-desktop-portal no sirve mientras falte rtkit.",
   "error.provider.cpuUnsupported": "El procesador de este equipo no puede ejecutar este proveedor. Usa otro proveedor.",
+  "error.provider.programNotAllowed":
+    "Este equipo no permite que OpenBot inicie programas desde su carpeta de datos. Pide a la persona que administra este equipo que lo permita.",
   "error.provider.programRefused":
     "El sistema operativo de este equipo no puede iniciar este proveedor. Usa otro proveedor.",
   "error.provider.programRefusedUpdate":
@@ -725,6 +735,8 @@ export const messages = {
     "Gemini no puede abrir el archivo de ajustes de esta cuenta, así que no puede iniciar sesión. Elimina esta cuenta y vuelve a añadirla.",
   "error.provider.geminiSettingsUnreadable":
     "Gemini no puede abrir su archivo de ajustes en este ordenador, así que no puede iniciar sesión. Cierra las otras apps que usan Gemini y luego cierra y vuelve a abrir OpenBot.",
+  "error.provider.geminiAccountDisabled":
+    "Google ha inhabilitado esta cuenta de Google para Gemini. El bloqueo afecta a la cuenta, no a tu mensaje. Elige un modelo de otro proveedor o pide a Google que vuelva a habilitar la cuenta: {link}",
   "error.provider.geminiVerificationRequired":
     "Google debe verificar tu cuenta antes de que Gemini pueda responder. Verifica tu cuenta de Google en un navegador y vuelve a enviar tu mensaje.",
   "error.provider.geminiSignInVerifyAccount":
@@ -850,6 +862,8 @@ export const messages = {
     "Las demás cuentas están fuera del grupo o alcanzaron su límite de uso. Vuelve a iniciar sesión o devuelve una cuenta al grupo en Ajustes del servidor > Proveedores.",
   "error.provider.poolNoneReady":
     "No hay otra cuenta lista en el grupo. Vuelve a iniciar sesión o revisa las cuentas en Ajustes del servidor > Proveedores.",
+  "error.provider.workflowChatClaudeKey":
+    "Tu sesión de Claude caducó. Vuelve a iniciar sesión o usa tu clave de API: en Ajustes del servidor > Proveedores, selecciona Desconectar en la cuenta de Claude sin sesión. Todos los agentes de esa cuenta usarán entonces la clave.",
   "error.provider.sessionSettingUnavailable": "Este ajuste no está disponible en la sesión actual del proveedor.",
   "error.provider.sessionSettingInvalid": "Este valor no está disponible para el ajuste.",
   "error.provider.sessionSettingsBusy": "Espera a que termine el turno actual antes de cambiar un ajuste de la sesión.",

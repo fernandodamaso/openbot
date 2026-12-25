@@ -50,6 +50,10 @@ export const grantSchema = z.strictObject({
   remote: z.boolean().optional(),
   remoteOrigin: z.string().max(INPUT_LIMITS.mcpUrl).optional(),
   relay: z.literal(true).optional(),
+  relayOwner: z
+    .string()
+    .regex(/^[a-f0-9]{32}$/)
+    .optional(),
   expiresAt: z.iso.datetime().nullable(),
   oauth: z.literal(true).optional(),
   runsPerHour: z.int().min(1).max(1000).default(30),

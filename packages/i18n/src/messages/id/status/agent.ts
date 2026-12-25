@@ -51,9 +51,17 @@ export const messages = {
   "status.agent.routineSkippedUsageLimit": "Dilewati karena batas penggunaan tercapai",
   "status.agent.routineSkippedNotRunning": "Dilewati karena OpenBot tidak berjalan",
   "status.agent.modelSwitchedForError": "Kesalahan penyedia. Beralih ke {model}.",
+  "status.agent.modelSwitchedForErrorReason": "Beralih ke {model} setelah kesalahan penyedia: {reason}",
+  "status.agent.modelSwitchCauseOutputLimit": "Balasan model tiga kali melebihi batas keluaran.",
+  "status.agent.modelSwitchCauseContextFull":
+    "Obrolan ini memenuhi jendela konteks model, sehingga model tidak punya ruang untuk menjawab.",
+  "status.agent.modelSwitchCauseStalled": "{provider} berhenti merespons.",
+  "status.agent.modelSwitchCauseConnectionLost": "Koneksi {provider} terputus.",
   "status.agent.modelSwitchedForNoAnswer": "{previous} mengakhiri giliran tanpa jawaban. Beralih ke {model}.",
   "status.agent.modelSwitchedForSpentBalance":
     "Kredit {previous} habis. Beralih ke {model}. Untuk menggunakannya lagi, tambahkan kredit lalu pilih kembali.",
+  "status.agent.modelSwitchedForDisabledAccount":
+    "Google menonaktifkan akun Google ini untuk Gemini. Beralih ke {model}. Untuk meminta Google mengaktifkan kembali akun ini: {link}",
   "status.agent.modelSwitchedForNoLicense":
     "Menurut Google, akun Anda tidak dapat menggunakan {previous}. Beralih ke {model}. Untuk mencobanya lagi, pilih kembali.",
   "status.agent.modelReturnedAfterError": "Beralih kembali ke {model} setelah kesalahan penyedia.",
@@ -291,6 +299,7 @@ export const messages = {
   "status.agent.agentCoordinating": "Berkoordinasi dengan agen lain…",
   "status.agent.agentResponseReviewing": "Meninjau respons agen lain…",
   "status.agent.commandRunningUnnamed": "Menjalankan perintah…",
+  "status.agent.stepsRunning": { other: "Menjalankan {count} langkah…" },
   "status.agent.toolStepWorking": "Melanjutkan ke langkah berikutnya dengan bantuan alat…",
   "status.agent.toolsFinding": "Mencari alat yang tepat…",
   "status.agent.toolsReading": "Membaca cara menggunakan alat…",

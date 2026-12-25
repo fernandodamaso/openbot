@@ -63,6 +63,7 @@ const HOUR_MS = 60 * 60 * 1000;
 const BODY_LIMIT_BYTES = 32 * 1024;
 const RUN_PATH = /^\/v1\/agents\/([^/]+)\/routines\/([^/]+)\/run$/;
 const INSTRUCTIONS_BODY_LIMIT_BYTES = 256 * 1024;
+const LONG_TEXT_BODY_LIMIT_BYTES = 1024 * 1024;
 const AGENT_PATH =
   /^\/v1\/agents\/([^/]+)\/(messages|pending|settings|profile|instructions|agents|routines|context\/clear|deliveries\/([^/]+)|prompts\/([^/]+)\/answer|approvals\/([^/]+)\/respond|routines\/([^/]+)\/delete|routines\/([^/]+))$/;
 type DeliveryState = Pick<QueueDelivery, "recipientAgentId" | "turnId" | "error" | "status">;
@@ -319,7 +320,7 @@ export class AutomationServer {
       logger.info(`A local script deleted routine ${routineId} of agent ${agentId}.`);
       return send(response, 200, { ok: true });
     }
-    const value = await readJson(request, route === "instructions" ? INSTRUCTIONS_BODY_LIMIT_BYTES : BODY_LIMIT_BYTES);
+    const value = await readJson(request, agentBodyLimit(route));
     const agent = this.#requireAgent(agentId);
     if (route === "profile") {
       const updated = await runCauseEffect(this.#options.updateAgent({ agentId, ...profileRequest(value) }));
@@ -614,12 +615,23 @@ function responseValue(value: unknown, key?: string): LogValue {
   return toLogValue(value);
 }
 
+function agentBodyLimit(route: string): number {
+  if (route === "instructions") return INSTRUCTIONS_BODY_LIMIT_BYTES;
+  const takesLongText =
+    route === "messages" ||
+    route === "agents" ||
+    route === "routines" ||
+    route.startsWith("routines/") ||
+    route.startsWith("prompts/");
+  return takesLongText ? LONG_TEXT_BODY_LIMIT_BYTES : BODY_LIMIT_BYTES;
+}
+
 async function readJson(request: IncomingMessage, limit = BODY_LIMIT_BYTES): Promise<DynamicRecord> {
   if (request.headers["content-type"]?.split(";", 1)[0]?.trim() !== "application/json") {
     throw new HttpError(415, "Content-Type must be application/json.");
   }
   const body = await readBody(request, limit);
-  if (body === null) throw new HttpError(413, "The request body is too large.");
+  if (body === null) throw new HttpError(413, `The request body is too large. The limit is ${limit / 1024} KiB.`);
   let value: unknown;
   try {
     value = body.length === 0 ? {} : JSON.parse(body);

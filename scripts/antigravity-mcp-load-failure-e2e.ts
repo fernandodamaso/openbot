@@ -620,7 +620,19 @@ try {
     "The fake listed OpenBot's tools over the bridge.",
   );
 
+  const opens = async (log: string) =>
+    (await readJsonl<{ opens?: boolean }>(log)).filter((entry) => entry.opens === true).length;
+  assert.equal(await opens(onTime.log), 1, "A session that lists the tools opens once.");
+
+  const reopened = await listAgent("second", { FAKE_OPEN_LIST: "second" });
+  assert.equal(await opens(reopened.log), 2, "A session without the tools opens again before the first prompt.");
+  const reopenedTurn = await runTurn(reopened.listClient, reopened.threadId, plain);
+  report.turns.toolsListedAtSecondOpen = reopenedTurn;
+  assert.equal(reopenedTurn.status, "completed", "The turn runs in the session that has the tools.");
+  assert.equal(reopenedTurn.error, null, "The turn in the second session has no error.");
+
   const never = await listAgent("never", { FAKE_OPEN_LIST: "never" });
+  assert.equal(await opens(never.log), 2, "A session opens again only once.");
   const missed = await runTurn(never.listClient, never.threadId, plain);
   report.turns.toolsNotListed = missed;
   assert.equal(missed.status, "failed", "A turn without OpenBot's tools fails.");
@@ -636,13 +648,15 @@ try {
   const resumes = async () =>
     (await readJsonl<{ method: string }>(never.log)).filter((entry) => entry.method === "session/resume").length;
   const resumesBefore = await resumes();
-  const listedTurn = await runTurn(never.listClient, never.threadId, { ...plain, text: "list the tools" });
-  report.turns.toolsListedAtPrompt = listedTurn;
-  assert.equal(listedTurn.status, "completed", "A prompt that lists the tools in time completes.");
+  const tooLateTurn = await runTurn(never.listClient, never.threadId, { ...plain, text: "list the tools" });
+  report.turns.toolsListedAfterPrompt = tooLateTurn;
+  assert.equal(tooLateTurn.status, "failed", "A list that comes after the prompt is too late for that prompt.");
+  assert.match(tooLateTurn.error ?? "", /without OpenBot's tools/u, "The late list shows the same error.");
   assert.equal(await resumes(), resumesBefore + 1, "The turn after the failure opens the session again.");
   const keptTurn = await runTurn(never.listClient, never.threadId, plain);
   report.turns.toolsKept = keptTurn;
-  assert.equal(keptTurn.status, "completed", "The session keeps the tools for the next prompt.");
+  assert.equal(keptTurn.status, "completed", "The next prompt has the tools of the late list.");
+  assert.equal(await resumes(), resumesBefore + 1, "A session with a late list stays open.");
 
   const called = await listAgent("called", { FAKE_OPEN_LIST: "never" });
   const calledTurn = await runTurn(called.listClient, called.threadId, { ...plain, text: "call the tool" });
@@ -692,11 +706,19 @@ try {
       response.writeHead(502, { "content-type": "application/json" });
       response.end(JSON.stringify({ error: GITHUB_TOOL_SERVER_NETWORK_FAILURE }));
     });
-    const addressOf = async (server: ReturnType<typeof createServer>) => {
+    const restartingServer = createServer((request, response) => {
+      request.resume();
+      response.writeHead(502).end();
+    });
+    const sleepingLinkedServer = createServer((request, response) => {
+      request.resume();
+      setTimeout(() => response.writeHead(502).end(), 1000);
+    });
+    const addressOf = async (server: ReturnType<typeof createServer>, path = "/mcp") => {
       await new Promise<void>((ready) => server.listen(0, "127.0.0.1", ready));
       const address = server.address();
       assert.ok(address && typeof address === "object");
-      return `http://127.0.0.1:${address.port}/mcp`;
+      return `http://127.0.0.1:${address.port}${path}`;
     };
     try {
       const executable = join(root, `agy-silent-${name}`, "bin", "antigravity");
@@ -708,6 +730,8 @@ try {
         httpServer("silent", "silent", await addressOf(silentServer)),
         httpServer("signed-out", "signed-out", await addressOf(signedOutServer)),
         httpServer(GITHUB_CONNECTOR_MCP_SERVER_ID, "github", await addressOf(unreachableGitHub)),
+        httpServer("linked", "linked", await addressOf(sleepingLinkedServer, "/link/host-1/mcp")),
+        httpServer("restarting", "restarting", await addressOf(restartingServer)),
       ];
       const drops: McpServerDrop[] = [];
       const client = requireProviderDriver("antigravity").createClient(
@@ -734,7 +758,7 @@ try {
       report.silent = { ...report.silent, [name]: { requests, drops } };
       return { requests, drops, prompts: requests.filter((entry) => entry.method === "session/prompt") };
     } finally {
-      for (const server of [silentServer, signedOutServer, unreachableGitHub]) {
+      for (const server of [silentServer, signedOutServer, unreachableGitHub, sleepingLinkedServer, restartingServer]) {
         server.closeAllConnections();
         server.close();
       }
@@ -814,12 +838,15 @@ try {
   assert.notEqual(silentResumes[0]?.pid, leftOut.prompts[0]?.pid, "The chat opens again in a new process.");
   assert.deepEqual(
     [leftOut.requests[0]?.names, silentResumes[0]?.names],
-    [["silent", "signed-out", "github"], ["signed-out"]],
-    "The servers that cannot be reached are left out, not the signed-out server.",
+    [
+      ["silent", "signed-out", "github", "linked", "restarting"],
+      ["signed-out", "restarting"],
+    ],
+    "The servers that cannot be reached are left out, not the signed-out server or another server with a 502.",
   );
   assert.deepEqual(
     leftOut.drops,
-    ["silent", "github"].map((name) => ({
+    ["silent", "github", "linked"].map((name) => ({
       name,
       reason: "failed_in_provider",
       detail: sourceText("error.backend.mcpServerTimedOutInProvider", { provider: "Gemini", name }),

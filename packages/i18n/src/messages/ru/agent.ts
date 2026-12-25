@@ -118,6 +118,7 @@ export const messages = {
   "agent.error.mcpNotStarted": "MCP-сервер не запущен",
   "agent.error.mcpNotStartedSeveral": "Серверы MCP не запущены",
   "agent.error.openMarketplace": "Открыть каталог",
+  "agent.error.folderHeld": "Папка агента ещё не удалена",
   "agent.error.provider": "Сбой провайдера",
   "agent.error.run": "{provider} · {model}",
   "agent.error.providerNamed": "Ошибка провайдера {provider}",

@@ -29,10 +29,15 @@ import {
   decodeTeamProtocolV8BaseHttpRequest,
 } from "../packages/contracts/src/team-protocol/v8-base";
 import {
+  decodeTeamProtocolV8BaseCurrentEvent,
+  encodeTeamProtocolV8BaseCurrentEvent,
+} from "../packages/contracts/src/team-protocol/v8-base-adapter";
+import {
   decodeTeamCapabilitiesV10,
   TEAM_PROTOCOL_V10,
   TEAM_PROTOCOL_V10_ABSENT_LIMIT,
 } from "../packages/contracts/src/team-protocol/v10";
+import { shownTurnProgress } from "../packages/team-client/src/turn-progress";
 
 const ROOT = resolve(import.meta.dirname, "..");
 const FIXTURE_PATH = resolve(ROOT, "packages/contracts/src/team-protocol/fixtures/decoder-edge-cases.json");
@@ -114,6 +119,32 @@ step("protocol 9 and 10 support responses decode", () => {
   assert.deepEqual(decodeTeamProtocolSupportV9(fixture.support).protocol, { minimum: 1, maximum: 10 });
   const decoded = decodeTeamProtocolSupportV10({ ...fixture.support, ...fixture.v10 });
   assert.deepEqual(decoded.absent, fixture.v10.absent);
+});
+
+step("parallel call fields of turn progress stay optional", () => {
+  const plain = {
+    type: "turn-progress",
+    agentId: "agent-1",
+    threadId: "thread-1",
+    turnId: "turn-1",
+    detail: "Running the sleep command…",
+    running: true,
+    activity: "running",
+  } as const;
+  const parallel = {
+    ...plain,
+    callId: "call-3",
+    openCalls: { count: 3, detail: plain.detail, activity: plain.activity },
+  } as const;
+  for (const event of [plain, parallel]) {
+    const frame = encodeTeamProtocolV8BaseCurrentEvent(event);
+    assert.ok(frame);
+    assert.deepEqual(decodeTeamProtocolV8BaseCurrentEvent(JSON.parse(frame)), { kind: "known", event });
+  }
+  for (const openCalls of [{ ...parallel.openCalls, count: 0 }, { ...parallel.openCalls, detail: "" }, 3])
+    assert.equal(decodeTeamProtocolV8BaseCurrentEvent({ ...parallel, openCalls }).kind, "invalid");
+  assert.deepEqual(shownTurnProgress(plain), { detail: plain.detail, activity: "running" });
+  assert.equal(shownTurnProgress(parallel).detail, "Running 3 steps…");
 });
 
 step("malformed known fields fail closed", () => {

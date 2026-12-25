@@ -48,9 +48,17 @@ export const messages = defineMessages("status.agent", {
   "status.agent.routineSkippedUsageLimit": "Skipped: usage limit reached",
   "status.agent.routineSkippedNotRunning": "Skipped: OpenBot was not running",
   "status.agent.modelSwitchedForError": "Provider error. Switched to {model}.",
+  "status.agent.modelSwitchedForErrorReason": "Switched to {model} after a provider error: {reason}",
+  "status.agent.modelSwitchCauseOutputLimit": "The model's reply was longer than its output limit three times.",
+  "status.agent.modelSwitchCauseContextFull":
+    "This chat filled the model's context window, so the model had no room left to answer.",
+  "status.agent.modelSwitchCauseStalled": "{provider} stopped responding.",
+  "status.agent.modelSwitchCauseConnectionLost": "{provider} lost its connection.",
   "status.agent.modelSwitchedForNoAnswer": "{previous} ended the turn with no answer. Switched to {model}.",
   "status.agent.modelSwitchedForSpentBalance":
     "{previous} has no credits left. Switched to {model}. To use it again, add credits and then select it.",
+  "status.agent.modelSwitchedForDisabledAccount":
+    "Google disabled this Google account for Gemini. Switched to {model}. To ask Google to enable the account again: {link}",
   "status.agent.modelSwitchedForNoLicense":
     "Google says that your account cannot use {previous}. Switched to {model}. To try it again, select it.",
   "status.agent.modelReturnedAfterError": "Switched back to {model} after the provider error.",
@@ -282,6 +290,7 @@ export const messages = defineMessages("status.agent", {
   "status.agent.agentCoordinating": "Coordinating with another agent…",
   "status.agent.agentResponseReviewing": "Reviewing the other agent’s response…",
   "status.agent.commandRunningUnnamed": "Running a command…",
+  "status.agent.stepsRunning": { one: "Running {count} step…", other: "Running {count} steps…" },
   "status.agent.toolStepWorking": "Working through the next tool-assisted step…",
   "status.agent.toolsFinding": "Looking for the right tool…",
   "status.agent.toolsReading": "Reading how to use the tools…",

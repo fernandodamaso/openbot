@@ -52,7 +52,7 @@ jobs:
   review:
     needs: authorize
     runs-on: [self-hosted]
-    timeout-minutes: 50
+    timeout-minutes: 80
     permissions:
       contents: read
       pull-requests: write

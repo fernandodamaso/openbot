@@ -283,6 +283,15 @@ try {
     await store.expect("a pinned copy that Linux refuses is repaired", REPAIRED);
   });
 
+  await withStore(new Store("pinned-codex-start-denied", [oldCodex], false, pinnedLock), async (store) => {
+    const lockedInterpreter = join(root, "locked-interpreter");
+    writeFileSync(lockedInterpreter, "", { mode: 0o600 });
+    store.damage(Buffer.from(`#!${lockedInterpreter}\n`));
+    await store.resolveCli();
+    await store.statusEvent();
+    await store.expect("a pinned copy that may not start is repaired", REPAIRED);
+  });
+
   await withStore(new Store("pinned-codex-manifest", [oldCodex], false, pinnedLock), async (store) => {
     writeFileSync(join(dirname(dirname(store.program())), "codex-package.json"), Buffer.alloc(32));
     store.damage();

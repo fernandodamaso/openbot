@@ -124,6 +124,7 @@ export const messages = {
   "agent.error.mcpNotStarted": "Server MCP belum dimulai",
   "agent.error.mcpNotStartedSeveral": "Server MCP belum dimulai",
   "agent.error.openMarketplace": "Buka Marketplace",
+  "agent.error.folderHeld": "Folder agen belum dihapus",
   "agent.error.provider": "Kesalahan penyedia",
   "agent.error.run": "{provider} · {model}",
   "agent.error.providerNamed": "Kesalahan {provider}",

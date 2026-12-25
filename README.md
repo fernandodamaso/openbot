@@ -117,6 +117,9 @@ At each start of a release build (the AppImage, or an extracted AppImage), OpenB
 to its own file, and the entry starts that link. An update moves the link to the new AppImage, so
 the launcher path stays the same and the app menu opens the new version without a new sign-in.
 An extracted AppImage keeps an entry that starts another installed copy.
+When the AppImage file name has no version, such as the `openbot.appimage` of Gear Lever, and no other launcher starts it,
+the entry also has `TryExec` and `X-AppImage-Version`, so Gear Lever lists OpenBot. Launch options that you set in Gear
+Lever do not stay, because OpenBot writes the entry again at its next start.
 This lets an `openbot://` link - an invitation, or a plugin listing - open the app and gives the
 launcher an icon that stays after the app exits. The icon has the color from Settings > Appearance >
 Logo color. The entry names the icon `openbot`, so an icon theme

@@ -1,5 +1,38 @@
 [
   {
+    "version": "0.96.5",
+    "date": "2026-12-25",
+    "notices": [
+      "Mettez à jour le serveur que vous avez rejoint en version 0.96.5 pour utiliser les nouvelles fonctions du serveur et les corrections."
+    ],
+    "groups": [
+      {
+        "type": "added",
+        "items": [
+          "Connectez une application installée sur un autre ordinateur ou dans le cloud à un serveur connecté à OpenBot. Créez une connexion MCP access et choisissez où l’application s’exécute."
+        ]
+      },
+      {
+        "type": "changed",
+        "items": [
+          "Le chat indique quand un agent exécute plusieurs outils en même temps. La liste des étapes contient une ligne pour chaque étape.",
+          "Les étapes dépliées d’une réponse terminée s’affichent maintenant au-dessus de la réponse. Avant, elles s’affichaient en dessous."
+        ]
+      },
+      {
+        "type": "fixed",
+        "items": [
+          "Après une mise à jour, les fournisseurs ne restent plus bloqués sur « Vérification » à cause d’un gros dossier Gemini.",
+          "Les routines reprennent quand « Redémarrer maintenant » ne peut pas d’abord enregistrer les données du navigateur. La mise à jour s’installe maintenant aussi dans ce cas.",
+          "Un agent ne peut plus modifier ni supprimer par erreur toutes les lignes d’une table partagée. OpenBot refuse la modification et indique à l’agent comment la corriger.",
+          "Le navigateur intégré vous garde connecté à Discord et à des sites similaires. Avant, il fallait parfois vous reconnecter après avoir quitté OpenBot.",
+          "OpenBot sous Linux garde l’ancien AppImage lorsqu’une mise à jour ne peut pas s’installer. Avant, OpenBot pouvait disparaître de l’ordinateur.",
+          "Les agents que vous transférez sur un nouvel ordinateur gardent leur modèle. Cela fonctionne aussi lorsque vous connectez le fournisseur après l’importation."
+        ]
+      }
+    ]
+  },
+  {
     "version": "0.96.4",
     "date": "2026-12-25",
     "notices": [

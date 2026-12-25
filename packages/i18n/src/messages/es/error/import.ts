@@ -86,6 +86,8 @@ export const messages = {
   "error.import.transferSettingsInvalid": "Los ajustes de la app del archivo no son válidos, así que no se importan.",
   "error.import.transferModelMissing":
     "{name}: el modelo «{model}» aún no está disponible aquí, así que el agente usa el modelo predeterminado. Vuelve a elegir el modelo cuando su proveedor esté listo.",
+  "error.import.transferModelWaits":
+    "{name}: el agente conserva el modelo «{model}». Conecta {provider} para usar el agente.",
   "error.import.transferSettingSkipped": "{name} no se importa. {reason}",
   "error.import.transferRoutineModelMissing":
     "{name}: el modelo «{model}» de la rutina «{routine}» aún no está disponible aquí, así que la rutina usa el modelo del agente.",

@@ -366,6 +366,7 @@ export function ChatMessageRow(props: ChatMessageRowProps): JSX.Element {
           </MessageHeader>
         </Show>
         <div class="message-shell">
+          {props.steps}
           <Show when={person()} fallback={bubble(messageBody())}>
             <div class="message-stack">
               {messageBody((content, imagesOnly) => (
@@ -376,7 +377,6 @@ export function ChatMessageRow(props: ChatMessageRowProps): JSX.Element {
             </div>
           </Show>
           <Show when={props.actionRow !== false && beside()}>{actionRow()}</Show>
-          {props.steps}
         </div>
         <Show when={markBelowBubble()}>{pinnedMark()}</Show>
         <Show when={props.actionRow !== false && !beside()}>{actionRow()}</Show>

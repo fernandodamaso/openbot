@@ -616,6 +616,74 @@ async function runCalendarMcpChecks() {
   });
 }
 
+async function runBlankOptionalFieldChecks() {
+  const requests: Array<{ method: string; path: string; prefer: string | null }> = [];
+  const fakeFetch: FetchLike = async (input, init) => {
+    const url = new URL(String(input));
+    requests.push({
+      method: init?.method ?? "GET",
+      path: decodeURIComponent(`${url.pathname}${url.search}`).replaceAll("+", " "),
+      prefer: new Headers(init?.headers).get("prefer"),
+    });
+    return Response.json({ id: "evt-1", value: [] });
+  };
+  const call = async (url: string, name: string, args: DynamicRecord) => {
+    requests.length = 0;
+    const response = await Effect.runPromise(
+      handleMicrosoftGraphMcpRequest(
+        url,
+        { method: "POST", headers: makeHeaders("tok-blank"), body: rpc("tools/call", { name, arguments: args }) },
+        { fetch: fakeFetch },
+      ),
+    );
+    const { result } = toolCallResponseSchema.parse(await response.json());
+    return { isError: result.isError ?? false, text: result.content[0]?.text ?? "", requests: [...requests] };
+  };
+  const range = { startDateTime: "2026-12-18T00:00:00Z", endDateTime: "2026-12-21T00:00:00Z" };
+
+  await check("outlook-mcp-reads-treat-blank-optional-fields-as-not-set", async () => {
+    const reads: Array<[string, string, DynamicRecord, DynamicRecord]> = [
+      [OUTLOOK_MAIL_MCP_URL, "list_messages", {}, { folder: "", from: "", after: "", before: "" }],
+      [OUTLOOK_MAIL_MCP_URL, "list_messages", { unreadOnly: true }, { from: "  ", after: " ", before: "\n" }],
+      [OUTLOOK_MAIL_MCP_URL, "list_messages", { folder: "archive", after: "2026-12-24T07:00:00Z" }, { from: "" }],
+      [OUTLOOK_MAIL_MCP_URL, "list_messages", { from: "alex@example.com" }, { folder: "", after: "", before: "" }],
+      [OUTLOOK_MAIL_MCP_URL, "list_folders", {}, { parentFolder: "" }],
+      [OUTLOOK_CALENDAR_MCP_URL, "list_events", range, { calendarId: "", timeZone: "" }],
+      [OUTLOOK_CALENDAR_MCP_URL, "get_event", { eventId: "evt-1" }, { calendarId: "", timeZone: "" }],
+      [OUTLOOK_CALENDAR_MCP_URL, "find_free_busy", { schedules: ["a@example.com"], ...range }, { timeZone: "" }],
+    ];
+    for (const [url, name, args, blanks] of reads) {
+      const omitted = await call(url, name, args);
+      const blank = await call(url, name, { ...args, ...blanks });
+      assert.equal(omitted.isError, false, `${name}: ${omitted.text}`);
+      assert.ok(omitted.requests.length > 0);
+      assert.deepEqual(blank, omitted, name);
+    }
+  });
+
+  await check("outlook-mcp-still-refuses-blank-required-and-write-fields", async () => {
+    const refused: Array<[string, string, DynamicRecord, string]> = [
+      [OUTLOOK_MAIL_MCP_URL, "search_messages", { query: "" }, "query"],
+      [OUTLOOK_MAIL_MCP_URL, "move_message", { messageId: "msg-1", destinationFolder: "" }, "destinationFolder"],
+      [OUTLOOK_CALENDAR_MCP_URL, "list_events", { ...range, startDateTime: "" }, "startDateTime"],
+      [
+        OUTLOOK_CALENDAR_MCP_URL,
+        "update_event",
+        { eventId: "evt-1", subject: "New", startDateTime: "", endDateTime: "", body: "", location: "", attendees: [] },
+        "startDateTime",
+      ],
+    ];
+    for (const [url, name, args, field] of refused) {
+      const outcome = await call(url, name, args);
+      assert.equal(outcome.isError, true, name);
+      assert.ok(outcome.text.includes(`at ${field}`), outcome.text);
+      assert.deepEqual(outcome.requests, []);
+    }
+    const wrongType = await call(OUTLOOK_MAIL_MCP_URL, "list_messages", { from: 5 });
+    assert.ok(wrongType.text.includes("at from"), wrongType.text);
+  });
+}
+
 async function runSignInChecks() {
   await check("microsoft-sign-in-client-id-and-issuers", async () => {
     assert.deepEqual(microsoftSignIn({}), { clientId: MICROSOFT_CLIENT_ID });
@@ -1256,6 +1324,7 @@ async function runDraftSendChecks() {
 await runMailMcpChecks();
 await runMailFolderChecks();
 await runCalendarMcpChecks();
+await runBlankOptionalFieldChecks();
 await runSignInChecks();
 await runMicrosoftPromptChecks();
 await runDraftSendChecks();

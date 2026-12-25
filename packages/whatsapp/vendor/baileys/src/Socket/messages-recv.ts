@@ -50,6 +50,7 @@ import {
 	SERVER_ERROR_CODES,
 	toNumber,
 	unixTimestampSeconds,
+	WITHHELD_MESSAGE_TYPES,
 	xmppPreKey,
 	xmppSignedPreKey
 } from '../Utils'
@@ -1633,24 +1634,12 @@ export const makeMessagesRecvSocket = (config: SocketConfig) => {
 						return sendMessageAck(node, NACK_REASONS.ParsingError)
 					}
 
-					if (msg.messageStubParameters?.[0] === NO_MESSAGE_FOUND_ERROR_TEXT) {
+					// OPENBOT PATCH: the phone does not resend a withheld message, so only ack it, then emit its stub.
+					if (WITHHELD_MESSAGE_TYPES.has(msg.messageStubParameters?.[1])) {
+						acked = true
+						await sendMessageAck(node)
+					} else if (msg.messageStubParameters?.[0] === NO_MESSAGE_FOUND_ERROR_TEXT) {
 						// Message arrived without encryption (e.g. CTWA ads messages).
-						// Check if this is eligible for placeholder resend (matching WA Web filters).
-						const unavailableNode = getBinaryNodeChild(node, 'unavailable')
-						const unavailableType = unavailableNode?.attrs?.type
-						if (
-							unavailableType === 'bot_unavailable_fanout' ||
-							unavailableType === 'hosted_unavailable_fanout' ||
-							unavailableType === 'view_once_unavailable_fanout'
-						) {
-							logger.debug(
-								{ msgId: msg.key.id, unavailableType },
-								'skipping placeholder resend for excluded unavailable type'
-							)
-							acked = true
-							return sendMessageAck(node)
-						}
-
 						const messageAge = unixTimestampSeconds() - toNumber(msg.messageTimestamp)
 						if (messageAge > PLACEHOLDER_MAX_AGE_SECONDS) {
 							logger.debug({ msgId: msg.key.id, messageAge }, 'skipping placeholder resend for old message')
@@ -1684,7 +1673,14 @@ export const makeMessagesRecvSocket = (config: SocketConfig) => {
 									ev.emit('messages.update', [
 										{
 											key: msg.key,
-											update: { messageStubParameters: [NO_MESSAGE_FOUND_ERROR_TEXT, requestId] }
+											// OPENBOT PATCH: keeps the marks of the stub, because the event buffer puts this update on it.
+											update: {
+												messageStubParameters: [
+													NO_MESSAGE_FOUND_ERROR_TEXT,
+													requestId,
+													...(msg.messageStubParameters?.slice(1) ?? [])
+												]
+											}
 										}
 									])
 								}

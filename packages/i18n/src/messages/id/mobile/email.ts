@@ -18,6 +18,8 @@ export const messages = {
   "mobile.email.page.failed": "Gagal menyimpan perubahan.",
   "mobile.email.list.empty": "Tidak ada email",
   "mobile.email.list.noMatch": "Tidak ada email yang cocok",
+  "mobile.email.list.unsearchable":
+    "Server email {mailboxes} tidak dapat mencari email. Cari di webmail penyedia email Anda.",
   "mobile.email.list.clear": "Hapus pencarian dan filter",
   "mobile.email.list.loading": "Memuat email",
   "mobile.email.place.inbox": "Kotak masuk",

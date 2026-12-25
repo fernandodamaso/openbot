@@ -83,6 +83,7 @@ export const messages = {
   "error.import.transferSettingsInvalid": "文件中的应用设置无效，因此没有导入。",
   "error.import.transferModelMissing":
     "{name}：模型“{model}”在这里暂不可用，因此该助手使用默认模型。待其服务商就绪后，请重新选择该模型。",
+  "error.import.transferModelWaits": "{name}：该助手保留模型“{model}”。请先连接 {provider} 再使用该助手。",
   "error.import.transferSettingSkipped": "{name} 没有导入。{reason}",
   "error.import.transferRoutineModelMissing":
     "{name}：自动化任务“{routine}”的模型“{model}”在此处尚不可用，因此该任务使用智能体的模型。",

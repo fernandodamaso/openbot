@@ -195,6 +195,7 @@ export const messages = {
   "conversation.voice.replyFailed": "助手无法回答。聊天中显示了原因。",
   "conversation.voice.offline": "服务器未连接。重新连接后，对话将继续。",
   "conversation.speech.label": "{name} 会朗读回复",
+  "conversation.speech.preparing": "正在准备语音…",
   "conversation.speech.stop": "停止朗读",
   "conversation.panels.openWorkspaceFailed": "工作区文件夹打开失败",
   "conversation.panels.tryAgain": "再试一次。",

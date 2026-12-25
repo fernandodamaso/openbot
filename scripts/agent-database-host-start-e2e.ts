@@ -68,6 +68,7 @@ interface Report {
   concurrentCatalog?: { createdOwner: string | null; afterRemoval: number };
   unreadOwners?: Awaited<ReturnType<typeof checkUnreadOwners>>;
   failedProvision?: Awaited<ReturnType<typeof checkFailedProvision>>;
+  wholeTableWrites?: Awaited<ReturnType<typeof checkWholeTableWrites>>;
   failure?: string;
 }
 
@@ -226,7 +227,7 @@ async function checkAddedColumns(execute: (agent: string, sql: string) => Promis
     "ok",
     "an agent could not add a column with a CHECK to its own table",
   );
-  assert.match(await execute("A", 'UPDATE "Added ""columns""" SET done = 2'), /CHECK constraint failed/);
+  assert.match(await execute("A", 'UPDATE "Added ""columns""" SET done = 2 WHERE true'), /CHECK constraint failed/);
   assert.equal(
     await execute(
       "A",
@@ -405,6 +406,42 @@ async function checkFailedProvision() {
   } finally {
     tables.dispose();
   }
+}
+
+async function checkWholeTableWrites(tables: AgentTables, execute: (agent: string, sql: string) => Promise<string>) {
+  const notes = async () => {
+    const result = await Effect.runPromise(tables.query("SELECT note FROM shared_notes ORDER BY id", []));
+    assert.ok(result.ok, "the notes could not be read");
+    return result.value.rows.flat();
+  };
+  assert.equal(await execute("A", "CREATE TABLE shared_notes (id INTEGER PRIMARY KEY, note TEXT NOT NULL)"), "ok");
+  assert.equal(await execute("A", "INSERT INTO shared_notes (note) VALUES ('a'), ('b'), ('c')"), "ok");
+  const refused = [
+    "UPDATE shared_notes SET note = 'x'",
+    "DELETE FROM shared_notes",
+    "UPDATE shared_notes SET note = 'WHERE id = 1' -- WHERE id = 1",
+    "UPDATE shared_notes SET note = (SELECT note FROM shared_notes WHERE id = 1)",
+    "WITH one AS (SELECT id FROM shared_notes WHERE id = 1) DELETE FROM shared_notes",
+  ];
+  for (const sql of refused) assert.match(await execute("B", sql), /has no WHERE clause/, sql);
+  assert.deepEqual(await notes(), ["a", "b", "c"], "a refused statement changed rows");
+  assert.equal(await execute("B", "UPDATE shared_notes SET note = 'one' WHERE id = 1"), "ok");
+  const oneRow = await notes();
+  assert.deepEqual(oneRow, ["one", "b", "c"]);
+  assert.equal(
+    await execute(
+      "B",
+      "INSERT INTO shared_notes (id, note) VALUES (2, 'two') ON CONFLICT (id) DO UPDATE SET note = excluded.note",
+    ),
+    "ok",
+    "an upsert needs no WHERE",
+  );
+  assert.equal(await execute("B", "UPDATE shared_notes SET note = 'all' WHERE true"), "ok");
+  const everyRow = await notes();
+  assert.deepEqual(everyRow, ["all", "all", "all"]);
+  assert.equal(await execute("B", "DELETE FROM shared_notes WHERE true"), "ok");
+  assert.deepEqual(await notes(), []);
+  return { refused, oneRow, everyRow };
 }
 
 async function checkQueryPages(tables: AgentTables) {
@@ -745,6 +782,7 @@ try {
   };
   const OTHER_AGENT = "a table another agent created cannot";
   try {
+    report.wholeTableWrites = await checkWholeTableWrites(tables, execute);
     assert.equal(await execute("A", "CREATE TABLE item_revisions (id INTEGER PRIMARY KEY, body TEXT NOT NULL)"), "ok");
     assert.equal(
       await execute(
@@ -755,7 +793,7 @@ try {
       "a trigger was refused",
     );
     assert.equal(await execute("A", "INSERT INTO item_revisions (body) VALUES ('a')"), "ok");
-    assert.match(await execute("B", "UPDATE item_revisions SET body = 'b'"), /Revisions are immutable/);
+    assert.match(await execute("B", "UPDATE item_revisions SET body = 'b' WHERE id = 1"), /Revisions are immutable/);
     assert.match(
       await execute(
         "A",

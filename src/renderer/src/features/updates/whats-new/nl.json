@@ -1,5 +1,36 @@
 [
   {
+    "version": "0.96.5",
+    "date": "2026-12-25",
+    "notices": ["Werk je aangesloten server bij naar 0.96.5 om de nieuwe serverfuncties en oplossingen te gebruiken."],
+    "groups": [
+      {
+        "type": "added",
+        "items": [
+          "Koppel een app op een andere computer of in de cloud aan een server die is aangemeld bij OpenBot. Maak een MCP access-verbinding aan en kies waar de app draait."
+        ]
+      },
+      {
+        "type": "changed",
+        "items": [
+          "De chat toont wanneer een agent meerdere tools tegelijk gebruikt. De lijst met stappen heeft één regel per stap.",
+          "De uitgeklapte stappen van een afgerond antwoord staan nu boven het antwoord. Eerder stonden ze eronder."
+        ]
+      },
+      {
+        "type": "fixed",
+        "items": [
+          "Aanbieders blijven na een update niet meer op “Controleren” staan door een grote Gemini-map.",
+          "Routines draaien weer wanneer “Nu herstarten” de browsergegevens niet eerst kan opslaan. De update wordt nu ook in dit geval geïnstalleerd.",
+          "Een agent kan niet meer per ongeluk elke rij van een gedeelde tabel wijzigen of verwijderen. OpenBot weigert de wijziging en vertelt de agent hoe hij die kan corrigeren.",
+          "De ingebouwde browser houdt je aangemeld bij Discord en vergelijkbare websites. Eerder moest je misschien opnieuw aanmelden nadat je OpenBot had afgesloten.",
+          "OpenBot op Linux behoudt de oude AppImage wanneer een update niet kan worden geïnstalleerd. Eerder kon OpenBot van de computer verdwijnen.",
+          "Agents die je naar een nieuwe computer overzet, behouden hun model. Dit werkt ook als je de aanbieder pas na de import koppelt."
+        ]
+      }
+    ]
+  },
+  {
     "version": "0.96.4",
     "date": "2026-12-25",
     "notices": [

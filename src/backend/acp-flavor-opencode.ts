@@ -294,6 +294,32 @@ function endpointRefusal(provider: string, savedReason: string): string {
   return userErrorMessage(withReason, withoutReason) === withReason ? withReason : withoutReason;
 }
 
+const GO_REFUSAL_ROOM = 175;
+
+function isOneWord(text: string): boolean {
+  return !text.includes(" ");
+}
+
+function goRefusal(savedReason: string, withoutReason: string): string {
+  const reason = readableRefusalReason(savedReason);
+  if (reason === null || isOneWord(reason)) return withoutReason;
+  const withReason = sourceText("error.provider.opencodeGoRefusalReason", {
+    detail: shownFailureDetail(reason, GO_REFUSAL_ROOM),
+  });
+  return userErrorMessage(withReason, withoutReason) === withReason ? withReason : withoutReason;
+}
+
+function ownGoKeyRefusal(
+  refused: AcpProviderRefusal | null,
+  hasKey: boolean,
+  redact: (text: string) => string,
+): string | null {
+  const reason = refused?.reason ?? "";
+  if (refused?.status === 403) return goRefusal(redact(reason), sourceText("error.provider.opencodeGoRequestRefused"));
+  if (refused?.status !== 401 || (!hasKey && SIGN_IN_REQUIRED.test(reason))) return null;
+  return goRefusal(redact(reason), sourceText("error.provider.opencodeKeyRefused"));
+}
+
 function openCodeAuthRequired(
   error: unknown,
   model: string | null,
@@ -320,8 +346,12 @@ function openCodeAuthRequired(
   }
   const provider = model?.includes("/") ? model.slice(0, model.indexOf("/")) : "";
   if (!provider) return sourceText("error.provider.opencodeAuthRequiredUnknown");
-  if (provider.toLowerCase() === "opencode-go" || !providerKeyStored(provider))
-    return sourceText("error.provider.opencodeAuthRequired", { provider });
+  const hasKey = providerKeyStored(provider);
+  if (provider.toLowerCase() === "opencode-go")
+    return (
+      ownGoKeyRefusal(refusal(), hasKey, redact) ?? sourceText("error.provider.opencodeAuthRequired", { provider })
+    );
+  if (!hasKey) return sourceText("error.provider.opencodeAuthRequired", { provider });
   if (refusal()?.status === 401) return sourceText("error.provider.opencodeProviderKeyRefused", { provider });
   return sourceText("error.provider.opencodeProviderRefused", { provider });
 }
@@ -515,6 +545,8 @@ function openCodeRequestFailure(
   }
   if (isRecord(error.data) && error.data.errorName === "provider.free-limit")
     return openCodeFreeLimitText(error.data.retryAfterMs);
+  if (!endpoint && isRecord(error.data) && error.data.errorName === "provider.go-access")
+    return goRefusal(redact(reason), sourceText("error.provider.opencodeGoRequestRefused"));
   if (/\bapi key has expired\b[\s\S]*\bopencode console\b/iu.test(detail))
     return sourceText("error.provider.opencodeKeyExpired");
   if (isUsageLimitDiagnostic(reason)) return redact(reason);
@@ -778,6 +810,7 @@ export const OPENCODE_ACP_FLAVOR: AcpFlavor = {
   thoughtPartIds: /:reasoning:\d+$/u,
   leadingTaggedThoughts: true,
   unsentBackgroundTurns: true,
+  steeringTellsRunningTurn: true,
   backgroundJobTurns: true,
   backgroundTurnsSentSince: { tasks: "2.4.0", jobs: "2.6.7" },
   contextCompaction: "events",

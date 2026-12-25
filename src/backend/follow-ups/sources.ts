@@ -378,12 +378,15 @@ export function recordReview(state: FollowUpState, signal: FollowUpSignal, now: 
   return { ...state, quietSources: recent.slice(-(FOLLOW_UP_LIMITS.agents + 1)) };
 }
 
+export const awaitsRetry = (signal: FollowUpSignal) => !!signal.tries;
+
 export function reviewSchedule(pending: readonly FollowUpSignal[], at: string) {
   const collect = new Map<string, string>();
   const retry = new Map<string, string>();
   const batchKey = ({ agentId, result }: FollowUpSignal) => JSON.stringify([agentId, result === true]);
+  const alone = (signal: FollowUpSignal) => !!signal.mail || awaitsRetry(signal);
   for (const signal of pending) {
-    if (signal.mail) continue;
+    if (alone(signal)) continue;
     const { retryAt } = signal;
     const key = batchKey(signal);
     const until = signal.collectUntil ?? at;
@@ -393,8 +396,8 @@ export function reviewSchedule(pending: readonly FollowUpSignal[], at: string) {
   }
   let next: string | null = null;
   const available = pending.filter((signal) => {
-    const until = (signal.mail ? signal.collectUntil : collect.get(batchKey(signal))) ?? at;
-    const after = signal.mail ? signal.retryAt : retry.get(batchKey(signal));
+    const until = (alone(signal) ? signal.collectUntil : collect.get(batchKey(signal))) ?? at;
+    const after = alone(signal) ? signal.retryAt : retry.get(batchKey(signal));
     const ready = after && after > until ? after : until;
     if (ready <= at) return true;
     if (!next || ready < next) next = ready;
@@ -416,6 +419,19 @@ export function deferSignals(
     return { ...signal, attempts, sharedHold: undefined, retryAt: iso(now + delay) };
   });
   return { ...state, pending, issue, reviewAt: reviewSchedule(pending, iso(now)).next };
+}
+
+const REVIEW_TRIES = 3;
+
+export function retryReview(state: FollowUpState, keys: ReadonlySet<string>, now: number): FollowUpState | null {
+  const reviewed = state.pending.find((signal) => keys.has(signalKey(signal)));
+  const tries = (reviewed?.tries ?? 0) + 1;
+  if (!reviewed || tries >= REVIEW_TRIES) return null;
+  const collectUntil = iso(now + HOUR * 4 ** (tries - 1));
+  const pending = state.pending.map((signal) =>
+    keys.has(signalKey(signal)) ? { ...signal, tries, collectUntil, retryAt: undefined } : signal,
+  );
+  return { ...state, pending, reviewAt: reviewSchedule(pending, iso(now)).next, lastCheckedAt: iso(now) };
 }
 
 export function deferMailCheck(

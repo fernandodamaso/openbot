@@ -151,7 +151,7 @@ class WhatsAppAdapter implements MessagingAdapter {
   readonly #credentials: WhatsAppCredentials;
   #opened: WhatsAppConnectionHandle | null = null;
   readonly #sentAt = new Map<string, number>();
-  #accounts: { socket: WhatsAppSocket; numbers: Set<string> } | null = null;
+  #accounts: { socket: WhatsAppSocket; numbers: Map<string, string> } | null = null;
 
   constructor(runtime: WhatsAppRuntime, credentials: WhatsAppCredentials) {
     this.#runtime = runtime;
@@ -403,8 +403,14 @@ class WhatsAppAdapter implements MessagingAdapter {
   ): Effect.Effect<RecentMessages, MessagingAdapterError> {
     return Effect.try({
       try: () => {
-        const saved = this.#handle.chats.recent(platformChannelId, threadKey, limit, filter);
-        const messages = withDirection(saved, platformChannelId, whatsAppIdentity(this.#handle)?.number ?? null);
+        const ownNumber = whatsAppIdentity(this.#handle)?.number ?? null;
+        const chats = chatForms(platformChannelId, ownNumber);
+        const saved = chats.flatMap((chat) => this.#handle.chats.recent(chat, threadKey, limit, filter));
+        const messages = withDirection(
+          chats.length > 1 ? newestEntries(saved, limit) : saved,
+          platformChannelId,
+          ownNumber,
+        );
         return messages.length < limit ? { messages, note: SAVED_HISTORY_NOTE } : { messages };
       },
       catch: (cause) => new MessagingAdapterError({ cause }),
@@ -491,6 +497,15 @@ class WhatsAppAdapter implements MessagingAdapter {
     const rules = this.#runtime.policy.rules(identity.number);
     const saved = whatsAppNumberForms(number).find((form) => form === identity.number || rules.contacts.has(form));
     return saved ? userJid(saved) : placeId;
+  }
+
+  postPlaceId(placeId: string): Effect.Effect<string> {
+    const place = this.placeId(placeId);
+    const identity = whatsAppIdentity(this.#handle);
+    const number = userPart(place);
+    if (!identity || !number || chatForms(place, identity.number).length === 1) return Effect.succeed(place);
+    if (!allowsContact(this.#runtime.policy.rules(identity.number), number)) return Effect.succeed(place);
+    return this.#accountNumber(number).pipe(Effect.map((account) => userJid(account ?? number)));
   }
 
   directChat(target: MessageTarget): { userId: string; threadKey: string } | null {
@@ -621,21 +636,32 @@ class WhatsAppAdapter implements MessagingAdapter {
 
   #checkAccount(number: string): Effect.Effect<void, MessagingAdapterError> {
     if (lacksCountryCode(number)) return Effect.fail(new MessagingAdapterError({ cause: new Error("no_account") }));
+    return this.#accountNumber(number).pipe(
+      Effect.flatMap((account) =>
+        account === null ? Effect.fail(new MessagingAdapterError({ cause: new Error("no_account") })) : Effect.void,
+      ),
+    );
+  }
+
+  #accountNumber(number: string): Effect.Effect<string | null> {
     const socket = this.#session().socket();
-    if (!socket) return Effect.void;
-    if (this.#accounts?.socket !== socket) this.#accounts = { socket, numbers: new Set() };
-    const known = this.#accounts.numbers;
-    if (known.has(number)) return Effect.void;
+    if (!socket) return Effect.succeed(number);
+    if (this.#accounts?.socket !== socket) this.#accounts = { socket, numbers: new Map() };
+    const accounts = this.#accounts.numbers;
+    const known = accounts.get(number);
+    if (known) return Effect.succeed(known);
+    const forms = whatsAppNumberForms(number);
     return this.#session()
-      .registered(whatsAppNumberForms(number))
+      .registered(forms)
       .pipe(
         Effect.timeoutOrElse({ duration: ACCOUNT_CHECK_TIMEOUT_MS, orElse: () => Effect.succeed(null) }),
         Effect.orElseSucceed(() => null),
-        Effect.flatMap((jids) => {
-          if (jids === null) return Effect.void;
-          if (jids.length === 0) return Effect.fail(new MessagingAdapterError({ cause: new Error("no_account") }));
-          known.add(number);
-          return Effect.void;
+        Effect.map((jids) => {
+          if (jids === null) return number;
+          if (jids.length === 0) return null;
+          const account = forms.find((form) => jids.includes(userJid(form))) ?? number;
+          for (const form of forms) accounts.set(form, account);
+          return account;
         }),
       );
   }
@@ -772,6 +798,18 @@ function postedText(content: AnyMessageContent): string {
 
 function unconfirmedMessageId(failure: MessagingAdapterError): string | null {
   return failure.cause instanceof WhatsAppPostUnconfirmed ? failure.cause.messageId : null;
+}
+
+function chatForms(chatJid: string, ownNumber: string | null): string[] {
+  const number = chatJid.endsWith("@s.whatsapp.net") ? userPart(chatJid) : null;
+  const forms = number ? whatsAppNumberForms(number) : [];
+  return forms.length > 1 && !forms.some((form) => form === ownNumber) ? forms.map(userJid) : [chatJid];
+}
+
+function newestEntries(entries: readonly AuthoredEntry[], limit: number): AuthoredEntry[] {
+  const sorted = entries.toSorted((left, right) => left.sentAt.localeCompare(right.sentAt));
+  const oldest = sorted.at(-limit)?.sentAt;
+  return oldest === undefined ? sorted : sorted.filter((entry) => entry.sentAt >= oldest);
 }
 
 function userPart(jid: string): string | null {

@@ -314,6 +314,10 @@ export function ConversationComposer() {
       ? reading
       : null;
   };
+  const awaitingSpeech = () => {
+    const current = speaking();
+    return current !== null && current.waiting && !current.paused;
+  };
   const speakingAgent = () => (channel ? channel.voiceAgent() : props.agent);
   const context = () =>
     props.contextState?.agentId === props.agent?.id && props.contextState?.threadId === props.agent?.threadId
@@ -750,6 +754,7 @@ export function ConversationComposer() {
               agent={agent()}
               caption={speaking()?.part ?? ""}
               levels={speaking()?.levels ?? []}
+              waiting={awaitingSpeech()}
               onStop={stopSpokenReply}
             />
           )}

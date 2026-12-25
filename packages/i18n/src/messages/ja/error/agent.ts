@@ -196,6 +196,8 @@ export const messages = {
     "別のプログラム（エージェントが起動したプログラムなど）がまだこのエージェントのフォルダを使っています。そのプログラムを閉じるか、このエージェントが動いているコンピューターを再起動してから、もう一度エージェントを削除してください。",
   "error.agent.deleteFolderNoPermission":
     "OpenBot には、このエージェントのフォルダにある一部のファイルを削除する権限がありません。このエージェントが動いているコンピューターの管理者にそれらのファイルを削除してもらってから、もう一度エージェントを削除してください。",
+  "error.agent.deletedFolderHeld":
+    "削除されたエージェントのフォルダーを、別のプログラムがまだ使用しています。そのプログラムを閉じると、OpenBot がフォルダーを自動的に削除します。",
   "error.agent.deleteWhenFolderFree":
     "OpenBot の別の作業がまだこのエージェントのフォルダを使っています。その作業が終わると、OpenBot がこのエージェントを削除します。その前に OpenBot が終了または再起動した場合は、このエージェントをもう一度削除してください。",
   "error.agent.duplicationBusy": "このエージェントはすでに複製中です。",
@@ -286,6 +288,8 @@ export const messages = {
   "error.agent.creditMediaNotSaved": "ファイルは作成されましたが、OpenBot はチャットに保存できませんでした。",
   "error.agent.mcpToolDeclined":
     "ユーザーはこの MCP ツールの呼び出しを許可しませんでした。ツールは実行されていません。",
+  "error.agent.mcpServerNotForAgent":
+    "アプリ {name} はこのエージェントでオンになっていません。ユーザーはマーケットプレイス、アプリ、{name}、エージェントで、使えるエージェントを選べます。",
   "error.agent.screenCaptureWindowMissing":
     "そのウィンドウは現在開いていません。list_capture_sources を呼び出して、現在のウィンドウ ID を取得してください。",
   "error.agent.screenCaptureDisplayMissing":

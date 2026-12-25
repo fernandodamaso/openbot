@@ -3,7 +3,7 @@ import { existsSync } from "node:fs";
 import { lstat, mkdir, open, readdir, readFile, rename, rm, stat, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { basename, dirname, join, relative, sep } from "node:path";
-import { type AgentProviderId, MANAGED_SKILL_FOLDERS } from "@openbot/contracts/agent-providers";
+import { type AgentProviderId, agentProviderName, MANAGED_SKILL_FOLDERS } from "@openbot/contracts/agent-providers";
 import { AVATAR_IMAGE_LIMITS, INPUT_LIMITS } from "@openbot/contracts/input-limits";
 import {
   AGENT_IMPORT_LIMITS,
@@ -252,8 +252,9 @@ interface InstanceTransferAgents extends TransferPreferenceAgents, TransferHisto
   restoreMemorySelection(agentId: string, selections: readonly Omit<AgentMemorySelection, "revision">[]): void;
   resolveAvatar(agentId: string): { path: string; mimeType: AvatarImageInput["mimeType"] } | null;
   listModels(): Array<Pick<AgentModelOption, "provider" | "id">>;
+  modelListPending(provider: AgentProviderId): boolean;
   createAgentProfile(
-    input: Omit<CreateAgentInput, "initialMessage"> & { title?: string },
+    input: Omit<CreateAgentInput, "initialMessage"> & { title?: string; keepUnlistedModel?: boolean },
   ): Effect.Effect<AgentSummary, unknown>;
   updateAgent(input: UpdateAgentInput): Effect.Effect<AgentSummary, unknown>;
   setMarketplaceSource(agentId: string, source: NonNullable<AgentSummary["marketplaceSource"]>): AgentSummary;
@@ -1953,11 +1954,25 @@ export class InstanceTransferService {
       skills.flatMap(({ catalog }) => (catalog ? [catalog.slug, ...(catalog.folders ?? [])] : [])),
     );
     const isCatalogNamesake = (skill: (typeof skills)[number]) => !skill.catalog && catalogFolders.has(skill.slug);
-    const model = this.options.agents
+    const providerOff = this.options.settings.providersOff().includes(source.provider);
+    const modelListed = this.options.agents
       .listModels()
-      .find((option) => option.provider === source.provider && option.id === source.model);
-    const useModel = model !== undefined && !this.options.settings.providersOff().includes(source.provider);
-    if (!useModel)
+      .some((option) => option.provider === source.provider && option.id === source.model);
+    const waitsForProvider =
+      !modelListed &&
+      !providerOff &&
+      source.provider !== "acp" &&
+      this.options.agents.modelListPending(source.provider);
+    const useModel = waitsForProvider || (modelListed && !providerOff);
+    if (waitsForProvider)
+      warnings.push(
+        sourceText("error.import.transferModelWaits", {
+          name: source.name,
+          model: source.model,
+          provider: agentProviderName(source.provider),
+        }),
+      );
+    else if (!useModel)
       warnings.push(sourceText("error.import.transferModelMissing", { name: source.name, model: source.model }));
 
     const published: Array<{ id: string; revision: number }> = [];
@@ -1974,6 +1989,7 @@ export class InstanceTransferService {
           ...(useModel
             ? { provider: source.provider, model: source.model, reasoningEffort: source.reasoningEffort }
             : {}),
+          ...(waitsForProvider ? { keepUnlistedModel: true } : {}),
         })
         .pipe(Effect.mapError(failure)),
       (created) =>

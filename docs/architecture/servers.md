@@ -556,6 +556,14 @@ answers 409 with `error.voice.live.startFailed`: the next step and at most 160 c
 redacted reason. The host log keeps the longer redacted reason. A phone that gets 500 from an older
 host shows `error.voice.live.hostFailed`.
 
+Codex joins the call at OpenAI also when its model requests go to a gateway. The gateway can lack a voice
+route or use a different account, and then the call fails. The host thus creates the call directly at
+ChatGPT (`readCodexVoiceChatgptRoute`) in two cases: a custom provider with `requires_openai_auth`, and
+`openai_base_url` with a ChatGPT sign-in. Only the voice thread changes its route. With an API key
+sign-in, `openai_base_url` keeps the gateway, because the key can belong to it. A Codex config with an
+`experimental_realtime_*` address keeps its own route. The host reads the sign-in type with
+`getAuthStatus`: `account/read` also makes a network request, which can fail.
+
 The host starts a temporary voice thread with Codex-managed handoffs. OpenBot supplies the voice
 instructions without the chat history. The voice can answer simple questions and follow-ups about
 the call directly. These exchanges do not start an agent turn or create chat messages. The voice

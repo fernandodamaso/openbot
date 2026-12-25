@@ -32,6 +32,7 @@ const report: {
   waitReason: string;
   refused: number[];
   finishedWork: { stored: number; shown: number; marks: number };
+  otherTurnEnd: { finished: number; finishedReads: number };
   passed: boolean;
   failure: string;
 } = {
@@ -42,6 +43,7 @@ const report: {
   waitReason: "",
   refused: [],
   finishedWork: { stored: 0, shown: 0, marks: 0 },
+  otherTurnEnd: { finished: 0, finishedReads: 0 },
   passed: false,
   failure: "",
 };
@@ -84,6 +86,49 @@ async function settled<T>(read: () => T, done: (value: T) => boolean, what: stri
     if (Date.now() > deadline) throw new Error(`Timed out: ${what}`);
     await new Promise((resolve) => setImmediate(resolve));
   }
+}
+
+async function otherTurnEnd(service: ChannelService, channelId: string): Promise<void> {
+  const { store } = service;
+  const [task] = store.tasks(channelId);
+  assert(task);
+  const queued = store.tasksInStates(channelId, ["queued"]).map((item) => item.id);
+  assert(queued.length > 0);
+  const finished = Array.from({ length: 300 }, (_, index) => `finished-${index}`);
+  store.update(store.get(channelId), {
+    tasks: finished.map((id) => ({
+      ...task,
+      id,
+      rootTaskId: id,
+      requestMessageId: `request-${id}`,
+      state: "completed",
+    })),
+  });
+  const single: string[] = [];
+  const readTask = store.task.bind(store);
+  store.task = (id, taskId) => {
+    if (id === channelId) single.push(taskId);
+    return readTask(id, taskId);
+  };
+  service.event({
+    type: "turn-completed",
+    agentId: "outside",
+    threadId: "thread-outside",
+    turnId: "turn-outside",
+    status: "completed",
+  });
+  await settled(
+    () => queued.every((id) => single.includes(id)),
+    (checked) => checked,
+    "check of the queued tasks",
+  );
+  store.task = readTask;
+  report.otherTurnEnd = {
+    finished: finished.length,
+    finishedReads: single.filter((id) => finished.includes(id)).length,
+  };
+  assert.equal(report.otherTurnEnd.finishedReads, 0);
+  assert.equal(store.assignments(channelId).filter(active).length, 1);
 }
 
 async function finishedWork(
@@ -337,6 +382,7 @@ try {
     ),
   );
   assert.equal(service.store.get(narrowId).parallelLimit, 1);
+  await otherTurnEnd(service, narrowId);
   await finishedWork(service, await create(solo), send);
   report.passed = true;
 } catch (error) {

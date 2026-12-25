@@ -96,13 +96,16 @@ export function AgentDockSurface() {
   const [blurRequest, setBlurRequest] = createSignal(0);
   const [tucked, setTuckedSignal] = createSignal(false);
   let isTucked = false;
-  let tuckMoving = false;
+  let slide: "none" | "due" | "moving" = "none";
+  let dockMoving = false;
   const setTucked = (value: boolean) => {
     if (isTucked === value) return;
+    const offScreen = isTucked && slide === "none";
+    if (offScreen && dockExtent && restInward !== null) dockExtent = { ...dockExtent, inward: restInward };
     isTucked = value;
-    tuckMoving = true;
+    slide = dockMoving ? "moving" : "due";
     setTuckedSignal(value);
-    syncShape();
+    syncShape(offScreen);
   };
   let received = false;
   let chatOpen = false;
@@ -117,6 +120,8 @@ export function AgentDockSurface() {
   let tuckTimer: ReturnType<typeof setTimeout> | undefined;
   let sent: { interactive: boolean; keyboard: boolean } | null = null;
   let dockShape: readonly AgentDockShapeRect[] | null = null;
+  let dockExtent: AgentDockExtent | null = null;
+  let restInward: number | null = null;
   let sentShape = "";
   let sentExtent: AgentDockExtent | null | undefined;
   let shrinkTimer: ReturnType<typeof setTimeout> | undefined;
@@ -164,6 +169,7 @@ export function AgentDockSurface() {
     },
   );
   const stripOn = () => (presentation()?.autoHide ?? false) && (presentation()?.edgeStrip ?? false);
+  const stripRoom = () => edgeStrip && (autoHide || presentation()?.display.kind === "window");
   const asks = createMemo(() => (presentation()?.seats ?? []).some((seat) => seat.state?.kind === "waiting"));
 
   function tuckedStrip(body: DOMRect | undefined, reach: number): AgentDockShapeRect {
@@ -192,18 +198,26 @@ export function AgentDockSurface() {
   };
 
   function syncExtent(settled = false) {
-    const withStrip = isTucked || stripOn();
+    if (dockExtent === null && sentExtent === undefined) return;
+    const withStrip = (isTucked && slide === "none") || stripRoom();
     const body = withStrip && edgeStrip ? agentDockBody()?.getBoundingClientRect() : undefined;
+    const strip = withStrip
+      ? windowExtent([tuckedStrip(body, AGENT_DOCK_STRIP_FEEL)], presentation()?.edge ?? "right")
+      : null;
     if (menuOpen()) menuWanted = false;
     const extent =
-      dockShape === null || chatOpen || menuWanted || menuOpen() || (pointerIn && !fitted())
+      dockExtent === null ||
+      chatOpen ||
+      menuWanted ||
+      menuOpen() ||
+      (slide !== "none" && shelfShown) ||
+      (pointerIn && !fitted())
         ? null
-        : windowExtent(
-            withStrip ? [...dockShape, tuckedStrip(body, AGENT_DOCK_STRIP_FEEL)] : dockShape,
-            presentation()?.edge ?? "right",
-          );
+        : strip
+          ? grownExtent(strip, dockExtent)
+          : dockExtent;
     const change = extentChange(sentExtent, extent);
-    if (change === "keep") return stopShrink();
+    if (change === "keep" || (change === "shrink" && slide !== "none" && !settled)) return stopShrink();
     if (change === "shrink" && !settled) {
       shrinkTimer ??= setTimeout(() => {
         shrinkTimer = undefined;
@@ -212,7 +226,7 @@ export function AgentDockSurface() {
       return;
     }
     stopShrink();
-    const next = change === "grow" ? grownExtent(sentExtent, extent) : extent;
+    const next = change === "grow" && !settled ? grownExtent(sentExtent, extent) : extent;
     if (next === null && fitted()) {
       const resized = nextGrowth();
       widening = resized;
@@ -226,8 +240,8 @@ export function AgentDockSurface() {
       .catch(() => undefined);
   }
 
-  function syncShape() {
-    if (FITTED_WINDOW) syncExtent();
+  function syncShape(offScreen = false) {
+    if (FITTED_WINDOW) syncExtent(offScreen);
     if (!SHAPED_WINDOW) return;
     const whole = { x: 0, y: 0, width: window.innerWidth, height: window.innerHeight };
     const parts = dockShape === null || menuOpen() ? [whole] : [...dockShape];
@@ -529,10 +543,14 @@ export function AgentDockSurface() {
             onShapeChange={
               SHAPED_WINDOW || FITTED_WINDOW
                 ? (parts) => {
-                    const keepRestShape = FITTED_WINDOW && tuckMoving && stripOn() && dockShape !== null;
-                    if (parts === null && keepRestShape) return;
-                    if (parts !== null) tuckMoving = false;
+                    dockMoving = parts === null;
+                    if (dockMoving && slide === "due") slide = "moving";
+                    const keepExtent = slide === "due" || (dockMoving && slide === "moving");
+                    if (FITTED_WINDOW && keepExtent && dockExtent !== null) return;
+                    if (!dockMoving && slide === "moving") slide = "none";
                     dockShape = parts;
+                    dockExtent = parts && windowExtent(parts, presentation()?.edge ?? "right");
+                    if (dockExtent && !isTucked && !chatOpen && !shelfShown) restInward = dockExtent.inward;
                     syncShape();
                   }
                 : undefined

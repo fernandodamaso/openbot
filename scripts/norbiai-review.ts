@@ -327,7 +327,7 @@ function readConfig(): Config {
     fullReview: process.env.FULL_REVIEW === "true",
     model: process.env.MODEL?.trim() || "claude-opus-5-6",
     statusContext: process.env.STATUS_CONTEXT?.trim() || "NorbiAI review",
-    timeoutMs: parseMs("REVIEW_TIMEOUT_MS", 2_700_000),
+    timeoutMs: parseMs("REVIEW_TIMEOUT_MS", 4_500_000),
   };
 }
 

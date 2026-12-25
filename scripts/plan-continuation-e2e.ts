@@ -962,6 +962,10 @@ try {
         `${item.name}: the check reads the answer.`,
       );
       assert.ok(checked[0]?.text.includes('"waitsForUser"'), `${item.name}: the check asks if the agent waits.`);
+      assert.ok(
+        checked[0]?.text.includes("The agent's last turn ran on the model gpt-6-luna."),
+        `${item.name}: the check knows the model of the turn.`,
+      );
       assert.equal(continuationLines(agent.id).length - lines, item.waits ? 0 : 1, `${item.name}: the continue lines.`);
       assert.equal(stopLines(agent.id).length, 0, `${item.name}: no stop line shows.`);
     }
@@ -3956,6 +3960,70 @@ try {
     assert.deepEqual(notes, [false], "The status turn does not continue while the task waits.");
     return { turns: notes.length };
   });
+
+  for (const runIn of ["chat", "thread"] as const) {
+    await check(`a wait from a routine run holds only the work that it covers (run in ${runIn})`, async () => {
+      const agent = await createAgent(runIn === "chat" ? "Watcher" : "Sentinel");
+      const note = `Wait for build ${runIn}-812.`;
+      const routine = current.service.createRoutine(
+        {
+          agentId: agent.id,
+          name: "Build check",
+          instruction: `Review the release after its build. ${plan({
+            steps: [],
+            commands: ["check build"],
+            calls: [{ tool: "await_event", arguments: { note } }],
+            answer: "The build runs. I wait for it.",
+          })}`,
+          active: false,
+          timezone: "UTC",
+          schedule: { kind: "custom", expression: "0 * * * *" },
+          runIn,
+        },
+        { recordConversationEvent: false },
+      );
+      const run = await runCauseEffect(current.service.testRoutine({ agentId: agent.id, routineId: routine.id }));
+      assert.ok(run.deliveryId);
+      assert.equal(await settled(run.deliveryId), "completed");
+      const [wait] = current.service.listWaits(agent.id).waits;
+      assert.equal(wait?.note, note, "The routine run opened the wait.");
+
+      const ask = async (text: string, verdict: Verdict, turns: FakeTurn[], taskId?: string) => {
+        const mark = loggedTurns().length;
+        const checks = loggedChecks().length;
+        const id = await send(agent.id, `${text} ${verdicts(verdict)} ${plan(...turns)}`, taskId);
+        assert.equal(await settled(id), "completed");
+        const ran = loggedChecks().slice(checks);
+        const line = ran[0]?.text.split("\n").find((one) => one.startsWith(`- note "${note}"`));
+        assert.ok(line?.includes("Review the release after its build."), "The check knows what the wait is for.");
+        assert.ok(ran[0]?.text.includes('|"waiting"'), "The finish check can answer waiting.");
+        return turnsSince(mark).map((turn) => turn.note);
+      };
+      assert.deepEqual(
+        await ask("Continue the review.", { verdict: "waiting" }, checksJobAgain(4)),
+        [false],
+        "The main chat does not continue while the wait is open.",
+      );
+      assert.deepEqual(
+        await ask("Fix the parser.", { verdict: "continue", missing: "Run the parser tests." }, [
+          { steps: [], commands: ["fix parser"], answer: "I fixed the parser. The tests did not run yet." },
+          { steps: [], commands: ["run parser tests"], answer: "The parser tests pass." },
+        ]),
+        [false, true],
+        "Work that the wait does not cover continues.",
+      );
+      const thread = current.service.listTasks(agent.id).tasks.find((task) => task.routineId === routine.id);
+      assert.ok(thread);
+      current.service.reopenTask({ agentId: agent.id, taskId: thread.id });
+      assert.deepEqual(
+        await ask("Continue the review here.", { verdict: "waiting" }, checksJobAgain(4), thread.id),
+        [false],
+        "The thread of the routine does not continue while its wait is open.",
+      );
+      assert.deepEqual(current.service.listWaits(agent.id).waits, [wait], "The wait stays open and does not wake.");
+      return { waits: 1 };
+    });
+  }
 
   await check("open plan steps of another request in a chat with an open wait still continue", async () => {
     const agent = await createAgent("Drafter");

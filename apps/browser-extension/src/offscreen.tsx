@@ -165,7 +165,12 @@ async function currentTarget(maxWaitMs = OFFSCREEN_TARGET_RETRY_MAX_MS): Promise
     const host = hosts.find((entry) => entry.hostId === saved) ?? hosts[0];
     if (!host) throw new Error(currentText().t("extension.connection.noServers"));
     const capabilities = await connection.connect(host);
-    const link = createClientBrowserLink({ request: connection.request, capabilities });
+    const link = createClientBrowserLink({
+      request: connection.request,
+      hostId: host.hostId,
+      userId: session.user.id,
+      capabilities,
+    });
     target = { saved, host, hostId: host.hostId, connection, capabilities, link };
     failed = null;
     return target;

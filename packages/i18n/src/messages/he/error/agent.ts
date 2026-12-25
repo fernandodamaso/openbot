@@ -168,6 +168,8 @@ export const messages = {
     "תוכנה אחרת עדיין משתמשת בתיקייה של הסוכן הזה, למשל תוכנה שהסוכן הפעיל. יש לסגור את התוכנה הזו או להפעיל מחדש את המחשב שהסוכן הזה פועל בו, ואז למחוק את הסוכן שוב.",
   "error.agent.deleteFolderNoPermission":
     "ל-OpenBot אין הרשאה להסיר חלק מהקבצים בתיקייה של הסוכן הזה. יש לבקש ממנהל המחשב שהסוכן הזה פועל בו להסיר אותם, ואז למחוק את הסוכן שוב.",
+  "error.agent.deletedFolderHeld":
+    "תוכנה אחרת עדיין משתמשת בתיקייה של סוכן שנמחק. סגרו את התוכנה הזו ו-OpenBot יסיר את התיקייה בעצמו.",
   "error.agent.deleteWhenFolderFree":
     "עבודה אחרת ב-OpenBot עדיין משתמשת בתיקייה של הסוכן הזה. OpenBot ימחק את הסוכן הזה כשהעבודה הזו תסתיים. אם OpenBot נסגר או מופעל מחדש לפני כן, יש למחוק את הסוכן שוב.",
   "error.agent.duplicationBusy": "הסוכן הזה כבר משוכפל.",
@@ -249,6 +251,8 @@ export const messages = {
   "error.agent.creditMediaNotSaved": "הקובץ נוצר, אבל OpenBot לא הצליח לשמור אותו בצ׳אט.",
   "error.agent.mcpServerDeclined": "המשתמש לא אישר את שינוי שרת ה-MCP הזה. דבר לא השתנה.",
   "error.agent.mcpToolDeclined": "המשתמש לא אישר את הקריאה לכלי MCP הזה. הכלי לא הופעל.",
+  "error.agent.mcpServerNotForAgent":
+    "האפליקציה {name} לא מופעלת עבור הסוכן הזה. המשתמש יכול לבחור את הסוכנים שיכולים להשתמש בה בחנות, אפליקציות, {name}, סוכנים.",
   "error.agent.mcpServerNotSaved": "שרת ה-MCP לא הגיב, ולכן לא נשמר. {error}",
   "error.agent.mcpServerKeysMove":
     "שרת ה-MCP {name} מחזיק מפתחות עבור השרת הנוכחי שלו. יש לבקש מהמשתמש לשנות את הכתובת, הפקודה, הארגומנטים או שיטת ההעברה שלו בחנות, אפליקציות, {name}.",

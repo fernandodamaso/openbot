@@ -1023,6 +1023,103 @@ async function runNewPasswordFieldScenario(browser: BrowserHost): Promise<void> 
   );
 }
 
+const ASTERISK_PASSWORD = "fixture-Asterisk#4417";
+
+function asteriskPasswordPage(variant: string | null): string {
+  return `<!doctype html><title>Router sign in</title><body>
+    <form onsubmit="event.preventDefault()">
+    <label>Password<input id="shown" type="password" autocomplete="off"></label>
+    <label>Visible password<input id="real" type="text" autocomplete="off" style="display:none"></label>
+    <button id="eye" type="button">Show password</button>
+    <button id="sign-in" type="button" disabled>Sign in</button></form>
+    <script>
+    const shown = document.querySelector("#shown");
+    const real = document.querySelector("#real");
+    const signIn = document.querySelector("#sign-in");
+    const variant = ${JSON.stringify(variant)};
+    shown.addEventListener("input", () => {
+      const start = shown.value.match(/^[*]*/)[0].length;
+      const typed = shown.value.slice(start);
+      real.value = real.value.slice(0, start) + (variant === "filter" ? typed.replace("#", "") : typed);
+      shown.value = "*".repeat(real.value.length);
+      signIn.disabled = real.value === "";
+    });
+    document.querySelector("#eye").onclick = () => {
+      shown.style.display = "none";
+      real.style.display = "";
+    };
+    if (variant === "eye") document.querySelector("#eye").click();
+    signIn.onclick = () => {
+      const signedIn = real.value === ${JSON.stringify(ASTERISK_PASSWORD)};
+      if (variant === "stay") document.title = signedIn ? "Accepted" : "Refused";
+      else location.href = signedIn ? "/complete" : "/wrong";
+    };
+    </script></body>`;
+}
+
+async function runAsteriskPasswordScenario(browser: BrowserHost): Promise<void> {
+  for (const { variant, selector, vault } of [
+    { variant: "mask", selector: "#shown", vault: true },
+    { variant: "mask", selector: "#shown", vault: false },
+    { variant: "eye", selector: "#real", vault: true },
+    { variant: "stay", selector: "#shown", vault: true },
+    { variant: "filter", selector: "#shown", vault: true },
+  ] as const) {
+    const label = `an asterisk password page with variant=${variant} and vault=${vault}`;
+    const tab = await runCauseEffect(
+      browser.open(
+        `https://authentication.openbot.test/asterisk-password?variant=${variant}`,
+        "secret-thread",
+        "secret-agent",
+      ),
+    );
+    try {
+      const contents = webContents.getAllWebContents().find((candidate) => candidate.getURL() === tab.url);
+      if (!contents) throw new Error(`Missing ${label}.`);
+      await waitForPresentedFrame(contents);
+      const handoff = await runCauseEffect(
+        browser.prepareSecret({
+          namespace: "openbot_browser",
+          tool: "submit_secret",
+          threadId: "secret-thread",
+          ownerAgentId: "secret-agent",
+          turnId: "secret-turn",
+          callId: `secret-asterisk-${variant}-${vault}`,
+          arguments: {
+            tabId: tab.id,
+            method: "password",
+            targets: [{ kind: "css", selector }],
+            submission: "click",
+            submitTarget: { kind: "css", selector: "#sign-in" },
+          },
+        }),
+      );
+      const outcome = await runCauseEffect(handoff.submit(ASTERISK_PASSWORD, vault)).catch((error: unknown) =>
+        error instanceof Error ? error.message : String(error),
+      );
+      if (variant === "filter") {
+        if (!outcome.includes("Authentication field did not keep the value."))
+          throw new Error(`A changed password was accepted on ${label}: ${outcome}`);
+        continue;
+      }
+      if (outcome !== "submitted") throw new Error(`The password was not entered on ${label}: ${outcome}`);
+      if (variant === "stay") {
+        if (contents.getTitle() !== "Accepted") throw new Error(`The page refused the password on ${label}.`);
+        await contents.executeJavaScript(`document.querySelector("#eye").click()`);
+      }
+      const snapshot = await runCauseEffect(browser.snapshot(tab.id));
+      if (JSON.stringify(snapshot).includes(ASTERISK_PASSWORD))
+        throw new Error(`The password reached a snapshot on ${label}.`);
+      if (variant === "stay" && !JSON.stringify(snapshot).includes("•••"))
+        throw new Error(`The shown password was not hidden in the snapshot on ${label}.`);
+      if (variant !== "stay" && !snapshot.url.endsWith("/complete"))
+        throw new Error(`The page did not get the password on ${label}.`);
+    } finally {
+      await runCauseEffect(browser.close(tab.id));
+    }
+  }
+}
+
 export async function runSecretHandoffScenario(
   browser: BrowserHost,
   localOrigin: string,
@@ -1135,6 +1232,10 @@ export async function runSecretHandoffScenario(
         <script>document.body.addEventListener("change", (event) => { if (event.target.matches("[name=password]")) event.target.value = ""; });</script></body>`,
         { headers: { "Content-Type": "text/html" } },
       );
+    if (url.pathname === "/asterisk-password")
+      return new Response(asteriskPasswordPage(url.searchParams.get("variant")), {
+        headers: { "Content-Type": "text/html" },
+      });
     if (url.pathname === "/modal") {
       modalPageLoads += 1;
       return new Response(
@@ -1281,6 +1382,7 @@ export async function runSecretHandoffScenario(
     }
     if (!runs("forms")) return;
     await runBitwardenBrowserSmoke(browser);
+    await runAsteriskPasswordScenario(browser);
     for (const [method, path] of [
       ["password", "login"],
       ["otp", "login"],

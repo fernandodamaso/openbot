@@ -91,6 +91,8 @@ const SEARCH_ALL_CHARACTERS = 8_000;
 const SEARCH_SCAN_ROWS = 200;
 const SEARCH_SCAN_BUDGET = 2_000;
 const SEARCH_TERMS = /"([^"]+)"|(\S+)/gu;
+const SENT_TO_TEAMMATE_SHOWN =
+  "A message to a teammate, not a reply to the user. The chat shows it only as a closed row, which can be inside a closed group of rows.";
 
 function searchTerms(query: string): string[] {
   return [...query.toLowerCase().matchAll(SEARCH_TERMS)].flatMap((match) => {
@@ -344,6 +346,7 @@ interface ThreadProgress {
   waitingAgentMessages?: number;
   outcome?: string | null;
   previousOutcome?: string | null;
+  openWork?: string;
 }
 
 function isUnfinished({ state }: ThreadWork): boolean {
@@ -352,12 +355,13 @@ function isUnfinished({ state }: ThreadWork): boolean {
 
 function threadProgress(work: ThreadWork | null): ThreadProgress {
   if (!work) return {};
-  const { state, outcome, waitingAgentMessages } = work;
+  const { state, outcome, waitingAgentMessages, openWork } = work;
   const result = isUnfinished(work) ? { previousOutcome: outcome } : { outcome };
   return {
     ...(state === "running" ? { running: true as const } : {}),
     ...(waitingAgentMessages ? { waitingAgentMessages } : {}),
     ...(outcome ? result : {}),
+    ...(openWork && !isUnfinished(work) ? { openWork } : {}),
   };
 }
 
@@ -421,6 +425,7 @@ interface HistoryEntry {
   messageId: string;
   author: string;
   sentTo?: string[];
+  shown?: string;
   createdAt: string;
   answeredBy?: { id: string; name: string };
   status?: "interrupted" | "failed" | "notStarted";
@@ -484,7 +489,7 @@ export class HistoryTools {
           ...(kind ? { kind } : {}),
           ...(record?.closedAt ? { archived: true as const } : {}),
           ...(threadId === currentThreadId ? { current: true as const } : {}),
-          ...(record ? threadProgress(this.#options.threadWork?.(threadId) ?? null) : {}),
+          ...(record ? threadProgress(this.#threadWork(threadId)) : {}),
           lastActivityAt: activity.sort().at(-1) ?? null,
           ...(lastRequest && lastRequest !== title ? { lastRequest } : {}),
           ...(reply ? { lastReply: excerptText(redact(reply.text), REPLY_EXCERPT) } : {}),
@@ -548,9 +553,15 @@ export class HistoryTools {
       ),
     ).pipe(Effect.map(openBotToolResult));
 
+  #threadWork(threadId: string): ThreadWork | null {
+    const work = this.#options.threadWork?.(threadId) ?? null;
+    return work?.openWork ? { ...work, openWork: this.#options.redact(redactSecrets(work.openWork)) } : work;
+  }
+
   #unfinishedWork(threadId: string, currentThreadId: string | null): UnfinishedWork {
-    const work = threadId === currentThreadId ? null : (this.#options.threadWork?.(threadId) ?? null);
-    if (!work || !isUnfinished(work)) return {};
+    const work = threadId === currentThreadId ? null : this.#threadWork(threadId);
+    if (!work) return {};
+    if (!isUnfinished(work)) return work.openWork ? { openWork: work.openWork } : {};
     return { ...threadProgress(work), stateNote: stateNote(work) };
   }
 
@@ -947,7 +958,7 @@ export class HistoryTools {
       const entry: HistoryEntry = {
         messageId: message.id,
         author: sentTo ? "assistant" : message.author,
-        ...(sentTo ? { sentTo } : {}),
+        ...(sentTo ? { sentTo, shown: SENT_TO_TEAMMATE_SHOWN } : {}),
         createdAt: message.createdAt,
         ...(answeredBy ? { answeredBy: { id: answeredBy.id, name: redact(answeredBy.name) } } : {}),
         ...(row.beforeReset ? { beforeNewChat: true as const } : {}),

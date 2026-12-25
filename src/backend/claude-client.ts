@@ -237,6 +237,7 @@ import {
 import type { ReadProviderHistory } from "./provider-history";
 import { endProcessGroupOnExit, PROVIDER_PROCESS_GROUP, withParentDeathSignal } from "./provider-process-group";
 import { isCompactCommand, slashCommandName } from "./slash-command";
+import { startInOwnTurn } from "./start-gate";
 
 const execFileAsync = promisify(execFile);
 const CLAUDE_EFFORTS = ["low", "medium", "high", "xhigh", "max"] as const;
@@ -2883,9 +2884,13 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
         ...(handoff ? { CLAUDE_CODE_TERMINAL_MCP_TOOLS: claudeTerminalTools(config.channelTools).join(",") } : {}),
       },
     };
-    const claudeQuery = yield* providerSync(() => this.#createQuery({ prompt: input, options: queryOptions })).pipe(
-      Effect.onError(() => removeQueryFiles),
-    );
+    const claudeQuery = yield* startInOwnTurn(
+      Effect.suspend(() =>
+        this.#running
+          ? providerSync(() => this.#createQuery({ prompt: input, options: queryOptions }))
+          : this.#stoppedBeforeStart(),
+      ),
+    ).pipe(Effect.onError(() => removeQueryFiles));
     const runtime: ThreadRuntime = {
       id: threadId,
       firstPartyApi,

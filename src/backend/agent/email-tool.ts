@@ -360,6 +360,7 @@ interface Stream {
   start: number;
   threads: EmailThreadSummary[] | null;
   next: number | null;
+  unsearchable?: boolean;
 }
 
 export interface EmailSendCard {
@@ -639,9 +640,18 @@ export class AgentEmailTools {
       const cursor = next.length > 0 ? writeCursor(next) : null;
       const answered = live.map((stream) => stream.scope.account);
       const problems = input.query ? [] : yield* savedCopyProblems(email, answered);
+      const unsearchable = streams
+        .filter((stream) => stream.unsearchable)
+        .map((stream) => stream.scope.account.address);
+      const note =
+        unsearchable.length > 0
+          ? `The mail server of ${unsearchable.join(", ")} cannot search mail text, so that mail is not in these results. Tell the user to search in the webmail of that mailbox.`
+          : threads.length === 0
+            ? "No mail matches."
+            : null;
       return openBotToolResult({
         threads,
-        ...(threads.length === 0 ? { note: "No mail matches." } : {}),
+        ...(note ? { note } : {}),
         ...(problems.length > 0 ? { problems } : {}),
         ...(cursor ? { next: cursor } : {}),
         ...(failed.length > 0 ? { failed } : {}),
@@ -1077,6 +1087,7 @@ function loadPage(
         Effect.sync(() => {
           stream.threads = page.threads.filter(keep);
           stream.next = page.next;
+          stream.unsearchable = page.unsearchable === true;
         }),
       ),
     );

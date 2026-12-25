@@ -630,7 +630,17 @@ const OPEN_QUESTION_NOTE =
 
 const DETACHED_PROMPT_NOTE = `The user has not answered yet. ${OPEN_QUESTION_NOTE} End your turn unless other work does not need the answer.`;
 
-export const UNANSWERED_QUESTION_NOTE = `The user did not answer in time and can be away for hours, so do not wait and do not end your turn with the same question. If a wrong choice is easy to undo, choose the best option now, and do the work in this turn. Your final reply must say that you had no answer and what you assumed. This also applies when the user told you to ask first. Do not assume an approval, a payment, a deletion, a message to a person, access, a secret, or a fact that only the user knows: skip that step, do the work that does not need it, and tell the user what still waits. ${OPEN_QUESTION_NOTE} If a later answer is different from what you assumed, change the work to match it.`;
+const UNANSWERED_ASSUMPTION_NOTE =
+  "The user did not answer in time and can be away for hours, so do not wait and do not end your turn with the same question. If a wrong choice is easy to undo, choose the best option now, and do the work in this turn. Your final reply must say that you had no answer and what you assumed. This also applies when the user told you to ask first. Do not assume an approval, a payment, a deletion, a message to a person, access, a secret, or a fact that only the user knows: skip that step, do the work that does not need it, and tell the user what still waits.";
+
+export const UNANSWERED_QUESTION_NOTE = `${UNANSWERED_ASSUMPTION_NOTE} ${OPEN_QUESTION_NOTE} If a later answer is different from what you assumed, change the work to match it.`;
+
+const WORKFLOW_STEP_QUESTION_NOTE =
+  "The question closes when this workflow step ends. An answer does not reach this step: if the user answers before the step ends, the answer arrives later as a separate message in the chat. Do not ask it again in this step.";
+
+export const UNANSWERED_WORKFLOW_STEP_QUESTION_NOTE = `${UNANSWERED_ASSUMPTION_NOTE} ${WORKFLOW_STEP_QUESTION_NOTE}`;
+
+export const WORKFLOW_STEP_QUESTION_OPEN_NOTE = `The user has not answered yet. ${WORKFLOW_STEP_QUESTION_NOTE} Do not assume the answer. Do the work that does not need it, say in your final reply what still needs the answer, then end your turn.`;
 
 export const CONFIRM_CARD_OPEN_NOTE = `The user has not answered yet. ${OPEN_QUESTION_NOTE} The card also stays open when you show another card in this chat, so if you show a changed version of it, act on only one of the two answers. No answer is not an approval: do not do the action. Finish the work that does not need it, tell the user what still waits, then end your turn.`;
 

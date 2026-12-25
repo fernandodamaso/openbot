@@ -119,6 +119,7 @@ export const messages = {
   "agent.error.mcpNotStarted": "MCP sunucusu başlamadı",
   "agent.error.mcpNotStartedSeveral": "MCP sunucuları başlatılmadı",
   "agent.error.openMarketplace": "Pazaryerini aç",
+  "agent.error.folderHeld": "Ajan klasörü henüz kaldırılmadı",
   "agent.error.provider": "Sağlayıcıdan hata geldi",
   "agent.error.run": "{provider} · {model}",
   "agent.error.providerNamed": "{provider} hatası",

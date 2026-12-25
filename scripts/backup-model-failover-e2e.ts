@@ -51,6 +51,7 @@ const workLog = join(root, "work.jsonl");
 const codexStartLog = join(root, "codex-starts.jsonl");
 const codexStartFailsFile = join(root, "codex-start-fails");
 const CODEX_MODEL = defaultProviderModel("codex");
+const OTHER_CODEX_MODEL = "gpt-6-terra";
 const GROK_MODEL = "grok-4.6";
 const GROK_REQUEST_TIMEOUT_MS = 4_000;
 const CODEX_REQUEST_TIMEOUT_MS = 30_000;
@@ -61,6 +62,24 @@ const PROVIDER_ERROR =
   'API Error: 529 {"type":"error","error":{"type":"overloaded_error","message":"Overloaded"},"request_id":"req_e2e"}';
 const CONNECTION_ERROR = "API Error: Connection error.";
 const STALLED = sourceText("error.agent.turnStalled", { provider: "Hermes" });
+const NAMED_FAILURES = [
+  [sourceText("error.provider.opencodeOutputLimit"), sourceText("status.agent.modelSwitchCauseOutputLimit")],
+  [
+    sourceText("error.provider.opencodeOutputLimitNoLowerEffort"),
+    sourceText("status.agent.modelSwitchCauseOutputLimit"),
+  ],
+  [sourceText("error.provider.opencodeOutputLimitEndpoint"), sourceText("status.agent.modelSwitchCauseOutputLimit")],
+  [
+    sourceText("error.provider.opencodeOutputLimitEndpointNoLowerEffort"),
+    sourceText("status.agent.modelSwitchCauseOutputLimit"),
+  ],
+  [sourceText("error.provider.opencodeContextFull"), sourceText("status.agent.modelSwitchCauseContextFull")],
+  [
+    sourceText("error.provider.acpServerLost", { provider: "Hermes" }),
+    sourceText("status.agent.modelSwitchCauseConnectionLost", { provider: "Hermes" }),
+  ],
+  [sourceText("error.provider.opencodeNoAnswer"), null],
+] as const;
 const REFUSED_MODEL_SWITCH =
   "API error: 429 This request would exceed your account's rate limit. Please try again later \u00b7 model not changed";
 const RATE_LIMITED =
@@ -73,6 +92,7 @@ const SPENDING_LIMIT_ERROR = "API error (status 402 Payment Required): personal-
 const SPEND_CAP_AT_PLAN_LIMIT =
   "You've hit your individual spend limit \u00b7 run /usage-credits to raise it, or visit https://claude.ai/admin-settings/usage \u00b7 your Fable limit resets 9am (UTC) \u00b7 Switch to another model to continue.";
 const SPEND_CAP_WITH_RESET_FRAME = "You've hit your individual spend limit \u00b7 run /usage-credits to raise it";
+const API_USAGE_CAP = "API Error: 429 You have reached your specified API usage limits. Contact your admin.";
 const MEMBER_SPEND_CAP =
   "You've hit your individual spend limit \u00b7 run /usage-credits to ask your admin for a higher limit";
 const ADMIN_SPEND_CAP =
@@ -98,13 +118,16 @@ const geminiExecutable = join(root, "agy", "1.5.4", "bin", "antigravity");
 const geminiLog = join(root, "gemini.jsonl");
 const geminiRefused = join(root, "gemini-refused");
 const geminiFails = join(root, "gemini-fails");
+const geminiDisabled = join(root, "gemini-account-disabled");
 const customExecutable = join(root, "bin", "custom-acp");
+const museExecutable = join(root, "muse");
 const customUnlisted = join(root, "custom-unlisted");
 const customSignedIn = join(root, "custom-signed-in");
 const CUSTOM_MODEL = "bridge/deep";
 const GEMINI_MODEL = "gemini-3-flash";
 process.env.OPENBOT_ANTIGRAVITY_PATH = geminiExecutable;
 process.env.GEMINI_HOME = join(home, ".gemini");
+process.env.OPENBOT_MUSE_PATH = museExecutable;
 mkdirSync(home, { recursive: true });
 
 const { AgentService } = await import("../src/backend/agent-service");
@@ -337,6 +360,7 @@ const turn = (message) => {
   if (input.includes("capped-") && process.env.CLAUDE_CONFIG_DIR === ${JSON.stringify(defaultClaudeConfig)}) {
     const event = input.includes("capped-event");
     const said = input.includes("capped-credits-out") ? ${JSON.stringify(CREDITS_OUT)}
+      : input.includes("capped-text-api") ? ${JSON.stringify(API_USAGE_CAP)}
       : input.includes("capped-text-member") ? ${JSON.stringify(MEMBER_SPEND_CAP)}
       : input.includes("capped-text-admin") ? ${JSON.stringify(ADMIN_SPEND_CAP)}
       : input.includes("capped-text-own") ? ${JSON.stringify(OWN_SPEND_CAP)}
@@ -537,6 +561,35 @@ function execute(thread, params, reply) {
       }
     }
     if (current.includes("usage-wait")) return;
+    if (current.includes("followed-limit")) {
+      const to = current.includes("unlisted") ? "gpt-6-unlisted" : ${JSON.stringify(OTHER_CODEX_MODEL)};
+      notify("openbot/model-followed", { from: params.model, to });
+      const refuse = () => {
+        if (!current.includes("at-once") && !fs.existsSync(${JSON.stringify(heldTurnFile)})) return setTimeout(refuse, 25);
+        notify("error", { turnId, willRetry: false, causeCode: "usage_limit", error: { message: "The free model is out of requests for today." } });
+        finish("failed");
+      };
+      return refuse();
+    }
+    if (current.includes("own-turn-limit")) {
+      item({ type: "agentMessage", id: randomUUID(), phase: "final_answer", text: "Done." });
+      finish("completed");
+      const own = { id: randomUUID() };
+      notify("turn/started", { turn: own, unprompted: true });
+      const refuse = () => {
+        if (!fs.existsSync(${JSON.stringify(heldTurnFile)})) return setTimeout(refuse, 25);
+        const error = { message: "The free model is out of requests for today." };
+        notify("error", { turnId: own.id, willRetry: false, causeCode: "usage_limit", error });
+        notify("turn/completed", { turn: { ...own, status: "failed", error } });
+      };
+      return refuse();
+    }
+    const namedFailure = /named-failure-(\\d+)/.exec(current);
+    if (namedFailure) {
+      const message = ${JSON.stringify(NAMED_FAILURES.map(([failure]) => failure))}[Number(namedFailure[1])];
+      notify("error", { turnId, message, causeCode: "provider_internal_error" });
+      return finish("failed");
+    }
     if (current.includes("silent-stall") || current.includes("plain-stall")) {
       const marked = current.includes("silent-stall") ? { silentWithoutWork: true } : {};
       notify("error", { turnId, message: ${JSON.stringify(STALLED)}, causeCode: "stalled", stoppedBy: "openbot", ...marked });
@@ -575,7 +628,8 @@ function execute(thread, params, reply) {
       const continued = input.includes("Continue the unfinished task") && input.includes("checkpoint-result=" + caseId);
       fs.appendFileSync(${JSON.stringify(workLog)}, JSON.stringify({ caseId, step: continued ? "final" : "repeated-checkpoint" }) + "\\n");
     }
-    item({ id: randomUUID(), text: "Done.", type: "agentMessage", phase: "final_answer" });
+    const text = input.includes("Select the channel members") && input.includes("route-to-second") ? '{"agentId":"m2"}' : "Done.";
+    item({ id: randomUUID(), text, type: "agentMessage", phase: "final_answer" });
     finish("completed");
   });
 }
@@ -589,7 +643,7 @@ const responses = new Map([
   ["config/batchWrite", {}],
   ["thread/unsubscribe", { status: "Unsubscribed" }],
   ["plugin/list", { marketplaces: [] }],
-  ["model/list", { data: [{ displayName: "Codex", model: ${JSON.stringify(CODEX_MODEL)} }] }]
+  ["model/list", { data: [{ displayName: "Codex", model: ${JSON.stringify(CODEX_MODEL)} }, { displayName: "Codex 2", model: ${JSON.stringify(OTHER_CODEX_MODEL)} }] }]
 ]);
 
 function receive(request) {
@@ -674,6 +728,10 @@ const TWO_EFFORTS = {
   defaultReasoningEffort: "medium",
   supportedReasoningEfforts: [{ reasoningEffort: "medium" }, { reasoningEffort: "low" }],
 };
+
+class MuseStandIn extends CodexAppServerClient {
+  override readonly provider = "muse";
+}
 
 class ClaudeStandIn extends EventEmitter<ClientEvents> implements AgentClient {
   readonly provider = "claude";
@@ -955,6 +1013,7 @@ interface CodexTurn {
 for (const [file, contents] of [
   [claudeExecutable, STAND_IN_CLAUDE],
   [codexExecutable, STAND_IN_CODEX],
+  [museExecutable, '#!/usr/bin/env node\nconsole.log("muse 1.5.5");\n'],
 ] as const) {
   await writeFile(file, contents, { mode: 0o755 });
 }
@@ -963,6 +1022,7 @@ await installFakeAgent(geminiExecutable, "antigravity-expired-token", {
   FAKE_LOG: geminiLog,
   FAKE_NEW_PROCESS_REFUSED: geminiRefused,
   FAKE_PROMPT_FAILS: geminiFails,
+  FAKE_ACCOUNT_DISABLED: geminiDisabled,
   FAKE_CLOCK_OFFSET: clockOffsetFile,
 });
 await installFakeAgent(customExecutable, "custom-acp", {
@@ -980,6 +1040,7 @@ const events: AgentEvent[] = [];
 
 let codexRequestTimeoutMs = CODEX_REQUEST_TIMEOUT_MS;
 let claudeSignedOut = false;
+let museSideClients = 0;
 const signInNotices: string[] = [];
 
 const teammateToolResult = z.object({
@@ -1034,8 +1095,13 @@ const customAgentCredentials = {
   ],
 };
 
-function startService(providerAccounts?: InstanceType<typeof ProviderAccountStore>, customAgent = false) {
-  const providers = ["claude", "codex", "grok", "antigravity", ...(customAgent ? ["acp"] : [])];
+function startService(
+  providerAccounts?: InstanceType<typeof ProviderAccountStore>,
+  extraProvider: "acp" | "muse" | null = null,
+) {
+  const customAgent = extraProvider === "acp";
+  const providers = ["claude", "codex", "grok", "antigravity", ...(extraProvider ? [extraProvider] : [])];
+  let museStarted = false;
   const store = new AgentStore(userData, home, database);
   const mailbox = new MailboxStore(userData, store.sharedRoot, store.database);
   const service = new AgentService({
@@ -1052,8 +1118,21 @@ function startService(providerAccounts?: InstanceType<typeof ProviderAccountStor
       if (provider === "grok")
         return requireProviderDriver("grok").createClient(cli, GROK_REQUEST_TIMEOUT_MS, NO_PROVIDER_CREDENTIALS);
       if (provider === "antigravity")
-        return requireProviderDriver("antigravity").createClient(cli, 30_000, NO_PROVIDER_CREDENTIALS);
+        return requireProviderDriver("antigravity").createClient(cli, 30_000, {
+          ...NO_PROVIDER_CREDENTIALS,
+          ...(accountEnvironment ? { accountEnvironment } : {}),
+        });
       if (provider === "acp") return requireProviderDriver("acp").createClient(cli, 30_000, customAgentCredentials);
+      if (provider === "muse" && museStarted) {
+        museSideClients++;
+        const { createProfileClient } = requireProviderDriver("muse");
+        assert.ok(createProfileClient, "Muse has its own client for turns without tools.");
+        return createProfileClient(cli, 30_000, NO_PROVIDER_CREDENTIALS);
+      }
+      if (provider === "muse") {
+        museStarted = true;
+        return new MuseStandIn(codexExecutable, CODEX_REQUEST_TIMEOUT_MS);
+      }
       const client = new ClaudeStandIn(cli, accountEnvironment);
       clients.push(client);
       return client;
@@ -1139,9 +1218,12 @@ async function check(name: string, run: () => Promise<unknown>) {
   report.checks.push({ name, passed: true, detail });
 }
 
-async function restart(providerAccounts?: InstanceType<typeof ProviderAccountStore>, customAgent = false) {
+async function restart(
+  providerAccounts?: InstanceType<typeof ProviderAccountStore>,
+  extraProvider: "acp" | "muse" | null = null,
+) {
   await runCauseEffect(service.stop());
-  ({ store, mailbox, service } = startService(providerAccounts, customAgent));
+  ({ store, mailbox, service } = startService(providerAccounts, extraProvider));
   await runCauseEffect(service.initialize());
 }
 
@@ -2219,13 +2301,46 @@ try {
     assert.equal(moved.provider, "claude", "The agent is on its backup model.");
     const notes = await markers(agent.id, MODEL_SWITCH_ITEM_TYPES["provider-error"]);
     const backup = `Claude · ${modelName(moved.model)}`;
-    assert.deepEqual(notes, [sourceText("status.agent.modelSwitchedForError", { model: backup })]);
+    assert.deepEqual(
+      notes,
+      [
+        sourceText("status.agent.modelSwitchedForErrorReason", {
+          model: backup,
+          reason: sourceText("status.agent.modelSwitchCauseStalled", { provider: "Hermes" }),
+        }),
+      ],
+      "The switch note gives only the cause.",
+    );
     assert.deepEqual(errorsFor(agent.id, since), [], "The stall error does not show.");
     const healthy = await send(other.id, "Answer the question.");
     assert.equal(healthy.status, "completed", `The other agent answers: ${healthy.error}`);
     assert.equal(agentOf(other.id).provider, "codex", "Another agent on the same model does not move.");
     assert.equal(turns().length, beforeClaude + 1, "The other agent does not run on a backup model.");
     return { outcome, notes };
+  });
+
+  await check("the switch note gives the cause of a known failure and no step for the user", async () => {
+    failing([]);
+    const seen: string[] = [];
+    for (const [index, [failure, cause]] of NAMED_FAILURES.entries()) {
+      await restart();
+      const agent = await createCodex(`Named failure ${index}`, automaticBackups);
+      const since = events.length;
+      const outcome = await send(agent.id, `named-failure-${index}: answer the question.`);
+      assert.equal(outcome.status, "completed", `The backup answers after "${failure}": ${outcome.error}`);
+      const model = `Claude · ${modelName(agentOf(agent.id).model)}`;
+      const notes = await markers(agent.id, MODEL_SWITCH_ITEM_TYPES["provider-error"]);
+      assert.deepEqual(notes, [
+        cause === null
+          ? sourceText("status.agent.modelSwitchedForError", { model })
+          : sourceText("status.agent.modelSwitchedForErrorReason", { model, reason: cause }),
+      ]);
+      const toast = switchErrorsFor(agent.id, since);
+      assert.ok(toast.length === 1 && toast[0]?.type === "model-switch-error", "The toast event is sent once.");
+      assert.equal(toast[0].reason, failure, "The toast keeps the full text.");
+      seen.push(...notes);
+    }
+    return { notes: seen };
   });
 
   await check("a stalled turn without the no-work mark stays on its model", async () => {
@@ -2420,6 +2535,97 @@ try {
     const shown = errorsFor(agent.id, since).map((event) => (event.type === "error" ? event.message : ""));
     assert.deepEqual(shown, ["Your credit balance is too low to continue."], "The chat shows the reason once.");
     return { shown };
+  });
+
+  await check("leaving a model at a usage limit clears the failed mark, another failure keeps it", async () => {
+    await restart();
+    const failedTurn = (agentId: string) =>
+      service.getRuntimeSnapshot().failedTurns.find((turn) => turn.agentId === agentId)?.turnId;
+    const marks = [];
+    for (const [provider, text, clears] of [
+      ["codex", "usage-spent case:left-limit", true],
+      ["codex", "plain-stall", false],
+      ["claude", "capped-text-api", true],
+      ["claude", "capped-text-member", true],
+      ["claude", "capped-credits-out", true],
+    ] as const) {
+      const { id } = await (provider === "codex" ? createCodex(`Leaves after ${text}`) : create("Leaver"));
+      await waitFor("the greeting to end", () =>
+        service.listQueue(id).deliveries.every((delivery) => delivery.status === "completed"),
+      );
+      const outcome = await send(id, text);
+      assert.equal(outcome.status, "failed", "The message fails.");
+      const turnId = await waitFor("the failed mark", () => failedTurn(id));
+      await runCauseEffect(service.updateAgent({ agentId: id, reasoningEffort: "high" }));
+      assert.equal(failedTurn(id), turnId, "A change that keeps the model keeps the mark.");
+      const next =
+        provider === "codex"
+          ? ({ provider: "claude", model: PRIMARY } as const)
+          : ({ provider: "codex", model: CODEX_MODEL } as const);
+      await runCauseEffect(service.updateAgent({ agentId: id, ...next }));
+      assert.equal(agentOf(id).provider, next.provider, "The switch takes effect at once.");
+      const left = failedTurn(id);
+      assert.equal(left, clears ? undefined : turnId, `The mark after "${text}" and a switch.`);
+      marks.push({ text, turnId, left: left ?? null });
+      await runCauseEffect(service.deleteAgent(id));
+    }
+    return { marks };
+  });
+
+  await check("a switch during a turn that the provider started leaves no failed mark", async () => {
+    await restart();
+    await rm(heldTurnFile, { force: true });
+    const agent = await createCodex("Reporter");
+    const since = events.length;
+    const outcome = await send(agent.id, "own-turn-limit");
+    assert.equal(outcome.status, "completed", "The request before the provider's own turn completes.");
+    const completed = () =>
+      events.slice(since).filter((event) => event.type === "turn-completed" && event.agentId === agent.id);
+    await waitFor("the provider's own turn to start", () => {
+      const { activeTurns } = service.getRuntimeSnapshot();
+      return completed().length === 1 && activeTurns.some((turn) => turn.agentId === agent.id);
+    });
+    await runCauseEffect(service.updateAgent({ agentId: agent.id, model: OTHER_CODEX_MODEL }));
+    assert.equal(agentOf(agent.id).model, OTHER_CODEX_MODEL, "The switch takes effect during the turn.");
+    writeFileSync(heldTurnFile, "release");
+    const ended = await waitFor("the provider's own turn to end", () => completed()[1]);
+    assert.ok(ended.type === "turn-completed" && ended.status === "failed", "The turn fails at the limit.");
+    const last = await waitFor("a snapshot after the turn", () =>
+      events.slice(events.indexOf(ended)).findLast((event) => event.type === "runtime-snapshot"),
+    );
+    assert.ok(
+      last.type === "runtime-snapshot" && !last.snapshot.failedTurns.some((turn) => turn.agentId === agent.id),
+      "The snapshot after the turn has no failed mark for the agent.",
+    );
+    await runCauseEffect(service.deleteAgent(agent.id));
+    return { status: ended.status };
+  });
+
+  await check("a limit on the model that the provider chose keeps the failed mark", async () => {
+    await restart();
+    const failedTurn = (agentId: string) =>
+      service.getRuntimeSnapshot().failedTurns.find((turn) => turn.agentId === agentId);
+    const ended = [];
+    for (const [text, model] of [
+      ["followed-limit", OTHER_CODEX_MODEL],
+      ["followed-limit at-once", OTHER_CODEX_MODEL],
+      ["followed-limit unlisted at-once", CODEX_MODEL],
+    ] as const) {
+      await rm(heldTurnFile, { force: true });
+      const { id } = await createCodex("Follower");
+      const deliveryId = await submit(id, text);
+      if (!text.includes("at-once"))
+        await waitFor("the agent to follow its provider", () => agentOf(id).model === OTHER_CODEX_MODEL);
+      writeFileSync(heldTurnFile, "release");
+      await waitFor("the message to fail", () => mailbox.getDelivery(deliveryId)?.delivery.status === "failed");
+      await waitFor("the model after the turn", () => agentOf(id).model === model);
+      assert.ok(failedTurn(id), `Nobody moved the agent off the limited model, so the mark stays after "${text}".`);
+      await runCauseEffect(service.updateAgent({ agentId: id, provider: "claude", model: PRIMARY }));
+      assert.equal(failedTurn(id), undefined, "Leaving the limited model clears the mark.");
+      ended.push({ text, model });
+      await runCauseEffect(service.deleteAgent(id));
+    }
+    return { ended };
   });
 
   await check("without a backup, partial work waits and continues when the limit ends", async () => {
@@ -3806,6 +4012,220 @@ try {
     return outcomes;
   });
 
+  await check("a Google account that Google disabled is passed over until the user selects it again", async () => {
+    const accounts = new ProviderAccountStore(
+      join(userData, "openbot-gemini-accounts-v1.json"),
+      join(root, "provider-accounts-gemini"),
+    );
+    await runCauseEffect(accounts.load());
+    const second = await runCauseEffect(accounts.create("antigravity"));
+    assert.ok(second, "The second Google account exists.");
+    await restart(accounts);
+    await waitFor("the second Google account to connect", () =>
+      service
+        .getStatus()
+        .providers?.find((row) => row.id === "antigravity")
+        ?.accounts?.some((candidate) => candidate.id === second.id && candidate.state === "connected"),
+    );
+    const appeal = "https://antigravity.google.com/appeal";
+    const notice =
+      "This service has been disabled in this account for violation of Terms of Service. Please submit an appeal to continue using this product.";
+    const shown = sourceText("error.provider.geminiAccountDisabled", { link: appeal });
+    const geminiPrompts = () =>
+      readLog<{ method: string; addedAccount?: boolean }>(geminiLog).filter(
+        ({ method }) => method === "session/prompt",
+      );
+    const onGemini = async (name: string, backupModels: AgentBackupModels) => {
+      const { id } = await createCodex(name);
+      await runCauseEffect(
+        service.updateAgent({ agentId: id, provider: "antigravity", model: GEMINI_MODEL, backupModels }),
+      );
+      return id;
+    };
+    const attempt = async (agentId: string, text: string) => {
+      const since = events.length;
+      const before = geminiPrompts().length;
+      const { status } = await send(agentId, text);
+      return {
+        status,
+        errors: errorsFor(agentId, since).map((event) => (event.type === "error" ? event.message : "")),
+        geminiRuns: geminiPrompts()
+          .slice(before)
+          .map(({ addedAccount }) => (addedAccount ? "second" : "disabled")),
+      };
+    };
+    try {
+      const forms = [
+        `\n\u26a0 ${notice}\n\nSubmit Appeal: ${appeal}\n`,
+        `${notice}\n\nSubmit Appeal: ${appeal}`,
+        `\n\u26a0 PERMISSION_DENIED (code 403): ${notice}\n`,
+        `\n\u26a0 Agent execution error: agent executor error: Error 403, Message: ${notice}, Status: PERMISSION_DENIED, Details: []`,
+        `rpc:PERMISSION_DENIED (code 403): ${notice}`,
+      ];
+      const alone = await onGemini("Gemini alone", { automatic: true, order: [] });
+      const follower = await onGemini("Gemini follower", automaticBackups);
+      for (const form of forms) {
+        writeFileSync(geminiDisabled, form);
+        assert.deepEqual(
+          await attempt(alone, "hello"),
+          { status: "failed", errors: [shown], geminiRuns: ["disabled"] },
+          `With no backup, the chat says that Google disabled the account: ${form}`,
+        );
+      }
+
+      const moved = await onGemini("Gemini to Claude", {
+        automatic: true,
+        order: [
+          { provider: "antigravity", model: "gemini-3-pro" },
+          { provider: "claude", model: BACKUP },
+        ],
+      });
+      assert.deepEqual(
+        await attempt(moved, "hello"),
+        { status: "completed", errors: [], geminiRuns: ["disabled"] },
+        "No other model of the disabled account runs, and the next provider answers.",
+      );
+      assert.equal(agentOf(moved).model, BACKUP, "The agent is on the backup of the other provider.");
+      assert.equal(agentOf(moved).usageLimitReturn ?? null, null, "The agent does not go back by itself.");
+      assert.deepEqual(
+        await markers(moved, MODEL_SWITCH_ITEM_TYPES["provider-error"]),
+        [
+          sourceText("status.agent.modelSwitchedForDisabledAccount", {
+            model: `Claude · ${modelName(BACKUP)}`,
+            link: appeal,
+          }),
+        ],
+        "The note says why the agent switched.",
+      );
+      assert.deepEqual(
+        await attempt(follower, "hello"),
+        { status: "completed", errors: [], geminiRuns: [] },
+        "Another agent on the disabled account moves before it sends the message to Google.",
+      );
+      assert.deepEqual(
+        await markers(follower, MODEL_SWITCH_ITEM_TYPES["provider-error"]),
+        [
+          sourceText("status.agent.modelSwitchedForDisabledAccount", {
+            model: `Claude · ${modelName(PRIMARY)}`,
+            link: appeal,
+          }),
+        ],
+        "The other agent gets the same note.",
+      );
+
+      const listed = await onGemini("Gemini to second account", {
+        automatic: true,
+        order: [
+          { provider: "antigravity", model: "gemini-3-pro" },
+          { provider: "antigravity", model: GEMINI_MODEL, providerAccountId: second.id },
+        ],
+      });
+      assert.deepEqual(
+        await attempt(listed, "hello"),
+        { status: "completed", errors: [], geminiRuns: ["disabled", "second"] },
+        "The second Google account answers when the user put it in the list.",
+      );
+
+      const member = await createCodex("Gemini channel member");
+      const author = { id: "local", name: "Alex" };
+      const channelId = randomUUID();
+      const operation = () => ({ channelId, operationId: randomUUID() });
+      const members = [{ agentId: alone }, { agentId: member.id }];
+      const draft = { name: "Disabled lead", title: "", instructions: "Answer.", leadAgentId: alone, members };
+      await runCauseEffect(service.channels.command({ ...operation(), type: "save", draft }, author));
+      const target = { recipientAgentId: null, replyToMessageId: null, attachmentDraftIds: [] };
+      await runCauseEffect(
+        service.channels.command({ ...operation(), type: "send", text: "Prepare the notes.", ...target }, author),
+      );
+      const routed = await waitFor("the routing of the disabled lead to end", () =>
+        service.channels.store.tasks(channelId).find((task) => ["completed", "failed", "paused"].includes(task.state)),
+      );
+      assert.equal(
+        routed.error,
+        sourceText("error.backend.channelLeadNotPermitted"),
+        "The channel does not ask the user to sign in again.",
+      );
+
+      for (const reply of [notice, `${notice} That is the text that Google showed in the browser.`]) {
+        writeFileSync(geminiDisabled, reply);
+        assert.deepEqual(
+          await attempt(alone, "hello"),
+          { status: "completed", errors: [], geminiRuns: ["disabled"] },
+          `A reply that quotes the notice is a reply: ${reply}`,
+        );
+      }
+
+      await rm(geminiDisabled);
+      await runCauseEffect(service.updateAgent({ agentId: moved, provider: "antigravity", model: GEMINI_MODEL }));
+      assert.deepEqual(
+        await attempt(moved, "hello"),
+        { status: "completed", errors: [], geminiRuns: ["disabled"] },
+        "The account works again after the user selects it.",
+      );
+
+      const returning = await onGemini("Gemini with a saved return", {
+        automatic: true,
+        order: [
+          { provider: "antigravity", model: "gemini-3-pro" },
+          { provider: "claude", model: BACKUP },
+        ],
+      });
+      const formAppeal = "https://forms.gle/appeal-form";
+      writeFileSync(
+        geminiDisabled,
+        JSON.stringify({
+          [GEMINI_MODEL]:
+            "\n\u26a0 Usage Limit Reached\n\nYou have reached your current quota for this period. Your limit will reset in 6 days, 22 hours.",
+          "gemini-3-pro": `\n\u26a0 ${notice}\n\nSubmit Appeal: ${formAppeal}\n`,
+        }),
+      );
+      assert.deepEqual(
+        await attempt(returning, "hello"),
+        { status: "completed", errors: [], geminiRuns: ["disabled", "disabled"] },
+        "A usage limit and then the disabled account pass the message to the next provider.",
+      );
+      assert.equal(agentOf(returning).model, BACKUP, "The agent is on the backup of the other provider.");
+      assert.equal(
+        agentOf(returning).usageLimitReturn ?? null,
+        null,
+        "The saved return to the disabled account is dropped, so a restart does not bring the agent back.",
+      );
+      assert.deepEqual(
+        await markers(returning, MODEL_SWITCH_ITEM_TYPES["provider-error"]),
+        [
+          sourceText("status.agent.modelSwitchedForDisabledAccount", {
+            model: `Claude · ${modelName(BACKUP)}`,
+            link: formAppeal,
+          }),
+        ],
+        "The note keeps the appeal link that Google gave.",
+      );
+
+      await rm(geminiDisabled);
+      await runCauseEffect(service.updateAgent({ agentId: returning, provider: "antigravity", model: GEMINI_MODEL }));
+      assert.equal((await attempt(returning, "hello")).status, "completed", "The account works again.");
+      writeFileSync(
+        geminiDisabled,
+        "\n\u26a0 Agent execution error: agent executor error: Error 403, Message: You do not have a valid license of this product., Status: PERMISSION_DENIED, Details: []",
+      );
+      assert.equal((await attempt(returning, "hello")).status, "completed", "A license refusal moves the message.");
+      await runCauseEffect(service.updateAgent({ agentId: returning, provider: "antigravity", model: GEMINI_MODEL }));
+      writeFileSync(geminiDisabled, "\n\u26a0 Verification Required\n\nVerify your account to continue.");
+      assert.equal((await attempt(returning, "hello")).status, "completed", "A verification moves the message.");
+      assert.equal(
+        (await markers(returning, MODEL_SWITCH_ITEM_TYPES["provider-error"])).filter((note) =>
+          note.includes("disabled"),
+        ).length,
+        1,
+        "A license refusal and then a verification do not say that Google disabled the account.",
+      );
+      return { forms: forms.length };
+    } finally {
+      await rm(geminiDisabled, { force: true });
+      await restart();
+    }
+  });
+
   await check("a Grok usage limit moves the message to the automatic backup", async () => {
     const outcome = await refusedByGrok("case:grok-limit-429", automaticBackups);
     assert.deepEqual(outcome, { status: "completed", held: false, provider: "claude", errors: 0 });
@@ -4016,7 +4436,7 @@ try {
 
   await check("a channel lead whose custom agent cannot run its model moves to its backup model", async () => {
     writeFileSync(customSignedIn, "1");
-    await restart(undefined, true);
+    await restart(undefined, "acp");
     failing([]);
     const author = { id: "local", name: "Alex" };
     const isListed = () => service.listModels().some(({ provider, id }) => provider === "acp" && id === CUSTOM_MODEL);
@@ -4127,6 +4547,123 @@ try {
       await runCauseEffect(service.deleteAgent(id));
     await restart();
     return { notes, alone: alone.error };
+  });
+
+  await check("a channel with a Muse lead routes on a member's model, or the lead takes the message", async () => {
+    await restart(undefined, "muse");
+    failing([]);
+    const author = { id: "local", name: "Alex" };
+    const museModel = await waitFor("the Muse model list", () =>
+      service.listModels().find(({ provider }) => provider === "muse"),
+    );
+    const createMuse = async (name: string) => {
+      const profile = { name, avatarSeed: randomUUID(), avatarHue: null, description: "Checks channel routing." };
+      const { id } = await runCauseEffect(
+        service.createAgent({ ...profile, provider: "muse", model: museModel.id, initialMessage: "Hello." }),
+      );
+      await waitFor(`${name} to finish its greeting`, () =>
+        service.listQueue(id).deliveries.every(({ status }) => status === "completed"),
+      );
+      await runCauseEffect(service.updateAgent({ agentId: id, backupModels: automaticBackups }));
+      return agentOf(id);
+    };
+    const lead = await createMuse("Muse lead");
+    const museMember = await createMuse("Muse member");
+    const helper = await createCodex("Muse lead helper");
+    const channelIds: string[] = [];
+    const channelOf = async (name: string, memberId: string) => {
+      const channelId = randomUUID();
+      channelIds.push(channelId);
+      const members = [{ agentId: lead.id }, { agentId: memberId }];
+      const draft = { name, title: "", instructions: "Answer.", leadAgentId: lead.id, members };
+      const save = { channelId, operationId: randomUUID(), type: "save" as const, draft };
+      await runCauseEffect(service.channels.command(save, author));
+      return async (text: string, recipientAgentId: string | null = null) => {
+        const tasks = () => service.channels.store.tasks(channelId);
+        const known = new Set(tasks().map(({ id }) => id));
+        const target = { recipientAgentId, replyToMessageId: null, attachmentDraftIds: [] };
+        const message = { channelId, operationId: randomUUID(), type: "send" as const, text };
+        await runCauseEffect(service.channels.command({ ...message, ...target }, author));
+        const task = await waitFor(`a message in ${name} to end`, () =>
+          tasks().find(({ id, state }) => !known.has(id) && ["completed", "failed", "paused"].includes(state)),
+        );
+        return { owner: task.ownerAgentId, state: task.state, error: task.error };
+      };
+    };
+    const sideClients = museSideClients;
+    const since = events.length;
+    const done = (owner: string) => ({ owner, state: "completed", error: null });
+    const toMixed = await channelOf("Muse and Codex", helper.id);
+    assert.deepEqual(
+      await toMixed("Prepare the notes. route-to-second"),
+      done(helper.id),
+      "The member's model routes.",
+    );
+    assert.deepEqual(
+      await toMixed("Prepare the notes.", helper.id),
+      done(helper.id),
+      "A chosen member gets the message.",
+    );
+    codexRequestTimeoutMs = CODEX_SILENT_START_TIMEOUT_MS;
+    writeFileSync(codexRoutingHangFile, "initialize");
+    const memberFailed = await toMixed("Prepare the notes. route-to-second").finally(() => {
+      codexRequestTimeoutMs = CODEX_REQUEST_TIMEOUT_MS;
+      writeFileSync(codexRoutingHangFile, "");
+    });
+    assert.deepEqual(memberFailed, done(lead.id), "The lead takes the message when the member's model fails.");
+    const hangs = () => readLog<string>(`${codexRoutingHangFile}.log`).length;
+    const hangsBefore = hangs();
+    codexRequestTimeoutMs = CODEX_SILENT_START_TIMEOUT_MS;
+    writeFileSync(codexRoutingHangFile, "initialize");
+    const moving = toMixed("Prepare the notes. route-to-second");
+    await waitFor("the member's routing turn to start", () => hangs() > hangsBefore).finally(() => {
+      codexRequestTimeoutMs = CODEX_REQUEST_TIMEOUT_MS;
+      writeFileSync(codexRoutingHangFile, "");
+    });
+    await runCauseEffect(service.updateAgent({ agentId: lead.id, provider: "codex", model: helper.model }));
+    assert.deepEqual(await moving, done(helper.id), "A lead that moved to another model routes the message again.");
+    await runCauseEffect(service.updateAgent({ agentId: lead.id, provider: "muse", model: museModel.id }));
+    const toMuseOnly = await channelOf("Muse only", museMember.id);
+    assert.deepEqual(
+      await toMuseOnly("Prepare the notes."),
+      done(lead.id),
+      "The lead takes it with only Muse members.",
+    );
+    const mixedChannel = channelIds[0] ?? "";
+    for (let part = 1; part <= 4; part++) await toMixed(`Part ${part}. ${"notes ".repeat(1_500)}`, helper.id);
+    const summary = await waitFor("the channel summary", () => {
+      const current = service.channels.store.summary(mixedChannel);
+      return current.version > 0 ? current : null;
+    });
+    assert.equal(summary.text, "Done.", "The member's model writes the summary.");
+    const routingTurns = () =>
+      readLog<CodexTurn>(codexLog).filter(({ input }) => input.includes("Select the channel members")).length;
+    const limitText = "usage-empty case:muse-helper";
+    await runCauseEffect(service.sendMessage({ agentId: helper.id, text: limitText, attachmentDraftIds: [] }));
+    await waitFor("the member to wait for its usage limit", () =>
+      service.listQueue(helper.id).deliveries.some(({ status }) => status === "queued"),
+    );
+    const turnsBefore = routingTurns();
+    assert.deepEqual(
+      await toMixed("Prepare the notes. route-to-second"),
+      done(lead.id),
+      "The lead takes the message while the member is at its usage limit.",
+    );
+    assert.equal(routingTurns(), turnsBefore, "A member at its usage limit gets no routing turn.");
+    assert.equal(museSideClients, sideClients, "Muse gets no turn without tools.");
+    for (const agent of [lead, museMember]) {
+      assert.equal(agentOf(agent.id).provider, "muse", `${agent.name} stays on Muse.`);
+      assert.deepEqual(await markers(agent.id, MODEL_SWITCH_ITEM_TYPES["provider-error"]), []);
+    }
+    assert.deepEqual(
+      events.slice(since).filter(({ type }) => type === "error"),
+      [],
+      "No separate error shows.",
+    );
+    for (const channelId of channelIds) await runCauseEffect(service.channels.deleteChannel(channelId));
+    for (const { id } of [lead, museMember, helper]) await runCauseEffect(service.deleteAgent(id));
+    await restart();
+    return { summary: summary.version };
   });
 
   await check("a last backup with a spent balance is not chosen again at the next provider error", async () => {
@@ -4722,6 +5259,65 @@ try {
       const later = await modelsOf(agent.id, ["after the wait"]);
       assert.deepEqual(later, [laterModel], "Only an overload lets the agent go back up.");
       return { later };
+    });
+
+  const pickBackup = (agentId: string) =>
+    runCauseEffect(service.updateAgent({ agentId, provider: "claude", model: BACKUP }));
+  for (const [name, start, model, holdsBackup] of [
+    ["when another agent's hold on the model ends", () => passTime(12), PRIMARY, false],
+    ["when the user picks another model of the provider", pickBackup, BACKUP, false],
+    ["when the user picks a held model of the provider", pickBackup, BACKUP, true],
+  ] as const)
+    await higherBackupCheck(`a message that waits beside a thread starts ${name}`, async () => {
+      await rm(heldTurnFile, { force: true });
+      const busy = await withBackup("Busy");
+      const refused = await withBackup("Refused");
+      if (holdsBackup) {
+        const order = [
+          { provider: "claude" as const, model: BACKUP },
+          { provider: "codex" as const, model: CODEX_MODEL },
+        ];
+        for (const { id } of [busy, refused])
+          await runCauseEffect(service.updateAgent({ agentId: id, backupModels: { automatic: true, order } }));
+        const holder = await withBackup("Holder");
+        const backupModels = { automatic: true, order: [{ provider: "claude" as const, model: PRIMARY }] };
+        await runCauseEffect(
+          service.updateAgent({ agentId: holder.id, provider: "claude", model: BACKUP, backupModels }),
+        );
+        const held = await send(holder.id, "rate-limit-backup");
+        assert.equal(held.status, "completed", `The message completes on the other model: ${held.error}`);
+      }
+      const before = turns().length;
+      const task = await runCauseEffect(service.startTask({ agentId: busy.id, text: "held-answer" }));
+      await waitFor("the thread to start", () =>
+        turns()
+          .slice(before)
+          .some((turn) => turn.input.includes("held-answer")),
+      );
+      const moved = await send(refused.id, "rate-limit-hold");
+      assert.equal(moved.status, "completed", `The refused message completes: ${moved.error}`);
+      const movedTo = holdsBackup ? CODEX_MODEL : BACKUP;
+      assert.equal(agentOf(refused.id).model, movedTo, "The rate limit moved the other agent to its backup model.");
+      const receipt = await runCauseEffect(service.sendMessage({ agentId: busy.id, text: "beside the thread" }));
+      const deliveryId = receipt.deliveries[0]?.id;
+      assert.ok(deliveryId, "The message has a delivery.");
+      await passTime(2);
+      const status = () => mailbox.getDelivery(deliveryId)?.delivery.status;
+      assert.equal(status(), "queued", "The hold keeps the message in the queue while the thread works.");
+      await start(busy.id);
+      await waitFor("the message to complete beside the thread", () => status() === "completed");
+      const threadTurn = service.readTask(busy.id, task.id).activeTurnId;
+      assert.notEqual(threadTurn, null, "The thread still works.");
+      const ran = turns()
+        .slice(before)
+        .filter((turn) => turn.input.includes("beside the thread"))
+        .map((turn) => turn.model);
+      assert.deepEqual(ran, [model], "The message ran one time.");
+      writeFileSync(heldTurnFile, "release");
+      await waitFor("the thread to complete", () =>
+        service.readTask(busy.id, task.id).messages.some((message) => message.text === "Done."),
+      );
+      return { ran };
     });
 
   await higherBackupCheck("an error that cannot run again after a move up sends the next message down", async () => {

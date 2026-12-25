@@ -117,6 +117,7 @@ export const messages = {
   "agent.error.mcpNotStarted": "שרת MCP לא הופעל",
   "agent.error.mcpNotStartedSeveral": "שרתי MCP לא הופעלו",
   "agent.error.openMarketplace": "פתיחת החנות",
+  "agent.error.folderHeld": "תיקיית הסוכן עדיין לא הוסרה",
   "agent.error.provider": "שגיאת ספק",
   "agent.error.run": "{provider} · {model}",
   "agent.error.providerNamed": "שגיאה של {provider}",

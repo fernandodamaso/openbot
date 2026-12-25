@@ -2,6 +2,10 @@ import type { PartialTranslation } from "../../message";
 import type { messages as source } from "../en/server";
 
 export const messages = {
+  "server.mcp.place": "앱이 실행되는 위치",
+  "server.mcp.placeLocal": "이 서버의 컴퓨터",
+  "server.mcp.placeLocalHint": "로컬 주소를 사용합니다. 다른 컴퓨터는 연결할 수 없습니다.",
+  "server.mcp.placeRemote": "다른 컴퓨터 또는 클라우드",
   "server.mcp.relayHint": "요청과 응답은 OpenBot을 거칩니다. OpenBot은 이를 저장하지 않습니다.",
   "server.connection.planEnded": "{name}의 요금제가 종료되었어요",
   "server.connection.wakeFailed": "{name}을(를) 시작하지 못했어요",

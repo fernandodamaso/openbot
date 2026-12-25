@@ -1,176 +1,232 @@
 import { Link } from "@tanstack/solid-router";
+import { EXTERNAL_LINK_REL, OPENBOT_LINKS } from "../../lib/landing-links";
 
 export function AIAgentsVsAgenticAI() {
   return (
     <>
       <p>
-        <strong>The short answer:</strong> an AI agent is a thing, and agentic AI is a way of working. An{" "}
-        <Link to="/guides/$slug" params={{ slug: "what-are-ai-agents" }}>
-          AI agent
-        </Link>{" "}
-        is a program that you give a job to: it has a role, instructions, tools and a place to keep its work.{" "}
-        <Link to="/guides/$slug" params={{ slug: "agentic-ai-definition" }}>
-          Agentic AI
-        </Link>{" "}
-        describes AI that plans its own steps toward a goal, uses tools, checks the result and changes its next step
-        when something is not as expected.
+        <strong>An AI agent is one worker. Agentic AI is the whole system that gets a goal done.</strong> An AI agent is
+        a program that uses an AI model and tools to do a job. Agentic AI is AI that plans the steps, acts, checks the
+        result and changes course until it reaches a goal, often with several AI agents working together.
       </p>
 
       <p>
-        Most AI agents use agentic AI, but not all to the same degree. And agentic AI can also work without a named
-        agent, for example inside one long chat. The terms are used together because they describe two sides of the same
-        task: the worker and the way the work gets done.
+        The two terms overlap, and companies do not all use them in the same way. This guide compares them in one table,
+        follows the same job through a chatbot, an AI agent and an agentic system, and shows where the definitions
+        disagree.
       </p>
 
-      <h2>Agentic AI vs AI agents: the key differences</h2>
+      <h2>Agentic AI vs AI agents: the differences in one table</h2>
 
       <table>
         <thead>
           <tr>
-            <th>Topic</th>
+            <th>Question</th>
             <th>AI agent</th>
             <th>Agentic AI</th>
           </tr>
         </thead>
         <tbody>
           <tr>
-            <td>What it is</td>
-            <td>A worker: a program with a role and tools.</td>
-            <td>A property: the ability to act across several steps.</td>
+            <td>What is it?</td>
+            <td>One program with a role, instructions and tools.</td>
+            <td>A system, or a way of working, that pursues a goal over many steps.</td>
           </tr>
           <tr>
-            <td>Part of speech</td>
-            <td>A noun. You can name it, start it and stop it.</td>
-            <td>An adjective. It describes how a system behaves.</td>
+            <td>How big is the job?</td>
+            <td>One task, such as checking prices.</td>
+            <td>A whole process, such as checking prices, reviewing them and preparing a report.</td>
           </tr>
           <tr>
-            <td>Main question</td>
-            <td>Who does the job?</td>
-            <td>How much does it decide by itself?</td>
+            <td>How many agents?</td>
+            <td>One.</td>
+            <td>Often several, but one capable agent can also work in an agentic way.</td>
           </tr>
           <tr>
-            <td>Scope</td>
-            <td>One agent, or a team of agents with separate roles.</td>
-            <td>Any AI system that plans, acts and corrects itself.</td>
+            <td>Who decides the next step?</td>
+            <td>The agent, inside its own task.</td>
+            <td>The system: it splits the goal, assigns the parts and reacts to the results.</td>
           </tr>
           <tr>
-            <td>Example</td>
-            <td>A research agent with instructions and a folder for its notes.</td>
-            <td>The same agent opens a second source when the first page is missing a fact.</td>
+            <td>What can go wrong?</td>
+            <td>A wrong fact or a missed step in one task.</td>
+            <td>The same mistakes, plus errors that pass from one agent to the next.</td>
           </tr>
           <tr>
-            <td>What to check</td>
-            <td>Its role, tools, permissions and where its work is saved.</td>
-            <td>Its plan, the steps it took and the evidence for each result.</td>
+            <td>What should you check?</td>
+            <td>The result and its sources.</td>
+            <td>Each handoff, and the points where a person approves the work.</td>
           </tr>
         </tbody>
       </table>
 
-      <h2>One OpenBot task, two terms</h2>
+      <h2>One job, three ways: chatbot, AI agent and agentic AI</h2>
 
+      <p>Suppose you want a report every Monday on the prices of three competitors.</p>
+
+      <h3>With a chatbot</h3>
       <p>
-        Suppose you want to compare three project-management tools for your team. You ask an OpenBot research agent to
-        check their official pages and save a short comparison with links.
+        You open the three pricing pages, paste the text and ask for a summary. You get an answer, and you copy it into
+        your report. Next Monday you do it all again.
       </p>
 
-      <p>The research agent is the AI agent. It has a role, instructions and a place to keep its work.</p>
-
+      <h3>With an AI agent</h3>
       <p>
-        Now imagine that one pricing page does not explain a team limit. The agent opens the vendor's help page, checks
-        the missing detail and marks anything it still cannot confirm. Choosing that next step from what it found is
-        agentic behavior.
+        You give one agent the job: “Read these three pricing pages and save a table with each price and a link.” The
+        agent opens the pages, fills in the table and saves the file. You start the job and you check the result.
+      </p>
+
+      <h3>With agentic AI</h3>
+      <p>
+        You give the system the goal. One agent collects the prices. When a page has moved, it looks for the new one. A
+        second agent compares the table with the source pages and sends mistakes back. A third writes the report and
+        waits for your approval. The process starts by itself each Monday.
       </p>
 
       <p>
-        You should still read the comparison before making a purchase. Agentic AI can move the research forward; it does
-        not make every finding correct.
+        The AI agents are the three workers. Agentic AI is what happens when they plan, hand work over and correct it to
+        reach your goal.
+      </p>
+
+      <h2>Why the definitions do not agree</h2>
+
+      <p>There is no single official definition. These four sources show how much the meaning changes:</p>
+
+      <ul>
+        <li>
+          <strong>Google Cloud</strong> treats agents as parts: “
+          <a href={OPENBOT_LINKS.googleAgenticAI} target="_blank" rel={EXTERNAL_LINK_REL}>
+            AI agents are the building blocks of agentic AI
+          </a>
+          .”
+        </li>
+        <li>
+          <strong>IBM</strong> calls agentic AI a system that can{" "}
+          <a href={OPENBOT_LINKS.ibmAgenticAI} target="_blank" rel={EXTERNAL_LINK_REL}>
+            “accomplish a specific goal with limited supervision”
+          </a>{" "}
+          and says that it consists of AI agents.
+        </li>
+        <li>
+          <strong>A 2025 research review</strong> goes further. It links agentic AI to{" "}
+          <a href={OPENBOT_LINKS.agenticAITaxonomyPaper} target="_blank" rel={EXTERNAL_LINK_REL}>
+            several agents that work together
+          </a>
+          , and AI agents to single, task-specific automation.
+        </li>
+        <li>
+          <strong>Anthropic</strong> uses “agentic systems” as the wide term. It covers{" "}
+          <a href={OPENBOT_LINKS.anthropicAgents} target="_blank" rel={EXTERNAL_LINK_REL}>
+            both fixed workflows and agents
+          </a>{" "}
+          that choose their own steps.
+        </li>
+      </ul>
+
+      <p>
+        Most of them agree on one point: the agent is the smaller unit, and “agentic” describes something wider. When a
+        product uses either word, ask what it does without you, not which word is on the page.
       </p>
 
       <h2>Is every AI agent agentic?</h2>
 
       <p>
-        Not to the same degree. One agent might follow a set sequence: read these pages, fill in this table and stop.
-        Another might decide which source to check next when the first page is incomplete. Both may be called AI agents,
-        but the second has more room to adapt. You can think of it as a scale, from a fixed script to an agent that
-        plans most of its own steps.
+        Not to the same degree. An agent that reads one page, fills in one form and stops is close to a normal script.
+        An agent that notices a missing fact, finds another source and tells you what it could not confirm is much more
+        agentic. These four questions help you place a tool on that scale:
+      </p>
+
+      <ol>
+        <li>Can it split a goal into steps, or do you have to write each step?</li>
+        <li>Can it use tools, such as a browser and files, or does it only write text?</li>
+        <li>Does it change its plan when a step fails?</li>
+        <li>Does it check its own work before it says that the job is done?</li>
+      </ol>
+
+      <h2>Which one do you need?</h2>
+
+      <ul>
+        <li>
+          <strong>A chatbot</strong> is enough for a quick question or a short rewrite.
+        </li>
+        <li>
+          <strong>One AI agent</strong> fits a clear task that you repeat, with a result that you can check in a few
+          minutes.
+        </li>
+        <li>
+          <strong>An agentic setup with several agents</strong> fits a longer process with different roles, for example
+          research, writing and review.
+        </li>
+      </ul>
+
+      <p>
+        Start with one agent. More agents mean more handoffs to check, and they do not make the answer better by
+        themselves. Add the second agent when a separate review or a different skill helps the result.
+      </p>
+
+      <h2>AI agents and agentic AI in OpenBot</h2>
+
+      <p>
+        In OpenBot, an AI agent is something you create. It has a name, instructions, a conversation and a workspace for
+        its files. It runs with a provider that you connect, such as Codex or Claude Code.
       </p>
 
       <p>
-        The label alone tells you very little. Ask what the agent can actually do: Can it open the sources you approve?
-        Can it save a file you can inspect? Will it show where a claim came from and say when it cannot verify one? Can
-        you review its result before anything is sent or published?
-      </p>
-
-      <p>
-        In OpenBot, the agent's workspace and conversation stay on the computer running OpenBot. A connected AI provider
-        may still receive the prompts needed to carry out the task, and the browser and other tools may use the network.
-        Those details matter more than whether a product calls itself “agentic.”
-      </p>
-
-      <h2>How do agentic AI, AI agents and chatbots compare?</h2>
-
-      <p>
-        A chatbot answers one message at a time and waits for you. An AI agent has a job, tools and memory of its
-        earlier work. Agentic AI is what lets the agent move from step to step without a new prompt each time. For the
-        difference between agentic AI and a chatbot in more detail, read the{" "}
-        <Link to="/guides/$slug" params={{ slug: "agentic-ai-definition" }}>
-          agentic AI definition
-        </Link>
-        .
-      </p>
-
-      <h2>Do you need several agents?</h2>
-
-      <p>
-        No. One OpenBot agent can research and save the comparison. If the work grows, you can ask a second agent to
-        review the evidence or turn the approved notes into a report. OpenBot supports messages, shared files and
-        handoffs between agents, but adding more agents does not automatically improve the answer.
-      </p>
-
-      <p>
-        Use separate agents when their jobs are genuinely different. Keep a clear owner for the final result and let a
-        person review important decisions. For examples of teams that split work this way, read{" "}
+        The agentic part is how those agents work. They can use a browser and files, message each other, and hand over a
+        draft for review. A workflow can run the steps on a schedule and wait at an approval step for your decision. The{" "}
         <Link to="/guides/$slug" params={{ slug: "ai-agent-workflows" }}>
-          AI agent workflows
-        </Link>
-        .
-      </p>
-
-      <h2>A small task to try</h2>
-
-      <p>
-        Give one OpenBot agent a narrow request: “Compare these three approved product pages. Save a table with the
-        price, team limit and a link for each fact. If a detail is missing, mark it as unknown. Do not send or publish
-        the result.”
+          AI agent workflows guide
+        </Link>{" "}
+        has twelve processes to copy, and the{" "}
+        <Link to="/guides/$slug" params={{ slug: "ai-agent-tutorial" }}>
+          AI agent tutorial
+        </Link>{" "}
+        shows how to build a first agent.
       </p>
 
       <p>
-        Then read the file. If the agent found a missing detail and chose a useful next source, you have seen agentic
-        behavior in practice. If it guessed, update the instructions and review process before trusting it with a larger
-        task.
+        The agent's workspace and conversation stay on the computer that runs OpenBot. The provider that you connect
+        still receives the prompts it needs to do the work, and the browser and other tools can use the network.
       </p>
 
       <h2>Frequently asked questions</h2>
 
       <h3>What is the difference between AI agents and agentic AI?</h3>
       <p>
-        “AI agent” names the worker. “Agentic AI” describes the ability to keep working toward a goal across steps. An
-        AI agent is agentic when it plans, acts and corrects itself with little help.
+        An AI agent is a single program that does a job with an AI model and tools. Agentic AI is the wider system or
+        behavior: planning, acting and correcting over many steps to reach a goal, often with several agents.
       </p>
 
-      <h3>Is agentic AI a special model?</h3>
+      <h3>Are AI agents and agentic AI the same?</h3>
       <p>
-        Usually the term describes a way of working with a model, instructions and tools. It does not tell you which
-        model the product uses.
+        No, but many people use the terms for the same thing. An AI agent can be a part of an agentic AI system, and one
+        agent can also be agentic when it plans and corrects its own work.
       </p>
 
-      <h3>Can a single agent be agentic?</h3>
-      <p>Yes. It can choose its next step based on what happens. A team of agents is not required.</p>
+      <h3>What is the difference between agentic AI and generative AI?</h3>
+      <p>
+        Generative AI makes content, such as text, pictures or code, when you ask for it. Agentic AI uses a generative
+        model to decide on steps and carry them out with tools. The{" "}
+        <Link to="/guides/$slug" params={{ slug: "agentic-ai-definition" }}>
+          agentic AI definition
+        </Link>{" "}
+        compares it with a chatbot in more detail.
+      </p>
+
+      <h3>Does agentic AI need more than one agent?</h3>
+      <p>
+        It depends on the definition. Some sources require several agents that work together. In practice, one agent
+        that plans, uses tools and checks its result already works in an agentic way.
+      </p>
 
       <h3>Is agentic AI better than an AI agent?</h3>
       <p>
-        They are not alternatives. You use an AI agent, and agentic AI describes how much of the work it can do without
-        you. Judge both by the output you can check, not by the label.
+        No. A larger system can take on a longer job, but it also has more places where an error can start. Use the
+        smallest setup that gives you a result you can check. If the basics are new to you, start with{" "}
+        <Link to="/guides/$slug" params={{ slug: "what-are-ai-agents" }}>
+          what AI agents are
+        </Link>
+        .
       </p>
     </>
   );

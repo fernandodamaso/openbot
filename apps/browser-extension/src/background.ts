@@ -7,6 +7,7 @@ import {
 } from "@openbot/contracts/browser-extension-x";
 import { isDynamicRecord, isString } from "@openbot/contracts/runtime-values";
 import { track } from "./analytics";
+import { OFFSCREEN_PAGE } from "./client-browser-messages";
 import { startClientBrowser } from "./client-browser-worker";
 import { openXChat, readSession, readSharingEnabled } from "./extension-storage";
 import { installPanelWindows, openPanel } from "./panel-window";
@@ -35,7 +36,6 @@ installPanelWindows();
 
 const RULES_KEY = "openbot.x-rules.v1";
 const RULES_CHECK_MS = 60 * 60 * 1_000;
-const OFFSCREEN_PAGE = "offscreen.html";
 const PANEL_PAGE = "sidepanel.html";
 const OUTBOX_ALARM = "openbot-x-outbox";
 const UPDATE_ALARM_PREFIX = "openbot-update:";
@@ -105,6 +105,7 @@ const panelWindows = new Map<chrome.runtime.Port, number>();
 chrome.runtime.onConnect.addListener((port) => {
   if (port.name !== PANEL_PORT || !port.sender?.url?.startsWith(chrome.runtime.getURL(PANEL_PAGE))) return;
   panels.add(port);
+  clientBrowser.offscreenClosing();
   void chrome.offscreen.closeDocument().catch(() => undefined);
   port.onMessage.addListener((message) => {
     if (!isString(message) || !message.startsWith(PANEL_WINDOW_MESSAGE)) return;

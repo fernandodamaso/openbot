@@ -111,6 +111,7 @@ export const messages = {
   "agent.error.mcpNotStarted": "MCP 服务器没有启动",
   "agent.error.mcpNotStartedSeveral": "MCP 服务器未启动",
   "agent.error.openMarketplace": "打开市场",
+  "agent.error.folderHeld": "助手的文件夹尚未删除",
   "agent.error.provider": "服务商出错",
   "agent.error.run": "{provider} · {model}",
   "agent.error.providerNamed": "{provider} 出错",

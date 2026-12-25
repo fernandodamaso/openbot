@@ -322,6 +322,14 @@ async function chat(text: string) {
 const taskOf = (taskId: string) => service.listTasks(agentId).tasks.find((task) => task.id === taskId);
 const ran = ({ provider, model, effort }: Turn) => `${provider} ${model} ${effort}`;
 
+function recordedModel(text: string) {
+  const turn = turns.findLast((candidate) => currentMark(candidate.text) === text);
+  const session = database.connection
+    .prepare("SELECT provider, model, effort FROM projection_provider_sessions WHERE external_session_id = ?")
+    .get(turn?.threadId ?? "");
+  return session ? `${session.provider} ${session.model} ${session.effort}` : null;
+}
+
 async function startThread(text: string, model?: AgentBackupModelChoice) {
   const from = turns.length;
   const { id: taskId } = await runCauseEffect(service.startTask({ agentId, text, ...(model ? { model } : {}) }));
@@ -378,6 +386,7 @@ try {
     assert.deepEqual(await run(follow, "FOLLOW"), [`codex ${BIG} high`]);
     await runCauseEffect(service.updateAgent({ agentId, model: MIDDLE, reasoningEffort: "medium" }));
     assert.deepEqual(await run(follow, "FOLLOW"), [`codex ${MIDDLE} medium`]);
+    assert.equal(recordedModel("FOLLOW"), `codex ${MIDDLE} medium`);
     assert.deepEqual(service.listRoutineModels({ agentId }), []);
   });
 
@@ -491,6 +500,9 @@ try {
       const status = runOf(pinned, second)?.status;
       return status !== "running" && status !== "queued";
     });
+    await waitFor("the restarted Codex", () =>
+      service.getStatus().providers?.some(({ id, state }) => id === "codex" && state === "available"),
+    );
     return runOf(pinned, second)?.status;
   });
 
@@ -621,6 +633,10 @@ try {
     await runCauseEffect(service.updateAgent({ agentId, model: MIDDLE, reasoningEffort: "medium" }));
     assert.deepEqual(await inThread(own, "CHAT-THREAD-KEEP"), [`codex ${SMALL} low`]);
     assert.deepEqual(await inThread(plain, "CHAT-THREAD-FOLLOW"), [`codex ${MIDDLE} medium`]);
+    assert.deepEqual(["CHAT-THREAD-KEEP", "CHAT-THREAD-FOLLOW"].map(recordedModel), [
+      `codex ${SMALL} low`,
+      `codex ${MIDDLE} medium`,
+    ]);
     await runCauseEffect(service.updateAgent({ agentId, model: BIG, reasoningEffort: "high" }));
   });
 
@@ -692,7 +708,9 @@ try {
     longTimers.clear();
     assert.deepEqual(await inThread(own, "CHAT-THREAD-LIMIT"), [`codex ${SMALL} low`, `claude ${OPUS} medium`]);
     assert.deepEqual([agent().provider, agent().model], ["codex", BIG]);
-    assert.equal((await chat("CHAT-MAIN-LIMIT")).model, BIG);
+    const mainTurn = await chat("CHAT-MAIN-LIMIT");
+    assert.equal(mainTurn.model, BIG);
+    await waitFor("the end of the chat turn", () => mainTurn.ended);
     assert.equal(taskOf(own)?.model?.model, SMALL, "The thread keeps the model that the person chose.");
     limited.delete(SMALL);
     for (const wake of [...longTimers]) wake();

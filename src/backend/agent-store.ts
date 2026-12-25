@@ -1,5 +1,5 @@
 import { createHash, randomUUID } from "node:crypto";
-import { type CopyOptions, createReadStream, lstatSync } from "node:fs";
+import { type CopyOptions, createReadStream, lstatSync, type RmOptions } from "node:fs";
 import {
   copyFile,
   cp,
@@ -95,6 +95,7 @@ import { isEmptyStoredFile, isHeldTargetError, parseStoredJson, writeFileAtomica
 import { automationRoot } from "./automation-command";
 import type { AgentModelChange } from "./database/agent-roster";
 import { fsPromisesWithoutAsarArchives } from "./fs-without-asar-archives";
+import { LEFT_AGENT_FOLDERS, type LeftAgentFolder, LeftAgentFolders } from "./left-agent-folders";
 import { type OpenBotDatabase, type ProviderSession, stableThreadId } from "./openbot-database";
 import { isPathInside } from "./path-containment";
 import { isRecord } from "./protocol";
@@ -172,6 +173,8 @@ const { rm } = fsPromisesWithoutAsarArchives;
 
 const AGENT_FILES_REMOVAL = { recursive: true, force: true, maxRetries: 10, retryDelay: 150 } as const;
 
+const AGENT_FILES_SINGLE_TRY = { recursive: true, force: true } as const;
+
 const OWNER_FULL_ACCESS = 0o700;
 
 function mayBePresent(path: string): boolean {
@@ -182,15 +185,15 @@ function mayBePresent(path: string): boolean {
   }
 }
 
-async function removeAgentFiles(path: string): Promise<void> {
+async function removeAgentFiles(path: string, removal: RmOptions): Promise<void> {
   try {
-    await rm(path, AGENT_FILES_REMOVAL);
+    await rm(path, removal);
   } catch (error) {
     if (process.platform === "win32" || !isPermissionRefusal(error)) throw error;
     await grantOwnerFolderAccess(path).catch(() => {
       throw error;
     });
-    await rm(path, AGENT_FILES_REMOVAL);
+    await rm(path, removal);
   }
 }
 
@@ -271,6 +274,7 @@ export class AgentStore {
   readonly mcpRoot: string;
   readonly #profileCreationRecovery: ProfileCreationRecovery;
   readonly studioHistory: StudioHistory;
+  readonly leftFolders: LeftAgentFolders;
   readonly #database: OpenBotDatabase;
   #state: StoredState = { version: 2, examplesInitialized: false, agents: [] };
   readonly #avatarUpdateQueue = Semaphore.makeUnsafe(1);
@@ -306,9 +310,11 @@ export class AgentStore {
       (id) => this.get(id),
       () => this.#agentDefaults().commitCoAuthor,
     );
+    this.leftFolders = new LeftAgentFolders(join(userDataPath, LEFT_AGENT_FOLDERS));
     this.#profileCreationRecovery = new ProfileCreationRecovery(
       join(userDataPath, "agent-profile-creations"),
       this.#agentsRoot,
+      (id) => this.leftFolders.has(id),
     );
   }
 
@@ -429,6 +435,7 @@ export class AgentStore {
 
   mayExistInAnyProfile(id: string): boolean {
     if (this.has(id)) return true;
+    if (this.leftFolders.has(id)) return false;
     const legacyId = this.#unclaimedLegacyId(id);
     return [
       join(this.#agentsRoot, id),
@@ -1224,21 +1231,62 @@ export class AgentStore {
     try {
       validateAgentId(id);
       const agent = reason === "rollback-creation" ? this.get(id) : this.agentForDeletion(id);
-      for (const path of [
-        join(this.#avatarsRoot, id),
-        `${join(this.#avatarsRoot, id)}.openbot-stage`,
-        join(this.#agentsRoot, id),
-        `${join(this.#agentsRoot, id)}.openbot-stage`,
-      ]) {
-        yield* storedIO(() => removeAgentFiles(path));
-      }
+      yield* this.#removeAgentFolders(id, AGENT_FILES_REMOVAL);
+      return yield* this.#removeAgentRecord(id, agent);
+    } catch (cause) {
+      return yield* new StoredStateFailure({ cause });
+    }
+  }, Effect.uninterruptible).bind(this);
+
+  deleteAgentBeforeItsFolder = Effect.fn("AgentStore.deleteAgentBeforeItsFolder")(function* (
+    this: AgentStore,
+    id: string,
+    providers: LeftAgentFolder["providers"],
+  ) {
+    yield* storedSync(() => validateAgentId(id));
+    const agent = this.get(id);
+    const workspacePath = agent?.workspacePath ?? null;
+    return yield* this.#creationQueue.withPermit(
+      this.leftFolders
+        .save({ agentId: id, workspacePath, providers, noticeShown: false })
+        .pipe(Effect.andThen(this.#removeAgentRecord(id, agent))),
+    );
+  }, Effect.uninterruptible).bind(this);
+
+  removeLeftFolder({ agentId, noticeShown }: LeftAgentFolder): Effect.Effect<void, StoredStateFailure> {
+    return this.#creationQueue.withPermit(
+      Effect.suspend(() =>
+        this.has(agentId)
+          ? Effect.void
+          : this.#removeAgentFolders(agentId, noticeShown ? AGENT_FILES_SINGLE_TRY : AGENT_FILES_REMOVAL),
+      ).pipe(Effect.andThen(this.leftFolders.forget(agentId)), Effect.uninterruptible),
+    );
+  }
+
+  readonly #removeAgentFolders = Effect.fn("AgentStore.removeAgentFolders")(function* (
+    this: AgentStore,
+    id: string,
+    removal: RmOptions,
+  ) {
+    const legacyId = this.#unclaimedLegacyId(id);
+    for (const path of [
+      join(this.#avatarsRoot, id),
+      `${join(this.#avatarsRoot, id)}.openbot-stage`,
+      join(this.#agentsRoot, id),
+      `${join(this.#agentsRoot, id)}.openbot-stage`,
+      join(this.#legacyAgentsRoot, id),
+      ...(legacyId === null ? [] : [join(this.#avatarsRoot, legacyId), join(this.#legacyAgentsRoot, legacyId)]),
+    ])
+      yield* storedIO(() => removeAgentFiles(path, removal));
+  });
+
+  readonly #removeAgentRecord = Effect.fn("AgentStore.removeAgentRecord")(function* (
+    this: AgentStore,
+    id: string,
+    agent: AgentSummary | undefined,
+  ): Effect.fn.Return<AgentSummary | null, StoredStateFailure> {
+    try {
       yield* storedIO(() => rm(this.#duplicationMarkerPath(id), { force: true }));
-      const legacyPaths = [join(this.#legacyAgentsRoot, id)];
-      const legacyId = this.#unclaimedLegacyId(id);
-      if (legacyId !== null) {
-        legacyPaths.push(join(this.#avatarsRoot, legacyId), join(this.#legacyAgentsRoot, legacyId));
-      }
-      for (const path of legacyPaths) yield* storedIO(() => removeAgentFiles(path));
       yield* this.studioHistory.remove(id);
       const remaining = this.#state.agents.filter((candidate) => candidate.id !== id);
       this.#database.hardDeleteAgent(`agents:hard-delete:${randomUUID()}`, id, agent?.threadId ?? null, remaining);
@@ -1247,7 +1295,7 @@ export class AgentStore {
     } catch (cause) {
       return yield* new StoredStateFailure({ cause });
     }
-  }, Effect.uninterruptible).bind(this);
+  });
 
   existing = Effect.fn("AgentStore.existing")(function* (this: AgentStore, id: string) {
     return yield* storedSync(() => this.#requireAgent(id)).pipe(Effect.flatMap(prepareWorkspace));

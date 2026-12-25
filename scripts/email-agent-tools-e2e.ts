@@ -26,6 +26,7 @@ import type {
 import { type UiBlockSpec, uiBlockActionIsPrivileged, uiBlockAnswersFromResponse } from "@openbot/contracts/ui-blocks";
 import { sourceText } from "@openbot/i18n/source";
 import { redactPostText, registerSecretValue } from "@openbot/logging";
+import { decodeRemoteEmailListPage } from "@openbot/team-client/email-decoding";
 import { Effect } from "effect";
 import { z } from "zod";
 import { AttentionRegistry, type PromptResponder } from "../src/backend/agent/attention-registry";
@@ -174,10 +175,12 @@ const live: {
   requestedByAdministrator: boolean;
   mailboxErrors: Map<string, EmailErrorCode>;
   listRecovers: boolean;
+  unsearchable: Set<string>;
 } = {
   enabled: true,
   mailboxErrors: new Map(),
   listRecovers: false,
+  unsearchable: new Set(),
   sendError: null,
   staleTotals: false,
   requestedByAdministrator: true,
@@ -371,6 +374,8 @@ const mail: AgentEmail = {
       const refusal = live.mailboxErrors.get(input.accountId);
       if (refusal && input.before !== undefined)
         return Effect.fail({ code: refusal, message: sourceText("error.email.auth") });
+      if (input.query !== undefined && live.unsearchable.has(input.accountId))
+        return Effect.succeed({ threads: [], next: null, unsearchable: true });
       const all = summaries(input);
       const start =
         input.before === undefined ? 0 : all.findIndex((thread) => thread.refs[0]?.uid === input.before) + 1;
@@ -834,6 +839,31 @@ try {
     assert.equal(bad.ok, false);
     assert.ok(bad.text.includes("Correct the arguments"), bad.text);
     return { alias: page.threads.length, wrong: wrong.text };
+  });
+
+  await step("email_find says that a mail server cannot search, and keeps the matches of the others", async () => {
+    live.unsearchable.add(SUPPORT.id);
+    try {
+      const alone = await call("email_find", { mailbox: SUPPORT.address, query: "Support question" });
+      assert.deepEqual(found(alone.json).threads, []);
+      assert.ok(alone.text.includes(`The mail server of ${SUPPORT.address} cannot search mail text`), alone.text);
+      assert.ok(!alone.text.includes("No mail matches."), alone.text);
+      const listed = await call("email_find", { mailbox: SUPPORT.address });
+      assert.ok(found(listed.json).threads.length > 0);
+      assert.ok(!listed.text.includes("cannot search"), listed.text);
+      const both = await call("email_find", { query: "Invoice" });
+      assert.ok(found(both.json).threads.length > 0, both.text);
+      assert.ok(both.text.includes(`The mail server of ${SUPPORT.address} cannot search mail text`), both.text);
+    } finally {
+      live.unsearchable.clear();
+    }
+    const searched = await call("email_find", { mailbox: SUPPORT.address, query: "no such words" });
+    assert.ok(searched.text.includes("No mail matches."), searched.text);
+    const page = { threads: [], next: null };
+    assert.deepEqual(decodeRemoteEmailListPage(page), page);
+    assert.deepEqual(decodeRemoteEmailListPage({ ...page, unsearchable: true }), { ...page, unsearchable: true });
+    assert.throws(() => decodeRemoteEmailListPage({ ...page, unsearchable: "yes" }));
+    return { note: z.object({ note: z.string() }).parse(searched.json).note };
   });
 
   await step("email_read shows the newest messages without quotes or signatures and hides the secret", async () => {

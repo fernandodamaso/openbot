@@ -1664,7 +1664,7 @@ try {
     network.updateError,
     sourceText("error.provider.cliUpdateFailed", {
       provider: "Gemini",
-      reason: sourceText("error.provider.serviceUnreachableRefresh", { provider: "Gemini" }),
+      reason: sourceText("error.provider.serviceUnreachable", { provider: "Gemini" }),
     }),
     "a network failure does not count as an account without models",
   );

@@ -22,9 +22,10 @@ profile can also read local credentials.
    Select all agents that the resource uses. When the resource ID field appears, enter exact IDs,
    separated by commas. Use table names for tables, customer IDs for CRM and member IDs for
    team administration. A blank list gives no access to resources that require an ID.
-3. For a client on another computer, select **Use the public HTTPS address for this key**. On an
-   OpenBot Cloud server this option is always there. On another server, first configure
-   [remote access](openbot-mcp-remote.md).
+3. In **Where the app runs**, select **On another computer or in the cloud** for a client that is not
+   on the computer of the server. The client then gets a public HTTPS address
+   ([limits](openbot-mcp-remote.md#public-address-of-openbot)). The choice shows when the server is
+   signed in to OpenBot, or when you set up your own HTTPS origin.
    Leave the OAuth redirect blank for API keys. Select **Create**.
 4. Copy the URL and API key now. In a Streamable HTTP client, set the URL and use the key as
    the bearer token (`Authorization: Bearer <key>`). The key is available in settings only

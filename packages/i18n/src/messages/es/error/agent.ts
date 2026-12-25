@@ -192,6 +192,8 @@ export const messages = {
     "Otro programa todavía usa la carpeta de este agente, por ejemplo un programa que inició el agente. Cierra ese programa o reinicia el ordenador en el que funciona este agente y vuelve a eliminar el agente.",
   "error.agent.deleteFolderNoPermission":
     "OpenBot no tiene permiso para quitar algunos archivos de la carpeta de este agente. Pide al administrador del ordenador en el que funciona este agente que los quite y vuelve a eliminar el agente.",
+  "error.agent.deletedFolderHeld":
+    "Otro programa todavía usa la carpeta de un agente eliminado. Cierra ese programa y OpenBot eliminará la carpeta automáticamente.",
   "error.agent.deleteWhenFolderFree":
     "Otro trabajo en OpenBot todavía usa la carpeta de este agente. OpenBot elimina este agente cuando ese trabajo termine. Si OpenBot se cierra o se reinicia antes, vuelve a eliminar este agente.",
   "error.agent.duplicationBusy": "Este agente ya se está duplicando.",
@@ -278,6 +280,8 @@ export const messages = {
   "error.agent.creditMediaNotSaved": "El archivo se creó, pero OpenBot no pudo guardarlo en el chat.",
   "error.agent.mcpToolDeclined":
     "El usuario no permitió esta llamada a la herramienta MCP. La herramienta no se ejecutó.",
+  "error.agent.mcpServerNotForAgent":
+    "La app {name} no está activada para este agente. El usuario puede elegir los agentes que pueden usarla en Marketplace, Apps, {name}, Agentes.",
   "error.agent.screenCaptureWindowMissing":
     "Esa ventana no está abierta ahora. Llama a list_capture_sources para obtener los ID de ventana actuales.",
   "error.agent.screenCaptureDisplayMissing":

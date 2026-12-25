@@ -254,12 +254,14 @@ export interface MessagingAdapter {
     filter?: HistoryFilter,
   ): Effect.Effect<RecentMessages, MessagingAdapterError>;
   download(file: InboundFile, destination: string, maxBytes: number): Effect.Effect<void, MessagingAdapterError>;
+  completeFiles?(files: readonly InboundFile[]): Effect.Effect<InboundFile[]>;
   messageWithFiles?(messageId: string): Effect.Effect<ContextEntry | null, MessagingAdapterError>;
   authorName(userId: string): Effect.Effect<string, MessagingAdapterError>;
   placeName(platformChannelId: string): Effect.Effect<string, MessagingAdapterError>;
   places(): Effect.Effect<MessagingPlaces, MessagingAdapterError>;
   place?(placeId: string): Effect.Effect<MessagingPlace | null, MessagingAdapterError>;
   placeId?(placeId: string): string;
+  postPlaceId?(placeId: string): Effect.Effect<string>;
   directChat?(target: MessageTarget): { userId: string; threadKey: string } | null;
   roles?(): Effect.Effect<Array<{ id: string; name: string }>, MessagingAdapterError>;
   changePost?(placeId: string, change: PostChange): Effect.Effect<void, MessagingAdapterError>;

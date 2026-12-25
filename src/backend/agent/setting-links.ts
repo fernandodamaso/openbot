@@ -669,7 +669,7 @@ const SERVER_PLACES: readonly ServerPlaceEntry[] = [
     section: MCP_SECTION,
     place: `On a computer: ${SERVER_SETTINGS} > MCP access. On the phone app: Server settings > MCP access. For an external app, select New connection. For another OpenBot server, look for Server links (Linked servers on the phone).`,
     about:
-      "Only the owner or an admin can let an external app send tasks to OpenBot agents and read their replies. Choose only the agents and permissions the app needs. For an app on another computer, select Use the public HTTPS address for this key. An OpenBot Cloud server has this option; on another server, first set up a public HTTPS address. Create the connection and copy the URL and API key into the app. The key is shown only once. To let OpenBot use an external app instead, go to Marketplace > Apps.",
+      "Only the owner or an admin can let an external app send tasks to OpenBot agents and read their replies. Choose only the agents and permissions the app needs. For an app on another computer or in the cloud, select On another computer or in the cloud (on the phone: Use the public HTTPS address for this key). The server must be signed in to OpenBot. Create the connection and copy the URL and API key into the app. The key is shown only once. To let OpenBot use an external app instead, go to Marketplace > Apps.",
     words: "incoming inbound connection endpoint external app apps api key keys scopes https origin link",
     matchesQuery: (query) =>
       (query.includes("mcp") && !query.includes("marketplace")) ||

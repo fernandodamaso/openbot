@@ -89,6 +89,8 @@ export const messages = {
   "error.import.transferSettingsInvalid": "파일의 앱 설정이 올바르지 않아서 가져오지 않았어요.",
   "error.import.transferModelMissing":
     '{name}: 모델 "{model}"을(를) 아직 여기서 사용할 수 없어서 에이전트가 기본 모델을 사용해요. 제공자가 준비되면 모델을 다시 선택해 주세요.',
+  "error.import.transferModelWaits":
+    '{name}: 에이전트가 "{model}" 모델을 그대로 유지해요. 에이전트를 사용하려면 {provider}을(를) 연결해 주세요.',
   "error.import.transferSettingSkipped": "{name}을(를) 가져오지 않았어요. {reason}",
   "error.import.transferRoutineModelMissing":
     '{name}: 루틴 "{routine}"의 모델 "{model}"을(를) 아직 여기서 사용할 수 없어서 에이전트의 모델을 사용해요.',

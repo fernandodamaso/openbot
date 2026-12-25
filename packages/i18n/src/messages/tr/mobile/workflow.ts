@@ -110,6 +110,7 @@ export const messages = {
   "mobile.workflow.status.stopping": "Durduruluyor",
   "mobile.workflow.status.done": "Bitti",
   "mobile.workflow.status.failed": "Başarısız",
+  "mobile.workflow.status.failedAttempt": "Başarısız · {attempt}. deneme",
   "mobile.workflow.status.stopped": "Durduruldu",
   "mobile.workflow.status.skipped": "Atlandı",
   "mobile.workflow.status.notRun": "Çalışmadı",

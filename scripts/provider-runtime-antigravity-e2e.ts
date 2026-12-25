@@ -55,6 +55,7 @@ interface Report {
   };
   firstInstall?: { version: string | null; offer: string | null };
   refusedProgram?: { phase: string; message: string | null };
+  installFaults?: Record<string, { phase: string; message: string | null }>;
   refusedUpdate?: { phase: string; message: string | null; version: string | null };
   systemManualUpdate?: { offerBefore: string | null; versionAfter: string | null };
   rejectedRepair?: { versionAfterRepair: string | null; offerAfterRepair: string | null };
@@ -258,6 +259,36 @@ async function createFakePinRelease(version: string) {
   }
 }
 
+const TAR_WITH_FULL_QUOTA = `case "$1" in -x*)
+  echo "tar: antigravity: Wrote only 512 of 10240 bytes" >&2
+  if [ -z "$LC_ALL" ] && [ "$LC_MESSAGES" = C ]; then echo "tar: LICENSE: Cannot write: Disk quota exceeded" >&2
+  else echo "tar: LICENSE: Der zugewiesene Plattenplatz (Quota) ist überschritten" >&2; fi
+  exit 2;; esac`;
+const TAR_ON_FULL_DISK = `case "$1" in -x*)
+  ln -s /dev/full "$4/.write-check"
+  echo "tar: antigravity: Wrote only 512 of 10240 bytes" >&2
+  exit 2;; esac`;
+const TAR_WITH_SHORT_WRITE = `case "$1" in -x*) echo "tar: antigravity: Wrote only 512 of 10240 bytes" >&2; exit 2;; esac`;
+const TAR_WITHOUT_FILE_TIMES = `case "$1" in -x*m*) ;; -x*) echo "tar: antigravity: Cannot utime: Operation not permitted" >&2; exit 2;; esac`;
+const TAR_WITH_UNKNOWN_FAULT = `case "$1" in -x*) echo "tar: antigravity: Cannot write: Input/output error" >&2; exit 2;; esac`;
+
+async function withTar<A>(folder: string, fault: string | null, run: () => Promise<A>): Promise<A> {
+  if (fault === null) return await run();
+  const { PATH = "", LC_ALL } = process.env;
+  const realTar = execFileSync("/bin/sh", ["-c", "command -v tar"], { encoding: "utf8" }).trim();
+  await mkdir(folder, { recursive: true });
+  await writeFile(join(folder, "tar"), `#!/bin/sh\n${fault}\nexec ${realTar} "$@"\n`, { mode: 0o755 });
+  process.env.PATH = `${folder}:${PATH}`;
+  process.env.LC_ALL = "de_DE.UTF-8";
+  try {
+    return await run();
+  } finally {
+    process.env.PATH = PATH;
+    if (LC_ALL === undefined) delete process.env.LC_ALL;
+    else process.env.LC_ALL = LC_ALL;
+  }
+}
+
 const root = await mkdtemp(join(tmpdir(), "openbot-provider-runtime-antigravity-e2e-"));
 const report: Report = { passed: false };
 const managers: ProviderRuntimeManager[] = [];
@@ -317,6 +348,58 @@ try {
     assert.equal(installed.version, "1.5.5");
     assert.equal(installed.availableVersion, "1.5.6");
     report.firstInstall = { version: installed.version, offer: installed.availableVersion ?? null };
+
+    const lockedInterpreter = join(root, "locked-interpreter");
+    await writeFile(lockedInterpreter, "", { mode: 0o600 });
+    const failed = (message: string) => ({ phase: "download-error", message });
+    const installFaults = [
+      { name: "full-quota", tar: TAR_WITH_FULL_QUOTA, expected: failed(sourceText("error.provider.storageLimit")) },
+      ...(process.platform === "linux"
+        ? [{ name: "full-disk", tar: TAR_ON_FULL_DISK, expected: failed(sourceText("error.provider.diskSpace")) }]
+        : []),
+      {
+        name: "short-write-with-free-space",
+        tar: TAR_WITH_SHORT_WRITE,
+        expected: failed(sourceText("error.provider.runtimeFilesNotInstalled")),
+      },
+      { name: "no-file-times", tar: TAR_WITHOUT_FILE_TIMES, expected: { phase: "ready", message: null } },
+      {
+        name: "unknown-fault",
+        tar: TAR_WITH_UNKNOWN_FAULT,
+        expected: failed(sourceText("error.provider.runtimeFilesNotInstalled")),
+      },
+      {
+        name: "start-denied",
+        tar: null,
+        program: `#!${lockedInterpreter}\n`,
+        expected: failed(sourceText("error.provider.programNotAllowed")),
+      },
+      {
+        name: "denied-inside-the-program",
+        tar: null,
+        program: "#!/bin/sh\necho \"EACCES: permission denied, mkdir '/locked'\" >&2\nexit 1\n",
+        expected: failed(sourceText("error.provider.runtimeFilesNotInstalled")),
+      },
+    ];
+    report.installFaults = {};
+    for (const { name, tar, program, expected } of installFaults) {
+      const archive = await buildFakeAntigravityArchive("1.5.4", target, program);
+      const manager = new ProviderRuntimeManager({
+        root: join(root, name),
+        lock: lockWithAntigravity(archive),
+        isProviderOn: (provider) => provider === "antigravity",
+        availableDiskBytes: async () => Number.MAX_SAFE_INTEGER,
+        fetchImpl: mockFetchFor({ archives: [archive] }),
+      });
+      managers.push(manager);
+      await runCauseEffect(manager.initialize());
+      await withTar(join(root, `${name}-tools`), tar, () =>
+        runCauseEffect(manager.downloadAndWait("antigravity")).catch(() => undefined),
+      );
+      const { phase, message } = manager.getStatus().providers.antigravity;
+      report.installFaults[name] = { phase, message };
+      assert.deepEqual(report.installFaults[name], expected, name);
+    }
 
     if (process.platform === "linux") {
       const refusedArchive = await buildFakeAntigravityArchive("1.5.4", target, REFUSED_PROGRAM);

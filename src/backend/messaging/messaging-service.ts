@@ -69,12 +69,14 @@ import {
   type MessagingActivity,
   type MessagingAnswerFile,
   type MessagingDiscordSend,
+  type MessagingFileBudget,
   type MessagingHistory,
   type MessagingHistoryScope,
   type MessagingSlackSend,
   type MessagingStopReason,
   type MessagingTelegramSend,
   type MessagingThreads,
+  type MessagingTriggerFile,
   TELEGRAM_LINKED_CHATS,
 } from "./messaging-threads";
 import {
@@ -228,6 +230,7 @@ const SETTLE_RETRY_MS = 60_000;
 const FINAL_POST_ATTEMPTS = 5;
 const RECEIVE_NAME_DEADLINE_MS = 5_000;
 const RECEIVE_CONTEXT_DEADLINE_MS = 5_000;
+const FILE_LINKS_DEADLINE_MS = 60_000;
 const DOWNLOAD_DEADLINE_MS = 15 * 60_000;
 const MENTION_MARKERS = /[\uE000-\uE001]/g;
 const RESULT_REPORT = /^\s*[*_]*Status:?[*_]*:?\s*(?:done|partial|blocked)\b/i;
@@ -358,6 +361,7 @@ export class MessagingService {
       discord: (connectionId, send) => this.#outboundDiscord(connectionId, send),
       telegram: (connectionId, send) => this.#outboundTelegram(connectionId, send),
       slack: (connectionId, send) => this.#outboundSlack(connectionId, send),
+      slackFiles: (connectionId, files, reserved) => this.#slackTriggerFiles(connectionId, files, reserved),
       changePost: (connectionId, placeId, change, askerIds) =>
         this.#outboundChangePost(connectionId, placeId, change, askerIds),
     });
@@ -769,11 +773,8 @@ export class MessagingService {
   #handled(activity: MessagingActivity, target: MessageTarget): boolean {
     if (activity.type !== "finished") return false;
     const { connectionId, linkId } = activity.link;
-    const adapter = this.#live.get(connectionId)?.adapter;
     const posted = activity.posts.some(
-      (post) =>
-        post.connectionId === connectionId &&
-        (adapter?.placeId?.(post.platformChannelId) ?? post.platformChannelId) === target.platformChannelId,
+      (post) => post.connectionId === connectionId && post.platformChannelId === target.platformChannelId,
     );
     return (
       posted || (activity.origin !== null && this.#threads.handedToTeammate(linkId, activity.origin.platformMessageId))
@@ -1598,29 +1599,30 @@ export class MessagingService {
   readonly #receive = Effect.fn("MessagingService.receive")(function* (
     this: MessagingService,
     live: LiveConnection,
-    message: InboundMessage,
+    incoming: InboundMessage,
   ) {
     if (!live.identity) return;
-    if (!this.#authorAllowed(live.record.connectionId, message)) return;
+    if (!this.#authorAllowed(live.record.connectionId, incoming)) return;
     const store = this.#threads.store;
-    const existing = store.linkByKey(live.record.connectionId, message.platformChannelId, message.threadKey);
-    const slackChannel = live.record.platform === "slack" && !message.isDirect;
+    const existing = store.linkByKey(live.record.connectionId, incoming.platformChannelId, incoming.threadKey);
+    const slackChannel = live.record.platform === "slack" && !incoming.isDirect;
     const pings = slackChannel
-      ? store.pings(live.record.connectionId, message.platformChannelId, message.threadKey)
+      ? store.pings(live.record.connectionId, incoming.platformChannelId, incoming.threadKey)
       : [];
-    const ping = pings.find((candidate) => candidate.userId === message.authorId) ?? null;
-    const whatsappDirect = live.record.platform === "whatsapp" && message.isDirect;
-    const firstContact = whatsappDirect && !existing && message.authorId !== live.identity.botUserId;
-    const asker = firstContact ? this.#question(live.record.connectionId, message, true)?.agentId : undefined;
+    const ping = pings.find((candidate) => candidate.userId === incoming.authorId) ?? null;
+    const whatsappDirect = live.record.platform === "whatsapp" && incoming.isDirect;
+    const firstContact = whatsappDirect && !existing && incoming.authorId !== live.identity.botUserId;
+    const asker = firstContact ? this.#question(live.record.connectionId, incoming, true)?.agentId : undefined;
     const poster = asker && this.#agents.listAgents().some((agent) => agent.id === asker) ? asker : null;
-    if (message.requiresLink && (pings.length ? !ping : !existing)) return;
-    const dedupKey = `${live.record.connectionId}:${message.dedupKey}`;
+    if (incoming.requiresLink && (pings.length ? !ping : !existing)) return;
+    const dedupKey = `${live.record.connectionId}:${incoming.dedupKey}`;
     if (this.#recent.has(dedupKey)) return;
     this.#recent.add(dedupKey);
     if (this.#recent.size > RECENT_MESSAGES) {
       const oldest = this.#recent.values().next().value;
       if (oldest !== undefined) this.#recent.delete(oldest);
     }
+    const message = yield* this.#completeFiles(live, incoming);
     const question = whatsappDirect
       ? yield* this.#claimQuestion(live.record.connectionId, message, firstContact)
       : existing || message.replyTo
@@ -1900,6 +1902,43 @@ export class MessagingService {
     );
   }, Effect.uninterruptible);
 
+  #completeFiles(live: LiveConnection, message: InboundMessage): Effect.Effect<InboundMessage> {
+    if (!live.adapter.completeFiles || message.files.every((file) => file.url)) return Effect.succeed(message);
+    return live.adapter.completeFiles(message.files).pipe(
+      Effect.map((files) => ({ ...message, files })),
+      Effect.timeoutOrElse({ duration: RECEIVE_CONTEXT_DEADLINE_MS, orElse: () => Effect.succeed(message) }),
+    );
+  }
+
+  readonly #slackTriggerFiles = Effect.fn("MessagingService.slackTriggerFiles")(function* (
+    this: MessagingService,
+    connectionId: string,
+    files: readonly MessagingTriggerFile[],
+    reserved: MessagingFileBudget,
+  ) {
+    const record = this.#threads.store.connection(connectionId);
+    if (record) yield* this.#transportFor(record, true);
+    if (!this.#started) return "stopped" as const;
+    const live = this.#live.get(connectionId);
+    if (!live?.identity || live.record.platform !== "slack" || !live.adapter.completeFiles)
+      return { paths: [], missing: files.map((file) => `${file.name} (Slack is not connected now)`) };
+    const staging = yield* Effect.acquireRelease(Effect.succeed(join(this.#downloadsRoot, randomUUID())), (folder) =>
+      messagingIo(() => rm(folder, { recursive: true, force: true })).pipe(Effect.ignore),
+    );
+    const known = files.map((file) => ({
+      id: file.id,
+      name: file.name,
+      mimeType: "application/octet-stream",
+      size: 0,
+      url: "",
+    }));
+    const complete = yield* live.adapter
+      .completeFiles(known)
+      .pipe(Effect.timeoutOrElse({ duration: FILE_LINKS_DEADLINE_MS, orElse: () => Effect.succeed(known) }));
+    const { paths, skipped } = yield* this.#download(live.adapter, complete, staging, reserved);
+    return { paths, missing: [...skipped].map(([file, reason]) => `${file.name} (${reason})`) };
+  });
+
   #authorAllowed(connectionId: string, message: InboundMessage): boolean {
     const allowed = this.#threads.store.allowedRoles(connectionId);
     if (allowed.length === 0) return true;
@@ -1968,14 +2007,19 @@ export class MessagingService {
     adapter: MessagingAdapter,
     files: readonly InboundFile[],
     staging: string,
+    reserved: MessagingFileBudget = { files: 0, bytes: 0 },
   ) {
     const paths: string[] = [];
     const skipped = new Map<InboundFile, string>();
     const deadline = Date.now() + DOWNLOAD_DEADLINE_MS;
-    let total = 0;
+    let total = reserved.bytes;
     for (const [index, file] of files.entries()) {
-      if (paths.length >= INPUT_LIMITS.attachments) {
+      if (reserved.files + paths.length >= INPUT_LIMITS.attachments) {
         skipped.set(file, `more than ${INPUT_LIMITS.attachments} files`);
+        continue;
+      }
+      if (!file.url) {
+        skipped.set(file, "the chat app did not give this file");
         continue;
       }
       if (file.size > ATTACHMENT_LIMITS.fileBytes || total + file.size > ATTACHMENT_LIMITS.totalBytes) {
@@ -2065,13 +2109,14 @@ export class MessagingService {
   readonly #outboundHistory = Effect.fn("MessagingService.outboundHistory")(function* (
     this: MessagingService,
     connectionId: string,
-    placeId: string,
+    named: string,
     limit: number,
     filter: HistoryFilter,
   ) {
     const live = this.#live.get(connectionId);
     if (!live?.identity) return { error: MESSAGING_NOT_RUNNING };
     const platform = live.record.platform;
+    const placeId = live.adapter.placeId?.(named) ?? named;
     return yield* Effect.gen(function* () {
       const place = live.adapter.place
         ? yield* live.adapter.place(placeId)
@@ -2135,7 +2180,9 @@ export class MessagingService {
     if (!live?.identity) return { error: MESSAGING_NOT_RUNNING, failure: "not-running" as const };
     const target = {
       ...named,
-      platformChannelId: live.adapter.placeId?.(named.platformChannelId) ?? named.platformChannelId,
+      platformChannelId: live.adapter.postPlaceId
+        ? yield* live.adapter.postPlaceId(named.platformChannelId)
+        : named.platformChannelId,
     };
     const postEmbeds = live.adapter.postEmbeds;
     if (embeds.length && !postEmbeds)

@@ -83,6 +83,7 @@ export const messages = {
   "error.import.transferSettingsInvalid": "檔案中的應用設定無效，因此沒有匯入。",
   "error.import.transferModelMissing":
     "{name}：模型「{model}」在這裡暫不可用，因此該助手使用預設模型。待其供應商就緒後，請重新選擇該模型。",
+  "error.import.transferModelWaits": "{name}：該助手保留模型「{model}」。請先連線 {provider} 再使用該助手。",
   "error.import.transferSettingSkipped": "{name} 沒有匯入。{reason}",
   "error.import.transferRoutineModelMissing":
     "{name}：自動化任務「{routine}」的模型「{model}」在此處尚不可用，因此該任務使用智慧體的模型。",

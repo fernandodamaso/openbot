@@ -110,6 +110,7 @@ export const messages = {
   "mobile.workflow.status.stopping": "Menghentikan",
   "mobile.workflow.status.done": "Selesai",
   "mobile.workflow.status.failed": "Gagal",
+  "mobile.workflow.status.failedAttempt": "Gagal · percobaan {attempt}",
   "mobile.workflow.status.stopped": "Dihentikan",
   "mobile.workflow.status.skipped": "Dilewati",
   "mobile.workflow.status.notRun": "Tidak dijalankan",

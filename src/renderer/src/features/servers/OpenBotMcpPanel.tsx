@@ -23,6 +23,7 @@ import {
   ItemGroup,
   ItemMedia,
   ItemTitle,
+  RadioGroup,
   SettingsSection,
 } from "@openbot/ui";
 import { AgentAvatar } from "@openbot/ui/features/agents/AgentAvatar";
@@ -236,6 +237,22 @@ export function OpenBotMcpPanel(props: {
         {grantCheckbox(field, id)}
         {title()}
       </label>
+    );
+  }
+  function placeOption(value: "local" | "remote", title: string, hint: string | undefined) {
+    return (
+      <RadioGroup.Item class="settings-mobile-route-option" value={value}>
+        <RadioGroup.ItemInput />
+        <RadioGroup.ItemControl class="settings-mobile-route-card">
+          <span class="settings-mobile-route-dot" aria-hidden="true" />
+          <span class="settings-mobile-route-text">
+            <RadioGroup.ItemLabel class="settings-mobile-route-name">{title}</RadioGroup.ItemLabel>
+            <Show when={hint}>
+              <RadioGroup.ItemDescription class="settings-mobile-route-hint">{hint}</RadioGroup.ItemDescription>
+            </Show>
+          </span>
+        </RadioGroup.ItemControl>
+      </RadioGroup.Item>
     );
   }
   const actionLabel = (action: string) => (action === "create_agent" ? t("agent.setup.create") : mcpLabel(action));
@@ -513,23 +530,30 @@ export function OpenBotMcpPanel(props: {
             </Field>
           </Show>
           <Show when={panel.state?.publicOrigin || panel.state?.publicRelay}>
-            <label class="mcp-grant-option" for="mcp-remote-key">
-              <Checkbox
-                id="mcp-remote-key"
-                checked={panel.draft.remoteKey}
+            <SettingsSection title={t("server.mcp.place")}>
+              <RadioGroup.Root
+                class="settings-mobile-route-choice"
+                aria-label={t("server.mcp.place")}
+                value={panel.draft.remoteKey ? "remote" : "local"}
                 disabled={panel.busy || Boolean(panel.draft.redirectUri.trim())}
-                onChange={(event) => {
-                  const checked = event.currentTarget.checked;
+                onChange={(value) =>
                   setPanel((s) => {
-                    s.draft.remoteKey = checked;
-                  });
-                }}
-              />
-              {t("server.mcp.remoteKey")}
-            </label>
-            <Show when={panel.state?.publicRelay}>
-              <ItemDescription>{t("server.mcp.relayHint")}</ItemDescription>
-            </Show>
+                    s.draft.remoteKey = value === "remote";
+                  })
+                }
+              >
+                {placeOption(
+                  "local",
+                  t("server.mcp.placeLocal"),
+                  panel.state?.publicOrigin ? undefined : t("server.mcp.placeLocalHint"),
+                )}
+                {placeOption(
+                  "remote",
+                  t("server.mcp.placeRemote"),
+                  panel.state?.publicRelay ? t("server.mcp.relayHint") : panel.state?.publicOrigin,
+                )}
+              </RadioGroup.Root>
+            </SettingsSection>
             <Show
               when={
                 panel.state?.publicOrigin &&

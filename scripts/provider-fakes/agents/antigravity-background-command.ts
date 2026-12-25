@@ -5,6 +5,7 @@ import { type AcpPeer, type AcpRequest, logEntry, serveFakeAcpAgent } from "../a
 const MODELS = { availableModels: [{ modelId: "gemini-fake", name: "Gemini Fake" }], currentModelId: "gemini-fake" };
 const COMMAND = "tool-linger";
 const SECOND_COMMAND = "tool-linger-2";
+const LATER_THAN_POLL_MS = 2_300;
 const ownReply = process.env.FAKE_OWN_REPLY === "1";
 const silentWake = process.env.FAKE_SILENT_WAKE === "1";
 const holdsPrompt = process.env.FAKE_HOLD_PROMPT === "1";
@@ -94,11 +95,17 @@ function followHeldCommand(peer: AcpPeer, sessionId: string): void {
       peer.update(sessionId, { sessionUpdate: "tool_call_update", toolCallId: SECOND_COMMAND, status: "completed" });
       sayResponse(peer, sessionId, "The second command finished.");
     }
+    if (takeSignal(sessionId, "both-end")) {
+      peer.update(sessionId, { sessionUpdate: "tool_call_update", toolCallId: COMMAND, status: "completed" });
+      peer.update(sessionId, { sessionUpdate: "tool_call_update", toolCallId: SECOND_COMMAND, status: "completed" });
+      sayResponse(peer, sessionId, "The first command finished.");
+    }
     const silent = takeSignal(sessionId, "silent-end");
     const failed = takeSignal(sessionId, "failed-end");
-    if (!silent && !failed && !takeSignal(sessionId, "end")) return;
+    const last = takeSignal(sessionId, "last-answer");
+    if (!silent && !failed && !last && !takeSignal(sessionId, "end")) return;
     clearInterval(poll);
-    peer.update(sessionId, { sessionUpdate: "tool_call_update", toolCallId: COMMAND, status: "completed" });
+    if (!last) peer.update(sessionId, { sessionUpdate: "tool_call_update", toolCallId: COMMAND, status: "completed" });
     if (!silent && !failed) {
       if (heldPrompts.has(sessionId)) sayResponse(peer, sessionId, "\n\nThe command finished by itself.");
       else peer.say(sessionId, "\n\nThe command finished by itself.");
@@ -129,10 +136,22 @@ function promptWhileHeld(request: AcpRequest, peer: AcpPeer, sessionId: string, 
     peer.fail(request, { code: -32603, message: "The agent waits for a permission." });
     return;
   }
+  if (word === "refuse-late") {
+    setTimeout(
+      () => peer.fail(request, { code: -32603, message: "The agent waits for a permission." }),
+      LATER_THAN_POLL_MS,
+    );
+    return;
+  }
   heldPrompts.set(sessionId, request);
   if (held) answerPrompt(peer, held);
   if (followedSessions.has(sessionId)) {
     if (word === "slowly") return;
+    if (word === "stream") {
+      setTimeout(() => peer.say(sessionId, "The long "), LATER_THAN_POLL_MS);
+      return;
+    }
+    if (word === "interrupt") sayResponse(peer, sessionId, "answer.");
     if (word === "quota") {
       peer.say(sessionId, "\n\u26A0 Usage Limit Reached\n\nYou have reached your current quota for this period.");
       return;

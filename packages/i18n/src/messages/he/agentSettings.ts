@@ -183,8 +183,7 @@ export const messages = {
   "agentSettings.runtime.workingDirectory": "תיקיית עבודה",
   "agentSettings.runtime.notAvailable": "עדיין לא זמין",
   "agentSettings.runtime.fullAccessNote": "הסוכן פועל עם גישה מלאה למחשב מתוך סביבת העבודה שלו והתיקייה המשותפת.",
-  "agentSettings.runtime.askNote":
-    "הוא שואל אותך לפני שהוא משתמש בכלי של OpenBot או מפרסם אתר, וכשהספק שלו מבקש אישור.",
+  "agentSettings.runtime.askNote": "הוא שואל אותך לפני פעולות רגישות, כמו פרסום אתר, וכשהספק שלו מבקש אישור.",
   "agentSettings.runtime.fullNote": "הוא פועל בלי לשאול, מלבד שאלות שהוא מפנה אליך.",
 
   "agentSettings.access.workspace": "סביבת עבודה בלבד",

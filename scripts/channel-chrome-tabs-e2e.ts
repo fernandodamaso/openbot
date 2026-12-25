@@ -418,7 +418,8 @@ try {
   const hasChromeNote = (turnId: string, event: "turn-start" | "steer" = "turn-start") =>
     fakeEvents()
       .findLast((entry) => entry.event === event && entry.turnId === turnId)
-      ?.text?.includes("only when this message asks for their own Chrome") === true;
+      ?.text?.match(/only when this message asks for their own Chrome.*open the OpenBot side panel in Chrome/su) !=
+    null;
   const reachesNoChrome = async (
     turnId: string,
     event: "turn-start" | "steer" = "turn-start",

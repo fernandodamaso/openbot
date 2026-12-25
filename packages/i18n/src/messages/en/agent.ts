@@ -116,6 +116,7 @@ export const messages = defineMessages("agent", {
   "agent.error.mcpNotStarted": "MCP server not started",
   "agent.error.mcpNotStartedSeveral": "MCP servers not started",
   "agent.error.openMarketplace": "Open Marketplace",
+  "agent.error.folderHeld": "Agent folder not removed yet",
   "agent.error.provider": "Provider error",
   "agent.error.run": "{provider} · {model}",
   "agent.error.providerNamed": "{provider} error",

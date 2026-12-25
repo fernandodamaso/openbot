@@ -109,6 +109,11 @@ export function isCodexTurnNotRunning(error: unknown): boolean {
   );
 }
 
+export function codexRunningTurnId(error: unknown): string | null {
+  if (!(error instanceof AppServerError)) return null;
+  return /^expected active turn id \S+ but found (\S+)$/.exec(error.message)?.[1] ?? null;
+}
+
 const MISSING_CODEX_HISTORY = [/thread not found:|\bno rollout found\b/i, CODEX_MISSING_SOURCE_ROLLOUT];
 
 function isCodexUnconfiguredThreadProvider(error: AppServerError): boolean {
@@ -347,7 +352,16 @@ function runsOnPiClient(provider: AgentProvider): boolean {
 function isPiContextOverflow(provider: AgentProvider, message: string): boolean {
   return (
     runsOnPiClient(provider) &&
-    (classifyFailure(message) === "context_too_long" || isUnreadRequestBody(message) || isCutPiSummary(message))
+    (classifyFailure(message) === "context_too_long" ||
+      isUnreadRequestBody(message) ||
+      isCutPiSummary(message) ||
+      hasNoRoomForReply(message))
+  );
+}
+
+function hasNoRoomForReply(message: string): boolean {
+  return /\bmax_(?:(?:output|completion)_)?tokens\b.{0,40}\bbelow minimum value\b.{0,40}\bgot (?:\d|1[0-5])\b/iu.test(
+    message,
   );
 }
 
@@ -733,8 +747,26 @@ const toolProgressMessages = [
     "status.agent.changesMaking",
     "status.agent.changesReviewing",
   ],
-  [/(agent|delegate|message|send)/u, "status.agent.agentCoordinating", "status.agent.agentResponseReviewing"],
 ] as const;
+
+const OPENBOT_TOOL_NAMES: ReadonlySet<string> = new Set(
+  BUILTIN_TOOL_CATALOG.filter((entry) => entry.namespace === "openbot").map((entry) => entry.tool),
+);
+
+const AGENT_COORDINATION_TOOLS: ReadonlySet<string> = new Set([
+  "send_message",
+  "message_task",
+  "interrupt_agent",
+  "send_to_channel",
+  "connect_routine_agents",
+  "disconnect_routine_agents",
+]);
+
+function coordinatesAgents(openBot: string | null, descriptor: string): boolean {
+  return openBot !== null && OPENBOT_TOOL_NAMES.has(openBot)
+    ? AGENT_COORDINATION_TOOLS.has(openBot)
+    : /(agent|delegate|message|send)/u.test(descriptor);
+}
 
 export function openBotTool(item: ThreadItem): string | null {
   const bridged = bridgedToolName(item);
@@ -1039,6 +1071,9 @@ export function toolProgressText(
   }
   for (const [pattern, running, reviewing] of toolProgressMessages) {
     if (pattern.test(descriptor)) return sourceText(completed ? reviewing : running);
+  }
+  if (coordinatesAgents(openBot, descriptor)) {
+    return sourceText(completed ? "status.agent.agentResponseReviewing" : "status.agent.agentCoordinating");
   }
   if (!completed && isShellCommand(item)) {
     return sourceText("status.agent.commandRunningUnnamed");

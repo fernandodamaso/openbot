@@ -28,6 +28,7 @@ import {
   storageThreadSizePage,
   storageThreads,
 } from "./database/storage-usage-queries";
+import { yieldToEventLoop } from "./effect-boundary";
 import type { MailboxStore, MailboxStoredFile } from "./mailbox-store";
 import { StoredStateFailure, storedIO, storedSync } from "./stored-state-effects";
 import type { UserFilesBytes } from "./user-files-bytes";
@@ -85,11 +86,6 @@ const STORAGE_WALK_ENTRY_LIMIT = 100_000;
 const STAT_BATCH = 64;
 const LOG_FILE = /\.log(\.\d+)?$/;
 const CACHE_TTL_MS = 60_000;
-
-const yieldToEventLoop = Effect.callback<void>((resume) => {
-  const pending = setImmediate(() => resume(Effect.void));
-  return Effect.sync(() => clearImmediate(pending));
-});
 
 const measureThread = Effect.fn("StorageUsage.measureThread")(function* (
   db: DatabaseSync,

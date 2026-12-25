@@ -29,6 +29,7 @@ export class MessagingHistoryStore {
     authorId: string,
     entry: ContextEntry,
     savedAt: string,
+    replacedTexts: readonly string[] = [],
   ): boolean {
     const result = this.#database.connection
       .prepare(
@@ -36,7 +37,12 @@ export class MessagingHistoryStore {
            (connection_id, platform_channel_id, message_id, thread_key, author_id, author_name, text, sent_at,
             files_json, saved_at)
          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-         ON CONFLICT(connection_id, platform_channel_id, message_id) DO NOTHING`,
+         ON CONFLICT(connection_id, platform_channel_id, message_id) DO UPDATE SET
+           seq = (SELECT MAX(seq) + 1 FROM projection_messaging_history),
+           thread_key = excluded.thread_key, author_id = excluded.author_id, author_name = excluded.author_name,
+           text = excluded.text, sent_at = excluded.sent_at, files_json = excluded.files_json,
+           saved_at = excluded.saved_at
+         WHERE text IN (SELECT value FROM json_each(?))`,
       )
       .run(
         connectionId,
@@ -49,6 +55,7 @@ export class MessagingHistoryStore {
         entry.sentAt,
         JSON.stringify(entry.files ?? []),
         savedAt,
+        JSON.stringify(replacedTexts),
       );
     return Number(result.changes) > 0;
   }

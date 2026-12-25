@@ -6,11 +6,16 @@ import {
   type FollowUpItem,
   type FollowUpSettings,
 } from "@openbot/contracts/team-protocol/follow-ups-v1";
+import { sourceText } from "@openbot/i18n/source";
 import { followUpInstant, followUpLocalDate } from "@openbot/team-client/follow-ups";
 import { Effect, Schema } from "effect";
-import { backgroundModel, withBackgroundEffort } from "../agent/background-model";
+import { backgroundModel, followUpCheckModel, withBackgroundEffort } from "../agent/background-model";
 import type { MemoryReviewOptions } from "../agent/memory-review";
-import { type GenerationObserver, generateTextWithoutTools } from "../agent/profile-generation";
+import {
+  type GenerationObserver,
+  generateTextWithoutTools,
+  ProfileGenerationFailed,
+} from "../agent/profile-generation";
 import { extractJsonObject } from "../structured-output";
 import { otherLanguage } from "./assistance-language";
 import { calendarDayWord, clockMatches, dateMatches, statedTimeWithinSevenDays } from "./date-evidence";
@@ -41,6 +46,7 @@ export const Review = Schema.Struct({
       wait: Schema.optional(Schema.NullOr(ReplyCondition)),
       earlier: Schema.optional(Schema.NullOr(Schema.Struct(Proposal))),
       replaces: Schema.NullOr(text(64)),
+      reminder: Schema.optional(Schema.NullOr(Schema.Boolean)),
       change: Schema.optional(Schema.NullOr(Schema.Literals(["reschedule", "handoff", "update", "unschedule"]))),
     }),
   ).check(Schema.isMaxLength(6)),
@@ -101,6 +107,7 @@ export function prompt(input: ReviewInput, redact: (text: string) => string, ini
       ? "Incoming mail can suggest only a waiting item for a reply the user owes. Never set a date or copy URLs, money or secret requests into drafts."
       : "Use only allowed topics and respect focus. commitment = user's own promise, waiting = reply owed or specific blocker, goal = concrete next step for a stated goal, idea = optional suggestion.",
     "One final item per task. Copy continuous exact evidence including names. Short action title without a date. State why once. Draft only useful wording in the user's voice. Keep key facts. Never invent facts or claim action.",
+    !mail && "Set reminder true only if the user asks to be reminded of that plan.",
     !mail &&
       "Copy dateQuote from evidence, with time and zone if given. Resolve due from the source's local date as YYYY-MM-DD or YYYY-MM-DDTHH:mm. Never assume a time. Leave both null if unclear.",
     !mail &&
@@ -132,6 +139,7 @@ export function prompt(input: ReviewInput, redact: (text: string) => string, ini
           dateQuote: null,
           draft: null,
           replaces: null,
+          reminder: mail ? undefined : false,
           change: existing || batch ? null : undefined,
           earlier: batch ? null : undefined,
           match: input.open.length > 1 ? null : undefined,
@@ -176,10 +184,21 @@ function reviewId(index: number) {
   return `t${index + 1}`;
 }
 
+export function followUpFailureReason(error: unknown): string {
+  if (typeof error === "string") return error;
+  if (
+    error instanceof ProfileGenerationFailed &&
+    error.cause instanceof Error &&
+    error.cause.message === sourceText("error.agent.profileTimedOut")
+  )
+    return "time-limit";
+  return error instanceof Error ? error.name : "unknown";
+}
+
 export function followUpReviewer(options: FollowUpModel): Reviewer {
   return Effect.fn("FollowUps.review")(function* (input: ReviewInput, start: StartReview) {
     const { agent } = input;
-    const model = backgroundModel(agent, yield* options.models(agent));
+    const model = followUpCheckModel(agent, yield* options.models(agent));
     if (!model || !options.profileClients.hasSpare() || !input.current()) return yield* Effect.fail("unavailable");
     const client = yield* Effect.try(() => options.createProfileClient(agent));
     const body = prompt(input, options.redact);
@@ -698,6 +717,10 @@ function priority(finding: Finding) {
   return finding.change === "handoff" ? 2 : 0;
 }
 
+function leftToRoutine(finding: Finding) {
+  return "reminder" in finding && finding.reminder === true && finding.topic !== "waiting" && !finding.replaces;
+}
+
 export function mergeReview(
   input: ReviewInput,
   result: ReviewResult,
@@ -711,6 +734,7 @@ export function mergeReview(
     (a, b) => b.source - a.source || priority(b) - priority(a),
   );
   for (const finding of findings) {
+    if (leftToRoutine(finding)) continue;
     const source = input.sources[finding.source];
     if (!source?.text.includes(finding.evidence)) continue;
     const found = includeChangeLabel(finding, source.text, input.open);

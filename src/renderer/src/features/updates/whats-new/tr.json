@@ -1,5 +1,38 @@
 [
   {
+    "version": "0.96.5",
+    "date": "2026-12-25",
+    "notices": [
+      "Yeni sunucu özelliklerini ve düzeltmelerini kullanmak için katıldığınız sunucuyu 0.96.5 sürümüne güncelleyin."
+    ],
+    "groups": [
+      {
+        "type": "added",
+        "items": [
+          "OpenBot’te oturum açmış bir sunucuya başka bir bilgisayardaki veya buluttaki bir uygulamayı bağlayın. Bir MCP access bağlantısı oluşturun ve uygulamanın çalıştığı yeri seçin."
+        ]
+      },
+      {
+        "type": "changed",
+        "items": [
+          "Sohbet, bir ajan birden fazla aracı aynı anda çalıştırdığında bunu gösterir. Adımlar listesinde her adım için bir satır bulunur.",
+          "Tamamlanan bir yanıtın genişletilmiş adımları artık yanıtın üstünde görünür. Önceden altında görünüyordu."
+        ]
+      },
+      {
+        "type": "fixed",
+        "items": [
+          "Büyük bir Gemini klasörü yüzünden güncellemeden sonra sağlayıcılar artık “Kontrol ediliyor” durumunda kalmaz.",
+          "“Şimdi yeniden başlat” tarayıcı verilerini önce kaydedemediğinde rutinler yeniden çalışır. Güncelleme artık bu durumda da kurulur.",
+          "Bir ajan artık yanlışlıkla paylaşılan bir tablonun her satırını değiştiremez veya silemez. OpenBot değişikliği reddeder ve ajana nasıl düzelteceğini söyler.",
+          "Yerleşik tarayıcı, Discord’da ve benzeri web sitelerinde oturumunuzu açık tutar. Önceden OpenBot’u kapattıktan sonra yeniden oturum açmanız gerekebiliyordu.",
+          "OpenBot Linux’ta bir güncelleme kurulamadığında eski AppImage’ı korur. Önceden OpenBot bilgisayardan kaybolabiliyordu.",
+          "Yeni bir bilgisayara taşıdığınız ajanlar modellerini korur. Bu, sağlayıcıyı içe aktarmadan sonra bağlasanız da geçerlidir."
+        ]
+      }
+    ]
+  },
+  {
     "version": "0.96.4",
     "date": "2026-12-25",
     "notices": [

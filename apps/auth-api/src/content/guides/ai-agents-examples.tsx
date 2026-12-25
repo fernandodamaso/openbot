@@ -135,6 +135,10 @@ export function AIAgentsExamples() {
         <Link to="/guides/$slug" params={{ slug: "openbot-101" }}>
           How to Use OpenBot
         </Link>
+        . To see where one agent ends and a larger system begins, read{" "}
+        <Link to="/guides/$slug" params={{ slug: "ai-agents-vs-agentic-ai" }}>
+          AI agents vs agentic AI
+        </Link>
         .
       </p>
 

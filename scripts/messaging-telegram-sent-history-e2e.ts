@@ -283,7 +283,51 @@ async function stopped(messaging: MessagingService, chatId: string): Promise<voi
 
 const connectionOf = (threads: MessagingThreads) => threads.store.connections()[0]?.connectionId ?? "";
 
+const WORD_JOINER = String.fromCodePoint(0x2060);
+
+async function statusPostHtml(text: string): Promise<string> {
+  const adapter = telegramDriver({ ingress }).createAdapter(
+    { botId: BOT, chatId: CHAT, botUsername: BOT_USERNAME, chatTitle: "E2E group" },
+    { connectionId: "telegram-status-post-e2e", rateLimited: () => {} },
+  );
+  await runCauseEffect(adapter.post({ platformChannelId: CHAT, replyThreadId: null }, { text }));
+  return sent.at(-1)?.text ?? "";
+}
+
 try {
+  await step("a status post names this bot as a live mention and keeps other handles inert", async () => {
+    const notice = await statusPostHtml(
+      sourceTranslateFor("en")("status.messaging.telegramLinked", { bot: `@${BOT_USERNAME}` }),
+    );
+    assert.ok(notice.includes(`Mention @${BOT_USERNAME} `), "The bot handle in the connect notice is not live.");
+    const html = await statusPostHtml(
+      "Ask @OpenBot_E2E_bot, not @openbot_e2e_botx, @alice_bob or a@openbot_e2e_bot.com",
+    );
+    assert.ok(html.includes("Ask @OpenBot_E2E_bot,"), "The bot handle in another letter case is not live.");
+    assert.ok(html.includes(`@${WORD_JOINER}openbot_e2e_botx`), "A longer handle became live.");
+    assert.ok(html.includes(`@${WORD_JOINER}alice_bob`), "Another handle became live.");
+    assert.ok(html.includes(`a@${WORD_JOINER}openbot_e2e_bot.com`), "An email address became live.");
+    return { notice, html };
+  });
+
+  await step("a status post keeps a formatted longer handle inert and code as it was", async () => {
+    const code = `rm file-@${WORD_JOINER}openbot_e2e_bot.txt`;
+    const html = await statusPostHtml(
+      `Ask @openbot_e2e_bot**x** or **a**@openbot_e2e_bot, run \`${code}\`\n\`\`\`\n${code}\n\`\`\``,
+    );
+    assert.ok(html.includes(`@${WORD_JOINER}openbot_e2e_bot<b>x</b>`), "A formatted longer handle became live.");
+    assert.ok(html.includes(`</b>@${WORD_JOINER}openbot_e2e_bot,`), "A handle after a formatted word became live.");
+    assert.ok(html.includes(`<code>${code}</code>`), "Inline code was changed.");
+    assert.ok(html.includes(`<pre>${code}</pre>`), "A code block was changed.");
+    const joined = await statusPostHtml(
+      "Ask @openbot_e2e_bot[x](https://example.com), @openbot_e2e_bot`x`, `x`@openbot_e2e_bot or [x](https://example.com)@openbot_e2e_bot",
+    );
+    assert.equal(joined.split(WORD_JOINER).length - 1, 4, "A handle that a link or code makes longer became live.");
+    const apart = await statusPostHtml("[Docs](https://example.com) @openbot_e2e_bot `x` **@openbot_e2e_bot**");
+    assert.ok(!apart.includes(WORD_JOINER), "The bot handle next to a link, code or bold text is not live.");
+    return { html, joined, apart };
+  });
+
   await boot(async (threads) => {
     const connection = threads.store.ensureConnection("telegram", CHAT, "E2E group");
     threads.store.updateConnection(connection.connectionId, { enabled: true });

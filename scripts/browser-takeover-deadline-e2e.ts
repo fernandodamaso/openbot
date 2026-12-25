@@ -941,7 +941,9 @@ try {
       routines: {
         markNeedsAttention: () => {},
         markRunningForTurn: () => {},
-        runsTurn: (turnId) => turnId.startsWith("routine-"),
+        runsTurn: (turnId) => turnId.startsWith("routine-") || turnId.startsWith("workflow-"),
+        workflowStepOfTurn: (turnId) =>
+          turnId.startsWith("workflow-") && !turnId.endsWith("-ended") ? turnId.slice(0, "workflow-1".length) : null,
       },
       emit: (event) => limitedEvents.push(event),
       emitError: () => {},
@@ -1394,6 +1396,79 @@ try {
     limited.closeDetachedForUserMessage(AGENT, THREAD);
     assert.deepEqual(openPrompts(), [], "a message of the user left the card open");
     return { waiting: first.waiting, lateAnswer: releasedAnswers.at(-1) };
+  });
+
+  await step("a workflow question closes when its step ends, and other cards stay open", async () => {
+    const showQuestion = (registry: AttentionRegistry, turnId: string, extra: Partial<AppServerRequest> = {}) => {
+      const id = nextRequest++;
+      registry.surfaceDynamicPrompt(client, {
+        id,
+        method: "item/tool/call",
+        params: {
+          threadId: THREAD,
+          turnId,
+          callId: `call-${id}`,
+          namespace: "openbot",
+          tool: "ask_user",
+          arguments: { questions: [{ id: "q1", header: "Plan", question: `Which plan for ${turnId}?` }] },
+        },
+        ...extra,
+      });
+      return id;
+    };
+    const ask = async (turnId: string, answerBeforeMs?: number) => {
+      const id = showQuestion(limited, turnId, answerBeforeMs === undefined ? {} : { answerBeforeMs });
+      const next = answerOf(await client.answered(id)).next ?? "";
+      limited.clearForTurn(THREAD, turnId, true);
+      return { id, next };
+    };
+    const reply = (id: number) =>
+      runCauseEffect(limited.respondToPrompt({ requestId: id, answers: { q1: ["Plan B"] } }));
+    const chat = await ask("turn-workflow-chat");
+    limited.takeClosedQuestions(AGENT, THREAD);
+    assert.match(chat.next, /stays open in the chat until the user answers it/);
+    const confirm = await showConfirm("workflow-1-confirm", "Send the workflow report?");
+    const first = await ask("workflow-1-first");
+    assert.match(first.next, /choose the best option now/);
+    assert.match(first.next, /closes when this workflow step ends/);
+    assert.doesNotMatch(first.next, /stays open in the chat until|If a later answer is different/);
+    assert.deepEqual(openPrompts(), [chat.id, confirm.id, first.id], "the end of the turn closed a card");
+    limited.expireWorkflowStepQuestions("workflow-2");
+    assert.equal(openPrompts().length, 3, "the end of another step closed a card");
+    const late = releasedAnswers.length;
+    limited.expireWorkflowStepQuestions("workflow-1");
+    assert.deepEqual(openPrompts(), [chat.id, confirm.id], "the end of the step closed the wrong cards");
+    await assert.rejects(reply(first.id), /no longer active/);
+    assert.equal(releasedAnswers.length, late, "an answer after the end of the step reached the chat");
+    assert.deepEqual(limited.takeClosedQuestions(AGENT, THREAD), ["Which plan for workflow-1-first?"]);
+    const early = await ask("workflow-2-early", 1);
+    assert.match(early.next, /Do not assume the answer/);
+    assert.match(early.next, /closes when this workflow step ends/);
+    await reply(early.id);
+    assert.equal(releasedAnswers.length, late + 1, "an answer before the end of the step was lost");
+    limited.expireWorkflowStepQuestions("workflow-2");
+    assert.deepEqual(limited.takeClosedQuestions(AGENT, THREAD), [], "an answered question was reported as closed");
+    limited.expireDetached(AGENT, THREAD);
+    const helper = showQuestion(limited, "workflow-3-subagent", { subagent: true });
+    limited.clearForTurn(THREAD, "workflow-3-subagent", true);
+    assert.deepEqual(openPrompts(), [helper], "the end of the turn closed the question of a working subagent");
+    limited.expireWorkflowStepQuestions("workflow-3");
+    assert.deepEqual(openPrompts(), [], "the end of the step left the question of a subagent open");
+    await client.answered(helper);
+    const afterEnd = await ask("workflow-3-ended");
+    assert.match(afterEnd.next, /stays open in the chat until the user answers it/);
+    assert.deepEqual(
+      openPrompts(),
+      [afterEnd.id],
+      "a question after the end of the step did not stay open in the chat",
+    );
+    limited.expireDetached(AGENT, THREAD);
+    const separate = limitedRegistry(() => null);
+    showQuestion(separate, "workflow-4-thread", { subagent: true });
+    separate.expireWorkflowStepQuestions("workflow-4");
+    assert.equal(separate.pendingPrompts().length, 1, "the end of a step closed a question in a separate thread");
+    separate.clearForTurn(THREAD, "workflow-4-thread", false);
+    return { unanswered: first.next, early: early.next };
   });
 
   const showEmail = (turnId: string, title: string, run: () => Promise<void>) => {

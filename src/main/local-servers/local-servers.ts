@@ -20,6 +20,7 @@ import { Deferred, Duration, Effect, Exit, Fiber, Option, Schedule, Schema, Scop
 import { CLAUDE_USER_CONFIG_DIR_VARIABLE, claudeUserConfigDirectory } from "../../backend/claude-user-config";
 import { causeHelpers } from "../../backend/effect-boundary";
 import { stopWindowsProcessTree } from "../../backend/windows-process-tree";
+import { bundledLibraryEnvironment } from "../appimage-runtime-environment";
 import { AuthApiError } from "../central-auth-manager";
 import type { RemoteMemberRecord } from "../central-auth-records";
 import { isTransportFailure } from "../hosted-site-service";
@@ -109,6 +110,7 @@ function childEnvironment(
     if (name === "ELECTRON_RUN_AS_NODE" || name.startsWith("OPENBOT_DEV_")) continue;
     environment[name] = value;
   }
+  Object.assign(environment, bundledLibraryEnvironment());
   if (providerHomes.CLAUDE_CONFIG_DIR)
     environment[CLAUDE_USER_CONFIG_DIR_VARIABLE] = claudeUserConfigDirectory(environment);
   Object.assign(environment, providerHomes);

@@ -121,6 +121,7 @@ export const messages = {
   "agent.error.mcpNotStarted": "لم يبدأ خادم MCP",
   "agent.error.mcpNotStartedSeveral": "لم تبدأ خوادم MCP",
   "agent.error.openMarketplace": "فتح المتجر",
+  "agent.error.folderHeld": "لم تتم إزالة مجلد الوكيل بعد",
   "agent.error.provider": "خطأ في المزوّد",
   "agent.error.run": "{provider} · {model}",
   "agent.error.providerNamed": "خطأ في {provider}",

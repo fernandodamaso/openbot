@@ -13,6 +13,8 @@ const CHECK_MODELS: Partial<Record<AgentProvider, AgentModelId>> = {
   antigravity: "gemini-4-hydrogen",
 };
 
+const ORCHESTRATOR_MODEL_PREFIX = "gemini-pro-orchestrator";
+
 function costsLess(provider: AgentProvider, candidate: AgentModelId, current: AgentModelId): boolean {
   const candidatePrice = inputPrice(provider, candidate);
   const currentPrice = inputPrice(provider, current);
@@ -33,6 +35,15 @@ export function checkModel(agent: AgentSummary, models: readonly AgentModelOptio
   const id = CHECK_MODELS[agent.provider];
   const tested = models.find((model) => model.provider === agent.provider && model.id === id);
   return usual && tested && costsLess(agent.provider, tested.id, usual.id) ? tested : usual;
+}
+
+export function followUpCheckModel(agent: AgentSummary, models: readonly AgentModelOption[]): AgentModelOption | null {
+  const usual = backgroundModel(agent, models);
+  if (!usual || agent.provider !== "antigravity" || !agent.model.startsWith(ORCHESTRATOR_MODEL_PREFIX)) return usual;
+  const standard = models.find(
+    ({ provider, id }) => provider === agent.provider && id === defaultProviderModel(agent.provider),
+  );
+  return standard?.supportedReasoningEfforts.includes("low") ? standard : usual;
 }
 
 export function withBackgroundEffort(

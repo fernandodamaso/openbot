@@ -12,14 +12,38 @@ const listed = addedAccount && accountModels ? readFileSync(accountModels, "utf8
 const models = (listed ?? "").split(",");
 if (accountModels)
   logEntry({ event: "start", kind: "process", model: null, pid: process.pid, addedAccount, at: Date.now() });
+const effortModels = (process.env.FAKE_EFFORT_MODELS ?? "").split(",").filter(Boolean);
 const current = new Map<string, string>();
+const efforts = new Map<string, string>();
 let sessions = 0;
 
 const ANSWERS = [
   { kind: "finish-check", marker: "OpenBot finish check", answer: { verdict: "done" } },
   { kind: "memory-review", marker: "You keep the long-term memory of the agent", answer: { operations: [] } },
+  { kind: "follow-up", marker: "You prepare private follow-ups", answer: { items: [], resolved: [] } },
   { kind: "thread-title", marker: "OpenBot thread title", answer: { title: "Garden notes" } },
 ];
+
+function configOptions(sessionId: string) {
+  if (!effortModels.length) return {};
+  const model = current.get(sessionId) ?? "";
+  const select = (id: string, category: string, currentValue: string, values: readonly string[]) => ({
+    id,
+    name: id,
+    category,
+    type: "select",
+    currentValue,
+    options: values.map((value) => ({ value, name: value })),
+  });
+  return {
+    configOptions: [
+      select("model", "model", model, models),
+      ...(effortModels.includes(model)
+        ? [select("thinking", "thought_level", efforts.get(sessionId) ?? "medium", ["low", "medium", "high"])]
+        : []),
+    ],
+  };
+}
 
 async function listOpenBotTools(servers: NonNullable<AcpParams["mcpServers"]>): Promise<void> {
   const initialize = {
@@ -51,6 +75,7 @@ function open(sessionId: string, request: AcpRequest, peer: Parameters<AcpHandle
     peer.reply(request, {
       ...(request.method === "session/new" ? { sessionId } : {}),
       models: { availableModels: models.map((modelId) => ({ modelId, name: modelId })), currentModelId },
+      ...configOptions(sessionId),
     }),
   );
 }
@@ -73,11 +98,22 @@ serveFakeAcpAgent({
     current.set(request.params.sessionId ?? "", request.params.modelId ?? "");
     peer.reply(request, {});
   },
+  "session/set_config_option": (request, peer) => {
+    const { sessionId = "", configId, value = "" } = request.params;
+    (configId === "model" ? current : efforts).set(sessionId, String(value));
+    peer.reply(request, configOptions(sessionId));
+  },
   "session/prompt": (request, peer) => {
     const sessionId = request.params.sessionId ?? "";
     const text = (request.params.prompt ?? []).map((block) => block.text ?? "").join("");
     const side = ANSWERS.find(({ marker }) => text.includes(marker));
-    logEntry({ event: "prompt", kind: side?.kind ?? "chat", model: current.get(sessionId) ?? null, addedAccount });
+    logEntry({
+      event: "prompt",
+      kind: side?.kind ?? "chat",
+      model: current.get(sessionId) ?? null,
+      effort: efforts.get(sessionId) ?? null,
+      addedAccount,
+    });
     if (side) peer.say(sessionId, JSON.stringify(side.answer));
     else if (!text.includes("notes.txt")) peer.say(sessionId, "Hello.");
     else {

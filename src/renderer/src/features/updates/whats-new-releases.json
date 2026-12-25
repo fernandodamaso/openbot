@@ -1,5 +1,36 @@
 [
   {
+    "version": "0.96.5",
+    "date": "2026-12-25",
+    "notices": ["Update your joined server to 0.96.5 to use the new server features and fixes."],
+    "groups": [
+      {
+        "type": "added",
+        "items": [
+          "Connect an app on another computer or in the cloud to a server that is signed in to OpenBot. Create an MCP access connection and choose where the app runs."
+        ]
+      },
+      {
+        "type": "changed",
+        "items": [
+          "The chat shows when an agent runs several tools at the same time. The steps list has one line for each step.",
+          "The open steps of a finished reply now show above the reply. Before, they showed below it."
+        ]
+      },
+      {
+        "type": "fixed",
+        "items": [
+          "Providers no longer stay at \"Checking\" after an update because of a large Gemini folder.",
+          "Routines run again when \"Restart now\" cannot save the browser data first. The update now installs also in this case.",
+          "An agent can no longer change or delete every row of a shared table by mistake. OpenBot refuses the change and tells the agent how to correct it.",
+          "The built-in browser keeps you signed in to Discord and similar websites. Before, you could have to sign in again after you quit OpenBot.",
+          "OpenBot on Linux keeps the old AppImage when an update cannot install. Before, OpenBot could disappear from the computer.",
+          "Agents that you transfer to a new computer keep their model. This works also when you connect the provider after the import."
+        ]
+      }
+    ]
+  },
+  {
     "version": "0.96.4",
     "date": "2026-12-25",
     "notices": [

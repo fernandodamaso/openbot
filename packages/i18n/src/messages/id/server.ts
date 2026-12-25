@@ -46,7 +46,10 @@ export const messages = {
   "server.mcp.copyConfig": "Salin konfigurasi stdio",
   "server.mcp.keyHint":
     "Salin kunci sekarang. Gunakan sebagai token bearer untuk URL ini. Anda tidak dapat melihatnya lagi.",
-  "server.mcp.remoteKey": "Gunakan alamat HTTPS publik untuk kunci ini",
+  "server.mcp.place": "Tempat aplikasi berjalan",
+  "server.mcp.placeLocal": "Di komputer server ini",
+  "server.mcp.placeLocalHint": "Menggunakan alamat lokal. Komputer lain tidak dapat terhubung.",
+  "server.mcp.placeRemote": "Di komputer lain atau di cloud",
   "server.mcp.relayHint": "Permintaan dan balasan melewati OpenBot. OpenBot tidak menyimpannya.",
   "server.mcp.config": "Konfigurasi aplikasi",
   "server.mcp.link": "Undangan sekali pakai",

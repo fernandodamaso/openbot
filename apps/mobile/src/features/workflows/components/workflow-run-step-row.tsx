@@ -22,6 +22,7 @@ const STATUS_CLASS: Record<WorkflowStep["status"], string> = {
 export function WorkflowRunStepRow({
   node,
   step,
+  tries = 1,
   agents,
   busy,
   onDecide,
@@ -31,6 +32,7 @@ export function WorkflowRunStepRow({
 }: {
   node: WorkflowNode;
   step: WorkflowStep | undefined;
+  tries?: number;
   agents: readonly MobileAgent[];
   busy: boolean;
   onDecide: (step: WorkflowStep, approved: boolean) => void;
@@ -66,7 +68,11 @@ export function WorkflowRunStepRow({
             className={status ? STATUS_CLASS[status] : "text-text-secondary"}
             style={typeScale.small}
           >
-            {step ? t(stepStatusLabel(step)) : t("mobile.workflow.status.notRun")}
+            {status === "failed" && tries > 1
+              ? t("mobile.workflow.status.failedAttempt", { attempt: format.number(tries) })
+              : step
+                ? t(stepStatusLabel(step))
+                : t("mobile.workflow.status.notRun")}
           </Typography.Paragraph>
         </View>
         {step && status === "approval" ? null : (

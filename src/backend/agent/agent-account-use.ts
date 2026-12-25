@@ -7,6 +7,13 @@ export function agentAccountUse(agents: readonly AgentAccountChoice[], providers
   const leftOut = new Map<string, readonly string[]>(
     (providers ?? []).flatMap((row) => (row.accountPool ? [[row.id, row.accountPool.leftOut] as const] : [])),
   );
+  const runsOnKey = (agent: AgentAccountChoice) =>
+    agent.providerAccountId === CLAUDE_API_KEY_ACCOUNT_ID ||
+    providers
+      ?.find((row) => row.id === agent.provider)
+      ?.accounts?.some(
+        ({ id, usesApiKey }) => id !== DEFAULT_PROVIDER_ACCOUNT_ID && id === agent.providerAccountId && usesApiKey,
+      ) === true;
   const used = new Set<string>();
   const pooled = new Set<string>();
   for (const agent of agents) {
@@ -14,8 +21,7 @@ export function agentAccountUse(agents: readonly AgentAccountChoice[], providers
     used.add(
       `${agent.pendingRuntime?.provider ?? agent.provider}\n${agentNextProviderAccountId(agent) ?? DEFAULT_PROVIDER_ACCOUNT_ID}`,
     );
-    if (leftOut.has(agent.provider) && agent.providerAccountId !== CLAUDE_API_KEY_ACCOUNT_ID)
-      pooled.add(agent.provider);
+    if (leftOut.has(agent.provider) && !runsOnKey(agent)) pooled.add(agent.provider);
   }
   return (provider: string, accountId: string) =>
     used.has(`${provider}\n${accountId}`) ||

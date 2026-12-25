@@ -10,6 +10,7 @@ export class ProfileCreationRecovery {
   constructor(
     private readonly root: string,
     private readonly workspaces: string,
+    private readonly removedLater: (agentId: string) => boolean,
   ) {}
 
   begin = Effect.fn("ProfileCreationRecovery.begin")(function* (
@@ -52,7 +53,8 @@ export class ProfileCreationRecovery {
           });
       } else {
         if (exists) yield* removeAgent(agentId);
-        yield* storedIO(() => rm(join(this.workspaces, agentId), { recursive: true, force: true }));
+        if (!this.removedLater(agentId))
+          yield* storedIO(() => rm(join(this.workspaces, agentId), { recursive: true, force: true }));
       }
       yield* storedIO(() => rm(join(this.root, entry.name), { force: true }));
     }

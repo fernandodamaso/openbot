@@ -236,6 +236,10 @@ export function AIAgentWorkflows() {
         Read more about{" "}
         <Link to="/guides/$slug" params={{ slug: "ai-teammates-vs-ai-chatbots" }}>
           when to split work between agents
+        </Link>{" "}
+        and the{" "}
+        <Link to="/guides/$slug" params={{ slug: "ai-agents-vs-agentic-ai" }}>
+          difference between AI agents and agentic AI
         </Link>
         .
       </p>

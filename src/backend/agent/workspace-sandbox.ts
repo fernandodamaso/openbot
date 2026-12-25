@@ -5,7 +5,7 @@ import { type AgentProviderId, type AgentSummary, workspaceAccessEnforced } from
 import { sourceText } from "@openbot/i18n/source";
 import { Effect, Schema } from "effect";
 import { isMissingFileError } from "../file-errors";
-import { isPathInside } from "../path-containment";
+import { insideFoldersOnDisk, isPathInside, realPaths, resolveExisting } from "../path-containment";
 
 type SandboxedAgent = Pick<AgentSummary, "id" | "access" | "additionalFolders" | "provider" | "workspacePath">;
 
@@ -112,6 +112,19 @@ export function confinedWritesAllowed(
       isAbsolute(path) &&
       roots.some((root) => isPathInside(root, path)) &&
       !excluded.some((folder) => isPathInside(folder, path)),
+  );
+}
+
+export function confinedReadsAllowed(
+  agent: Parameters<typeof confinedWritesAllowed>[0],
+  sharedRoot: string,
+  paths: readonly string[],
+): boolean {
+  if (!confinedWritesAllowed(agent, sharedRoot, paths)) return false;
+  const roots = workspaceWritableRoots(agent, sharedRoot).map(resolveExisting);
+  const excluded = workspaceExcludedFolders(agent).flatMap(realPaths);
+  return paths.every(
+    (path) => roots.some((root) => isPathInside(root, resolveExisting(path))) && !insideFoldersOnDisk(path, excluded),
   );
 }
 

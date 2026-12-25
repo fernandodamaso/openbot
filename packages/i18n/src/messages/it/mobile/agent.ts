@@ -416,7 +416,7 @@ export const messages = {
   "mobile.agent.access.autoApproveLocked": "Su questo host è attiva la modalità Turbo: ogni agente approva da solo.",
   "mobile.agent.access.workspaceNote": "L'agente lavora nel suo workspace e nella cartella condivisa sull'host.",
   "mobile.agent.access.askNote":
-    "L'agente ti chiede prima di usare un tool di OpenBot o pubblicare un sito, e quando il suo provider chiede un'approvazione.",
+    "L'agente ti chiede prima di azioni delicate, come pubblicare un sito, e quando il suo provider chiede un'approvazione.",
   "mobile.agent.access.fullNote": "L'agente agisce senza chiedere, tranne per le domande che ti pone.",
   "mobile.agent.access.fullTitle": "Dare accesso completo a questo agente?",
   "mobile.agent.access.askTitle": "Far lavorare questo agente fuori dal suo workspace?",

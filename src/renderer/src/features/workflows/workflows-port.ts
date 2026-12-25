@@ -1,11 +1,13 @@
 import { ATTACHMENT_LIMITS } from "@openbot/contracts/input-limits";
 import {
   type AgentAccessLevels,
+  type AgentEvent,
   type AgentTaskInput,
   type ConversationSnapshot,
   type DraftAttachment,
   type EmailOverview,
   type EmailSettings,
+  isWorkflowBuilderAgentId,
   MESSAGING_LIMITS,
   type OpenBotDesktopApi,
   type ServerSummary,
@@ -68,10 +70,23 @@ type BoundWorkflowsApi = {
   ) => ReturnType<WorkflowsApi[Name]>;
 } & { [Name in NoInputMethod]: () => ReturnType<WorkflowsApi[Name]> };
 
+export type WorkflowBuilderEvent = TaskEvent | Extract<AgentEvent, { type: "error" }>;
+
+export function isWorkflowBuilderEvent(event: {
+  type: string;
+  code?: unknown;
+  agentId?: string | null;
+}): event is WorkflowBuilderEvent {
+  return (
+    isTaskEvent(event) ||
+    (event.type === "error" && event.code === "delivery_start_failed" && isWorkflowBuilderAgentId(event.agentId))
+  );
+}
+
 interface WorkflowBuilderPort {
   read(input: AgentTaskInput): Promise<ConversationSnapshot>;
   stop(input: AgentTaskInput): Promise<void>;
-  onEvent(apply: (event: TaskEvent) => void, reload: () => void): () => void;
+  onEvent(apply: (event: WorkflowBuilderEvent) => void, reload: () => void): () => void;
   importFiles(files: readonly File[]): Promise<DraftAttachment[]>;
   discardFile(attachmentId: string): Promise<void>;
 }
@@ -282,7 +297,7 @@ export function desktopWorkflowHost(serverId: string, server: () => ServerSummar
       stop: (input) => window.openbot.agent.stopTask(input, serverId),
       onEvent(apply, reload) {
         const unsubscribe = window.openbot.agent.onScopedEvent((scoped) => {
-          if (scoped.serverId === serverId && isTaskEvent(scoped.event)) apply(scoped.event);
+          if (scoped.serverId === serverId && isWorkflowBuilderEvent(scoped.event)) apply(scoped.event);
         });
         let online = true;
         const reconnect = window.openbot.servers.onEvent((servers) => {

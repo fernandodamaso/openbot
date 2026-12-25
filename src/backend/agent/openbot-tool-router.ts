@@ -101,6 +101,7 @@ import {
   dashboardPageEventItemType,
   isMessageReaction,
   isPasswordManagerId,
+  isQueuedAgentReply,
   isSettingLinkId,
   isWorkflowBuilderAgentId,
   type MacPermissionId,
@@ -241,7 +242,7 @@ import type { AgentMemories } from "./agent-memories";
 import { AgentSettingsRefused } from "./agent-settings-refused";
 import { type ApprovalAutomationPolicy, NO_APPROVAL_AUTOMATION } from "./approval-automation";
 import type { AttachmentGateway } from "./attachment-gateway";
-import type { AttentionRegistry, CodexSubagentLookup, SurfacedUiBlock } from "./attention-registry";
+import type { AgentPersonWait, AttentionRegistry, CodexSubagentLookup, SurfacedUiBlock } from "./attention-registry";
 import { type AvatarImageDecoder, loadAvatarFile } from "./avatar-file";
 import {
   type AgentBrowserProfiles,
@@ -345,6 +346,7 @@ import {
   isMcpServerTool,
   type MarketplaceAppServer,
   marketplaceAppStatus,
+  mcpServerNotForAgent,
   mcpToolCallFallback,
   mcpToolCallResponse,
   searchSignIns,
@@ -758,6 +760,7 @@ export interface OpenBotToolRouterHooks {
   updateAgent(input: UpdateAgentInput, initiatingAgentId: string): Effect.Effect<AgentSummary, ToolOperationFailed>;
   ensureAgentDeletable(agentId: string): Effect.Effect<void, ToolOperationFailed>;
   deleteAgent(agentId: string): Effect.Effect<void, ToolOperationFailed>;
+  agentFolderLeft(agentId: string): boolean;
   setAvatar(agentId: string, image: AvatarImageInput | null): Effect.Effect<AgentSummary, ToolOperationFailed>;
   enabledMcpServers(agentId?: string): McpServerConfig[];
   computerUseMissingPermissions?(): readonly MacPermissionId[];
@@ -799,6 +802,7 @@ export interface OpenBotToolRouterHooks {
   startNewChatFor(agentId: string, requesterId: string): Effect.Effect<NewChatStart>;
   steerAgentMessage(recipientAgentId: string, deliveryId: string): Effect.Effect<AgentMessageSteer>;
   providerWait(agentId: string, deliveryId: string): ProviderWait | null;
+  personWaits(agentId: string, deliveryId: string): AgentPersonWait[];
   searchWeb(agentId: string, query: string): Effect.Effect<string, ToolOperationFailed>;
   providerVersion(provider: AgentProvider): string | null;
   mcpSignInRequested(agentId: string, threadId: string, server: string): void;
@@ -1258,6 +1262,7 @@ export class OpenBotToolRouter {
                 client.respond(
                   request.id,
                   mcpResult ??
+                    this.#mcpServerOffForAgent(params) ??
                     openBotToolFailure(
                       deferredCallArgumentsError(params, client.provider, () =>
                         this.#deferredMcpNote(client, threadId),
@@ -1739,6 +1744,15 @@ export class OpenBotToolRouter {
     return codexDeferredMcpServers(this.#mcpServers?.list() ?? []).length > 0 ? CODEX_DEFERRED_MCP_NOTE : null;
   }
 
+  #mcpServerOffForAgent(params: DynamicToolCallParams): OpenBotToolResponse | null {
+    if (this.#inMcpTask(params.threadId)) return null;
+    const servers = this.#mcpServers;
+    const agentId = this.#conversation.agentForThread(params.threadId);
+    const call = deferredCall(params);
+    const text = servers && agentId && call ? mcpServerNotForAgent(servers, agentId, call.name) : null;
+    return text ? openBotToolFailure(text) : null;
+  }
+
   #runsHiddenMcpTools(client: AgentClient, threadId: string): boolean {
     const agentId = this.#conversation.agentForThread(threadId);
     return mcpToolCallFallback(client, agentId ? this.#store.get(agentId)?.model : undefined);
@@ -2024,9 +2038,10 @@ export class OpenBotToolRouter {
     const threads = this.#tasks.idleThreads(agentId, parsed.data.taskIds);
     const ids = threads.map((thread) => thread.taskId);
     const notShown = parsed.data.taskIds.filter((taskId) => !ids.includes(taskId));
+    const reasons = this.#tasks.whyNotArchivable(agentId, notShown);
     if (threads.length === 0)
       return openBotToolFailure(
-        "None of these threads can be archived. Each one is unknown, already archived, still working, or waits for an answer.",
+        `None of these threads can be archived now. ${reasons} A thread can be archived when its open work ends.`,
       );
     const spec = archiveThreadsCardSpec(threads);
     if (!spec) return openBotToolFailure("OpenBot could not show this card. Send fewer taskIds and retry.");
@@ -2035,9 +2050,7 @@ export class OpenBotToolRouter {
       blockId: randomUUID(),
       spec,
       archiveThreads,
-      ...(notShown.length > 0
-        ? { note: `Not on the card, because they are unknown, archived or in use: ${notShown.join(", ")}` }
-        : {}),
+      ...(notShown.length > 0 ? { note: `Not on the card: ${reasons}` } : {}),
       confirmed: {
         actionId: ARCHIVE_THREADS_ACTION_ID,
         members: true,
@@ -4279,6 +4292,7 @@ export class OpenBotToolRouter {
         listAgents: () => this.#peerAgents(senderAgentId),
         ensureDeletable: (agentId) => this.#hooks.ensureAgentDeletable(agentId),
         deleteAgent: (agentId) => this.#hooks.deleteAgent(agentId),
+        folderLeft: (agentId) => this.#hooks.agentFolderLeft(agentId),
         requestedByPerson: this.#requestedByPerson(senderAgentId, params.turnId, params.threadId),
         approve: (reason) => this.#ownerApproval(client, request, params, senderAgentId, reason),
         redactMcp: (text) => this.#hooks.redactMcp(text),
@@ -6052,6 +6066,16 @@ export class OpenBotToolRouter {
     return null;
   }
 
+  #providerUnsupportedNote({ id, recipientAgentId }: QueuedMessageReceipt["deliveries"][number]): string {
+    const waits = this.#hooks.personWaits(recipientAgentId, id).map((wait) => PERSON_WAITS[wait]);
+    if (waits.length > 0)
+      return `${PROVIDER_UNSUPPORTED_NOTE} The recipient waits for ${waits.join(" and ")}: tell the user now.`;
+    const queued = this.#mailbox.getDelivery(id)?.delivery;
+    return queued && !isQueuedAgentReply(queued)
+      ? `${PROVIDER_UNSUPPORTED_NOTE} If it is urgent, the user can click Send now on it in the recipient's chat, which stops the current turn.`
+      : PROVIDER_UNSUPPORTED_NOTE;
+  }
+
   #steerDeliveries(deliveries: QueuedMessageReceipt["deliveries"]) {
     return Effect.forEach(
       deliveries,
@@ -6064,6 +6088,7 @@ export class OpenBotToolRouter {
               delivery,
               steer,
               steer === null ? this.#hooks.providerWait(delivery.recipientAgentId, delivery.id) : null,
+              steer === "provider-unsupported" ? this.#providerUnsupportedNote(delivery) : null,
             );
           }),
         ),
@@ -6352,15 +6377,27 @@ function providerWaitNote({ reason, provider }: ProviderWait): string {
     : `The recipient's provider, ${name}, restarts when its running tasks end. The message starts by itself after the restart, so do not send it again.`;
 }
 
+const PERSON_WAITS = {
+  approval: "a person's approval",
+  answer: "a person's answer",
+  browser: "a person in the browser",
+} as const satisfies Record<AgentPersonWait, string>;
+
+const PROVIDER_UNSUPPORTED_NOTE =
+  "The recipient works on a turn, and its provider cannot take a message during a turn. Your message is saved and starts by itself after that turn, so do not send it again.";
+
 function sentDelivery(
   delivery: QueuedMessageReceipt["deliveries"][number],
   steer: AgentMessageSteer,
   providerWait: ProviderWait | null,
+  providerUnsupportedNote: string | null,
 ): SentDelivery {
   if (steer === "steered") return { ...delivery, status: "running", position: null, outcome: "steered" };
   if (delivery.status !== "queued") return delivery;
   if (steer === "recipient-queues")
     return { ...delivery, outcome: "queued", queuedBecause: steer, note: RECIPIENT_QUEUES_NOTE };
+  if (steer === "provider-unsupported" && providerUnsupportedNote)
+    return { ...delivery, outcome: "queued", queuedBecause: steer, note: providerUnsupportedNote };
   if (isOwnTurnReason(steer))
     return { ...delivery, outcome: "queued", queuedBecause: steer, note: OWN_TURN_NOTES[steer] };
   if (providerWait)

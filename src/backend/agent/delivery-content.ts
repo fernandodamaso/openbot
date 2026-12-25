@@ -30,6 +30,7 @@ import { homeSkillRoot, homeSkillTagSlug } from "../home-skills";
 import type { DeliveryContext, WorkflowRunReport } from "../mailbox-store";
 import { type ExternalChatReader, QUIET_ANSWER } from "../messaging/messaging-prompt";
 import { isCompactCommand, isSlashCommand } from "../slash-command";
+import { OPEN_CHROME_PANEL } from "./client-browser-tools";
 import { userComputerTurnNote } from "./client-computer-tools";
 import { deliveryObservations } from "./feedback-observations";
 import type { LiveVoiceRelayed } from "./live-voice";
@@ -341,6 +342,8 @@ const TEAMMATE_QUESTION_LINE =
 const ROUTINE_NO_TOOL_LINE = `Only when this run does not have that tool, answer only ${ROUTINE_NO_UPDATE_MARKER} instead, with no other text.`;
 const ROUTINE_NO_TOOL_NEXT_AGENT_LINE = `Only when this run does not have the ${ROUTINE_NO_UPDATE_TOOL} tool, do not write the call as text: write your full result as your final answer when the next agent needs it, or answer only ${ROUTINE_NO_UPDATE_MARKER} when there is nothing new to work on.`;
 const CHANNEL_RETURN_QUIET_LINE = `When the user already has this channel result and nothing in it is new for them or needs their action, call the ${ROUTINE_NO_UPDATE_TOOL} tool instead of a written answer.`;
+const OWN_CHANNEL_RESULT_LINE = "Give the result to the user naturally now.";
+const OWN_CHANNEL_RESULT_QUIET_LINE = `When the work is complete and your instructions say to keep channel results in the channel, or the user already has this result and nothing in it is new for them or needs their action, call the ${ROUTINE_NO_UPDATE_TOOL} tool and write no answer, unless the user asked you to give this result here. Otherwise give the result to the user naturally now.`;
 const TASK_REPORT_QUIET_LINE = `When the reports of this turn have nothing new for the user, such as a task that only still waits, call the ${ROUTINE_NO_UPDATE_TOOL} tool instead of a written answer. A finished part, a problem, or a result that you did not give the user yet is new: tell the user.`;
 const SHOWN_TASK_REPORT_LINE =
   "OpenBot already showed this answer to the user in your main chat, so do not repeat or summarize it. If work of yours is not finished, also work that did not wait for this answer, continue it now.";
@@ -745,8 +748,7 @@ function endedRunLines({ status, error, answer }: EndedRoutineRun): string[] {
   ];
 }
 
-const APP_CHROME_NOTE =
-  'The person\'s own Chrome is connected through the OpenBot extension. Use it only when this message asks for their own Chrome, or continues work in a Chrome tab that you opened: openbot_browser open with browser "chrome" opens a page there with their sign-ins, and they approve each new site in Chrome. For all other web work, use the OpenBot browser: call open without browser.';
+const APP_CHROME_NOTE = `The person's own Chrome is connected through the OpenBot extension. Use it only when this message asks for their own Chrome, or continues work in a Chrome tab that you opened: openbot_browser open with browser "chrome" opens a page there with their sign-ins, and they approve each new site on a card in the OpenBot side panel only. Before your first open there in this chat, tell them to ${OPEN_CHROME_PANEL}. For all other web work, use the OpenBot browser: call open without browser.`;
 
 export function deliveryPromptInput(context: DeliveryContext, sources: DeliveryPromptSources): DeliveryInputItem[] {
   const { delivery, managedAttachments } = context;
@@ -812,7 +814,7 @@ export function deliveryPromptInput(context: DeliveryContext, sources: DeliveryP
   ) {
     text = [
       "This is the result of the request that you sent to an OpenBot channel with openbot.send_to_channel. You did that channel work yourself, in the channel.",
-      "Give the result to the user naturally now. Do not do the work again here, do not send the request again, and do not answer with openbot.send_message. For a blocked or paused status, tell the user what stopped and what they can do in the channel.",
+      `${sources.channelReturn ? OWN_CHANNEL_RESULT_QUIET_LINE : OWN_CHANNEL_RESULT_LINE} Do not do the work again here, do not send the request again, and do not answer with openbot.send_message. For a blocked or paused status, tell the user what stopped and what they can do in the channel.`,
       USER_LANGUAGE_LINE,
       COLLABORATOR_SEPARATOR,
       displayText,

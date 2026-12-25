@@ -5,7 +5,6 @@ import { createOpenBotLogger } from "@openbot/logging";
 import { Effect, Result } from "effect";
 import { z } from "zod";
 import type { DynamicToolCallParams } from "../protocol";
-import { isAgentDeleteScheduled } from "./agent-removal";
 import type { ToolApprovalDecision } from "./attention-registry";
 import { profileToolErrorMessage } from "./profile-tools";
 import { type OpenBotToolResponse, openBotToolFailure, openBotToolResult } from "./routine-tools";
@@ -18,8 +17,8 @@ const DELETE_AGENT_LIMIT = 20;
 const FAILED_NEXT =
   "Tell the user which agents were not deleted, and why. Do not delete their folders or files another way.";
 
-const SCHEDULED_NEXT =
-  "The agents with scheduled: true are not deleted yet: work that still runs, for example this reply, uses their folders. OpenBot deletes them when that work ends. Tell the user this. Do not call delete_agent again for them, and do not delete their folders or files another way. If OpenBot closes or restarts before that, the user must delete them again.";
+const FOLDER_LEFT_NEXT =
+  "The agents with folderLeft: true are deleted. Their folders are still in use, for example by this reply, so OpenBot removes the folders later by itself, also after a restart. Do not delete the folders another way.";
 
 export const deleteAgentToolSchema = z.strictObject({
   agentIds: z
@@ -34,15 +33,15 @@ export interface DeleteAgentToolOptions {
   listAgents(): AgentSummary[];
   ensureDeletable(agentId: string): Effect.Effect<void, ToolOperationFailed>;
   deleteAgent(agentId: string): Effect.Effect<void, ToolOperationFailed>;
+  folderLeft(agentId: string): boolean;
   requestedByPerson: boolean;
   approve(reason: string): Effect.Effect<ToolApprovalDecision, ToolOperationFailed>;
   redactMcp(text: string): string;
 }
 
 type AgentResult =
-  | { agentId: string; name: string; ok: true }
-  | { agentId: string; name: string; ok: false; error: string }
-  | { agentId: string; name: string; scheduled: true; detail: string };
+  | { agentId: string; name: string; ok: true; folderLeft?: true }
+  | { agentId: string; name: string; ok: false; error: string };
 
 function cardLabel(agent: AgentSummary, agents: readonly AgentSummary[]): string {
   const shared = agents.some((other) => other.id !== agent.id && other.name === agent.name);
@@ -102,30 +101,27 @@ export const handleDeleteAgentTool = Effect.fn("DeleteAgentTool.handle")(
     for (const agent of targets) {
       const deleted = yield* Effect.result(options.deleteAgent(agent.id));
       if (Result.isSuccess(deleted)) {
-        results.push({ agentId: agent.id, name: agent.name, ok: true });
+        results.push({
+          agentId: agent.id,
+          name: agent.name,
+          ok: true,
+          ...(options.folderLeft(agent.id) ? { folderLeft: true } : {}),
+        });
         continue;
       }
       const error = options.redactMcp(profileToolErrorMessage(deleted.failure.cause));
-      if (isAgentDeleteScheduled(deleted.failure.cause)) {
-        logger.info("An agent in delete_agent is deleted when the work that uses its folder ends.", {
-          agentId: agent.id,
-        });
-        results.push({ agentId: agent.id, name: agent.name, scheduled: true, detail: error });
-        continue;
-      }
       logger.warn("An agent in delete_agent was not deleted.", { agentId: agent.id, error });
       results.push({ agentId: agent.id, name: agent.name, ok: false, error });
     }
-    const count = results.filter((result) => "ok" in result && result.ok).length;
-    const scheduled = results.filter((result) => "scheduled" in result).length;
-    const failed = results.length - count - scheduled;
-    const next = [failed > 0 ? FAILED_NEXT : null, scheduled > 0 ? SCHEDULED_NEXT : null]
+    const count = results.filter((result) => result.ok).length;
+    const failed = results.length - count;
+    const folderLeft = results.some((result) => result.ok && result.folderLeft);
+    const next = [failed > 0 ? FAILED_NEXT : null, folderLeft ? FOLDER_LEFT_NEXT : null]
       .filter((line) => line !== null)
       .join(" ");
     return openBotToolResult({
       status: "deleted",
       deleted: count,
-      scheduled,
       failed,
       results,
       ...(next ? { next } : {}),

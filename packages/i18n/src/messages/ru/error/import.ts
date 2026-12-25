@@ -89,6 +89,8 @@ export const messages = {
   "error.import.transferSettingsInvalid": "Настройки приложения в файле некорректны, поэтому они не импортированы.",
   "error.import.transferModelMissing":
     "{name}: модель «{model}» здесь пока недоступна, поэтому агент использует модель по умолчанию. Выберите модель снова, когда её провайдер будет готов.",
+  "error.import.transferModelWaits":
+    "{name}: агент сохраняет модель «{model}». Чтобы использовать агента, подключите {provider}.",
   "error.import.transferSettingSkipped": "{name}: не импортировано. {reason}",
   "error.import.transferRoutineModelMissing":
     "{name}: модель «{model}» регулярной задачи «{routine}» здесь пока недоступна, поэтому задача использует модель агента.",

@@ -104,6 +104,7 @@ export class WebhookRelay implements HostWebhookRelay {
     this: WebhookRelay,
     routeId: string,
   ) {
+    yield* this.ensureHost();
     const hostId = yield* this.#register(routeId);
     return `${yield* this.#origin(hostId)}${MCP_RELAY_PATH}/${encodeURIComponent(routeId)}`;
   }).bind(this);

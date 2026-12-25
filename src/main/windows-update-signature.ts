@@ -1,6 +1,7 @@
 import { execFile } from "node:child_process";
-import { normalize, win32 } from "node:path";
+import { normalize } from "node:path";
 import { Effect, Schema } from "effect";
+import { windowsPowerShellPath } from "./windows-powershell-path";
 
 /**
  * The Windows update signature check. It replaces the one of electron-updater 6.8.11, which starts a
@@ -31,13 +32,6 @@ const SCRIPT = [
   "$subject = if ($signature.SignerCertificate) { $signature.SignerCertificate.Subject } else { $null }",
   "ConvertTo-AsciiEscaped (@{ Status = [int]$signature.Status; Path = $signature.Path; Subject = $subject } | ConvertTo-Json -Compress)",
 ].join("; ");
-
-function windowsPowerShellPath(): string | null {
-  const systemRoot = process.env.SystemRoot || process.env.windir;
-  // A relative or drive-relative value would be resolved against the current directory again.
-  if (!systemRoot || !/^[a-zA-Z]:[\\/]/.test(systemRoot)) return null;
-  return win32.join(systemRoot, "System32", "WindowsPowerShell", "v1.0", "powershell.exe");
-}
 
 function runSignatureScript(file: string): Effect.Effect<string, SignatureCheckFailed> {
   return Effect.callback<string, SignatureCheckFailed>((resume, signal) => {

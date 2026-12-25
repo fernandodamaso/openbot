@@ -18,6 +18,7 @@ import { sourceText } from "@openbot/i18n/source";
 import { Effect, Result, Schema } from "effect";
 import { runCauseEffect } from "../backend/effect-boundary";
 import { agentDisplayEnvironment } from "./agent-display";
+import { bundledLibraryEnvironment } from "./appimage-runtime-environment";
 import { LifecycleGate } from "./lifecycle-gate";
 import { listenLoopback } from "./listen-loopback";
 import { desktopCall, desktopFailure, desktopSync, type RemoteDesktopOperationError } from "./remote-desktop-effects";
@@ -796,7 +797,12 @@ export class SunshineMoonlightRuntime {
     this.#sunshine = yield* desktopSync(() =>
       this.#spawn(executable, [join(windowsShortPath(this.#options.stateDirectory), "sunshine.conf")], {
         cwd: dirname(executable),
-        env: { ...process.env, ...agentDisplayEnvironment(this.#options.platform), OPENBOT_REMOTE_SETUP: "1" },
+        env: {
+          ...process.env,
+          ...bundledLibraryEnvironment(),
+          ...agentDisplayEnvironment(this.#options.platform),
+          OPENBOT_REMOTE_SETUP: "1",
+        },
         stdio: ["ignore", "pipe", "pipe"],
         windowsHide: true,
       }),

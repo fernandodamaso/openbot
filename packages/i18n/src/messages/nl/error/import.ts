@@ -98,6 +98,8 @@ export const messages = {
     "De app-instellingen in het bestand zijn ongeldig, dus ze zijn niet geïmporteerd.",
   "error.import.transferModelMissing":
     "{name}: het model “{model}” is hier nog niet beschikbaar, dus de agent gebruikt het standaardmodel. Kies het model opnieuw als de aanbieder klaar is.",
+  "error.import.transferModelWaits":
+    "{name}: de agent houdt het model “{model}”. Verbind {provider} om de agent te gebruiken.",
   "error.import.transferSettingSkipped": "{name} is niet geïmporteerd. {reason}",
   "error.import.transferRoutineModelMissing":
     "{name}: het model “{model}” van routine “{routine}” is hier nog niet beschikbaar. De routine gebruikt het model van de agent.",

@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
@@ -42,6 +42,8 @@ const listedCardSchema = z.object({
   sparkline: dashboardToolSchema.shape.sparkline,
   progress: z.object({ shape: z.string() }).optional(),
   numbers: z.array(z.object({ value: z.string(), label: z.string() })).optional(),
+  text: z.string().optional(),
+  refresh: z.object({ lastRunFailed: z.string().optional() }).optional(),
 });
 const toolResultSchema = z.object({
   cardId: z.string().optional(),
@@ -49,6 +51,7 @@ const toolResultSchema = z.object({
   rows: z.number().optional(),
   error: z.string().optional(),
   firstUpdate: z.string().optional(),
+  firstUpdateFailed: z.string().optional(),
   schemaError: z.array(z.string()).optional(),
   card: listedCardSchema.optional(),
   cards: z.array(listedCardSchema).optional(),
@@ -336,6 +339,69 @@ assert.deepEqual(card(badJson.result.cardId).body, {
   ],
 });
 await call("remove broken card", { action: "remove", cardId: badJson.result.cardId });
+
+const taskList = join(workspace, "tasks.txt");
+const textCardRule =
+  /text card takes Markdown, not JSON. It needs at least one line and at most 64 KiB, and shows only the first 2,000 characters.*"No open tasks".*exit with an error/;
+writeFileSync(taskList, "- Pay invoice\n- Call Ana\n");
+const tasks = await call("add a text card from a list", {
+  action: "add",
+  title: "Open tasks",
+  text: "Loading",
+  refresh: { command: "cat tasks.txt", everySeconds: 3600 },
+});
+const tasksId = tasks.result.cardId;
+assert.ok(tasksId);
+assert.equal(tasks.result.firstUpdate, "done");
+const shownTasks = { kind: "text", text: "- Pay invoice\n- Call Ana" };
+assert.deepEqual(card(tasksId).body, shownTasks);
+for (const [step, output] of [
+  ["an empty list", ""],
+  ["blank lines", "\n  \n"],
+  ["more than 64 KiB", "x".repeat(64 * 1024 + 1)],
+] satisfies [string, string][]) {
+  writeFileSync(taskList, output);
+  const unfit = await call(`tell the agent the text card rule for ${step}`, {
+    action: "update",
+    cardId: tasksId,
+    refresh: { command: "cat tasks.txt", everySeconds: 3600 },
+  });
+  assert.match(unfit.result.firstUpdateFailed ?? "", textCardRule);
+  assert.deepEqual(card(tasksId).body, shownTasks);
+  const failedTasks = await call(`list the failed update for ${step}`, { action: "list", cardId: tasksId });
+  assert.match(failedTasks.result.card?.refresh?.lastRunFailed ?? "", textCardRule);
+}
+writeFileSync(taskList, "x".repeat(5_000));
+const longTasks = await call("show the first 2,000 characters of a long list", {
+  action: "update",
+  cardId: tasksId,
+  refresh: { command: "cat tasks.txt", everySeconds: 3600 },
+});
+assert.equal(longTasks.result.firstUpdate, "done");
+assert.deepEqual(card(tasksId).body, { kind: "text", text: "x".repeat(2_000) });
+writeFileSync(taskList, "");
+const emptyTasks = {
+  command: "tasks=$(cat tasks.txt) || exit 1; echo \"$tasks\" | grep . || echo 'No open tasks'",
+  everySeconds: 3600,
+};
+const noTasks = await call("show the line that the agent chose for an empty list", {
+  action: "update",
+  cardId: tasksId,
+  refresh: emptyTasks,
+});
+assert.equal(noTasks.result.firstUpdate, "done");
+assert.deepEqual(card(tasksId).body, { kind: "text", text: "No open tasks" });
+assert.equal(card(tasksId).refresh?.failure, undefined);
+rmSync(taskList);
+const unreadTasks = await call("keep the last content when the source cannot be read", {
+  action: "update",
+  cardId: tasksId,
+  refresh: emptyTasks,
+});
+assert.match(unreadTasks.result.firstUpdateFailed ?? "", /exited with an error/);
+assert.deepEqual(card(tasksId).body, { kind: "text", text: "No open tasks" });
+assert.equal(card(tasksId).refresh?.failure, "exit");
+await call("remove the tasks card", { action: "remove", cardId: tasksId });
 
 const revenue = await call("add the original revenue card", {
   action: "add",

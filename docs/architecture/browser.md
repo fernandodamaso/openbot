@@ -44,7 +44,9 @@ base64 data only for frames that the frame pacer selects. The gateway keeps the 
 on each connection. If the viewer has acknowledged that frame, the gateway skips a new frame
 with the same JPEG bytes and the same viewport size. A change in size must reach the viewer
 because the host uses the frame size to calculate click coordinates. A new connection always
-gets its first frame.
+gets its first frame. The WebRTC bridge sends the payloads of the `desktop` channel one at a time
+(`sendInOrder` in `team-webrtc.ts`). Otherwise a small new frame overtakes the parts of a large older
+one, the viewer names a frame that the gateway has forgotten, and the gateway ignores each click.
 
 An owner or admin gets the host controls of a desktop remote admin. Shared components keep their
 desktop port as the default and take injected calls: `web-server-settings.ts` gives
@@ -906,7 +908,7 @@ it.
 | Not shown and idle 2 min | Stays open and loaded, but its page is frozen with `Page.setWebLifecycleState`: timers, animation and scripts stop. The next use (agent call, preview, live view, takeover or recording) makes it active again first. A tab that a page opened (a `target=_blank` link or `window.open`) is frozen too. A tab with an open dialog or a pending restore, a tab with a live link to its opener, and a tab that has such a linked tab are not frozen. On Linux a hidden tab stays visible to its page, so only the freeze stops its media. |
 | Selected, but the main window is hidden or minimized for 2 min, or the app is hidden on macOS | Frozen in the same way, but it does not go to sleep or close. It runs again when the window shows. A tab that a person watches from another device is not frozen. A tab whose page sends data (`POST`, `PUT` or `PATCH`), or sent data in the last 2 min, is not frozen, so an upload can finish. |
 | Not shown, 15 s after the turn of its agent ends | Frozen in the same way, if no chat that owns or shares the tab runs a turn and its page sent no data in these 15 s. |
-| Idle 15 min (5 min when memory is low) | Stays open, but its page unloads and its renderer process ends. The next use loads the page again. A tab that a page opened does not unload. Its opener can sleep after the last linked popup closes. |
+| Idle 15 min (5 min when memory is low) | Stays open, but its page unloads and its renderer process ends. The page first runs its own `beforeunload`, so a site such as Discord can save its sign-in. The next use loads the page again. A tab that a page opened does not unload. Its opener can sleep after the last linked popup closes. |
 | Close the selected tab while the browser is hidden | The replacement stays asleep until a person shows it or an agent uses it. |
 | Agent tab idle 1 hour while no chat of its agent runs | Closes, and the agent learns why on its next call. A tab that a person opened, a tab that an agent opened with `open` `keep: true` (for a page that the user wants to see), the shown tab, and a tab with typed text, picked upload files, a dialog, a teach recording or a sign-in takeover stay. At the tab limit, the least recently used tab that may close this way closes after 2 min idle. The `keep` mark is saved in the state file (`kept`). |
 | More than 3 idle tabs loaded | The least recently used ones beyond 3 sleep as above once they are idle for 2 min. A tab in use (shown to a person, busy, held, recording, playing audio, or with a secret) does not count. |
@@ -1135,7 +1137,7 @@ For a page's own `alert` with no watch, the engine calls the reply callback of E
 | Person answers first | `handle_dialog` fails with "This dialog is closed". |
 | Tab closed or browser destroyed | The engine detaches its debugger, so the tab queue drains. Then it cancels every box of the tab, a person's box too, also a box that shows after the close: Electron keeps a box open after its page closes. |
 | `prompt()` | Electron has no prompt box: its own `prompt` throws "prompt() is not supported.". The tab preload replaces `prompt` in each frame where it runs. After a trusted `pointerdown` or `keydown` in that document, the next 3 `prompt()` calls get `null` (Cancel) and write a fixed console marker; with no new input, it throws the same error as Electron's own `prompt`. So a page that asks again until it gets text stops, also when it shows an alert or waits for a request between the prompts, and a page that calls `prompt()` while it loads and then reloads itself loads once. In a child frame, Electron writes its own `prompt` again after the preload, so the preload puts its replacement back at `DOMContentLoaded` when the value is still Electron's native `prompt`. The host turns both into an error note in the agent's action result that says not to try again. After a Cancel, the page code goes on, so the note for the marker says to check the page before the agent reports the result. The note for Electron's error says that the action did not finish, and to tell the user to do the step in their own browser. A person sees no box. |
-| `beforeunload` | No box and no dialog ID. Electron keeps the page and sends `will-prevent-unload` at once. OpenBot never lets the page go by itself, because that loses text that was not saved. A reload, Back, Forward or a new address fails at once: a person reads `error.backend.browserPageKeptOpen`, and an agent reads `NAVIGATION_REFUSED`. When an agent's click or key starts the navigation, the action is a success with `LEAVE_REFUSED_NOTE`. `close_tab` closes the page with no question. |
+| `beforeunload` | No box and no dialog ID. Electron keeps the page and sends `will-prevent-unload` at once. OpenBot never lets the page go by itself, because that loses text that was not saved. A reload, Back, Forward or a new address fails at once: a person reads `error.backend.browserPageKeptOpen`, and an agent reads `NAVIGATION_REFUSED`. When an agent's click or key starts the navigation, the action is a success with `LEAVE_REFUSED_NOTE`. A tab that sleeps or closes, and a quit of the app, run the page's `beforeunload` so that the page can save its data, but the page cannot refuse and there is no question (`closeAfterPageLeaves`). Chromium ends a handler that does not return after 1 s. The host waits until the page is gone before it loads the tab again or clears the data of its session, so the page cannot write data back later. |
 
 The agent never gets a dialog id for a dialog that an `evaluate`, `wait_for`, or `fill_fields` call opens,
 or one in a cross-origin frame. A `confirm` there stays native. An `alert` there in an agent tab gets
@@ -1296,7 +1298,10 @@ same card, which opens its Vault item form with the agent's values and answers t
 form's field ids. Another remote client shows the ordinary form. Messaging threads refuse the tool.
 
 The browser host owns the protection state and serializes entry behind existing browser work. CDP
-resolves fields before consent and checks the document and origin again before entry. The host
+resolves fields before consent and checks the document and origin again before entry. After it enters a
+password, the field must hold the exact value, or the same number of one mask character (`*`, `•` or
+`●`), because some pages keep the real value in another field. A value of
+another length fails. The host
 ends a running recording and keeps the part before the entry for `recording_stop` (`stoppedReason:
 "secret-entry"`), suppresses page diagnostics, blocks inspection and capture, rejects remote input,
 and invalidates existing live-view streams. Capture protection remains after same-document navigation

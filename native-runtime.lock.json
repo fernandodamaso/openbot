@@ -241,33 +241,33 @@
   },
   "cuaDriver": {
     "repository": "https://github.com/trycua/cua",
-    "tag": "cua-driver-rs-v0.78.0",
-    "version": "0.78.0",
+    "tag": "cua-driver-rs-v0.84.1",
+    "version": "0.84.1",
     "license": "MIT",
     "licenseSha256": "c0779290c1d4783169aa3dbfb55feb505e563ef8a004bbf55298ceffcfbda8d9",
     "artifacts": {
       "darwin-arm64": {
-        "asset": "cua-driver-rs-0.78.0-darwin-universal-binary.tar.gz",
-        "assetSha256": "efafb502ad8ce6925eedf49ce375eb626673ca2716e9d69fedb8f2c164a24d26",
-        "downloadBytes": 46341402,
+        "asset": "cua-driver-rs-0.84.1-darwin-universal-binary.tar.gz",
+        "assetSha256": "51da6089c180b22dece979ccb0c18601b3b5943835b7332ffaf562a5be12cf64",
+        "downloadBytes": 46761587,
         "files": {
-          "cua-driver": "f493c311b4f4c4a82635865ce8831d5c550eb04591264559f2a6aa28c4ec390a"
+          "cua-driver": "000aa657665192698111adec176cd84f22cc46c29cf0feedab797609cd4756bf"
         }
       },
       "darwin-x64": {
-        "asset": "cua-driver-rs-0.78.0-darwin-universal-binary.tar.gz",
-        "assetSha256": "efafb502ad8ce6925eedf49ce375eb626673ca2716e9d69fedb8f2c164a24d26",
-        "downloadBytes": 46341402,
+        "asset": "cua-driver-rs-0.84.1-darwin-universal-binary.tar.gz",
+        "assetSha256": "51da6089c180b22dece979ccb0c18601b3b5943835b7332ffaf562a5be12cf64",
+        "downloadBytes": 46761587,
         "files": {
-          "cua-driver": "f493c311b4f4c4a82635865ce8831d5c550eb04591264559f2a6aa28c4ec390a"
+          "cua-driver": "000aa657665192698111adec176cd84f22cc46c29cf0feedab797609cd4756bf"
         }
       },
       "linux-x64": {
-        "asset": "cua-driver-rs-0.78.0-linux-x86_64-binary.tar.gz",
-        "assetSha256": "c8ae7c3c0214aac1e62a3359b42dde22d3592e1ba0befa24258f3fe21ca37888",
-        "downloadBytes": 31586561,
+        "asset": "cua-driver-rs-0.84.1-linux-x86_64-binary.tar.gz",
+        "assetSha256": "264a2e629ecb3d3b5217d361f604f043cba6883fafc439c0deb0a02d48b40a3a",
+        "downloadBytes": 31557343,
         "files": {
-          "cua-driver": "951a1546233be3fefd01f4711ba7705ac195648c48e807c73b337d311864d934",
+          "cua-driver": "a2c1c2de1b92851b8a90d68b5a36c6731638a1ce0b6b6557e81b4b77a7112e23",
           "wayland-helper/install.sh": "1f36c163562d8d7a3a711e69625adc33895a511a1ca0f2bb8f516c3aca0906fb",
           "wayland-helper/README.md": "d103e815bd456130fc13f59b1d1a936fe46638d5bf610b5854c8c9f2a100559f",
           "wayland-helper/winrects@cua/metadata.json": "6714ce491a37d8762511ff2c56fb21ec3948b83a03f211e5356574c85aacbfde",
@@ -275,11 +275,11 @@
         }
       },
       "linux-arm64": {
-        "asset": "cua-driver-rs-0.78.0-linux-arm64-binary.tar.gz",
-        "assetSha256": "0b9a591bda3c0cc1747c5690110e4aafd774deb9fa77dcdefbac6b7a9b1cbb6d",
-        "downloadBytes": 29434678,
+        "asset": "cua-driver-rs-0.84.1-linux-arm64-binary.tar.gz",
+        "assetSha256": "a78b0641a23af47b96608c13b7b1fe01635a0e5f6a9a1b6a5bb9340519a33769",
+        "downloadBytes": 29594397,
         "files": {
-          "cua-driver": "52ed40aaee35637e316f68ce5c4b9debf5ccaebe2a0302869ddd6c65de533ee6",
+          "cua-driver": "e4efa6c995d5d040758e21df2e2e11d6c2cd3cf8fea2c30aa96d3e83503df243",
           "wayland-helper/install.sh": "1f36c163562d8d7a3a711e69625adc33895a511a1ca0f2bb8f516c3aca0906fb",
           "wayland-helper/README.md": "d103e815bd456130fc13f59b1d1a936fe46638d5bf610b5854c8c9f2a100559f",
           "wayland-helper/winrects@cua/metadata.json": "6714ce491a37d8762511ff2c56fb21ec3948b83a03f211e5356574c85aacbfde",
@@ -287,11 +287,11 @@
         }
       },
       "win32-x64": {
-        "asset": "cua-driver-rs-0.78.0-windows-x86_64-binary.zip",
-        "assetSha256": "905f6b643f97ce0398e5193cf16018a88119ad081eb2a47c357488cb95b8a540",
-        "downloadBytes": 33925631,
+        "asset": "cua-driver-rs-0.84.1-windows-x86_64-binary.zip",
+        "assetSha256": "5060353d4757ed0dffd33078445201321c5f7462434cf102eba6be525768ebd5",
+        "downloadBytes": 33868593,
         "files": {
-          "cua-driver.exe": "c9bd3b0d9530a8145b4189c57aae84a8ce39d1544d398b6e7a67c52302d20e2a"
+          "cua-driver.exe": "0501c7247fc07b95ff5c11fe507e807bf3feba3f4757b26e72ffa720b617d102"
         }
       }
     }

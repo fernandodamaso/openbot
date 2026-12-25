@@ -234,7 +234,6 @@ import {
 import {
   activeRun,
   indexRunView,
-  isOpenRun,
   sameNodeRunState,
   WORKFLOW_RUN_PAGE,
   type WorkflowNodeRunState,
@@ -276,7 +275,7 @@ export interface WorkflowCanvasProps {
   onRunStep: (nodeId: string, takes?: number) => void;
   onStopStep: (stepId: string) => void;
   onStopRun: (runId: string) => void;
-  onRetry: (stepId: string) => void;
+  onRetry: (stepId: string, onRetried?: (runId: string | null) => void) => void;
   onDecide: (stepId: string, approved: boolean) => Promise<unknown>;
   onRotateWebhookSecret?: ((nodeId: string) => Promise<WorkflowWebhookSecret>) | undefined;
   onLoadOlderRuns: () => void;
@@ -668,7 +667,7 @@ export function WorkflowCanvas(props: WorkflowCanvasProps) {
   );
   const [camera, setCamera] = createStore({ x: 0, y: 0, scale: 1 });
 
-  const running = () => openRun() !== undefined;
+  const running = () => activeRun(props.runs) !== undefined;
   const canvasOwner = getOwner();
   const runStates = new Map<string, () => WorkflowNodeRunState | undefined>();
   const runStateOf = (id: string) => {
@@ -753,6 +752,7 @@ export function WorkflowCanvas(props: WorkflowCanvasProps) {
       return agentId ? props.agentProgress?.(agentId) : undefined;
     },
     error: (id) => runStateOf(id)?.error,
+    tries: (id) => runStateOf(id)?.tries ?? 1,
     resultsOf: (id) => runStateOf(id)?.results ?? [],
     listsResults: (id) => kindOf(id) !== "approval",
     pendingOf: (id) => (kindOf(id) === "image" ? (runStateOf(id)?.pending ?? []) : []),
@@ -763,10 +763,10 @@ export function WorkflowCanvas(props: WorkflowCanvasProps) {
     root: () => root,
     retry: (id) => {
       const step = stepOf(id);
-      if (step) props.onRetry(step);
+      if (step) retryStep(step);
     },
-    retryResult: (result) => props.onRetry(result),
-    runFrom: (id) => props.onRun({ fromNodeId: id }),
+    retryResult: (result) => retryStep(result),
+    runFrom: (id) => startRun({ fromNodeId: id }),
     schedule: (id) => nodes().find((node) => node.id === id)?.schedule,
     setSchedule: (id, schedule) => {
       if (scheduleEdit !== id) {
@@ -819,12 +819,19 @@ export function WorkflowCanvas(props: WorkflowCanvasProps) {
     },
   });
   const board = canvas.board;
-  const openRun = createMemo(() => {
+  const viewedRun = () => {
     const number = board.viewing();
-    const viewed = props.runs.runs.find((entry) => entry.run.number === number);
-    return viewed && isOpenRun(viewed) ? viewed : activeRun(props.runs);
-  });
-  const runIndex = createMemo(() => indexRunView(props.runs, openRun()?.run.id));
+    return number === null ? undefined : props.runs.runs.find((entry) => entry.run.number === number);
+  };
+  const runIndex = createMemo(() => indexRunView(props.runs, viewedRun()?.run.id));
+  const startRun: WorkflowCanvasProps["onRun"] = (input) => {
+    board.showLatestRun();
+    props.onRun(input);
+  };
+  const retryStep = (stepId: string) =>
+    props.onRetry(stepId, (runId) => {
+      if (untrack(viewedRun)?.run.id !== runId) board.showLatestRun();
+    });
 
   const [strokes, setStrokes] = createSignal<readonly Stroke[]>(initial.strokes);
   const [ink, setInk] = createStore<{ sketch: Stroke | null; erasing: readonly string[]; eraser: WfnPoint | null }>({
@@ -1004,10 +1011,6 @@ export function WorkflowCanvas(props: WorkflowCanvasProps) {
     return kind === "prompt" || kind === "asset";
   };
   const toneOf = (id: string) => statusOf(id) ?? (passive(id) && props.runs.runs.length > 0 ? "done" : undefined);
-  const viewedRun = () => {
-    const number = board.viewing();
-    return number === null ? undefined : props.runs.runs.find((entry) => entry.run.number === number);
-  };
   const ranIn = (id: string, detail: NonNullable<ReturnType<typeof viewedRun>>) =>
     passive(id) || detail.steps.some((step) => step.nodeId === id && step.status === "done");
   const [menuTarget, setMenuTarget] = createSignal<MenuTarget>({ kind: "canvas", at: { x: 0, y: 0 } });
@@ -2802,8 +2805,9 @@ export function WorkflowCanvas(props: WorkflowCanvasProps) {
     kindOf(id) === "agent" && !props.catalogs.agents.some((agent) => agent.id === board.field(id, "agentId"));
   const runNode = (id: string) => {
     if (board.creditsShort(id) || waitsForEarlier(id)) return;
-    if (kindOf(id) === "trigger") props.onRun({ fromNodeId: id });
-    else props.onRunStep(id, takesOf(id));
+    if (kindOf(id) === "trigger") return startRun({ fromNodeId: id });
+    board.showLatestRun();
+    props.onRunStep(id, takesOf(id));
   };
   const takesOf = (id: string) => (kindOf(id) === "image" ? mediaTakes(board.field(id, "batch")) : 1);
 
@@ -3515,7 +3519,7 @@ export function WorkflowCanvas(props: WorkflowCanvasProps) {
       "-": () => zoomBy(1 / ZOOM_STEP),
       "0": () => zoomTo(1),
       Enter: () => {
-        if (canRun() && !running()) props.onRun({});
+        if (canRun() && !running()) startRun({});
       },
     };
     const onNodes: Partial<Record<string, (ids: readonly string[]) => void>> = {
@@ -4100,7 +4104,7 @@ export function WorkflowCanvas(props: WorkflowCanvasProps) {
                         </span>
                       </ContextMenu.Item>
                       <Show when={kindOf(id()) !== "trigger"}>
-                        <ContextMenu.Item onSelect={() => props.onRun({ fromNodeId: id() })}>
+                        <ContextMenu.Item onSelect={() => startRun({ fromNodeId: id() })}>
                           <Play aria-hidden="true" />
                           <span class="wfn-menu-text">{t("workflow.canvas.action.runFromStep")}</span>
                         </ContextMenu.Item>
@@ -4376,15 +4380,20 @@ export function WorkflowCanvas(props: WorkflowCanvasProps) {
           viewing={board.viewing()}
           runItem={itemOfRun}
           onView={board.view}
-          onRun={() => props.onRun({})}
+          onRun={() => startRun({})}
           onResume={resumeAction()}
           onStopRun={props.onStopRun}
           onStopAllRuns={
             !props.readOnly && props.onStopAllRuns ? () => void props.onStopAllRuns?.(openId()) : undefined
           }
-          onRetryStep={props.onRetry}
+          onRetryStep={retryStep}
           onRunQueued={
-            !props.readOnly && props.onRunQueued ? (queueId) => void props.onRunQueued?.(openId(), queueId) : undefined
+            !props.readOnly && props.onRunQueued
+              ? (queueId) => {
+                  board.showLatestRun();
+                  void props.onRunQueued?.(openId(), queueId);
+                }
+              : undefined
           }
           onRemoveQueued={
             !props.readOnly && props.onRemoveQueued

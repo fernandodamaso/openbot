@@ -232,6 +232,7 @@ function isEmailListFlag(value: unknown): value is EmailListFlag {
 export interface EmailListPage {
   threads: EmailThreadSummary[];
   next: number | null;
+  unsearchable?: true;
 }
 
 export interface EmailThreadInput {
@@ -956,7 +957,8 @@ export function isEmailListPage(value: unknown): value is EmailListPage {
   return (
     isDynamicRecord(value) &&
     isListOf(value.threads, EMAIL_LIMITS.page, isThreadSummary) &&
-    isNullable(value.next, (next): next is number => integerInRange(next, 1, EMAIL_LIMITS.uid))
+    isNullable(value.next, (next): next is number => integerInRange(next, 1, EMAIL_LIMITS.uid)) &&
+    (value.unsearchable === undefined || value.unsearchable === true)
   );
 }
 

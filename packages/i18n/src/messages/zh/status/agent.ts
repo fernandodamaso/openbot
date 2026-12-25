@@ -33,9 +33,16 @@ export const messages = {
   "status.agent.routineSkippedUsageLimit": "已跳过：已达到使用额度上限",
   "status.agent.routineSkippedNotRunning": "已跳过：OpenBot 当时未在运行",
   "status.agent.modelSwitchedForError": "服务商出错。已切换到 {model}。",
+  "status.agent.modelSwitchedForErrorReason": "服务商出错，已切换到 {model}：{reason}",
+  "status.agent.modelSwitchCauseOutputLimit": "模型的回复三次超出了输出上限。",
+  "status.agent.modelSwitchCauseContextFull": "该对话已占满模型的上下文窗口，模型没有空间回复。",
+  "status.agent.modelSwitchCauseStalled": "{provider} 停止了响应。",
+  "status.agent.modelSwitchCauseConnectionLost": "{provider} 的连接已断开。",
   "status.agent.modelSwitchedForNoAnswer": "{previous} 结束本轮对话时没有给出回答。已切换到 {model}。",
   "status.agent.modelSwitchedForSpentBalance":
     "{previous} 的额度已用完。已切换到 {model}。要再次使用它，请添加额度，然后选择它。",
+  "status.agent.modelSwitchedForDisabledAccount":
+    "Google 已停用此 Google 账户的 Gemini 使用权限。已切换到 {model}。要请 Google 重新启用该账户：{link}",
   "status.agent.modelSwitchedForNoLicense":
     "Google 表示你的账户无法使用 {previous}。已切换到 {model}。要再次尝试，请选择它。",
   "status.agent.modelReturnedAfterError": "服务商出错后，已切换回 {model}。",
@@ -171,6 +178,7 @@ export const messages = {
   "status.agent.agentCoordinating": "正在与另一个智能体协调…",
   "status.agent.agentResponseReviewing": "正在查看另一个智能体的回复…",
   "status.agent.commandRunningUnnamed": "正在运行命令…",
+  "status.agent.stepsRunning": { other: "正在运行 {count} 个步骤…" },
   "status.agent.toolStepWorking": "正在处理下一个借助工具的步骤…",
   "status.agent.toolsFinding": "正在查找合适的工具…",
   "status.agent.toolsReading": "正在阅读工具的用法…",

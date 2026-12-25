@@ -18,7 +18,7 @@ import {
 } from "../backend/agent/mcp-task-access";
 import { writeFileAtomically } from "../backend/atomic-json-file";
 import { mcpCall, mcpFailure, mcpSync, toMcpOperationError } from "../backend/mcp-effects";
-import { McpPublicAddress } from "./mcp-public-address";
+import { CLOUD_SERVER_OWNER, McpPublicAddress } from "./mcp-public-address";
 import { OpenBotMcpRemote, redeemOpenBotMcpInvite } from "./openbot-mcp-remote";
 import type { OpenBotMcpOptions } from "./openbot-mcp-tools";
 
@@ -353,10 +353,14 @@ export class McpAccess {
     });
   }
 
+  servesPublicly(grant: McpTaskGrant): boolean {
+    return grant.relay === true && (grant.relayOwner ?? CLOUD_SERVER_OWNER) === this.publicAddress?.owner();
+  }
+
   readonly #hasRelayGrant = Effect.fn("McpAccess.hasRelayGrant")(function* (this: McpAccess) {
     for (const name of yield* this.#clientNames()) {
       const entry = yield* this.#existing(name).pipe(Effect.orElseSucceed(() => null));
-      if (entry?.grant.relay) return true;
+      if (entry && this.servesPublicly(entry.grant)) return true;
     }
     return false;
   }).bind(this);
@@ -366,7 +370,8 @@ export class McpAccess {
   }).bind(this);
 
   readonly resumePublicAddress = Effect.fn("McpAccess.resumePublicAddress")(function* (this: McpAccess) {
-    if (!this.publicAddress?.available()) return;
+    if (!this.publicAddress) return;
+    if (!this.publicAddress.available()) return this.publicAddress.stop();
     if (yield* this.#hasRelayGrant()) yield* this.publicAddress.resume();
     else yield* this.publicAddress.close();
   }).bind(this);
@@ -396,6 +401,7 @@ export class McpAccess {
     if (input.action === "create") {
       const { action, redirectUri, remoteKey, ...settings } = input;
       const publicAddress = remoteKey ? this.publicAddress : undefined;
+      const relayOwner = publicAddress?.owner();
       if ((remoteKey && redirectUri) || ((remoteKey || redirectUri) && !this.remote && !publicAddress))
         return yield* invalid();
       const grant = yield* mcpSync(() =>
@@ -405,6 +411,7 @@ export class McpAccess {
             ? { oauth: true, expiresAt: new Date(Date.now() + 30 * 86_400_000).toISOString() }
             : { expiresAt: null }),
           ...(publicAddress ? { remote: true, relay: true } : {}),
+          ...(relayOwner && relayOwner !== CLOUD_SERVER_OWNER ? { relayOwner } : {}),
           ...(remoteKey && this.remote ? { remote: true, remoteOrigin: this.remote.origin } : {}),
         }),
       );
@@ -496,7 +503,7 @@ export class McpAccess {
   }).bind(this);
 
   #grantUrl(grant: McpTaskGrant, port: number | null): string | null {
-    if (grant.relay) return this.publicAddress?.url() ?? null;
+    if (grant.relay) return this.servesPublicly(grant) ? (this.publicAddress?.url() ?? null) : null;
     if (grant.remoteOrigin) return `${grant.remoteOrigin}/mcp`;
     if (grant.oauth) return this.remote ? `${this.remote.origin}/mcp` : null;
     return port ? `http://127.0.0.1:${port}/mcp` : null;

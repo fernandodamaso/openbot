@@ -28,3 +28,8 @@ export function reportOriginalFailure(
     report(Result.isSuccess(failure) ? failure.success.cause : Cause.squash(cause));
   });
 }
+
+export const yieldToEventLoop = Effect.callback<void>((resume) => {
+  const pending = setImmediate(() => resume(Effect.void));
+  return Effect.sync(() => clearImmediate(pending));
+});

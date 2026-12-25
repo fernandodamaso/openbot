@@ -17,6 +17,7 @@ export const messages = {
   "error.provider.acpServerLost": "{provider} 的連線已斷開。請重新發送訊息。",
   "error.provider.acpServerLostEnded": "{provider} 的連線已斷開，OpenBot 已結束其程序。",
   "error.provider.acpModelLimited": "{provider} 目前無法執行此模型。請稍後再試，或選擇其他模型。",
+  "error.provider.acpProviderFailed": "{provider} 自身出現錯誤，回覆已停止。請重新發送訊息，或選擇其他模型。",
   "error.provider.acpStopUnfinished": "{provider} 沒有結束已停止的輪次，OpenBot 已結束其程序。",
   "error.provider.acpSettingsTimedOut": "{provider} 未及時響應。請稍後重試。",
   "error.provider.acpPlanUsedUp": "{provider} 提示你的方案額度已用完。請選擇其他模型，或升級你的 {provider} 方案。",
@@ -102,10 +103,13 @@ export const messages = {
   "error.provider.runtimeFilesInUse": "無法安裝執行環境，因為另一個程式正開啟著它的檔案。請關閉該程式後重試。",
   "error.provider.runtimeInstallFailed":
     "下載已完成，但 OpenBot 無法安裝這些檔案。防毒軟體或其他程式可能阻止了它們。請重試。",
+  "error.provider.runtimeFilesNotInstalled":
+    "下載已完成，但 OpenBot 無法在這台電腦上安裝這些檔案。請重試。如果錯誤仍然出現，請向 OpenBot 報告問題。",
   "error.provider.runtimeSetupFailed": "OpenBot 無法完成設定。請重試。",
   "error.provider.metadataHttp": "執行環境後設資料下載失敗，HTTP {status}。",
   "error.provider.metadataIntegrity": "執行環境後設資料未通過完整性檢查。",
   "error.provider.diskSpace": "磁碟可用空間不足，無法安裝此供應商。",
+  "error.provider.storageLimit": "OpenBot 在這台電腦上已達到儲存上限。請釋放一些空間，然後重試。",
   "error.provider.unexpectedVersion": "供應商執行環境返回了意外的版本。",
   "error.provider.metadataNoData": "執行環境後設資料下載沒有返回資料。",
   "error.provider.metadataTooLarge": "執行環境後設資料太大。",
@@ -267,6 +271,8 @@ export const messages = {
     "OpenCode 沒有使用你在 OpenBot 中儲存的金鑰，而是使用了 OpenCode 自己儲存的另一個 OpenCode Go 金鑰，OpenCode Go 拒絕了該金鑰。要刪除該金鑰，請在執行該代理的電腦上的終端中執行 `opencode auth logout opencode-go`，然後選擇該金鑰。之後再試一次。",
   "error.provider.opencodeGoRequestRefused":
     "OpenCode Go 拒絕了該請求。新的 API 金鑰無法解決此問題。你的 OpenCode Go 方案可能未啟用，或者 OpenCode Go 可能遮蔽了你的網路：某些服務會遮蔽 VPN、代理或某些國家/地區。請在 OpenCode Console 中確認方案已啟用，或關閉 VPN，然後重試。你也可以選擇其他模型。",
+  "error.provider.opencodeGoRefusalReason":
+    "OpenCode Go 拒絕了該請求。請在 OpenCode Console 中檢查你的方案和 API 金鑰，或選擇其他模型。\n{detail}",
   "error.provider.opencodeServiceFailure":
     "OpenCode 無法完成這一輪，因為它的本機服務失敗了。請重試。如果錯誤仍然出現，請在「設定」中重新連線 OpenCode。",
   "error.provider.opencodeStorageFailure":
@@ -347,6 +353,7 @@ export const messages = {
   "error.provider.realtimeLimitZero":
     "由於 OpenBot 的即時 CPU 限制為 0，Linux 停止了該提供方。此限制來自你的系統。請安裝並啟動 rtkit（`rtkit-daemon`），執行 `systemctl --user restart xdg-desktop-portal`，然後重新啟動 OpenBot。缺少 rtkit 時，僅重新啟動 xdg-desktop-portal 沒有作用。",
   "error.provider.cpuUnsupported": "這台電腦的處理器無法執行此供應商。請使用其他供應商。",
+  "error.provider.programNotAllowed": "這台電腦不允許 OpenBot 從其資料資料夾啟動程式。請讓管理這台電腦的人允許此操作。",
   "error.provider.programRefused": "這台電腦的作業系統無法啟動該供應商。請使用其他供應商。",
   "error.provider.programRefusedUpdate": "這台電腦的作業系統無法啟動 {provider} 的新版本。OpenBot 會繼續使用目前版本。",
   "error.provider.largeMemoryPages":
@@ -649,6 +656,8 @@ export const messages = {
     "Gemini 無法開啟此帳號的設定檔案，因此無法登入。請移除此帳號，然後重新新增。",
   "error.provider.geminiSettingsUnreadable":
     "Gemini 無法開啟此電腦上的設定檔案，因此無法登入。請退出其他使用 Gemini 的應用，然後退出並重新開啟 OpenBot。",
+  "error.provider.geminiAccountDisabled":
+    "Google 已停用此 Google 帳戶的 Gemini 使用權限。受限的是帳戶，而不是你的訊息。請選擇其他供應商的模型，或請 Google 重新啟用該帳戶：{link}",
   "error.provider.geminiVerificationRequired":
     "Gemini 回答前，Google 需要驗證你的帳號。在瀏覽器中驗證你的 Google 帳號，然後重新發送訊息。",
   "error.provider.geminiSignInVerifyAccount":
@@ -752,6 +761,8 @@ export const messages = {
   "error.provider.poolLeftOutOrLimited":
     "其他帳戶已移出帳號池或已達到使用上限。請在「伺服器選項 > 供應商」中再次登入，或將一個帳戶放回帳號池。",
   "error.provider.poolNoneReady": "帳號池中沒有其他可用的帳戶。請在「伺服器選項 > 供應商」中再次登入，或檢查這些帳戶。",
+  "error.provider.workflowChatClaudeKey":
+    "你的 Claude 登入已過期。請重新登入，或使用你的 API 金鑰：在「伺服器選項 > 供應商」中，為已登出的 Claude 帳戶選擇「斷開連線」。之後，該帳戶上的所有智慧體都會使用這個金鑰。",
   "error.provider.sessionSettingUnavailable": "目前供應商會話中無法使用此設定。",
   "error.provider.sessionSettingInvalid": "此設定不能使用這個值。",
   "error.provider.sessionSettingsBusy": "請等目前輪次結束後，再更改會話設定。",

@@ -31,7 +31,7 @@ import { customStepName } from "@openbot/ui/features/workflows/workflow-board";
 import { currentText } from "@openbot/ui/text";
 import { createEffect, createMemo, createSignal, createStore, onCleanup, untrack } from "solid-js";
 import { toAgentMessages } from "../../app-message-projection";
-import type { TaskEvent } from "../tasks/tasks-port";
+import { readableAgentError, remoteAgentError } from "../agents/agent-error-text";
 import {
   type BuilderChangeItem,
   graphChangeItems,
@@ -41,7 +41,7 @@ import {
   touchedIds,
 } from "./workflow-builder-changes";
 import type { OwnSaveListener } from "./workflows-controller";
-import type { WorkflowHost } from "./workflows-port";
+import type { WorkflowBuilderEvent, WorkflowHost } from "./workflows-port";
 
 const FLASH_MS = 2400;
 const NODE_WAIT_FRAMES = 120;
@@ -86,6 +86,7 @@ interface BuilderState {
   task: AgentTask | null;
   conversation: ConversationSnapshot | null;
   sending: boolean;
+  startError: string | null;
   draft: string;
   attachments: DraftAttachment[];
   unread: number;
@@ -174,6 +175,7 @@ export function createWorkflowBuilderSession(options: {
     task: null,
     conversation: null,
     sending: false,
+    startError: null,
     draft: "",
     attachments: [],
     unread: 0,
@@ -193,6 +195,14 @@ export function createWorkflowBuilderSession(options: {
   let fitCanvas: (() => void) | undefined;
 
   const working = createMemo(() => state.sending || (state.task !== null && RUNNING_STATES.has(state.task.state)));
+
+  const failure = createMemo(() => {
+    if (working()) return undefined;
+    const last = state.conversation?.messages.at(-1);
+    const notStarted = last?.author === "user" && last.delivery?.status === "failed" && !last.turnId;
+    const reason = notStarted ? state.startError : state.task?.outcome === "failed" ? state.task.error : null;
+    return reason ? readableAgentError(remoteAgentError(reason)) : undefined;
+  });
 
   const readConversation = (task: AgentTask) => {
     reads += 1;
@@ -247,7 +257,13 @@ export function createWorkflowBuilderSession(options: {
     if (unchecked.length > 0 && !untrack(() => state.sending)) open();
   };
 
-  const applyEvent = (event: TaskEvent) => {
+  const applyEvent = (event: WorkflowBuilderEvent) => {
+    if (event.type === "error") {
+      setState((draft) => {
+        draft.startError = event.message;
+      });
+      return;
+    }
     if (event.type === "agent-tasks-changed") {
       if (event.snapshot.agentId !== WORKFLOW_BUILDER_AGENT_ID) return;
       const id = untrack(() => state.task?.id);
@@ -634,6 +650,7 @@ export function createWorkflowBuilderSession(options: {
     const stepIds = steps.slice(0, WORKFLOW_BUILDER_STEP_LIMIT).map((step) => step.id);
     setState((draft) => {
       draft.sending = true;
+      draft.startError = null;
     });
     const before = await readGraph();
     if (disposed) return;
@@ -762,6 +779,7 @@ export function createWorkflowBuilderSession(options: {
     entries,
     hasMessages: () => messages().length > 0,
     status,
+    failure,
     working,
     runtime: () => state.runtime,
     setRuntime,

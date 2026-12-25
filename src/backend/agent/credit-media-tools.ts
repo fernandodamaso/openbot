@@ -231,7 +231,7 @@ interface PlannedJob {
   job: Omit<CreditMediaJobRequest, "jobId">;
   inputs: Inputs;
   cost: number;
-  freeNote: string | null;
+  note: string | null;
 }
 
 const failure = (message: string) => openBotToolFailure(message);
@@ -416,7 +416,7 @@ function plannedJob(
   if (requestProblem) return requestProblemText(model, requestProblem);
   const cost = creditMediaCost(model, job);
   if (cost === null) return `${model.id} has no price for this request. Choose another resolution or model.`;
-  return { model, job, inputs, cost, freeNote: null };
+  return { model, job, inputs, cost, note: null };
 }
 
 function settingChoices(model: CreditMediaModel, args: JobArguments): JobArguments[] {
@@ -489,8 +489,24 @@ function freeNoteText(asked: PlannedJob, free: PlannedJob): string {
   return `The free credits were too few for ${askedName}, so OpenBot used ${used}, which also takes free credits.`;
 }
 
-function freeNote(planned: PlannedJob): { note?: string } {
-  return planned.freeNote === null ? {} : { note: planned.freeNote };
+const CARD_SETTINGS = ["model", "aspect", "resolution", "duration"] as const;
+
+function cardChangeText(offered: PlannedJob, chosen: PlannedJob): string | null {
+  const changes = CARD_SETTINGS.flatMap((setting) => {
+    const from = offered.job[setting];
+    const to = chosen.job[setting];
+    return from === null || to === null || from === to ? [] : [`${setting} from ${from} to ${to}`];
+  });
+  if (offered.model.audio && chosen.model.audio && offered.job.audio !== chosen.job.audio)
+    changes.push(chosen.job.audio ? "sound from off to on" : "sound from on to off");
+  if (changes.length === 0) return null;
+  const silenceLost = offered.model.audio && !offered.job.audio && !chosen.model.audio;
+  const sound = silenceLost ? ` ${chosen.model.id} has no sound setting, so the video can have sound.` : "";
+  return `The user changed this on the approval card: ${changes.join(", ")}.${sound} This is the user's choice, so do not make the first version again unless the user asks.`;
+}
+
+function noteOf(planned: PlannedJob): { note?: string } {
+  return planned.note === null ? {} : { note: planned.note };
 }
 
 function choiceOf(planned: PlannedJob): MediaApprovalChoice {
@@ -790,7 +806,7 @@ export class CreditMediaTools {
       run.facts.outcome = "short";
       return failure(freeOfferText(call.tool, asked, free.spendable, free.planned));
     }
-    const first = free ? { ...free.planned, freeNote: freeNoteText(asked, free.planned) } : asked;
+    const first = free ? { ...free.planned, note: freeNoteText(asked, free.planned) } : asked;
     if (free) notePlan(run, first);
     const held = yield* this.#holdUntilFunded(media, call, run, first.model, first.cost);
     if (typeof held === "string") return failure(held);
@@ -831,7 +847,7 @@ export class CreditMediaTools {
           run.facts.outcome = "short";
           return failure(chosenFunded);
         }
-        planned = chosen;
+        planned = { ...chosen, note: cardChangeText(first, chosen) ?? first.note };
       }
     }
     return yield* this.#delivered(paying, call, run, { jobId: randomUUID(), planned, roles, files, key });
@@ -947,7 +963,7 @@ export class CreditMediaTools {
         Effect.forkIn(this.#options.scope(), { startImmediately: true }),
       );
     }
-    return openBotToolResult({ status: "making", next: STILL_MAKING_NOTE });
+    return openBotToolResult({ status: "making", next: STILL_MAKING_NOTE, ...noteOf(running.planned) });
   });
 
   #remember(paidBy: CreditMediaWorkflows, job: Delivery) {
@@ -1028,7 +1044,7 @@ export class CreditMediaTools {
       duration: planned.job.duration,
       resolution: planned.job.resolution,
       ...file,
-      ...freeNote(planned),
+      ...noteOf(planned),
     });
   });
 
@@ -1124,7 +1140,7 @@ export class CreditMediaTools {
       credits,
       ...(size ?? {}),
       ...file,
-      ...freeNote(planned),
+      ...noteOf(planned),
     };
     const fitted = this.#options.fitImage?.(bytes);
     if (!fitted || typeof fitted === "string") return openBotToolResult(summary);

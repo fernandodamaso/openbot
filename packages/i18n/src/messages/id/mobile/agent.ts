@@ -394,7 +394,7 @@ export const messages = {
     "Mode Turbo aktif di host ini sehingga setiap agen memberikan persetujuan otomatis.",
   "mobile.agent.access.workspaceNote": "Agen bekerja di ruang kerjanya dan di folder bersama di host.",
   "mobile.agent.access.askNote":
-    "Agen meminta izin Anda sebelum menggunakan alat OpenBot atau memublikasikan situs, serta saat penyedianya meminta persetujuan.",
+    "Agen meminta izin Anda sebelum tindakan sensitif, seperti memublikasikan situs, serta saat penyedianya meminta persetujuan.",
   "mobile.agent.access.fullNote": "Agen bertindak tanpa meminta izin, kecuali saat mengajukan pertanyaan kepada Anda.",
   "mobile.agent.access.fullTitle": "Beri agen ini akses penuh?",
   "mobile.agent.access.askTitle": "Izinkan agen ini bekerja di luar ruang kerjanya?",

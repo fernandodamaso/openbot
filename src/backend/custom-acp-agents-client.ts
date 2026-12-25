@@ -24,6 +24,7 @@ import {
   AgentProcessExitError,
   CUSTOM_ACP_CONTEXT_COMPACTION,
   type DiagnosticOrigin,
+  type ModelResponseSignal,
   ProviderExitedBeforeStartError,
   ProviderStoppedError,
 } from "./agent-client";
@@ -340,6 +341,11 @@ export class CustomAcpAgentsClient extends EventEmitter<ClientEvents> implements
 
   readonly quietAnswerMarker = (externalThreadId: string): boolean =>
     this.#flavorOf(sessionAgent(externalThreadId))?.quietAnswerMarker === true;
+
+  readonly modelResponseSignal = (externalThreadId: string): ModelResponseSignal | undefined => {
+    const held = this.#sessions.get(externalThreadId);
+    return held?.child.modelResponseSignal?.(held.sessionId);
+  };
 
   readonly imageInput = (externalThreadId: string): boolean => {
     const held = this.#sessions.get(externalThreadId);

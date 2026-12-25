@@ -1,4 +1,4 @@
-import type { WorkflowStep } from "@openbot/contracts/ipc";
+import { type WorkflowStep, workflowStepTries } from "@openbot/contracts/ipc";
 import { Stack, useLocalSearchParams } from "expo-router";
 import type { NativeStackNavigationProp } from "expo-router/native-stack";
 import { type ParamListBase, useNavigation } from "expo-router/react-navigation";
@@ -56,6 +56,8 @@ export function WorkflowRunScreen() {
   const githubItem = run ? github.data?.runs.find((entry) => entry.runId === run.id)?.item : undefined;
   const title = run ? t("mobile.workflow.run.title", { number: run.number }) : t("mobile.app.route.workflowRun");
   const latest = latestSteps(runDetail?.steps ?? []);
+  const tries = workflowStepTries(runDetail?.steps ?? []);
+  const triesOf = (nodeId: string) => tries.get(latest.get(nodeId)?.id ?? "");
   const graph = detail.data?.graph;
   const rows = useMemo(() => (graph ? flowRows(workflowFlowTree(graph)) : []), [graph]);
   const byId = new Map(graph?.nodes.map((node) => [node.id, node]) ?? []);
@@ -187,6 +189,7 @@ export function WorkflowRunScreen() {
                     <WorkflowRunStepRow
                       node={selectedNode}
                       step={latest.get(selectedNode.id)}
+                      tries={triesOf(selectedNode.id)}
                       agents={serverAgents}
                       busy={busy}
                       onDecide={steps.decide}
@@ -216,6 +219,7 @@ export function WorkflowRunScreen() {
                           key={node.id}
                           node={node}
                           step={latest.get(node.id)}
+                          tries={triesOf(node.id)}
                           agents={serverAgents}
                           busy={busy}
                           onDecide={steps.decide}

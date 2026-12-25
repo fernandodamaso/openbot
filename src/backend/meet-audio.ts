@@ -60,22 +60,43 @@ export function installMeetListener(
   }
   let recording = false;
   let processing: string | null | undefined;
-  const tracks = new Map<MediaStreamTrack, { flush: () => void; speaking: (name: string) => boolean }>();
+  const tracks = new Map<
+    MediaStreamTrack,
+    { flush: () => void; speaking: (name: string) => boolean; fromElement: boolean; stop: () => void }
+  >();
   const sameSpeaker = (speaker: string | null, name: string) =>
     !speaker || speaker.toLowerCase() === name.toLowerCase();
   const pendingSpeech = (name: string) =>
     (processing !== undefined && sameSpeaker(processing, name)) ||
     segments.some(({ speaker }) => sameSpeaker(speaker, name)) ||
     [...tracks.values()].some((track) => track.speaking(name));
-  const players = new Set<HTMLAudioElement>();
-  function listen(track: MediaStreamTrack) {
+  const players = new Set<HTMLMediaElement>();
+  const pageElements = new Map<HTMLMediaElement, MediaStream>();
+  const audibleInElement = (track: MediaStreamTrack) =>
+    [...pageElements].some(
+      ([element, stream]) => !element.muted && element.volume > 0 && stream.getTrackById(track.id) === track,
+    );
+  function followElements() {
+    const playing = new Set(
+      [...pageElements.values()].flatMap((stream) =>
+        stream.getAudioTracks().filter((track) => track.readyState === "live"),
+      ),
+    );
+    for (const [track, { fromElement, stop }] of tracks) if (fromElement && !playing.has(track)) stop();
+    for (const track of playing) listen(track, true);
+  }
+  let webAudioVoiced = 0;
+  function listen(track: MediaStreamTrack, fromElement = false) {
     if (track.kind !== "audio" || tracks.has(track)) return;
     const speakers = new Map<string, { name: string; samples: number }>();
     let chunks: Float32Array[] = [];
     let voiced = 0;
     let quiet = 0;
+    let webAudioVoicedBefore = 0;
+    let alsoInWebAudio = 0;
+    const heardInWebAudio = () => fromElement && alsoInWebAudio * 2 >= voiced;
     function flush() {
-      if (voiced >= 5) {
+      if (voiced >= 5 && !heardInWebAudio()) {
         const last = segments.at(-1);
         if (segments.length >= 8 && last) last.gap = true;
         else {
@@ -93,10 +114,12 @@ export function installMeetListener(
       flush,
       speaking: (name) =>
         voiced >= 3 && (!speakers.size || [...speakers.values()].some((speaker) => sameSpeaker(speaker.name, name))),
+      fromElement,
+      stop,
     });
     const playout = new Audio();
-    playout.srcObject = new MediaStream([track]);
     players.add(playout);
+    playout.srcObject = new MediaStream([track]);
     void playout.play().catch(() => undefined);
     const input = audio.createMediaStreamSource(new MediaStream([track]));
     const meter = audio.createScriptProcessor(block, 1, 1);
@@ -106,9 +129,12 @@ export function installMeetListener(
       let power = 0;
       for (const sample of data) power += sample * sample;
       chunks.push(data.slice());
-      const loudness = Math.sqrt(power / data.length);
+      const loudness = fromElement && !audibleInElement(track) ? 0 : Math.sqrt(power / data.length);
       signal.level = Math.max(signal.level, Math.min(1, loudness * 10));
       if (loudness > 0.01) {
+        if (voiced === 0) webAudioVoicedBefore = webAudioVoiced;
+        if (!fromElement) webAudioVoiced++;
+        alsoInWebAudio = webAudioVoiced - webAudioVoicedBefore;
         voiced++;
         quiet = 0;
       } else if (voiced === 0) {
@@ -118,18 +144,16 @@ export function installMeetListener(
       if (quiet >= 40 || chunks.length >= 450) flush();
     };
     input.connect(meter).connect(audio.destination);
-    track.addEventListener(
-      "ended",
-      () => {
-        flush();
-        input.disconnect();
-        players.delete(playout);
-        playout.srcObject = null;
-        meter.disconnect();
-        tracks.delete(track);
-      },
-      { once: true },
-    );
+    function stop() {
+      flush();
+      input.disconnect();
+      playout.srcObject = null;
+      players.delete(playout);
+      meter.disconnect();
+      tracks.delete(track);
+      track.removeEventListener("ended", stop);
+    }
+    track.addEventListener("ended", stop, { once: true });
   }
   const meet = origin === "https://meet.google.com";
   const seenMessages = new Set<string>();
@@ -215,6 +239,7 @@ export function installMeetListener(
     return false;
   }
   function room() {
+    followElements();
     dispatching.clear();
     const messages = [];
     for (const message of unreadMessages()) {
@@ -251,6 +276,19 @@ export function installMeetListener(
         return result;
       },
     });
+    const source = Object.getOwnPropertyDescriptor(HTMLMediaElement.prototype, "srcObject");
+    const setSource = source?.set;
+    if (setSource)
+      Object.defineProperty(HTMLMediaElement.prototype, "srcObject", {
+        ...source,
+        set(this: HTMLMediaElement, value: MediaProvider | null) {
+          setSource.call(this, value);
+          if (players.has(this)) return;
+          if (value instanceof MediaStream) pageElements.set(this, value);
+          else pageElements.delete(this);
+          followElements();
+        },
+      });
   }
   const peers = new Set<RTCPeerConnection>();
   const NativePeer = window.RTCPeerConnection;

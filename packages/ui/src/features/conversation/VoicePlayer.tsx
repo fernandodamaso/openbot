@@ -13,6 +13,7 @@ export interface VoicePlayerProps {
   duration?: number | undefined;
   elapsed?: number | undefined;
   levels?: readonly number[] | undefined;
+  waiting?: boolean | undefined;
   onToggle: () => void;
   onSeek?: ((seconds: number) => void) | undefined;
   speed?: number | undefined;
@@ -51,7 +52,12 @@ export function VoicePlayer(props: VoicePlayerProps) {
     return props.state === "playing" ? t("chat.voice.pause") : t("chat.voice.play");
   };
   return (
-    <div class="voice-player" data-kind={props.kind} data-state={props.state}>
+    <div
+      class="voice-player"
+      data-kind={props.kind}
+      data-state={props.state}
+      data-waiting={props.waiting ? "" : undefined}
+    >
       <Button
         variant="default"
         size="icon-xs"
@@ -94,6 +100,9 @@ export function VoicePlayer(props: VoicePlayerProps) {
             )}
           </For>
         </span>
+        <Show when={props.waiting}>
+          <span class="voice-player-wait">{t("conversation.speech.preparing")}</span>
+        </Show>
       </SeekSlider>
       <Show when={active() || props.duration !== undefined}>
         <span class="voice-player-time">{clock(active() ? elapsed() : duration())}</span>

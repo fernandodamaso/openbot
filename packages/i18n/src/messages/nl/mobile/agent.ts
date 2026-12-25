@@ -398,7 +398,7 @@ export const messages = {
     "Turbomodus staat aan voor deze host, dus elke agent keurt automatisch goed.",
   "mobile.agent.access.workspaceNote": "De agent werkt in zijn werkruimte en de gedeelde map op de host.",
   "mobile.agent.access.askNote":
-    "De agent vraagt het je voordat hij een OpenBot-tool gebruikt of een site publiceert, en als zijn aanbieder om goedkeuring vraagt.",
+    "De agent vraagt het je vóór gevoelige acties, zoals een site publiceren, en als zijn aanbieder om goedkeuring vraagt.",
   "mobile.agent.access.fullNote": "De agent handelt zonder te vragen, behalve bij vragen die hij aan jou stelt.",
   "mobile.agent.access.fullTitle": "Deze agent volledige toegang geven?",
   "mobile.agent.access.askTitle": "Deze agent buiten zijn werkruimte laten werken?",

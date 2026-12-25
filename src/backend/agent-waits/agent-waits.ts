@@ -73,11 +73,14 @@ export class AgentWaits {
     return { agentId, waits: this.#store.list(agentId) };
   }
 
-  openInChat(agentId: string, isChat: (taskId: string | null) => boolean): boolean {
-    return this.#store.list(agentId).some((wait) => {
-      const taskId = this.#requestChatOf(wait);
-      return taskId !== undefined && isChat(taskId);
-    });
+  openInChat(agentId: string, isChat: (taskId: string | null) => boolean): AgentWait[] {
+    return this.#store
+      .list(agentId)
+      .filter(
+        ({ requestMessageId }) =>
+          this.#mailbox.getDelivery(requestMessageId) !== null &&
+          isChat(this.#mailbox.taskIdForDelivery(requestMessageId)),
+      );
   }
 
   servesDeliveries(agentId: string, deliveryIds: readonly string[]): boolean {

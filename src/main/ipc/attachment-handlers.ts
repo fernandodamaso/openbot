@@ -1,7 +1,7 @@
 import { createHash, randomUUID } from "node:crypto";
-import { constants } from "node:fs";
+import { constants, existsSync } from "node:fs";
 import { chmod, copyFile, type FileHandle, mkdir, open, readFile, rename, rm, stat, writeFile } from "node:fs/promises";
-import { basename, extname, join } from "node:path";
+import { basename, dirname, extname, join } from "node:path";
 import {
   ARCHIVE_ATTACHMENT_EXTENSIONS,
   assertSupportedAttachmentName,
@@ -54,6 +54,7 @@ import { Effect, Schema } from "effect";
 import { app, BrowserWindow, type OpenDialogOptions, shell } from "electron";
 import { type Zippable, zip } from "fflate";
 import type { AgentService } from "../../backend/agent-service";
+import { uniqueDownloadPath } from "../../backend/download-path";
 import { causeHelpers, runCauseEffect } from "../../backend/effect-boundary";
 import type { MailboxStore } from "../../backend/mailbox-store";
 import { decodePath, withoutLocationSuffix } from "../../backend/workspace-paths";
@@ -512,7 +513,7 @@ export function openAttachmentForServer(
       if (!downloaded) return;
       const suggestedName = basename(downloaded.name) || `attachment-${input.attachmentId}`;
       if (input.action === "save") {
-        await saveInDownloads(suggestedName, (path) => writeFile(path, downloaded.bytes, { mode: 0o600, flag: "wx" }));
+        await saveInDownloads(suggestedName, (path) => writeNewFile(path, downloaded.bytes));
         return;
       }
       if (input.action === "download") {
@@ -573,80 +574,51 @@ function safeFileName(name: string): string {
   );
 }
 
-interface PendingSave {
-  runningChoices: number[];
-  choices: number;
-  reservedEmptyFile: boolean;
-  written: boolean;
-  newestFinished: { choice: number; bytes: Uint8Array } | null;
-}
-
-const pendingSaves = new Map<string, PendingSave>();
-
-const isEmptyFile = (filePath: string) =>
-  stat(filePath).then(
-    (stats) => stats.isFile() && stats.size === 0,
-    () => false,
-  );
+const runningSaves = new Set<string>();
 
 async function saveDownloadTo(filePath: string, download: () => Promise<Uint8Array | null>): Promise<void> {
-  const pending = pendingSaves.get(filePath) ?? {
-    runningChoices: [],
-    choices: 0,
-    reservedEmptyFile: false,
-    written: false,
-    newestFinished: null,
-  };
-  pendingSaves.set(filePath, pending);
-  const choice = ++pending.choices;
-  pending.runningChoices.push(choice);
-  if (pending.runningChoices.length === 1) {
-    pending.reservedEmptyFile = await writeFile(filePath, new Uint8Array(), { mode: 0o600, flag: "wx" }).then(
-      () => true,
-      () => false,
-    );
+  const ownsPath = !runningSaves.has(filePath);
+  const replacesFile = ownsPath && existsSync(filePath);
+  runningSaves.add(filePath);
+  try {
+    const bytes = await download();
+    if (!bytes) return;
+    if (replacesFile) await writeFile(filePath, bytes, { mode: 0o600 });
+    else await saveUnderFreeName(dirname(filePath), basename(filePath), (path) => writeNewFile(path, bytes));
+  } finally {
+    if (ownsPath) runningSaves.delete(filePath);
   }
-  const finish = () => {
-    pending.runningChoices = [];
-    if (pendingSaves.get(filePath) === pending) pendingSaves.delete(filePath);
-  };
-  const settle = async (bytes: Uint8Array | null) => {
-    if (pending.written) return;
-    pending.runningChoices = pending.runningChoices.filter((other) => other !== choice);
-    if (bytes && (pending.newestFinished?.choice ?? 0) < choice) pending.newestFinished = { choice, bytes };
-    const newest = pending.newestFinished;
-    if (newest && pending.runningChoices.every((other) => other < newest.choice)) {
-      pending.written = true;
-      finish();
-      await writeFile(filePath, newest.bytes, { mode: 0o600 });
-      return;
-    }
-    if (pending.runningChoices.length > 0) return;
-    finish();
-    if (pending.reservedEmptyFile && (await isEmptyFile(filePath))) await rm(filePath, { force: true });
-  };
-  const bytes = await download().catch(async (error: unknown) => {
-    await settle(null);
+}
+
+async function writeNewFile(path: string, bytes: Uint8Array): Promise<void> {
+  try {
+    await writeFile(path, bytes, { mode: 0o600, flag: "wx" });
+  } catch (error) {
+    if (!isFileExistsError(error)) await rm(path, { force: true }).catch(() => undefined);
     throw error;
-  });
-  await settle(bytes);
+  }
+}
+
+function isFileExistsError(error: unknown): boolean {
+  return error instanceof Error && "code" in error && error.code === "EEXIST";
 }
 
 const SAVE_NAME_ATTEMPTS = 1000;
 
 async function saveInDownloads(name: string, write: (path: string) => Promise<void>): Promise<void> {
-  const safeName = safeFileName(name) || "attachment";
-  const extension = extname(safeName);
-  const stem = safeName.slice(0, safeName.length - extension.length);
-  const folder = await downloadsFolderForSave();
+  await saveUnderFreeName(await downloadsFolderForSave(), safeFileName(name) || "attachment", write);
+}
+
+async function saveUnderFreeName(folder: string, name: string, write: (path: string) => Promise<void>): Promise<void> {
+  const extension = extname(name);
+  const stem = name.slice(0, name.length - extension.length);
   for (let attempt = 1; ; attempt++) {
-    const path = join(folder, attempt === 1 ? safeName : `${stem} (${attempt})${extension}`);
+    const path = join(folder, attempt === 1 ? name : `${stem} (${attempt})${extension}`);
     try {
       await write(path);
       return;
     } catch (error) {
-      const exists = error instanceof Error && "code" in error && error.code === "EEXIST";
-      if (!exists || attempt >= SAVE_NAME_ATTEMPTS) throw error;
+      if (!isFileExistsError(error) || attempt >= SAVE_NAME_ATTEMPTS) throw error;
     }
   }
 }
@@ -657,8 +629,11 @@ export async function chooseSavePath(
   suggestedName: string,
 ): Promise<string | undefined> {
   const extension = extname(suggestedName).slice(1).toLowerCase();
+  const suggestedPath = await downloadsSaveDialogPath(suggestedName);
   const options: Electron.SaveDialogOptions = {
-    defaultPath: await downloadsSaveDialogPath(suggestedName),
+    defaultPath: runningSaves.has(suggestedPath)
+      ? uniqueDownloadPath(dirname(suggestedPath), basename(suggestedPath), runningSaves)
+      : suggestedPath,
     filters: [{ name: translate("dialog.filter.attachment"), extensions: extension ? [extension] : ["*"] }],
     showsTagField: false,
   };

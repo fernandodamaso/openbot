@@ -1,7 +1,11 @@
+import { withCallLine } from "@openbot/team-client/turn-progress";
 import type { AgentMessage } from "@openbot/ui/data";
 
 export type TurnStepLines = Readonly<
-  Record<string, readonly { id: string; text: string; at: number; error?: string | undefined }[]>
+  Record<
+    string,
+    readonly { id: string; text: string; at: number; error?: string | undefined; callId?: string | undefined }[]
+  >
 >;
 
 const TURN_LIMIT = 200;
@@ -14,15 +18,22 @@ export function appendTurnStepLine(
   error?: string,
   at = Date.now(),
   step?: number,
+  callId?: string,
 ): TurnStepLines {
   const turn = lines[turnId] ?? [];
   const last = turn.at(-1);
-  if (!text.trim() || (last?.text === text && last.error === error)) return lines;
+  if (!text.trim()) return lines;
+  const updated = callId ? withCallLine(turn, callId, text) : null;
+  if (updated) return updated === turn ? lines : { ...lines, [turnId]: updated };
+  if (!callId && last?.text === text && last.error === error) return lines;
   const sequence = step ?? (last ? Number(last.id.slice(last.id.lastIndexOf(":") + 1)) + 1 : 0);
   if (step !== undefined && turn.some((line) => line.id === `${turnId}:${step}`)) return lines;
   const next: Record<string, TurnStepLines[string]> = { ...lines };
   delete next[turnId];
-  next[turnId] = [...turn, { id: `${turnId}:${sequence}`, text, at, ...(error ? { error } : {}) }].slice(-LINE_LIMIT);
+  next[turnId] = [
+    ...turn,
+    { id: `${turnId}:${sequence}`, text, at, ...(error ? { error } : {}), ...(callId ? { callId } : {}) },
+  ].slice(-LINE_LIMIT);
   const turns = Object.keys(next);
   for (const old of turns.slice(0, Math.max(0, turns.length - TURN_LIMIT))) delete next[old];
   return next;

@@ -1258,8 +1258,11 @@ export function createWorkflowsController(
     onStopRun: (runId) => {
       tracked("stop_run", () => host.workflows.stopRun(runId)).catch(report);
     },
-    onRetry: (stepId) => {
-      start("retry_step", () => host.workflows.retryStep({ stepId, requestId: crypto.randomUUID() }));
+    onRetry: (stepId, onRetried) => {
+      start("retry_step", async () => {
+        const step = await host.workflows.retryStep({ stepId, requestId: crypto.randomUUID() });
+        onRetried?.(step.runId);
+      });
     },
     onDecide: (stepId, approved) =>
       reported(tracked(approved ? "approve" : "reject", () => host.workflows.decide({ stepId, approved }))),

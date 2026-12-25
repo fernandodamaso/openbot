@@ -168,7 +168,7 @@ export const messages = {
   "agentSettings.runtime.workingDirectory": "工作文件夹",
   "agentSettings.runtime.notAvailable": "还不能用",
   "agentSettings.runtime.fullAccessNote": "助手拥有完整的电脑访问权限，从其工作区和共享文件夹运行。",
-  "agentSettings.runtime.askNote": "使用 OpenBot 工具或发布网站之前，以及服务商请求批准时，它会先询问你。",
+  "agentSettings.runtime.askNote": "执行发布网站等敏感操作之前，以及服务商请求批准时，它会先询问你。",
   "agentSettings.runtime.fullNote": "它会直接行动而不询问，向你提出的问题除外。",
   "agentSettings.access.workspace": "仅限工作区",
   "agentSettings.access.ask": "先询问",

@@ -38,6 +38,7 @@ const Signal = Schema.Struct({
   ),
   retryAt: Schema.optional(Schema.String),
   attempts: Schema.optional(Schema.Int),
+  tries: Schema.optional(Schema.Int),
   mail: Schema.NullOr(Mail),
   mailReview: Schema.optional(Schema.Struct({ key: Schema.String, answer: Schema.String })),
   result: Schema.optional(Schema.Boolean),

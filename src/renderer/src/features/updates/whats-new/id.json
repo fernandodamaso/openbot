@@ -1,5 +1,36 @@
 [
   {
+    "version": "0.96.5",
+    "date": "2026-12-25",
+    "notices": ["Perbarui server yang Anda ikuti ke versi 0.96.5 untuk menggunakan fitur dan perbaikan server baru."],
+    "groups": [
+      {
+        "type": "added",
+        "items": [
+          "Hubungkan aplikasi di komputer lain atau di cloud ke server yang sudah masuk ke OpenBot. Buat koneksi Akses MCP dan pilih tempat aplikasi berjalan."
+        ]
+      },
+      {
+        "type": "changed",
+        "items": [
+          "Obrolan menampilkan saat agen menjalankan beberapa alat secara bersamaan. Daftar langkah memiliki satu baris untuk setiap langkah.",
+          "Langkah yang diperluas pada balasan yang sudah selesai kini tampil di atas balasan. Sebelumnya, langkah itu tampil di bawahnya."
+        ]
+      },
+      {
+        "type": "fixed",
+        "items": [
+          "Penyedia tidak lagi tertahan di “Memeriksa” setelah pembaruan karena folder Gemini yang besar.",
+          "Rutinitas berjalan lagi saat “Mulai ulang sekarang” tidak dapat menyimpan data browser terlebih dahulu. Pembaruan kini juga dipasang dalam kasus ini.",
+          "Agen tidak lagi dapat secara tidak sengaja mengubah atau menghapus semua baris dalam tabel bersama. OpenBot menolak perubahan itu dan memberi tahu agen cara memperbaikinya.",
+          "Browser bawaan membuat Anda tetap masuk ke Discord dan situs web serupa. Sebelumnya, Anda mungkin harus masuk lagi setelah keluar dari OpenBot.",
+          "OpenBot di Linux mempertahankan AppImage lama saat pembaruan tidak dapat dipasang. Sebelumnya, OpenBot bisa hilang dari komputer.",
+          "Agen yang Anda pindahkan ke komputer baru tetap memakai modelnya. Ini juga berlaku saat Anda menghubungkan penyedia setelah impor."
+        ]
+      }
+    ]
+  },
+  {
     "version": "0.96.4",
     "date": "2026-12-25",
     "notices": [

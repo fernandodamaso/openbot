@@ -218,6 +218,7 @@ export const messages = {
   "conversation.voice.replyFailed": "تعذّر على الوكيل الرد. تعرض الدردشة السبب.",
   "conversation.voice.offline": "الخادم غير متصل. تستمر المحادثة عند عودة الاتصال.",
   "conversation.speech.label": "{name} يقرأ الرد بصوت عالٍ",
+  "conversation.speech.preparing": "جارٍ تجهيز الصوت…",
   "conversation.speech.stop": "إيقاف القراءة",
   "conversation.panels.openWorkspaceFailed": "تعذّر فتح مجلد مساحة العمل",
   "conversation.panels.tryAgain": "أعد المحاولة.",

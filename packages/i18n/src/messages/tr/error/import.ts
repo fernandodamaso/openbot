@@ -85,6 +85,8 @@ export const messages = {
   "error.import.transferSettingsInvalid": "Dosyadaki uygulama ayarları geçersiz, bu yüzden içe aktarılmıyor.",
   "error.import.transferModelMissing":
     '{name}: "{model}" modeli burada henüz kullanılamıyor, bu yüzden ajan varsayılan modeli kullanıyor. Sağlayıcısı hazır olduğunda modeli yeniden seçin.',
+  "error.import.transferModelWaits":
+    '{name}: ajan "{model}" modelini koruyor. Ajanı kullanmak için {provider} sağlayıcısını bağlayın.',
   "error.import.transferSettingSkipped": "{name} içe aktarılmadı. {reason}",
   "error.import.transferRoutineModelMissing":
     '{name}: "{routine}" rutininin "{model}" modeli burada henüz kullanılamıyor, bu yüzden rutin ajanın modelini kullanıyor.',

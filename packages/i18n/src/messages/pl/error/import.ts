@@ -90,6 +90,7 @@ export const messages = {
     "Ustawienia aplikacji w pliku są nieprawidłowe, więc nie zostaną zaimportowane.",
   "error.import.transferModelMissing":
     "{name}: model „{model}” nie jest tu jeszcze dostępny, więc agent używa modelu domyślnego. Wybierz model ponownie, gdy jego dostawca będzie gotowy.",
+  "error.import.transferModelWaits": "{name}: agent zachowuje model „{model}”. Połącz {provider}, aby używać agenta.",
   "error.import.transferSettingSkipped": "Nie zaimportowano: {name}. {reason}",
   "error.import.transferRoutineModelMissing":
     "{name}: model „{model}” rutyny „{routine}” nie jest tu jeszcze dostępny, więc rutyna używa modelu agenta.",

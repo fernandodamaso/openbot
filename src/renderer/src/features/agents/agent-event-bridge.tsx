@@ -24,6 +24,7 @@ import {
   workOutsideMainChat,
 } from "@openbot/team-client/dynamic-island-coordinator";
 import { approvalIsCut } from "@openbot/team-client/runtime-attention";
+import { shownTurnProgress } from "@openbot/team-client/turn-progress";
 import { classifyFailure, type NotificationMetadata } from "@openbot/telemetry";
 import { toast } from "@openbot/ui";
 import { currentText } from "@openbot/ui/text";
@@ -305,14 +306,16 @@ export function AgentEventBridge() {
           );
         return;
       case "turn-progress": {
-        const detail = cleanAgentMessageText(event.detail);
+        const shown = shownTurnProgress(event);
+        const detail = cleanAgentMessageText(shown.detail);
         setTurnProgress((current) => {
           const progress = current[event.agentId];
           if (
             progress?.turnId === event.turnId &&
             progress.detail === detail &&
             progress.running === (event.running ? true : undefined) &&
-            progress.activity === (event.activity || undefined) &&
+            progress.activity === (shown.activity || undefined) &&
+            progress.openCount === shown.openCount &&
             sameData(progress.retry, event.retry)
           ) {
             return;
@@ -321,11 +324,22 @@ export function AgentEventBridge() {
             turnId: event.turnId,
             detail,
             ...(event.running ? { running: true } : {}),
-            ...(event.activity ? { activity: event.activity } : {}),
+            ...(shown.activity ? { activity: shown.activity } : {}),
+            ...(shown.openCount ? { openCount: shown.openCount } : {}),
             ...(event.retry ? { retry: event.retry } : {}),
           };
         });
-        setTurnStepLines((current) => appendTurnStepLine(current, event.turnId, detail, event.error));
+        setTurnStepLines((current) =>
+          appendTurnStepLine(
+            current,
+            event.turnId,
+            cleanAgentMessageText(event.detail),
+            event.error,
+            undefined,
+            undefined,
+            event.callId,
+          ),
+        );
         return;
       }
       case "queue-changed":

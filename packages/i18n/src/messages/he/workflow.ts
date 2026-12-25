@@ -74,6 +74,7 @@ export const messages = {
   "workflow.node.stop": "עצירה",
   "workflow.node.retry": "ניסיון חוזר",
   "workflow.node.failed": "נכשל",
+  "workflow.node.failedAttempt": "נכשל · ניסיון {attempt}",
   "workflow.node.runTime": "{seconds} ש׳",
   "workflow.node.name": "שם השלב",
   "workflow.node.stepsDone": {
@@ -677,6 +678,7 @@ export const messages = {
   "workflow.runs.cancelConfirm": "ביטול",
   "workflow.runs.stopRun": "עצירת {item}",
   "workflow.runs.retryRun": "ניסיון חוזר ל-{item}",
+  "workflow.runs.retriedAt": "ניסיון חוזר · {time}",
   "workflow.runs.removeQueued": "הסרת {item}",
   "workflow.runs.next": "הבא",
   "workflow.runs.stopped": "נעצר",

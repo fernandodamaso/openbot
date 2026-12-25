@@ -8,6 +8,7 @@ import type { AboveAppsSupport } from "@openbot/contracts/ipc";
 import { createOpenBotLogger, toLogValue } from "@openbot/logging";
 import { Effect, Option, Schema } from "effect";
 import { app } from "electron";
+import { bundledLibraryEnvironment } from "./appimage-runtime-environment";
 import { relaunchApp } from "./linux-appimage-relaunch";
 import { onDesktopWithoutAboveApps } from "./linux-tiling-desktop";
 import { x11CompositorRunning } from "./linux-x11-activation";
@@ -134,6 +135,7 @@ function startOnX11(
       stdio: ["ignore", "inherit", "inherit"],
       env: {
         ...environment,
+        ...(environment.APPIMAGE ? {} : bundledLibraryEnvironment()),
         [RESTART_MARKER]: reason,
         ...(launcher === null ? {} : { [LAUNCHER_PLATFORM_MARKER]: launcher }),
       },

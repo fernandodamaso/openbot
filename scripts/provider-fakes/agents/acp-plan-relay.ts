@@ -215,7 +215,7 @@ serveFakeAcpAgent({
       return;
     }
     if (reply === "SAY") {
-      peer.say(sessionId, `\n\n${words}\n`);
+      for (const part of words.split("THEN:")) peer.say(sessionId, `\n\n${part}\n`);
       peer.reply(request, { stopReason: "end_turn" });
       return;
     }

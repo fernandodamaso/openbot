@@ -2,7 +2,7 @@ import { type ChildProcess, spawn } from "node:child_process";
 import { generateKeyPairSync, randomBytes, randomUUID } from "node:crypto";
 import { createSocket, type Socket } from "node:dgram";
 import { mkdirSync, writeFileSync } from "node:fs";
-import { mkdtemp, readFile, rm } from "node:fs/promises";
+import { mkdtemp, readdir, readFile, rm } from "node:fs/promises";
 import { createServer } from "node:http";
 import { createServer as createNetServer } from "node:net";
 import { tmpdir } from "node:os";
@@ -19,6 +19,8 @@ import { createOpenBotLogger } from "@openbot/logging";
 import { Effect } from "effect";
 import { exportJWK, type JWTPayload, SignJWT } from "jose";
 import WebSocket from "ws";
+import { CentralAuthOperationError } from "../src/main/central-auth-effects";
+import { CLOUD_SERVER_OWNER } from "../src/main/mcp-public-address";
 import { OpenBotMcpServer } from "../src/main/openbot-mcp-server";
 import { RemoteWorkflowError } from "../src/main/remote-service-effects";
 import { SignalIngress } from "../src/main/signal-ingress";
@@ -195,7 +197,9 @@ const root = await mkdtemp(join(tmpdir(), "openbot-mcp-public-"));
 
 let descriptionBytes = 20;
 let replyDelayMs = 0;
-let hosted = true;
+let account: string | null = "account-a";
+let hostBound = true;
+let hostRegistered = false;
 let activeRequests = 0;
 const agent = (index: number) => ({
   id: `agent-${index}`,
@@ -211,7 +215,7 @@ const stub = <Methods extends object>(methods: Methods) => Object.assign(Object.
 
 function startHost() {
   const ingress = new SignalIngress({
-    hostId: () => HOST_ID,
+    hostId: () => (hostBound ? HOST_ID : null),
     signedIn: () => true,
     issueTicket: () =>
       Effect.promise(async () => ({
@@ -232,8 +236,11 @@ function startHost() {
   const relay = new WebhookRelay({
     account: {
       registerWebhookRoute: (_hostId, routeId) =>
-        Effect.sync(() => {
+        Effect.suspend(() => {
+          if (!hostRegistered)
+            return Effect.fail(new CentralAuthOperationError({ cause: new Error("The host is not registered.") }));
           if (!linkedRoutes.has(routeId)) linkedRoutes.set(routeId, Date.now());
+          return Effect.void;
         }),
       revokeWebhookRoute: (_hostId, routeId) =>
         Effect.sync(() => {
@@ -242,8 +249,13 @@ function startHost() {
       issueRemoteHostTicket: () => Effect.succeed({ signalUrl: `ws://127.0.0.1:${aPort}/v1/signal` }),
     },
     ingress,
-    hostId: () => HOST_ID,
-    ensureHost: () => Effect.succeed("unchanged"),
+    hostId: () => (hostBound ? HOST_ID : null),
+    ensureHost: () =>
+      Effect.sync(() => {
+        const registration = hostRegistered ? "unchanged" : "registered";
+        hostRegistered = true;
+        return registration;
+      }),
     connectAgain: () => Effect.void,
     domain: () => null,
   });
@@ -263,7 +275,7 @@ function startHost() {
     checkLink: () => Effect.succeed(null),
     linkRequest: () => Effect.succeed({ status: 502, body: "" }),
     publicAddress: {
-      available: () => hosted,
+      owner: () => account,
       register: (routeId) => relay.registerMcpRoute(routeId),
       revoke: (routeId) => relay.revokeRoute(routeId),
       acquire: () => ingress.acquireWebhooks(),
@@ -396,19 +408,23 @@ try {
   await until(() => output.join("").includes("OpenBot Signal is the entry."), "home a is the entry");
   await host.manage({ ...grant("local") });
 
-  await check("The option shows only on a Cloud server", async () => {
-    hosted = false;
-    const local = await host.manage({ action: "list" });
+  await check("The option shows only on a server with an account", async () => {
+    account = null;
+    const signedOut = await host.manage({ action: "list" });
     const refused = await host.manage({ ...grant("refused"), remoteKey: true }).then(
       () => false,
       () => true,
     );
-    hosted = true;
-    const cloud = await host.manage({ action: "list" });
-    expect(local.publicRelay === undefined && refused, "A local server offers the public address.");
-    expect(cloud.publicRelay === true && cloud.publicOrigin === undefined, "A Cloud server hides the public address.");
+    account = "account-a";
+    const available = await host.manage({ action: "list" });
+    expect(signedOut.publicRelay === undefined && refused, "A signed-out server offers the public address.");
+    expect(
+      available.publicRelay === true && available.publicOrigin === undefined,
+      "A signed-in server hides the public address.",
+    );
+    expect(!hostRegistered, "The server registered before a key asked for it.");
     expect(linkedRoutes.size === 0, "A route was linked before a key asked for it.");
-    return "publicRelay is absent and creation is refused off Cloud; present on Cloud; no route is linked before use";
+    return "absent and refused while signed out; present while signed in; no registration and no route before the first key";
   });
 
   const created = await host.manage({ ...grant("muse"), remoteKey: true });
@@ -419,6 +435,11 @@ try {
   const auth = { Authorization: `Bearer ${apiKey}` };
   const routeId = url.split("/").at(-1) ?? "";
   const listed = (await host.manage({ action: "list" })).grants;
+
+  await check("The first key registers a server that was not registered", async () => {
+    expect(hostRegistered && linkedRoutes.has(routeId), "The server or its route is not registered.");
+    return "the server registers, then links the route";
+  });
 
   await check("A new key works at once with the official MCP client", async () => {
     const { tools, result } = await callListAgents(url, apiKey);
@@ -604,6 +625,52 @@ try {
     return "503 with Retry-After and a wake request while off; 200 after the restart";
   });
 
+  await check("Sign-out closes the address, and sign-in opens the same one", async () => {
+    account = null;
+    await Effect.runPromise(host.server.resumePublicAddress());
+    await until(async () => (await post(url, auth)).status === 503, "the address closed at sign-out");
+    account = "account-a";
+    await Effect.runPromise(host.server.resumePublicAddress());
+    await until(async () => (await post(url, auth)).status === 200, "the address open after sign-in");
+    return "503 while signed out; 200 at the same address after sign-in";
+  });
+
+  await check("The address opens when the host appears after the sign-in", async () => {
+    account = null;
+    await Effect.runPromise(host.server.resumePublicAddress());
+    hostBound = false;
+    account = "account-a";
+    await Effect.runPromise(host.server.resumePublicAddress());
+    const early = (await post(url, auth)).status;
+    hostBound = true;
+    await Effect.runPromise(host.server.resumePublicAddress());
+    await until(async () => (await post(url, auth)).status === 200, "the address after the host appears");
+    expect(early === 503, `The address answered ${early} without a host.`);
+    return "503 before the host exists; 200 at the same address after it";
+  });
+
+  await check("Another account on the computer does not serve or lose the first account's key", async () => {
+    account = "account-b";
+    await Effect.runPromise(host.server.resumePublicAddress());
+    await until(async () => (await post(url, auth)).status === 503, "the address of the first account to close");
+    const other = (await host.manage({ ...grant("other"), remoteKey: true })).connection;
+    expect(other !== undefined && other.url !== url, "The second account got the address of the first one.");
+    const otherAuth = { Authorization: `Bearer ${other.apiKey}` };
+    const own = (await post(other.url, otherAuth)).status;
+    const crossed = (await post(other.url, auth)).status;
+    account = "account-a";
+    await Effect.runPromise(host.server.resumePublicAddress());
+    await until(async () => (await post(url, auth)).status === 200, "the first address after the switch back");
+    const reversed = (await post(url, otherAuth)).status;
+    account = "account-b";
+    await host.manage({ action: "revoke", name: "other" });
+    account = "account-a";
+    await Effect.runPromise(host.server.resumePublicAddress());
+    await until(async () => (await post(url, auth)).status === 200, "the first address after the other key is revoked");
+    expect(own === 200 && crossed === 401 && reversed === 401, `own ${own}, crossed ${crossed}, reversed ${reversed}`);
+    return "own key 200; each account's key gets 401 at the other address; the first URL survives";
+  });
+
   await check("Revoking a key stops it, and the last one removes the address", async () => {
     const second = await host.manage({ ...grant("second"), remoteKey: true });
     expect(second.connection?.url === url, "The second key has another address.");
@@ -616,6 +683,23 @@ try {
     expect(linkedRoutes.size === 0 && !host.ingress.mcpReady(), "The address is still open.");
     await until(async () => (await post(url, secondAuth)).status === 503, "the closed address");
     return "revoked key 401, other key 200; after the last key the route is unlinked and the socket is closed";
+  });
+
+  await check("A Cloud server keeps the released key and address files", async () => {
+    account = CLOUD_SERVER_OWNER;
+    const cloud = (await host.manage({ ...grant("cloud"), remoteKey: true })).connection;
+    if (!cloud) throw new Error("No Cloud connection was created.");
+    const files = await readdir(root);
+    const grants = await Promise.all(
+      (await readdir(join(root, "grants"))).map((name) => readFile(join(root, "grants", name), "utf8")),
+    );
+    const saved = grants.map((text) => JSON.parse(text)).find((entry) => entry.name === "cloud");
+    const status = (await post(cloud.url, { Authorization: `Bearer ${cloud.apiKey}` })).status;
+    await host.manage({ action: "revoke", name: "cloud" });
+    expect(files.includes("public-address.json"), "The released address file is missing.");
+    expect(saved?.relay === true && !("relayOwner" in saved), "The key has a field that a released server refuses.");
+    expect(status === 200, `The Cloud key got ${status}.`);
+    return "public-address.json, and a key without the new field";
   });
 
   const leaked = output.join("").includes(apiKey) || output.join("").includes(routeId);

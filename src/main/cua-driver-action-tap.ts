@@ -35,6 +35,7 @@ import {
 } from "./cua-driver-finder-folders";
 import { takesWindowPicture, withoutLockedScreenPicture, writesPictureInScript } from "./cua-driver-locked-screen";
 import { parseAnswerLine, rewriteCallAnswer } from "./cua-driver-structured-text";
+import { WindowControls } from "./cua-driver-window-controls";
 
 const MAX_REQUEST_LINE_BYTES = 1_048_576;
 
@@ -95,7 +96,7 @@ interface ObservedRequest {
   pointer: ObservedPointer | "unplaced" | null;
   sessionId: string | null;
   session: DriverSession | null;
-  connection: "begins" | "ends" | null;
+  connection: "begins" | "begins-versioned" | "ends" | null;
   typesText: boolean;
   input: boolean;
   controls: boolean;
@@ -293,7 +294,8 @@ function readRequest(line: string, at: number, screenshotWidth: (windowId: numbe
   if (!isDynamicRecord(parsed)) return NOTHING;
   const sessionId = typeof parsed.session_id === "string" ? parsed.session_id : null;
   if (parsed.method === "list") return { ...TOOL_LIST, sessionId };
-  if (parsed.method === "session_begin") return { ...NOTHING, sessionId, connection: "begins" };
+  if (parsed.method === "session_begin")
+    return { ...NOTHING, sessionId, connection: isVersionedSessionBegin(parsed) ? "begins-versioned" : "begins" };
   if (parsed.method === "session_end") return { ...NOTHING, sessionId, connection: "ends" };
   if (parsed.method !== "call") return { ...NOTHING, sessionId };
   const tool = parsed.name;
@@ -325,6 +327,10 @@ function readRequest(line: string, at: number, screenshotWidth: (windowId: numbe
     element: elementOf(tool, args, sessionId, at),
     readScope,
   };
+}
+
+function isVersionedSessionBegin({ args, session_id }: DynamicRecord): boolean {
+  return isDynamicRecord(args) && args.version !== undefined && session_id === undefined;
 }
 
 const START_SESSION_TOOL = "start_session";
@@ -583,6 +589,8 @@ function numberIn(value: unknown): number | null {
 
 export type CompactScreenshot = (png: Buffer) => Buffer | null;
 
+type AnswerCorrection = (answer: DynamicRecord) => DynamicRecord | null;
+
 const MIN_COMPACTED_BASE64_CHARS = 262_144;
 
 function withCompactImages(answer: DynamicRecord, compact: CompactScreenshot): DynamicRecord | null {
@@ -625,6 +633,7 @@ interface PendingCall {
   tool: string;
   at: number;
   input: boolean;
+  atPoint: boolean;
   screenLocked: boolean;
   scriptWritesPicture: boolean;
   settle?: (() => void) | undefined;
@@ -665,6 +674,7 @@ class CallAnswerLines extends Transform {
   readonly #compact: CompactScreenshot | null;
   readonly #listed: (line: Buffer) => Buffer;
   readonly #screenLocked: () => boolean;
+  readonly #windowControls: WindowControls | null;
 
   constructor(
     answered: (tool: string, ms: number) => void,
@@ -676,6 +686,7 @@ class CallAnswerLines extends Transform {
     compact: CompactScreenshot | null,
     listed: (line: Buffer) => Buffer,
     screenLocked: () => boolean,
+    windowControls: WindowControls | null,
   ) {
     super();
     this.#answered = answered;
@@ -687,6 +698,7 @@ class CallAnswerLines extends Transform {
     this.#compact = compact;
     this.#listed = listed;
     this.#screenLocked = screenLocked;
+    this.#windowControls = windowControls;
   }
 
   expect(request: ExpectedAnswer | null): void {
@@ -791,13 +803,22 @@ class CallAnswerLines extends Transform {
         call && takesWindowPicture(call.tool) && (call.screenLocked || this.#screenLocked())
           ? (answer: DynamicRecord) => withoutLockedScreenPicture(call.tool, answer, call.scriptWritesPicture)
           : null;
-      this.push(withCopy(line, read, this.#compact, withoutLockedScreen, call?.tool));
+      this.push(withCopy(line, read, this.#compact, this.#correction(withoutLockedScreen), call));
       if (isAccessibilityRefusal(line)) this.#refused();
       if (call?.input) this.#inputAnswered(inputOutcome(line));
       if (call?.tool === DESKTOP_READ_TOOL) this.#reportCapture(desktopCaptureOutcome(line));
       if (isSessionRefusal(line)) call?.sessionRefused?.(line.includes(SESSION_HELD_BY_OTHER));
       if (call?.sessionEnded && !isFailedAnswer(line)) call.sessionEnded();
     }
+  }
+
+  #correction(withoutLockedScreen: AnswerCorrection | null): AnswerCorrection | null {
+    const controls = this.#windowControls;
+    if (!controls) return withoutLockedScreen;
+    return (answer) => {
+      const unlocked = withoutLockedScreen?.(answer) ?? null;
+      return controls.correct(unlocked ?? answer) ?? unlocked;
+    };
   }
 
   readonly #readScreenshot = (answer: DynamicRecord): void => {
@@ -884,13 +905,13 @@ function withCopy(
   line: Buffer,
   read: ((answer: DynamicRecord) => void) | undefined,
   compact: CompactScreenshot | null,
-  withoutLockedScreen: ((answer: DynamicRecord) => DynamicRecord | null) | null,
-  tool: string | undefined,
+  correct: AnswerCorrection | null,
+  call: PendingCall | null,
 ): Buffer {
   const pngCompact = compact && line.includes('"image/png"') ? compact : null;
   if (
     !pngCompact &&
-    !withoutLockedScreen &&
+    !correct &&
     !line.includes('"structuredContent"') &&
     !line.includes('"ok":false') &&
     !line.includes('"isError":true')
@@ -898,11 +919,11 @@ function withCopy(
     return line;
   const parsed = parseAnswerLine(line.toString("utf8", 0, line.length - 1));
   if (!parsed) return line;
-  const withoutPicture = withoutLockedScreen?.(parsed) ?? null;
-  const answer = withoutPicture ?? parsed;
+  const corrected = correct?.(parsed) ?? null;
+  const answer = corrected ?? parsed;
   read?.(answer);
-  const compacted = (pngCompact ? withCompactImages(answer, pngCompact) : null) ?? withoutPicture;
-  const rewritten = rewriteCallAnswer(compacted ?? answer, tool);
+  const compacted = (pngCompact ? withCompactImages(answer, pngCompact) : null) ?? corrected;
+  const rewritten = rewriteCallAnswer(compacted ?? answer, call?.tool, call?.atPoint);
   if (rewritten !== null) return Buffer.from(`${rewritten}\n`, "utf8");
   return compacted ? Buffer.from(`${JSON.stringify(compacted)}\n`, "utf8") : line;
 }
@@ -915,6 +936,11 @@ function sessionCallLine(tool: string, { connectionId, label }: DriverSession): 
 function refusedAnswer(error: string): Buffer {
   return Buffer.from(`${JSON.stringify({ ok: false, error })}\n`, "utf8");
 }
+
+const UNVERSIONED_SESSION_ANSWER = Buffer.from(
+  `${JSON.stringify({ ok: true, result: { session_begin: true } })}\n`,
+  "utf8",
+);
 
 function callDriverSession(
   upstream: string,
@@ -978,6 +1004,7 @@ export class CuaDriverActionTap {
   readonly #compact: CompactScreenshot | null;
   readonly #foregroundInput: boolean;
   readonly #screenLocked: () => boolean;
+  readonly #windowControls: WindowControls | null;
   #deliveryModeTools: ReadonlySet<string> = new Set();
   #typing = false;
   readonly #typingWaiters: TypingWaiter[] = [];
@@ -1012,6 +1039,7 @@ export class CuaDriverActionTap {
     this.#openFinderFolders = openFinderFolders;
     this.#limitsRecoveryReads = platform === "win32";
     this.#screenLocked = screenLocked;
+    this.#windowControls = platform === "linux" ? new WindowControls() : null;
   }
 
   onAccessibilityRefused(listener: () => void): void {
@@ -1366,6 +1394,7 @@ export class CuaDriverActionTap {
       this.#compact,
       (line) => this.#listed(line),
       this.#screenLocked,
+      this.#windowControls,
     );
     const queue: RequestPiece[] = [];
     const busy = () => queue.length > 0 || answers.unanswered().length > 0 || client.writableLength > 0;
@@ -1415,6 +1444,10 @@ export class CuaDriverActionTap {
       settle: (() => void) | undefined,
       launchLine: string | null,
     ) => {
+      if (request.connection === "begins-versioned") {
+        answers.reply(UNVERSIONED_SESSION_ANSWER);
+        return;
+      }
       if (isStopped(agent) && request.tool !== null) {
         answers.reply(refusedAnswer(sourceText("error.computerUse.stoppedByUser")));
         settle?.();
@@ -1474,6 +1507,7 @@ export class CuaDriverActionTap {
               tool,
               at,
               input: request.input,
+              atPoint: pointer !== null,
               screenLocked,
               scriptWritesPicture: writesPictureInScript(tool, line),
               settle: settled,

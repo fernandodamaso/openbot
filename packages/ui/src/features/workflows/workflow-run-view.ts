@@ -1,9 +1,10 @@
-import type {
-  WorkflowQueuedEvent,
-  WorkflowRunDetail,
-  WorkflowRunStatus,
-  WorkflowStep,
-  WorkflowStepStatus,
+import {
+  type WorkflowQueuedEvent,
+  type WorkflowRunDetail,
+  type WorkflowRunStatus,
+  type WorkflowStep,
+  type WorkflowStepStatus,
+  workflowStepTries,
 } from "@openbot/contracts/ipc";
 
 export interface WorkflowRunView {
@@ -38,6 +39,7 @@ export interface WorkflowNodePending {
 export interface WorkflowNodeRunState {
   status: WorkflowNodeRunStatus | undefined;
   error: string | undefined;
+  tries: number;
   results: readonly WorkflowNodeResult[];
   pending: readonly WorkflowNodePending[];
   step: WorkflowStep;
@@ -65,18 +67,29 @@ export function isOpenRun(entry: WorkflowRunDetail): boolean {
   return OPEN_RUN_STATUSES.includes(entry.run.status);
 }
 
-export function indexRunView(view: WorkflowRunView, focusRunId?: string): ReadonlyMap<string, WorkflowNodeRunState> {
+export function lastRetryAt(entry: WorkflowRunDetail): string | undefined {
+  const tries = workflowStepTries(entry.steps);
+  return entry.steps
+    .flatMap((step) => (step.startedAt && (tries.get(step.id) ?? 1) > 1 ? [step.startedAt] : []))
+    .sort()
+    .at(-1);
+}
+
+export function indexRunView(view: WorkflowRunView, viewedRunId?: string): ReadonlyMap<string, WorkflowNodeRunState> {
   const numbers = new Map(view.runs.map((entry) => [entry.run.id, entry.run.number]));
   const all = [...view.runs.flatMap((entry) => entry.steps), ...view.soloSteps];
   all.sort((left, right) => -byStartNewestFirst(left, right) || left.attempt - right.attempt);
-  const focused = view.runs.find((entry) => entry.run.id === focusRunId) ?? view.runs[0];
+  const tries = workflowStepTries(all);
+  const shownRunId = viewedRunId ?? (activeRun(view) ?? view.runs[0])?.run.id;
   const results = new Map<string, WorkflowNodeResult[]>();
   const shown = new Map<string, WorkflowStep>();
   const pending = new Map<string, WorkflowNodePending[]>();
   for (const step of all) {
     const result = resultOf(step, step.runId ? numbers.get(step.runId) : undefined);
     if (result) results.set(step.nodeId, [...(results.get(step.nodeId) ?? []), result]);
-    if (step.runId === null ? step.status === "approval" : step.runId !== focused?.run.id) continue;
+    const isShown =
+      step.runId === null ? viewedRunId === undefined && step.status !== "approval" : step.runId === shownRunId;
+    if (!isShown) continue;
     shown.set(step.nodeId, step);
     if (step.status === "running" && step.startedAt)
       pending.set(step.nodeId, [...(pending.get(step.nodeId) ?? []), { id: step.id, at: step.startedAt }]);
@@ -86,6 +99,7 @@ export function indexRunView(view: WorkflowRunView, focusRunId?: string): Readon
     index.set(nodeId, {
       status: NODE_STATUS[step.status],
       error: step.status === "failed" ? (step.error ?? undefined) : undefined,
+      tries: tries.get(step.id) ?? 1,
       results: results.get(nodeId) ?? [],
       pending: pending.get(nodeId) ?? [],
       step,
@@ -146,6 +160,7 @@ export const sameNodeRunState = (
   return (
     left.status === right.status &&
     left.error === right.error &&
+    left.tries === right.tries &&
     sameWorkflowStep(left.step, right.step) &&
     left.results.length === right.results.length &&
     left.pending.length === right.pending.length &&

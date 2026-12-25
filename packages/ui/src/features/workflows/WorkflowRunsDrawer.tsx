@@ -37,6 +37,7 @@ import type { JSX } from "@solidjs/web";
 import { createEffect, createMemo, createSignal, For, Show } from "solid-js";
 import { useText } from "../../text";
 import { timeLabel } from "./WorkflowCanvasHud";
+import { lastRetryAt } from "./workflow-run-view";
 
 const QUEUED_SOURCE_LABEL: Record<WorkflowRunSource, AppTextKey> = {
   manual: "workflow.trigger.type.manual",
@@ -98,6 +99,26 @@ function formatElapsed(startedAt: string, nowMs: number): string {
   const minutes = Math.floor(seconds / 60);
   const remainder = seconds % 60;
   return `${minutes}:${remainder < 10 ? "0" : ""}${remainder}`;
+}
+
+function PastRunTime(props: { entry: WorkflowRunDetail }) {
+  const { t, format } = useText();
+  return (
+    <span class="wfn-runs-row-time">
+      <Show when={lastRetryAt(props.entry)} fallback={timeLabel(t, format, props.entry.run.startedAt)}>
+        {(retriedAt) => {
+          const time = () => timeLabel(t, format, retriedAt());
+          return (
+            <>
+              <RotateCcw class="wfn-runs-retried-icon" aria-hidden="true" />
+              <span class="sr-only">{t("workflow.runs.retriedAt", { time: time() })}</span>
+              <span aria-hidden="true">{time()}</span>
+            </>
+          );
+        }}
+      </Show>
+    </span>
+  );
 }
 
 function retryableStepId(entry: WorkflowRunDetail): string | undefined {
@@ -948,7 +969,7 @@ export function WorkflowRunsDrawer(props: WorkflowRunsDrawerProps) {
                                     <Show when={stopped()}>
                                       <span class="wfn-runs-pill-muted">{t("workflow.runs.stopped")}</span>
                                     </Show>
-                                    <span class="wfn-runs-row-time">{timeLabel(t, format, entry.run.startedAt)}</span>
+                                    <PastRunTime entry={entry} />
                                   </Button>
                                   <Show when={retryId()}>
                                     {(stepId) => (

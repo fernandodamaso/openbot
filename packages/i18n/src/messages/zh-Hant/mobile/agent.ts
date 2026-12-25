@@ -393,7 +393,7 @@ export const messages = {
   "mobile.agent.access.full": "完全訪問",
   "mobile.agent.access.autoApproveLocked": "此主機已開啟極速模式，所以所有智慧體都會自動批准。",
   "mobile.agent.access.workspaceNote": "智慧體在其工作區和主機上的共享資料夾中工作。",
-  "mobile.agent.access.askNote": "智慧體在使用 OpenBot 工具或發布網站前，以及其供應商請求批准時，會先詢問你。",
+  "mobile.agent.access.askNote": "智慧體在執行發布網站等敏感操作前，以及其供應商請求批准時，會先詢問你。",
   "mobile.agent.access.fullNote": "智慧體無需詢問就會執行操作，但會向你提出的問題除外。",
   "mobile.agent.access.fullTitle": "授予此智慧體完全存取權限？",
   "mobile.agent.access.askTitle": "允許此智慧體在工作區之外工作？",

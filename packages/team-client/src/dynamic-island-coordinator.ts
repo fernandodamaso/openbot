@@ -18,6 +18,7 @@ import {
   type DynamicIslandText,
   selectDynamicIslandPresentation,
 } from "./dynamic-island-presentation";
+import { shownTurnProgress } from "./turn-progress";
 
 type ServerRuntime = DynamicIslandPresentationInput & {
   turnProgress: Record<string, { turnId: string; detail: string; running?: boolean; activity?: string } | undefined>;
@@ -235,14 +236,16 @@ export class DynamicIslandCoordinator {
         delete runtime.turnProgress[event.agentId];
         delete runtime.failedTurns[event.agentId];
         return;
-      case "turn-progress":
+      case "turn-progress": {
+        const shown = shownTurnProgress(event);
         runtime.turnProgress[event.agentId] = {
           turnId: event.turnId,
-          detail: cleanAgentMessageText(event.detail),
+          detail: cleanAgentMessageText(shown.detail),
           ...(event.running ? { running: true } : {}),
-          ...(event.activity ? { activity: event.activity } : {}),
+          ...(shown.activity ? { activity: shown.activity } : {}),
         };
         return;
+      }
       case "turn-completed":
         if (serverId !== activeServerId) {
           if (event.quiet) this.#takeBackTurnReplies(runtime, event.agentId, event.turnId);

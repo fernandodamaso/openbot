@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { randomUUID } from "node:crypto";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
@@ -231,6 +232,7 @@ const agents = new AgentService({
   preferredProvider: "codex",
   offProviders: AGENT_PROVIDERS.filter((provider) => provider !== "codex"),
   timezone: () => "UTC",
+  providerIdleRelease: { afterMs: 3_600_000, checkMs: 1_000, unassignedAfterMs: 3_600_000 },
   channelRemotePerson: (personId) => personId === MEMBER.id,
   approvalAutomation: {
     autoApproves: () => true,
@@ -708,6 +710,36 @@ try {
     "A delete ends before the provider request limit when the provider does not release the sessions",
     !exists(held.id) && deleteMs < 25_000,
     `${deleteMs} ms`,
+  );
+
+  const removals = join(userData, "agent-folder-removals");
+  const agentFolder = (agentId: string) => join(home, "OpenBot", "Agents", agentId);
+  const keptFile = join(agentFolder(chief.id), "keep.txt");
+  const goneIds = [`agent-${randomUUID()}`, `agent-${randomUUID()}`];
+  mkdirSync(removals, { recursive: true });
+  for (const agentId of goneIds) {
+    mkdirSync(agentFolder(agentId), { recursive: true });
+    writeFileSync(join(agentFolder(agentId), "notes.txt"), "left");
+  }
+  writeFileSync(keptFile, "keep");
+  const saved = JSON.stringify({ version: 1, workspacePath: null, providers: [], noticeShown: false });
+  const removalFiles = [
+    [goneIds[0], saved],
+    [goneIds[1], "{damaged"],
+    [chief.id, saved],
+  ].map(([agentId, contents]) => {
+    const path = join(removals, `${agentId}.json`);
+    writeFileSync(path, contents ?? "");
+    return path;
+  });
+  await waitFor("the saved folder removals", () => removalFiles.every((path) => !existsSync(path)));
+  pass(
+    "The saved folder removals of deleted agents finish, also from a damaged file",
+    goneIds.every((agentId) => !existsSync(agentFolder(agentId))),
+  );
+  pass(
+    "A saved folder removal does not touch the folder of an agent in the list",
+    exists(chief.id) && readFileSync(keptFile, "utf8") === "keep",
   );
 
   report.passed = true;

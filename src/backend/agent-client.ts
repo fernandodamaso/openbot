@@ -59,6 +59,11 @@ export interface QuietBackgroundRelease {
   tellAgent?: boolean;
 }
 
+export interface ModelResponseSignal {
+  method: string;
+  precedesCalls: boolean;
+}
+
 export interface AgentClient {
   readonly provider: AgentProvider;
   readonly cliVersion?: string;
@@ -69,6 +74,7 @@ export interface AgentClient {
   contextWindow?(externalThreadId: string): number | null;
   autoCompactTokenLimit?(externalThreadId: string): number | null | undefined;
   servesLocalModel?(externalThreadId: string): boolean;
+  modelResponseSignal?(externalThreadId: string): ModelResponseSignal | undefined;
   readsOnlyText?(externalThreadId: string): Effect.Effect<boolean>;
   readonly compactsItself?: (externalThreadId: string) => boolean;
   readonly provisionalAnswers?: boolean;
@@ -101,6 +107,7 @@ export interface AgentClient {
   unsentPrompt?(externalThreadId: string): UnsentPrompt | null;
   runsTypedCommand?(externalThreadId: string, text: string): Effect.Effect<boolean>;
   blockedThreads?(): ReadonlySet<string>;
+  mustResume?(externalThreadId: string): boolean;
   readonly replaceForNextTurn?: (threadIds: readonly string[]) => Effect.Effect<boolean>;
   prepareCompaction?(
     externalThreadId: string,
@@ -132,6 +139,7 @@ export interface AgentClient {
     target: CommandWaitTarget,
   ): Effect.Effect<"message" | "check_output" | readonly CommandWaitResult[]>;
   stopTurnCommands?(externalThreadId: string, turnId: string): Effect.Effect<void, ProviderClientOperationError>;
+  endReplacedTurn?(externalThreadId: string, turnId: string): void;
   wakesAfterBackgroundWork?(externalThreadId: string): Effect.Effect<boolean, ProviderClientOperationError>;
   waitsOnBackgroundSubagent?(externalThreadId: string): Effect.Effect<boolean, ProviderClientOperationError>;
   wakeAfterLostWork?(externalThreadId: string): Effect.Effect<void, ProviderClientOperationError>;

@@ -50,6 +50,7 @@ interface Report {
   answerAfterCancel?: { status: string | null; reply: string; error: string | null };
   confirmedCancel?: { status: string | null; error: string | null; elapsedMs: number };
   toolAfterCancel?: { status: string | null; error: string | null };
+  sameStep?: Record<string, { status: string | null; reply: string; error: string | null }>;
   hermesStallNotice?: { notice: string; status: string | null; reply: string; error: string | null }[];
   retry?: { status: string | null; reply: string; elapsedMs: number };
   retryForever?: { status: string | null; error: string | null; elapsedMs: number };
@@ -357,6 +358,24 @@ try {
     sourceText("error.agent.turnStalled", { provider: "OpenCode" }),
     "A stalled turn with only a tool update after the cancel names the stall.",
   );
+
+  const repeating = await open("opencode", OPENCODE_ACP_FLAVOR, join(root, "same-step.jsonl"));
+  report.sameStep = {};
+  for (const input of ["empty", "input"]) {
+    for (const [shape, stopped] of [
+      ["1x6", false],
+      ["7x1", true],
+      ["7x2", true],
+    ] as const) {
+      const repeatThread = await startThread(repeating, { cwd: workspace });
+      const text = `same-step:${input}:${shape}`;
+      const { status, reply, error } = await runTurn(repeating, repeatThread, { text, timeoutMs: STALL_MS * 10 });
+      report.sameStep[text] = { status, reply, error };
+      assert.equal(status, stopped ? "failed" : "completed", `${text}: only a step repeated in later replies stops.`);
+      if (stopped) assert.equal(error, sourceText("error.agent.toolLoopStopped", { provider: "OpenCode" }));
+      else assert.equal(reply, "Recovered answer", "The answer after equal failed steps of one reply is kept.");
+    }
+  }
 
   const hermes = await open("hermes", HERMES_ACP_FLAVOR, join(root, "hermes.jsonl"));
   report.hermesStallNotice = [];

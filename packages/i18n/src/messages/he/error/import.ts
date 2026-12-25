@@ -88,6 +88,7 @@ export const messages = {
   "error.import.transferSettingsInvalid": "הגדרות האפליקציה בקובץ אינן תקינות, ולכן הן לא מיובאות.",
   "error.import.transferModelMissing":
     '{name}: המודל "{model}" עדיין אינו זמין כאן, ולכן הסוכן משתמש במודל ברירת המחדל. יש לבחור את המודל שוב כשהספק שלו יהיה מוכן.',
+  "error.import.transferModelWaits": '{name}: הסוכן שומר על המודל "{model}". יש לחבר את {provider} כדי להשתמש בסוכן.',
   "error.import.transferSettingSkipped": "{name} לא מיובא. {reason}",
   "error.import.transferRoutineModelMissing":
     '{name}: המודל "{model}" של השגרה "{routine}" עדיין לא זמין כאן, ולכן השגרה משתמשת במודל של הסוכן.',

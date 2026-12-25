@@ -168,7 +168,7 @@ export const messages = {
   "agentSettings.runtime.fullAccessNote":
     "Agen berjalan dengan akses penuh ke komputer dari ruang kerjanya dan folder bersama.",
   "agentSettings.runtime.askNote":
-    "Agen meminta izin sebelum menggunakan alat OpenBot atau menerbitkan situs, serta saat penyedianya meminta persetujuan.",
+    "Agen meminta izin sebelum tindakan sensitif, seperti menerbitkan situs, serta saat penyedianya meminta persetujuan.",
   "agentSettings.runtime.fullNote":
     "Agen bertindak tanpa meminta izin, kecuali jika perlu mengajukan pertanyaan kepada Anda.",
   "agentSettings.access.workspace": "Hanya ruang kerja",

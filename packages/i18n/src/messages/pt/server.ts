@@ -2,6 +2,10 @@ import type { PartialTranslation } from "../../message";
 import type { messages as source } from "../en/server";
 
 export const messages = {
+  "server.mcp.place": "Onde o app é executado",
+  "server.mcp.placeLocal": "No computador deste servidor",
+  "server.mcp.placeLocalHint": "Usa um endereço local. Outros computadores não podem se conectar.",
+  "server.mcp.placeRemote": "Em outro computador ou na nuvem",
   "server.mcp.relayHint": "As solicitações e respostas passam pelo OpenBot. O OpenBot não as armazena.",
   "server.connection.planEnded": "O plano de {name} terminou",
   "server.connection.wakeFailed": "Não foi possível iniciar {name}",

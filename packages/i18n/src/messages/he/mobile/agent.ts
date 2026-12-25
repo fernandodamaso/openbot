@@ -387,8 +387,7 @@ export const messages = {
   "mobile.agent.access.full": "גישה מלאה",
   "mobile.agent.access.autoApproveLocked": "מצב טורבו פעיל במארח הזה, ולכן כל סוכן מאשר אוטומטית.",
   "mobile.agent.access.workspaceNote": "הסוכן עובד בסביבת העבודה שלו ובתיקייה המשותפת במארח.",
-  "mobile.agent.access.askNote":
-    "הסוכן שואל אותך לפני שהוא משתמש בכלי של OpenBot או מפרסם אתר, וכשהספק שלו מבקש אישור.",
+  "mobile.agent.access.askNote": "הסוכן שואל אותך לפני פעולות רגישות, כמו פרסום אתר, וכשהספק שלו מבקש אישור.",
   "mobile.agent.access.fullNote": "הסוכן פועל בלי לשאול, מלבד שאלות שהוא מפנה אליך.",
   "mobile.agent.access.fullTitle": "לתת לסוכן הזה גישה מלאה?",
   "mobile.agent.access.askTitle": "לאפשר לסוכן הזה לעבוד מחוץ לסביבת העבודה שלו?",

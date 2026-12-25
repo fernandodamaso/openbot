@@ -530,13 +530,20 @@ attachment. It does not sign the user out.
 
 To turn remote debugging on, the driver opens a setup tab and must recognize the tab strip and the
 address field. It refuses with `browser_wrong_target_refused` when it cannot, for example with side
-tabs on Windows (trycua/cua#8860) or a large side panel on macOS (#36100). The driver's own hint then
+tabs on Windows (trycua/cua#8860), a large side panel on macOS (#36100), or the Chrome address bar that
+has its text input in the "Omnibox Popup" page (`WebUIOmniboxFullPopup`, #39813). The driver's own hint then
 points to another window, which does not help. `withBrowserSetupHint`
 (`src/main/cua-driver-browser-setup.ts`) replaces that hint in the answer: the agent asks the person
 to turn on remote debugging at `chrome://inspect/#remote-debugging`, then tries one more time. The
 driver opens no setup tab when remote debugging is already on, so the tab layout has no effect. The
 driver also does not turn it off at the end, so the hint says how the person can. The tap runs on the
 computer that has the browser, so an agent on a joined server gets the same hint.
+
+The same refusal after the person turned remote debugging on means that the driver found no connection to
+that browser. For example, the option is off there, or the driver looked in a different profile folder: it
+knows only the folder of the normal edition, not Chrome Beta, Dev or Canary. The tap keeps no record of the first
+try, so the hint covers both cases: after a failed retry, the agent asks the person to check "Server
+running at:" and the edition, and does not try again by itself (#39813).
 
 Chrome shows "Allow remote debugging?" on its last active window, not on the window that the agent
 uses. It keeps the prompt open after the connection closes, so each try can add one more. The driver on
@@ -684,8 +691,8 @@ name on a separate connection when a named call starts, each 20 s while it runs,
 session thus never ends before a named session of the same connection. `get_session` and
 `list_sessions` do not keep a session in use, and `start_session` starts one again that a stop ended. The tap does not add a name to
 the agent's calls: a recording that starts with no name keeps the actions of all sessions of its
-connection, and with a name it keeps only its own. Remove `#keepConnectionSession` when the pinned
-driver is 0.83.0 or newer.
+connection, and with a name it keeps only its own. The pinned driver, 0.84.1, no longer needs
+`#keepConnectionSession`. It does no harm there, and can go in a change of its own.
 
 When the user turns off Computer Use in the agent's settings, `AgentService` sends the same stop
 (`stopComputerUse`), so a running turn loses Computer Use at once. The next turn starts without
@@ -696,13 +703,10 @@ A stop stays on the host. A joined server's agent uses the server's display, whi
 does not see. The chat Stop of the client already stops that turn through the Team API. A client
 tray item would need a new Team API capability for a display that the client does not show.
 
-The pinned driver is 0.78.0. On Windows, drivers before 0.76.1 wait with no limit for the app to answer
+The pinned driver is 0.84.1. On Windows, drivers before 0.76.1 wait with no limit for the app to answer
 a click on an element. An app that does not answer holds the driver's one input lane, so each later
 click or key also times out after 150 s (#35846). Since trycua/cua#9434 the click waits at most 4 s.
-`invoke_menu` still has no limit (#19136). Do not pin 0.79.3 to 0.84.0 as they are: with them,
-`scripts/computer-use-stop-e2e.ts` finds no "Stop" item for a working agent in the tray, and from
-0.81.1 `scripts/cua-driver-foreground-input-e2e.ts` cannot type into an Electron window on Linux X11
-(`foreground_unavailable`). Run both scripts before you pin a newer driver.
+`invoke_menu` still has no limit (#19136).
 
 On Windows, Chromium stops drawing a page while other windows cover its window. A tab that is selected
 in that state was never drawn, so `get_window_state` returns a picture with the toolbar and a blank page,
@@ -715,7 +719,40 @@ picture first, to use these two ways, to try the last one twice, and never to se
 0.84.0 the driver marks the accessibility tree of such a window as possibly stale, but not the picture.
 When a pinned driver also reports it for the picture, the rule can go.
 
-On macOS, drivers 0.52.9 to 0.78.0 keep no screenshot frame after a read that ends in
+On Windows, drivers before 0.84.0 can stop with `0xc0000005` in `uiautomationcore.dll_unloaded`
+(#32414, upstream trycua/cua#9664). They join COM only on worker threads that end after 10 s without
+work. Windows then unloads the UI Automation library, and the end of the agent's session releases
+saved elements into it. Since trycua/cua#9999 the driver holds COM for the life of the process.
+
+On Windows, drivers before 0.84.1 start `powershell.exe` each time they read the arguments of the user's
+Chrome or Edge. One check of a tab reads them twice. Each input action checks the tab 3 times and a page read
+checks it once, so a click, scroll or hover took 3 to 5 s (#40359). Since trycua/cua#9764 the driver asks
+Windows directly, and starts PowerShell only when that fails.
+
+On Windows, an app that does not support display scaling draws its window at 100% size, and Windows
+enlarges it only on the screen. Drivers before 0.84.0 put that small drawing in a picture of the full
+window size. At 125% the app filled 80% of the picture, the rest was black, and a click on a point of the
+picture landed too near the top left corner (#12506, upstream trycua/cua#9832). Since trycua/cua#9998 the
+driver scales the drawing to the window size, so a point in the picture is the same point in the window.
+
+On Linux, drivers from 0.84.0 refuse each agent input while a password or permission window (polkit, a
+keyring, `pinentry` or `ssh-askpass`) is on the screen, in every app, and also when they cannot list the
+windows (upstream trycua/cua#9976). Reads still work. The refusal names the window and tells the agent to
+leave it to the user. Input works again when the window closes. The driver cannot see the password dialog
+of GNOME Shell.
+
+Since 0.79, `cua-driver mcp` first sends a `session_begin` with a protocol version and then sends
+JSON-RPC on that connection. The tap reads only the earlier lines, one JSON `call` for each tool call.
+Without them it has no tray "Stop" item, no highlight, no hidden tools and no foreground rule. So the
+tap answers a versioned `session_begin` itself, as a daemon with no version does, and
+`cua-driver mcp` then uses the earlier lines. The daemon still accepts them. On Linux and macOS the
+new protocol also passes a file descriptor over the socket, which Node cannot relay. When you pin a
+newer driver, run `scripts/computer-use-stop-e2e.ts`, `scripts/client-computer-use-e2e.ts` and
+`scripts/cua-driver-foreground-input-e2e.ts` first: they fail when a driver drops the earlier lines.
+Give the first two an X server that does not reset (`xvfb-run -s "-screen 0 1280x1024x24 -noreset"`),
+because 0.84.1 can close its last X11 connection between two calls.
+
+On macOS, drivers 0.52.9 to 0.84.1 keep no screenshot frame after a read that ends in
 `ax_window_unresolved`: the window exists, but no accessibility window claims it, as with Premiere
 Pro. Every pixel action on that window is then refused as `window_never_read`, also in the
 foreground, and a new full read does the same again (#14480, upstream trycua/cua#6755). A
@@ -724,7 +761,7 @@ accessibility result to fail, so the driver keeps its frame. The macOS agent ins
 note for a shared Mac, name that read (`MACOS_UNRESOLVED_WINDOW_RULE`). When a driver release with
 trycua/cua#8117 is pinned, the rule can go.
 
-Drivers 0.52.9 to 0.78.0 read an empty `screenshot_out_file` as a file path: `get_window_state` then takes a
+Drivers 0.52.9 to 0.84.1 read an empty `screenshot_out_file` as a file path: `get_window_state` then takes a
 screenshot also with `include_screenshot: false`, fails to write the PNG to `""`, and fails the
 whole read, accessibility tree included (#18369). Some models send `""` for each optional string. So
 the tap reads every request line on every platform and removes `screenshot_out_file` when it is
@@ -774,6 +811,24 @@ background. Windows and Linux answers have other text and do not change. The cli
 Logic Pro. Remove the text when the pinned driver presses such controls.
 `bun scripts/computer-use-locked-screen-e2e.ts` checks the answers.
 
+On GNOME Wayland, a GTK 4 menu button shows as two elements with the same name: a `button` with no
+action, and in it a `toggle button` with the action `click`. Driver 0.78.0 has no action to run on the
+outer one, so it tries an X11 click with the window number of GNOME as an X11 window ID, and answers
+`AT-SPI element click failed: X11 error` for `GetWindowAttributes` (#40208). `withUnsentClickLead`
+(`src/main/cua-driver-structured-text.ts`) puts text before the driver message of a `click` or a
+`run_steps` answer: no pointer click was sent, and the agent can click the toggle button once when the
+window shows one. It matches only `sequence: 1`: the driver asks for the window before it sends the
+click, so a later request can fail after a click. The same error can come from another element with no
+action or from a closed window, so the text does not say that a toggle button is always there. A row
+of a GTK 4 list has no action and no toggle button. For it, the text names one click by `x,y` with
+`delivery_mode: "foreground"`, which the driver sends through the desktop portal. Drivers
+from 0.83.0 send no X11 request on Wayland. They refuse the click with `background_unavailable`, or with
+`foreground_unavailable` in the foreground, and do not name the toggle button. The same lead covers these
+answers, and removes the driver advice to try the element again in the foreground. The background text also
+comes for a click by `x,y` and for typing, where that advice is correct. So it gets the lead only for a
+click with no `x,y`, or for a failed `click` step that names its element.
+`bun scripts/computer-use-locked-screen-e2e.ts` checks the answers.
+
 On macOS, the driver reads a native field back after `type_text`. When the field shows no change for
 500 ms, it answers `type_text_incomplete` with `delivered 0`, `retry_from_character: 0` and "retry only the
 remaining suffix". The count is not a fact: a window that is hidden or on another Space can show the
@@ -801,7 +856,7 @@ the answers.
 On a Linux desktop where the driver uses its X11 routes (an X11 session, or XWayland without
 `CUA_DRIVER_RS_ENABLE_WAYLAND`) and no separate agent display is set, the tap sends every input
 call in the foreground. Background input on X11 adds an XInput2 master pointer and keyboard that
-drivers 0.52.9 to 0.78.0 keep until the X server exits, and while it exists Chromium and Electron windows,
+drivers 0.52.9 to 0.84.1 keep until the X server exits, and while it exists Chromium and Electron windows,
 OpenBot included, get no keys from the user's keyboard (#15359, upstream trycua/cua#7930). The tap
 reads which tools take `delivery_mode` from the tool list, sets `delivery_mode: "foreground"` on
 calls to those tools and on each `run_steps` step that names a mode, and leaves a request line that
@@ -863,7 +918,7 @@ the tool refresh, usually in its next turn. The driver does not resend the faile
 `scripts/computer-use-wayland-input-restart-e2e.ts` checks these rules with a fake driver. When a
 driver release opens a new portal session after a lost one, the restart can go.
 
-iPhone Mirroring (`com.apple.ScreenContinuity`) drops the window routes of drivers 0.52.9 to 0.78.0 on macOS 26,
+iPhone Mirroring (`com.apple.ScreenContinuity`) drops the window routes of drivers 0.52.9 to 0.84.1 on macOS 26,
 and the driver answers `unverifiable` (#14837). A background click stamps the screen point, which
 the mirror does not map to the phone (upstream trycua/cua#4920; #5492 changes this only on macOS 27).
 A foreground window click is posted to the pid, and the mirror takes no pid-posted tap. Only the
@@ -918,6 +973,27 @@ the computer that has the apps, so an agent on a joined server gets the same ans
 `bun scripts/computer-use-locked-screen-e2e.ts`. A newer driver can add a tool that returns a window
 picture: add it to `WINDOW_PICTURE_TOOLS` when you pin that driver. When a driver release refuses these pictures, the
 rule can go.
+
+### Windows with no controls on Linux
+
+The native Save and Open windows of an Electron app have an X11 window, but the app does not give them to
+the accessibility service. On X11, drivers 0.73.7 to 0.86.0 then take the only accessible window of the
+app for each window ID. So `get_window_state` of the "Save As" window returned the controls of the main
+window, marked complete (#39548, upstream trycua/cua#6936).
+
+On Linux, `WindowControls` (`src/main/cua-driver-window-controls.ts`) keeps the titles of the windows that
+the driver answers name. When every top row of a window tree has the title of a different known window of
+the same process, it removes the tree, the elements and the snapshot ID. It marks the read as incomplete
+and tells the agent to act from a picture of the window. A later read that has only changes gets the same
+answer, because it has no top row.
+
+Two different titles alone prove nothing: Chromium can add a browser or profile name. The driver can also
+return the trees of all windows of the process, with the right one among them. So the rule keeps a tree with
+a top row that it does not know, a tree that has the window as a dialog inside it, a title that the window
+had just before, and an open menu (`popup`). It does not find a dialog that has the same title as the main
+window, or a first read whose `query` matches nothing, because that answer has no top row. Check it with
+`bun scripts/computer-use-locked-screen-e2e.ts`. When a pinned driver includes trycua/cua#8374, the rule can
+go.
 
 ### Agents of a joined server
 

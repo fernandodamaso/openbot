@@ -69,11 +69,11 @@ export const GUIDES_COLLECTION: ContentCollection<"guides"> = {
     },
     {
       slug: "fix-agent-errors",
-      title: "OpenCode and Codex Errors: What They Mean and How to Fix Them",
+      title: "Fix “Response Still Truncated” and Other OpenCode and Codex Errors",
       description:
-        "Fix common coding agent errors: response still truncated, CERT_NOT_YET_VALID, paginated_threads is not supported yet, and workspace routing discovery unauthorized (401) or failed.",
+        "What “response still truncated after two output token limit continuations” means and how to fix it. Also: workspace routing discovery timed out, and more.",
       publishedAt: "2026-11-27",
-      updatedAt: "2026-12-22",
+      updatedAt: "2026-12-25",
       author: NEWS_AUTHOR,
       imageHeadline: { topic: "OPENCODE / CODEX", lines: ["Stuck on", "an error?"] },
     },
@@ -154,11 +154,11 @@ export const GUIDES_COLLECTION: ContentCollection<"guides"> = {
     },
     {
       slug: "ai-agents-vs-agentic-ai",
-      title: "Agentic AI vs AI Agents: What Is the Difference?",
+      title: "Agentic AI vs AI Agents: The Difference, With Examples",
       description:
-        "AI agents vs agentic AI: an AI agent is the worker, agentic AI is how it works. See the key differences in one table, with a simple OpenBot example.",
+        "An AI agent is one worker; agentic AI is the whole system that reaches a goal. Compare them in one table, with the same job done three ways.",
       publishedAt: "2026-10-16",
-      updatedAt: "2026-11-27",
+      updatedAt: "2026-12-25",
       author: NEWS_AUTHOR,
       imageHeadline: { topic: "AGENTS / AGENTIC AI", lines: ["AI agents vs", "agentic AI."] },
     },

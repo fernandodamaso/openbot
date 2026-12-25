@@ -10,6 +10,7 @@ const toolCalls: {
   locations?: { path: string }[];
   idOnlyPermission?: true;
   untitledPermission?: true;
+  command?: string;
 }[] = JSON.parse(process.env.FAKE_TOOL_CALLS ?? "[]");
 let sessions = 0;
 
@@ -35,8 +36,13 @@ serveFakeAcpAgent({
   "session/resume": (request, peer) => peer.reply(request, { models: MODELS }),
   "session/prompt": async (request, peer) => {
     const sessionId = request.params.sessionId ?? "";
-    for (const { idOnlyPermission, untitledPermission, ...toolCall } of toolCalls) {
-      peer.update(sessionId, { sessionUpdate: "tool_call", status: "pending", ...toolCall });
+    for (const { idOnlyPermission, untitledPermission, command, ...toolCall } of toolCalls) {
+      peer.update(sessionId, {
+        sessionUpdate: "tool_call",
+        status: "pending",
+        ...toolCall,
+        ...(command === undefined ? {} : { title: command, kind: "execute", rawInput: { command }, locations: [] }),
+      });
       const reply = await peer.ask("session/request_permission", {
         sessionId,
         toolCall: untitledPermission

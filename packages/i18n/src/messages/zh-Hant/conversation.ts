@@ -196,6 +196,7 @@ export const messages = {
   "conversation.voice.replyFailed": "助手無法回答。聊天中顯示了原因。",
   "conversation.voice.offline": "伺服器未連線。重新連線後，對話將繼續。",
   "conversation.speech.label": "{name} 會朗讀回覆",
+  "conversation.speech.preparing": "正在準備語音…",
   "conversation.speech.stop": "停止朗讀",
   "conversation.panels.openWorkspaceFailed": "工作區資料夾開啟失敗",
   "conversation.panels.tryAgain": "再試一次。",

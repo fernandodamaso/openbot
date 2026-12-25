@@ -156,7 +156,7 @@ When one tile shows speech at least twice and no other tile shows speech, OpenBo
 The panel and copied text show that name. They show “Unknown speaker” for earlier lines, missing names and conflicting indicators.
 This is an estimate. A hidden tile, a shared microphone or a delay in Meet can give the wrong name. The panel and copied text use the agent’s guest name for its replies.
 The local test uses the WebRTC audio track.
-For Meet, the guest reads the Web Audio output before playback.
+For Meet, the guest reads the Web Audio output before playback. If Meet plays the call through `<audio>` elements, the guest reads the streams of those elements. It skips elements that are muted or at volume 0, and speech that Web Audio plays at the same time.
 A pause of about 0.85 seconds ends a segment. Continuous speech is split after about 9.6 seconds.
 The guest keeps up to eight segments while the model works. It still reads chat and checks who is present.
 If the queue fills, the transcript shows a gap after the last segment in the queue. Speech capture continues.

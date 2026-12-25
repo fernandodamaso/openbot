@@ -1,5 +1,36 @@
 [
   {
+    "version": "0.96.5",
+    "date": "2026-12-25",
+    "notices": ["Zaktualizuj dołączony serwer do wersji 0.96.5, aby korzystać z nowych funkcji serwera i poprawek."],
+    "groups": [
+      {
+        "type": "added",
+        "items": [
+          "Połącz aplikację na innym komputerze lub w chmurze z serwerem, który jest zalogowany w OpenBot. Utwórz połączenie MCP access i wybierz, gdzie działa aplikacja."
+        ]
+      },
+      {
+        "type": "changed",
+        "items": [
+          "Czat pokazuje, gdy agent uruchamia kilka narzędzi naraz. Lista kroków ma jeden wiersz dla każdego kroku.",
+          "Rozwinięte kroki gotowej odpowiedzi są teraz widoczne nad odpowiedzią. Wcześniej były pod nią."
+        ]
+      },
+      {
+        "type": "fixed",
+        "items": [
+          "Po aktualizacji dostawcy nie zostają już na „Sprawdzanie” z powodu dużego folderu Gemini.",
+          "Rutyny znów działają, gdy „Uruchom ponownie teraz” nie może najpierw zapisać danych przeglądarki. Aktualizacja instaluje się teraz także w tym przypadku.",
+          "Agent nie może już przypadkiem zmienić ani usunąć wszystkich wierszy wspólnej tabeli. OpenBot odrzuca zmianę i mówi agentowi, jak ją poprawić.",
+          "Wbudowana przeglądarka pamięta Twoje logowanie w Discordzie i podobnych serwisach. Wcześniej po zamknięciu OpenBot czasem trzeba było logować się ponownie.",
+          "OpenBot na Linuksie zachowuje stary AppImage, gdy aktualizacji nie da się zainstalować. Wcześniej OpenBot mógł zniknąć z komputera.",
+          "Agenci, których przenosisz na nowy komputer, zachowują swój model. Działa to także wtedy, gdy połączysz dostawcę dopiero po imporcie."
+        ]
+      }
+    ]
+  },
+  {
     "version": "0.96.4",
     "date": "2026-12-25",
     "notices": [

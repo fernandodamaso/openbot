@@ -20,6 +20,8 @@ export const messages = {
   "error.provider.acpServerLostEnded": "{provider} потерял соединение, поэтому OpenBot завершил его процесс.",
   "error.provider.acpModelLimited":
     "{provider} сейчас не может запустить эту модель. Повторите попытку чуть позже или выберите другую модель.",
+  "error.provider.acpProviderFailed":
+    "У {provider} произошла ошибка на его стороне, поэтому ответ прервался. Отправьте сообщение ещё раз или выберите другую модель.",
   "error.provider.acpStopUnfinished": "{provider} не завершил остановленный ход, поэтому OpenBot завершил его процесс.",
   "error.provider.acpSettingsTimedOut": "{provider} не ответил вовремя. Повторите попытку чуть позже.",
   "error.provider.acpPlanUsedUp":
@@ -115,10 +117,14 @@ export const messages = {
     "Не удалось установить среду выполнения: другая программа держит её файлы открытыми. Закройте её и повторите попытку.",
   "error.provider.runtimeInstallFailed":
     "Загрузка завершена, но OpenBot не смог установить файлы. Их может блокировать антивирус или другая программа. Повторите попытку.",
+  "error.provider.runtimeFilesNotInstalled":
+    "Загрузка завершена, но OpenBot не смог установить файлы на этот компьютер. Повторите попытку. Если ошибка повторяется, сообщите о проблеме в OpenBot.",
   "error.provider.runtimeSetupFailed": "OpenBot не смог завершить настройку. Повторите попытку.",
   "error.provider.metadataHttp": "Не удалось скачать метаданные среды выполнения: HTTP {status}.",
   "error.provider.metadataIntegrity": "Проверка целостности метаданных среды выполнения не пройдена.",
   "error.provider.diskSpace": "Для этого провайдера не хватает свободного места на диске.",
+  "error.provider.storageLimit":
+    "OpenBot достиг своего лимита хранилища на этом компьютере. Освободите место, затем повторите попытку.",
   "error.provider.unexpectedVersion": "Среда выполнения провайдера сообщила неожиданную версию.",
   "error.provider.metadataNoData": "При скачивании метаданных среды выполнения не получено данных.",
   "error.provider.metadataTooLarge": "Метаданные среды выполнения чрезмерно велики.",
@@ -301,6 +307,8 @@ export const messages = {
     "OpenCode не использовал ключ, сохранённый в OpenBot. Он использовал другой ключ OpenCode Go, который OpenCode хранит сам, и OpenCode Go отклонил этот ключ. Чтобы удалить этот ключ, выполните `opencode auth logout opencode-go` в терминале на компьютере, где работает агент, и выберите ключ. Затем повторите попытку.",
   "error.provider.opencodeGoRequestRefused":
     "OpenCode Go отклонил запрос. Новый API-ключ это не исправит. Возможно, ваш план OpenCode Go не активен или OpenCode Go блокирует вашу сеть: некоторые сервисы блокируют VPN, прокси или некоторые страны. Проверьте в OpenCode Console, что план активен, или отключите VPN, затем повторите попытку. Также можно выбрать другую модель.",
+  "error.provider.opencodeGoRefusalReason":
+    "OpenCode Go отклонил запрос. Проверьте свой план и API-ключ в OpenCode Console или выберите другую модель.\n{detail}",
   "error.provider.opencodeServiceFailure":
     "OpenCode не смог завершить этот ход: сбой его локальной службы. Повторите попытку. Если ошибка повторяется, подключите OpenCode заново в настройках.",
   "error.provider.opencodeStorageFailure":
@@ -390,6 +398,8 @@ export const messages = {
     "Linux остановил провайдера, потому что у OpenBot ограничение процессорного времени реального времени равно 0. Это ограничение задаёт ваша система. Установите и запустите rtkit (`rtkit-daemon`), выполните `systemctl --user restart xdg-desktop-portal`, затем перезапустите OpenBot. Один перезапуск xdg-desktop-portal не поможет, пока rtkit не установлен.",
   "error.provider.cpuUnsupported":
     "Процессор этого компьютера не может запустить этого провайдера. Используйте другого провайдера.",
+  "error.provider.programNotAllowed":
+    "Этот компьютер не разрешает OpenBot запускать программы из его папки данных. Попросите человека, который управляет этим компьютером, разрешить это.",
   "error.provider.programRefused":
     "Операционная система этого компьютера не может запустить этого провайдера. Используйте другого провайдера.",
   "error.provider.programRefusedUpdate":
@@ -718,6 +728,8 @@ export const messages = {
     "Gemini не может открыть файл настроек этого аккаунта, поэтому не может войти. Удалите этот аккаунт и добавьте его снова.",
   "error.provider.geminiSettingsUnreadable":
     "Gemini не может открыть свой файл настроек на этом компьютере, поэтому не может войти. Закройте другие приложения, которые используют Gemini, затем закройте и снова откройте OpenBot.",
+  "error.provider.geminiAccountDisabled":
+    "Google отключил этот аккаунт Google для Gemini. Блокировка касается аккаунта, а не вашего сообщения. Выберите модель другого провайдера или попросите Google снова включить аккаунт: {link}",
   "error.provider.geminiVerificationRequired":
     "Google нужно подтвердить ваш аккаунт, прежде чем Gemini сможет ответить. Подтвердите аккаунт Google в браузере, затем отправьте сообщение снова.",
   "error.provider.geminiSignInVerifyAccount":
@@ -841,6 +853,8 @@ export const messages = {
     "Остальные аккаунты исключены из пула или достигли лимита использования. Войдите снова или верните аккаунт в пул: Параметры сервера > Провайдеры.",
   "error.provider.poolNoneReady":
     "В пуле нет другого готового аккаунта. Войдите снова или проверьте аккаунты: Параметры сервера > Провайдеры.",
+  "error.provider.workflowChatClaudeKey":
+    "Срок входа в Claude истёк. Войдите снова или используйте API-ключ: в разделе «Параметры сервера > Провайдеры» выберите «Отключить» для аккаунта Claude, из которого выполнен выход. После этого все агенты этого аккаунта будут использовать ключ.",
   "error.provider.sessionSettingUnavailable": "Этот параметр недоступен в текущей сессии провайдера.",
   "error.provider.sessionSettingInvalid": "Это значение недоступно для параметра.",
   "error.provider.sessionSettingsBusy": "Дождитесь окончания текущего хода, прежде чем менять параметр сессии.",

@@ -497,6 +497,7 @@ import { McpHostSignIns } from "./mcp-host-sign-ins";
 import { McpOAuthProxySettingsFile } from "./mcp-oauth-proxy-store";
 import { MCP_OAUTH_REDIRECT_PATHS, startMcpOAuthRedirectServer } from "./mcp-oauth-redirect-server";
 import { McpOAuthStore } from "./mcp-oauth-store";
+import { CLOUD_SERVER_OWNER } from "./mcp-public-address";
 import { MCP_SERVER_OWNERS_FILE, McpServerOwnersStore } from "./mcp-server-owners-store";
 import {
   type CreditAsksControl,
@@ -3040,6 +3041,7 @@ export async function createApplicationServices({
       return passwordManagers.list().some((status) => status.manager === manager && status.state === "connected");
     },
     mcpAgentAccess: (mcpServerId, agentId) => mcpAccessStore.allowsAgent(mcpServerId, agentId),
+    mcpAgentAccessReadable: () => mcpAccessStore.readable(),
     hiddenModels: (provider) => modelVisibility.hiddenIn(provider),
     sendsVoiceAudio: (provider) => voiceAudioPreference.get().providers.includes(provider),
     prepareMcpTest: (config) =>
@@ -3398,7 +3400,7 @@ export async function createApplicationServices({
     cli: join(app.isPackaged ? process.resourcesPath : join(app.getAppPath(), "resources"), "cli", "openbot-mcp.mjs"),
     publicOrigin: process.env.OPENBOT_MCP_PUBLIC_ORIGIN,
     publicAddress: {
-      available: () => process.env.OPENBOT_HOSTED_SERVER === "1",
+      owner: () => (process.env.OPENBOT_HOSTED_SERVER === "1" ? CLOUD_SERVER_OWNER : webhookPrincipal()),
       register: (routeId) => webhookRelay.registerMcpRoute(routeId),
       revoke: (routeId) => webhookRelay.revokeRoute(routeId),
       acquire: () => signalIngress.acquireWebhooks(),
@@ -3570,6 +3572,7 @@ export async function createApplicationServices({
         mailbox.resolveAttachment(attachmentId).pipe(Effect.map((file) => file?.path ?? null)),
       attachmentFile: (attachmentId) => mailbox.resolveAttachment(attachmentId),
       stopDelivery: stopHandoff,
+      agentStepEnded: (stepId) => service.closeWorkflowStepQuestions(stepId),
       generateText: (request) =>
         service.generateWorkflowText(request).pipe(
           Effect.mapError((failure) => ({
@@ -3628,6 +3631,7 @@ export async function createApplicationServices({
       discordSend: (connectionId, send) => service.messaging.discordSend(connectionId, send),
       telegramSend: (connectionId, send) => service.messaging.telegramSend(connectionId, send),
       slackSend: (connectionId, send) => service.messaging.slackSend(connectionId, send),
+      slackFiles: (connectionId, files, reserved) => service.messaging.slackFiles(connectionId, files, reserved),
       emailSend: (accountId, send) =>
         email.settings().pipe(
           Effect.flatMap(
@@ -5740,6 +5744,7 @@ export async function createApplicationServices({
               signalIngress.reconnect();
               eventsRuntime.setAccountPrincipal(webhookPrincipal());
               eventsRuntime.syncRoutes({ all: true });
+              Effect.runFork(openbotMcp.resumePublicAddress());
               return host.publishLocalServer().pipe(Effect.tap(() => Effect.sync(hostLiveHostChanged)));
             }),
           unpublish: () =>
@@ -5750,6 +5755,7 @@ export async function createApplicationServices({
                   if (serverId) centralAuth.useHostCredential(serverId, null);
                   eventsRuntime.setAccountPrincipal(webhookPrincipal());
                   signalIngress.reconnect();
+                  Effect.runFork(openbotMcp.resumePublicAddress());
                 }),
               ),
             ),

@@ -22,6 +22,7 @@ export interface SpeechReading {
   part: string;
   levels: number[];
   paused: boolean;
+  waiting: boolean;
   duration: number | null;
   elapsed: number;
 }
@@ -37,6 +38,7 @@ const SPOKEN_AUDIO_SECONDS = 3 * 60;
 const DECODED_RECORDING_LIMIT = 4;
 const SYNTHESIS_AHEAD_SECONDS = 30;
 const SELECTION_BUFFER_SECONDS = 12;
+const WAIT_SHOWN_AFTER_MS = 1000;
 
 export type SpeechAgent = Pick<SpeechSource, "serverId" | "agentId" | "taskId">;
 
@@ -324,6 +326,7 @@ export async function readAloud(
       part: first,
       levels: new Array(SPEECH_LEVEL_COUNT).fill(0),
       paused: own.paused,
+      waiting: false,
       duration: null,
       elapsed: 0,
     };
@@ -387,7 +390,7 @@ export async function readAloud(
   );
   try {
     for (let next = queue.shift(); next; next = queue.shift()) {
-      const part = await next;
+      const part = await showingWait(own, next);
       if (!part || own.stopped) return result;
       const { audio, text: current, seconds } = part;
       ahead -= seconds;
@@ -412,6 +415,23 @@ export async function readAloud(
   }
 }
 
+async function showingWait<Part>(own: Reading, part: Promise<Part>): Promise<Part> {
+  const timer = setTimeout(() => setWaiting(own, true), WAIT_SHOWN_AFTER_MS);
+  try {
+    return await part;
+  } finally {
+    clearTimeout(timer);
+    setWaiting(own, false);
+  }
+}
+
+function setWaiting(own: Reading, waiting: boolean): void {
+  if (reading !== own || own.selection) return;
+  setState((draft) => {
+    if (draft.reading) draft.reading.waiting = waiting;
+  });
+}
+
 export async function playRecording(messageId: string, url: string, from = 0): Promise<void> {
   stopSpeech();
   const own = newReading(false);
@@ -423,6 +443,7 @@ export async function playRecording(messageId: string, url: string, from = 0): P
       part: "",
       levels: new Array(SPEECH_LEVEL_COUNT).fill(0),
       paused: false,
+      waiting: false,
       duration: state.recordings[url]?.duration ?? null,
       elapsed: from,
     };
@@ -452,6 +473,7 @@ export function playSpokenReply(messageId: string, from = 0): boolean {
       part: "",
       levels: new Array(SPEECH_LEVEL_COUNT).fill(0),
       paused: false,
+      waiting: false,
       duration: buffer.duration,
       elapsed: from,
     };

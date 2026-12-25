@@ -6,6 +6,7 @@ import { legacyAgentId } from "@openbot/contracts/validation";
 import { sourceText } from "@openbot/i18n/source";
 import { Effect, Schema, Semaphore } from "effect";
 import { parseStoredJson, writeJsonFileAtomically } from "../../backend/atomic-json-file";
+import { LEFT_AGENT_FOLDERS, LeftAgentFolders } from "../../backend/left-agent-folders";
 import { RemoteWorkflowError, remoteCall, remoteDecode, toRemoteWorkflowError } from "../remote-service-effects";
 import { LEGACY_TEAM_STORE_FILE, TEAM_STORE_FILE, type TeamStore } from "../team-store";
 
@@ -20,6 +21,7 @@ const recoverySchema = Schema.Struct({
   restoreRequested: Schema.optionalKey(Schema.Boolean),
   phase: Schema.Literals(["saving", "ready", "restoring", "discarding"]),
   agents: Schema.Array(agentId),
+  leftAgents: Schema.optionalKey(Schema.Array(agentId)),
   identities: Schema.Record(Schema.String, Schema.String),
 });
 type Recovery = typeof recoverySchema.Type;
@@ -70,7 +72,8 @@ function recoveryPath(path: string, recovery: Recovery): string {
   return join(dirname(path), `.openbot-recovery-${recovery.id}`, basename(path));
 }
 
-function requiredFile(key: string): boolean {
+function requiredFile(key: string, { leftAgents = [] }: Recovery): boolean {
+  if (leftAgents.some((id) => [id, legacyAgentId(id)].includes(basename(key)))) return false;
   return (
     key === "openbot.db" ||
     key === TEAM_STORE_FILE ||
@@ -129,7 +132,7 @@ export class DefaultServer {
     this.#deleted = state;
   });
 
-  async #files(agents: readonly string[]): Promise<Map<string, string>> {
+  async #files({ agents, leftAgents = [] }: Pick<Recovery, "agents" | "leftAgents">): Promise<Map<string, string>> {
     const { userData, home, serverFiles } = this.#options;
     const files = new Map<string, string>();
     for (const name of [
@@ -142,6 +145,7 @@ export class DefaultServer {
       "legacy-backup-v1",
       "attachment-drafts",
       "agent-duplications",
+      LEFT_AGENT_FOLDERS,
       "agent-profile-creations",
       "app-studio-history",
       "agent-api-keys",
@@ -162,7 +166,7 @@ export class DefaultServer {
     if (await fileIdentity(root)) {
       for (const folder of ["Agents", "Bots"]) {
         if (!(await fileIdentity(join(root, folder)))) continue;
-        for (const id of agents) {
+        for (const id of [...agents, ...leftAgents]) {
           const key = folder === "Bots" ? legacyAgentId(id) : id;
           files.set(`${folder}/${key}`, join(root, folder, key));
         }
@@ -186,8 +190,12 @@ export class DefaultServer {
       yield* remoteDecode(authorize);
       const agents = actions.agents();
       const ids = agents.map((agent) => agent.id);
-      const workspaces = new Set(agents.map((agent) => agent.workspacePath));
-      const files = yield* remoteCall(() => this.#files(ids));
+      const left = (yield* new LeftAgentFolders(join(this.#options.userData, LEFT_AGENT_FOLDERS))
+        .list()
+        .pipe(toRemoteWorkflowError)).filter((folder) => !ids.includes(folder.agentId));
+      const leftAgents = left.map((folder) => folder.agentId);
+      const workspaces = new Set([...agents, ...left].map((folder) => folder.workspacePath));
+      const files = yield* remoteCall(() => this.#files({ agents: ids, leftAgents }));
       const identities: Record<string, string> = {};
       for (const [key, path] of files) {
         if ((key.startsWith("Agents/") || key.startsWith("Bots/")) && !workspaces.has(path)) continue;
@@ -208,6 +216,7 @@ export class DefaultServer {
           expiresAt: (this.#options.now ?? Date.now)() + retentionMs,
           phase: "saving",
           agents: ids,
+          leftAgents,
           identities,
         },
       });
@@ -261,13 +270,13 @@ export class DefaultServer {
   ) {
     if (discard && recovery.phase !== "discarding")
       yield* this.#save({ ...state, recovery: { ...recovery, phase: "discarding" } });
-    const files = yield* remoteCall(() => this.#files(recovery.agents));
+    const files = yield* remoteCall(() => this.#files(recovery));
     const identities: Record<string, string> = {};
     const folders = new Set<string>();
     for (const [key, identity] of Object.entries(recovery.identities)) {
       const path = files.get(key);
       if (!path) {
-        if (!discard && requiredFile(key)) identities[key] = identity;
+        if (!discard && requiredFile(key, recovery)) identities[key] = identity;
         continue;
       }
       const saved = recoveryPath(path, recovery);
@@ -283,7 +292,7 @@ export class DefaultServer {
           return;
         }
         if ((await fileIdentity(path)) !== identity) {
-          if (!discard && requiredFile(key)) identities[key] = identity;
+          if (!discard && requiredFile(key, recovery)) identities[key] = identity;
           return;
         }
         if (discard) {
@@ -307,7 +316,7 @@ export class DefaultServer {
   });
 
   readonly #restorePlan = Effect.fn("DefaultServer.restorePlan")(function* (this: DefaultServer, recovery: Recovery) {
-    const files = yield* remoteCall(() => this.#files(recovery.agents));
+    const files = yield* remoteCall(() => this.#files(recovery));
     const moves = new Map<string, string>();
     const folders = new Set<string>();
     yield* remoteCall(async () => {

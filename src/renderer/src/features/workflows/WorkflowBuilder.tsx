@@ -494,6 +494,7 @@ function ChatLog(props: { session: WorkflowBuilderSessionApi }) {
             <For each={props.session.entries()} keyed={(entry) => entry.key}>
               {(entry) => <BuilderEntryView session={props.session} entry={entry()} />}
             </For>
+            <Show when={props.session.failure()}>{(reason) => <p class="wfb-event wfb-failure">{reason()}</p>}</Show>
           </Show>
         </div>
       </div>

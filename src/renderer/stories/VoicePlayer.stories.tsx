@@ -68,6 +68,10 @@ export const SpokenReplyPlaying: Story = {
   },
 };
 
+export const SpokenReplyWaiting: Story = {
+  args: { ...REPLY, state: "playing", peaks: undefined, duration: undefined, elapsed: 7, waiting: true },
+};
+
 export const SpokenReplyRead: Story = { args: { ...REPLY, duration: 23 } };
 
 export const SpokenReplyReplaying: Story = { args: { ...REPLY, state: "playing", duration: 23, elapsed: 9 } };

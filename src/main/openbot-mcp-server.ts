@@ -154,7 +154,7 @@ export class OpenBotMcpServer {
     const senderId = mcpTaskSenderId(digest(delivery.token));
     const readGrant = readMcpTaskGrant(this.#root, senderId);
     const grant = yield* readGrant;
-    if (!grant?.relay) return { status: 401, body: "" };
+    if (!grant || !this.#access.servesPublicly(grant)) return { status: 401, body: "" };
     registerSecretValue(delivery.token);
     const message = yield* jsonMessage(delivery.body);
     if (!message) return { status: 400, body: "" };

@@ -53,6 +53,7 @@
   display: grid;
   justify-items: start;
   margin-bottom: var(--openbot-space-1);
+  scroll-margin-block: var(--openbot-space-4);
 }
 
 .agent-steps-bar {

@@ -5,17 +5,32 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { basename, delimiter, join, resolve } from "node:path";
-import { AGENT_PROVIDERS, DEFAULT_PROVIDER_ACCOUNT_ID, defaultProviderModel } from "@openbot/contracts/ipc";
+import {
+  AGENT_PROVIDERS,
+  DEFAULT_PROVIDER_ACCOUNT_ID,
+  defaultProviderModel,
+  WORKFLOW_BUILDER_AGENT_ID,
+} from "@openbot/contracts/ipc";
+import { CLAUDE_API_KEY_ACCOUNT_ID } from "@openbot/contracts/team-protocol/claude-api-key-v1";
 import { TRANSLATED_LOCALES } from "@openbot/i18n";
+import { sourceText } from "@openbot/i18n/source";
 import { localizeSourceText } from "@openbot/i18n/source-languages";
 import { userErrorMessage } from "@openbot/user-errors";
 import { Effect } from "effect";
 import type { AgentBrowserHost } from "../src/backend/agent/turn-lifecycle";
 import type { AgentClient, DiagnosticOrigin } from "../src/backend/agent-client";
 import type { ClaudeCliInfo } from "../src/backend/cli";
-import type { AppServerNotification, AppServerRequest, RequestId, ResponseDecoder } from "../src/backend/protocol";
+import {
+  type AppServerNotification,
+  type AppServerRequest,
+  CLAUDE_CLI_API_KEY_ACCOUNT_TYPE,
+  type RequestId,
+  type ResponseDecoder,
+} from "../src/backend/protocol";
 import { providerSync } from "../src/backend/provider-client-effects";
+import { NO_PROVIDER_CREDENTIALS } from "../src/backend/provider-drivers";
 import type { ReadProviderHistory } from "../src/backend/provider-history";
+import type { WorkflowTools } from "../src/backend/workflows/workflow-tools";
 import { completeLines } from "./complete-lines";
 
 const OUT = resolve(import.meta.dirname, "../.openbot-build/claude-pool-task-background-e2e");
@@ -24,6 +39,7 @@ const userData = join(root, "user-data");
 const home = join(root, "home");
 const processLog = join(root, "claude-processes.jsonl");
 const CLAUDE_MODEL = defaultProviderModel("claude");
+const EXTRA_MODEL = "claude-opus-5-5";
 const BACKGROUND = "START-BACKGROUND-WORK";
 const HOLD = "HOLD-TURN";
 const INSTALLED = "9.0.0";
@@ -161,6 +177,9 @@ interface ClientEvents {
 }
 
 let signedInEmail: string | null = "claude@example.com";
+let savedKey: string | null = null;
+let firstAccountType = "claude";
+let withoutExtraModel: string | null = null;
 
 class ClaudeStandIn extends EventEmitter<ClientEvents> implements AgentClient {
   readonly provider = "claude";
@@ -238,7 +257,10 @@ class ClaudeStandIn extends EventEmitter<ClientEvents> implements AgentClient {
           decoder({
             account: existsSync(flag("signed-out", this.#accountName))
               ? null
-              : { type: "claude", email: signedInEmail },
+              : {
+                  type: this.#accountName === DEFAULT_PROVIDER_ACCOUNT_ID ? firstAccountType : "claude",
+                  email: signedInEmail,
+                },
           }),
         );
       case "account/rateLimits/read":
@@ -246,7 +268,14 @@ class ClaudeStandIn extends EventEmitter<ClientEvents> implements AgentClient {
           decoder({ rateLimits: { limitId: "claude", primary: null, secondary: null }, rateLimitsByLimitId: null }),
         );
       case "model/list":
-        return providerSync(() => decoder({ data: [{ model: CLAUDE_MODEL, displayName: "Claude" }] }));
+        return providerSync(() =>
+          decoder({
+            data: [
+              { model: CLAUDE_MODEL, displayName: "Claude" },
+              ...(this.#accountName === withoutExtraModel ? [] : [{ model: EXTRA_MODEL, displayName: "Opus" }]),
+            ],
+          }),
+        );
       default:
         return this.#real.request(method, params, decoder, timeoutMs);
     }
@@ -356,18 +385,50 @@ const accounts = new ProviderAccountStore(
 await runCauseEffect(accounts.load());
 const second = await runCauseEffect(accounts.create("claude"));
 assert.ok(second, "The second Claude account was not created.");
+withoutExtraModel = second.id;
 const third = await runCauseEffect(accounts.create("claude"));
 assert.ok(third, "The third Claude account was not created.");
 const database = new OpenBotDatabase(userData);
 const store = new AgentStore(userData, home, database);
 const mailbox = new MailboxStore(userData, store.sharedRoot, store.database);
 const claudeClients: ClaudeStandIn[] = [];
+const noWorkflowCall = () => Effect.die(new Error("Not used by this check."));
+const workflowTools: WorkflowTools = {
+  list: noWorkflowCall,
+  listWithGraphs: noWorkflowCall,
+  get: () =>
+    Effect.succeed({
+      summary: { id: "leads", title: "Lead form", steps: 0, updatedAt: "2026-12-25T00:00:00.000Z", lastRun: null },
+      revision: 1,
+      graph: { nodes: [], edges: [], strokes: [] },
+      triggers: [],
+    }),
+  create: noWorkflowCall,
+  rename: noWorkflowCall,
+  remove: noWorkflowCall,
+  saveGraph: noWorkflowCall,
+  startRun: noWorkflowCall,
+  agentRunWorks: () => false,
+  runStep: noWorkflowCall,
+  runs: noWorkflowCall,
+  run: noWorkflowCall,
+  stepSettings: noWorkflowCall,
+  runGraph: noWorkflowCall,
+  stepRanAs: noWorkflowCall,
+  giveAnswer: noWorkflowCall,
+};
 const agents = new AgentService({
   store,
   mailbox,
   browser,
   providerAccounts: accounts,
   preferredProvider: "claude",
+  credentials: {
+    ...NO_PROVIDER_CREDENTIALS,
+    apiKey: (provider) => (provider === "claude" ? savedKey : null),
+    accountKeys: { get: () => null, set: () => Effect.void },
+  },
+  workflowTools: () => workflowTools,
   bundledExecutables: { claude: installedClaude },
   offProviders: AGENT_PROVIDERS.filter((provider) => provider !== "claude"),
   clientFactory: (_provider, cli, _confinement, accountEnvironment) => {
@@ -567,6 +628,37 @@ async function signedOutPoolSteps(secondId: string, thirdId: string) {
   const healthy = await create("Healthy");
   const limited = await create("Limited");
   const spent = await create("Spent");
+  const chooseModel = (model: string) =>
+    runCauseEffect(
+      agents.setWorkflowBuilderRuntime({ workflowId: "leads", provider: "claude", model, reasoningEffort: "medium" }),
+    );
+  const useSecondAccount = () =>
+    runCauseEffect(agents.updateAgent({ agentId: WORKFLOW_BUILDER_AGENT_ID, providerAccountId: secondId }));
+  await sendToBuilder("Use the first account.");
+  firstAccountType = CLAUDE_CLI_API_KEY_ACCOUNT_TYPE;
+  await refresh();
+  await useSecondAccount();
+  await chooseModel(EXTRA_MODEL);
+  const listed = await sendToBuilder("Use a model that the added account does not have.");
+  step("Workflow chat leaves an added account that does not have the model", WORKFLOW_BUILDER_AGENT_ID, () => {
+    assert.equal(listed.status, "completed", listed.error ?? undefined);
+    assert.equal(accountOf(WORKFLOW_BUILDER_AGENT_ID), thirdId);
+  });
+  await useSecondAccount();
+  await chooseModel(CLAUDE_MODEL);
+  writeFileSync(flag("limit", secondId), "");
+  const passed = await sendToBuilder("The first account runs on an API key.");
+  step("Workflow chat passes over a first account that runs on an API key", WORKFLOW_BUILDER_AGENT_ID, () => {
+    assert.equal(passed.status, "completed", passed.error ?? undefined);
+    assert.equal(accountOf(WORKFLOW_BUILDER_AGENT_ID), thirdId);
+  });
+  firstAccountType = "claude";
+  await refresh();
+  const returned = await sendToBuilder("The first account has its plan again.");
+  step("Workflow chat returns to the first account when it is ready again", WORKFLOW_BUILDER_AGENT_ID, () => {
+    assert.equal(returned.status, "completed", returned.error ?? undefined);
+    assert.equal(accountOf(WORKFLOW_BUILDER_AGENT_ID), DEFAULT_PROVIDER_ACCOUNT_ID);
+  });
   writeFileSync(flag("signed-out", DEFAULT_PROVIDER_ACCOUNT_ID), "");
   await refresh();
   await waitFor("the default account to sign out", () => claudeAccount("default")?.state === "signed-out");
@@ -576,6 +668,11 @@ async function signedOutPoolSteps(secondId: string, thirdId: string) {
     assert.notEqual(accountOf(healthy), DEFAULT_PROVIDER_ACCOUNT_ID),
   );
   await runCauseEffect(agents.setProviderAccountPool("claude", false, []));
+  const moved = await sendToBuilder("Pool off.");
+  step("Workflow chat moves to a ready plan account without a pool", WORKFLOW_BUILDER_AGENT_ID, () => {
+    assert.equal(moved.status, "completed", moved.error ?? undefined);
+    assert.ok([secondId, thirdId].includes(accountOf(WORKFLOW_BUILDER_AGENT_ID)));
+  });
 
   for (const [agentId, account] of [
     [limited, secondId],
@@ -661,6 +758,103 @@ async function signedOutPoolSteps(secondId: string, thirdId: string) {
   report.texts = texts;
 }
 
+async function sendToBuilder(text: string) {
+  const task = await runCauseEffect(agents.sendWorkflowBuilder({ workflowId: "leads", text }));
+  return waitFor(`the Workflow chat message "${text}" to end`, () => {
+    const sent = agents
+      .readTask(WORKFLOW_BUILDER_AGENT_ID, task.id)
+      .messages.find((entry) => entry.text.includes(text));
+    const delivery = sent && mailbox.getDelivery(sent.id)?.delivery;
+    return delivery && ["completed", "failed", "interrupted"].includes(delivery.status) ? delivery : null;
+  });
+}
+
+async function builderKeySteps(limitedIds: readonly string[]) {
+  const ended = await runCauseEffect(accounts.create("claude"));
+  assert.ok(ended, "The signed-out Claude account was not created.");
+  writeFileSync(flag("signed-out", ended.id), "");
+  await runCauseEffect(
+    agents.changeProviderCredential("claude", () =>
+      Effect.sync(() => {
+        savedKey = "sk-ant-e2e-builder";
+      }),
+    ),
+  );
+  const claudeReady = () =>
+    agents.getStatus().providers?.some((row) => row.id === "claude" && row.state === "available");
+  const keyWaits = () =>
+    claudeReady() &&
+    claudeAccount(DEFAULT_PROVIDER_ACCOUNT_ID)?.state === "signed-out" &&
+    claudeAccount(CLAUDE_API_KEY_ACCOUNT_ID)?.state === "connected";
+  const spare = await waitFor(
+    "the unchecked account and the key account to connect",
+    () =>
+      keyWaits() &&
+      accounts
+        .list("claude")
+        .find(
+          ({ id }) =>
+            ![...limitedIds, CLAUDE_API_KEY_ACCOUNT_ID].includes(id) && claudeAccount(id)?.state === "connected",
+        ),
+  );
+  const returnToOwnAccount = () =>
+    runCauseEffect(agents.updateAgent({ agentId: WORKFLOW_BUILDER_AGENT_ID, providerAccountId: null }));
+  await returnToOwnAccount();
+  const moved = await sendToBuilder("One plan account is ready.");
+  step("Workflow chat passes over accounts at their limit and the API key", WORKFLOW_BUILDER_AGENT_ID, () => {
+    assert.equal(moved.status, "completed", moved.error ?? undefined);
+    assert.equal(accountOf(WORKFLOW_BUILDER_AGENT_ID), spare.id);
+  });
+
+  await waitFor("the added account to sign out", () => claudeAccount(ended.id)?.state === "signed-out");
+  await runCauseEffect(agents.updateAgent({ agentId: WORKFLOW_BUILDER_AGENT_ID, providerAccountId: ended.id }));
+  const left = await sendToBuilder("The added account is signed out.");
+  step("Workflow chat leaves an added account that is signed out", WORKFLOW_BUILDER_AGENT_ID, () => {
+    assert.equal(left.status, "completed", left.error ?? undefined);
+    assert.equal(accountOf(WORKFLOW_BUILDER_AGENT_ID), spare.id);
+  });
+
+  await returnToOwnAccount();
+  await runCauseEffect(agents.removeProviderAccount("claude", spare.id));
+  await waitFor("Claude to be ready with the limited accounts", keyWaits);
+  const limited = await sendToBuilder("Plan accounts at their limit.");
+  step("Workflow chat uses no API key while the plan accounts are at their limit", WORKFLOW_BUILDER_AGENT_ID, () => {
+    assert.equal(limited.status, "failed");
+    assert.equal(accountOf(WORKFLOW_BUILDER_AGENT_ID), DEFAULT_PROVIDER_ACCOUNT_ID);
+  });
+
+  for (const id of limitedIds) await runCauseEffect(agents.removeProviderAccount("claude", id));
+  await waitFor("Claude to be ready with only the key account", keyWaits);
+  await runCauseEffect(agents.updateAgent({ agentId: WORKFLOW_BUILDER_AGENT_ID, providerAccountId: ended.id }));
+  const refused = await sendToBuilder("Only the key is connected.");
+  step("Workflow chat does not use the API key by itself and says how to use it", WORKFLOW_BUILDER_AGENT_ID, () => {
+    assert.equal(refused.status, "failed");
+    assert.equal(accountOf(WORKFLOW_BUILDER_AGENT_ID), DEFAULT_PROVIDER_ACCOUNT_ID);
+    assert.equal(refused.error, sourceText("error.provider.workflowChatClaudeKey"));
+    for (const locale of TRANSLATED_LOCALES)
+      assert.equal(userErrorMessage(refused.error, "fallback", locale), localizeSourceText(refused.error, locale));
+  });
+
+  await waitFor("Claude to be ready for Disconnect", keyWaits);
+  await runCauseEffect(agents.signOutProvider("claude"));
+  const continued = await sendToBuilder("After Disconnect.");
+  step("Workflow chat uses the API key after Disconnect", WORKFLOW_BUILDER_AGENT_ID, () => {
+    assert.equal(continued.status, "completed", continued.error ?? undefined);
+    assert.equal(accountOf(WORKFLOW_BUILDER_AGENT_ID), CLAUDE_API_KEY_ACCOUNT_ID);
+  });
+
+  firstAccountType = CLAUDE_CLI_API_KEY_ACCOUNT_TYPE;
+  await rm(flag("signed-out", DEFAULT_PROVIDER_ACCOUNT_ID), { force: true });
+  await runCauseEffect(agents.refreshProviders({ automatic: false }));
+  await waitFor("the first account to run on its own key", () => claudeAccount("default")?.state === "connected");
+  await runCauseEffect(agents.updateAgent({ agentId: WORKFLOW_BUILDER_AGENT_ID, providerAccountId: ended.id }));
+  const kept = await sendToBuilder("The first account runs on a key and no plan account is ready.");
+  step("Workflow chat does not go back to a first account that runs on an API key", WORKFLOW_BUILDER_AGENT_ID, () => {
+    assert.equal(kept.status, "failed");
+    assert.equal(accountOf(WORKFLOW_BUILDER_AGENT_ID), ended.id);
+  });
+}
+
 try {
   await runCauseEffect(agents.initialize());
   await waitFor("the second Claude account to connect", () =>
@@ -720,6 +914,7 @@ try {
   });
   await ownProcessSteps(second.id);
   await signedOutPoolSteps(second.id, third.id);
+  await builderKeySteps([second.id, third.id]);
   report.passed = report.steps.every((entry) => entry.passed);
 } catch (error) {
   report.error = error instanceof Error ? (error.stack ?? error.message) : String(error);

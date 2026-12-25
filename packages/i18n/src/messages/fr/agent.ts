@@ -121,6 +121,7 @@ export const messages = {
   "agent.error.mcpNotStarted": "Serveur MCP non démarré",
   "agent.error.mcpNotStartedSeveral": "Serveurs MCP non démarrés",
   "agent.error.openMarketplace": "Ouvrir la Marketplace",
+  "agent.error.folderHeld": "Dossier de l’agent pas encore supprimé",
   "agent.error.provider": "Erreur du fournisseur",
   "agent.error.run": "{provider} · {model}",
   "agent.error.providerNamed": "Erreur de {provider}",

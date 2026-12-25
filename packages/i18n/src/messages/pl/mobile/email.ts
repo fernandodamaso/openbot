@@ -18,6 +18,8 @@ export const messages = {
   "mobile.email.page.failed": "Nie udało się zapisać zmiany.",
   "mobile.email.list.empty": "Brak poczty",
   "mobile.email.list.noMatch": "Brak pasującej poczty",
+  "mobile.email.list.unsearchable":
+    "Serwer poczty {mailboxes} nie może przeszukiwać poczty. Szukaj w poczcie internetowej swojego dostawcy.",
   "mobile.email.list.clear": "Wyczyść wyszukiwanie i filtry",
   "mobile.email.list.loading": "Wczytywanie poczty",
   "mobile.email.place.inbox": "Odebrane",

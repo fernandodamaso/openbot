@@ -109,6 +109,7 @@ export const messages = {
   "mobile.workflow.status.stopping": "중지하는 중",
   "mobile.workflow.status.done": "완료",
   "mobile.workflow.status.failed": "실패",
+  "mobile.workflow.status.failedAttempt": "실패 · {attempt}번째 시도",
   "mobile.workflow.status.stopped": "중지됨",
   "mobile.workflow.status.skipped": "건너뜀",
   "mobile.workflow.status.notRun": "실행 안 됨",

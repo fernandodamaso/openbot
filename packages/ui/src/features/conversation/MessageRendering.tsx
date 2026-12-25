@@ -1149,7 +1149,7 @@ export function MessageStepsMenuItems(props: { steps: MessageStepsMenu }) {
     <>
       <Show when={props.steps.onToggle}>
         {(onToggle) => (
-          <ContextMenu.Item onSelect={onToggle()}>
+          <ContextMenu.Item onSelectAfterClose={onToggle()}>
             <List aria-hidden="true" />
             <span>{props.steps.open ? t("chat.steps.hide") : t("chat.steps.show")}</span>
             <Show when={!props.steps.onOpenTrace && facts()}>

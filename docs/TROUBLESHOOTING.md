@@ -271,7 +271,9 @@ Do not post a sign-in link, code or access token in the issue.
    Agents can see open tab titles and addresses without query parameters.
 2. To let the agent use a tab that you have open, send the message from the OpenBot side panel in
    Chrome. In the OpenBot app, ask the agent to open the site in your Chrome: it opens a new tab there.
-3. Check the site and the agent before you select **Allow once**. Select **Deny** if you do not
+3. The request to use a site shows in the OpenBot side panel in Chrome. To open the panel, click the
+   Extensions icon in the Chrome toolbar, then click **OpenBot**. Keep it open while the agent works.
+   Check the site and the agent before you select **Allow once**. Select **Deny** if you do not
    recognize the request.
 4. To stop sharing, turn off **Share browser tabs**. To remove an earlier site approval, open
    **Shared tabs** and remove the site.

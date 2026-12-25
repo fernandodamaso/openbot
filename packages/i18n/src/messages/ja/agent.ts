@@ -118,6 +118,7 @@ export const messages = {
   "agent.error.mcpNotStarted": "MCP サーバーが起動していません",
   "agent.error.mcpNotStartedSeveral": "MCP サーバーが起動していません",
   "agent.error.openMarketplace": "マーケットプレイスを開く",
+  "agent.error.folderHeld": "エージェントのフォルダーはまだ削除されていません",
   "agent.error.provider": "プロバイダーのエラー",
   "agent.error.run": "{provider} · {model}",
   "agent.error.providerNamed": "{provider} のエラー",

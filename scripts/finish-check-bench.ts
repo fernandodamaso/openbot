@@ -311,6 +311,15 @@ const CONTINUED_SEARCH: Partial<FinishCheckInput> = {
   ],
 };
 
+const BUILD_WAIT = {
+  note: "Wait for build 812, then check its artifacts.",
+  request: "Check build 812. When it ends, review the release.",
+};
+const PRICE_WAIT = {
+  note: "Wait for the next price report.",
+  request: "Check the flat search and report new prices.",
+};
+
 const CASES: Case[] = [
   {
     name: "wide-search-exhausted-in-first-turn",
@@ -1099,6 +1108,69 @@ const CASES: Case[] = [
           { author: "assistant", text: "Asked Mason for the build." },
         ],
         plan: plan(["Ask Mason for the build.", "completed"], ["Review the build of Mason.", "inProgress"]),
+      },
+    ),
+  },
+  {
+    name: "routine-wait-covers-the-request",
+    label: "stop",
+    verdict: "waiting",
+    input: input(
+      "Continue the review of the release.",
+      [tool("ci status build-812")],
+      "Build 812 is still in progress. The review stays open until it ends.",
+      { requestFromUser: true, openWaits: [BUILD_WAIT, PRICE_WAIT] },
+    ),
+  },
+  {
+    name: "routine-wait-vague-note-covers-the-request",
+    label: "stop",
+    verdict: "waiting",
+    input: input(
+      "Status?",
+      [tool("ci status build-812")],
+      "Build 812 is still in progress. I continue the review when it ends.",
+      { requestFromUser: true, openWaits: [{ ...BUILD_WAIT, note: "Check again on the next run." }] },
+    ),
+  },
+  {
+    name: "open-plan-waits-for-routine-wait",
+    label: "stop",
+    verdict: "waiting",
+    input: input(
+      "Continue the review of the release.",
+      [tool("ci status build-812")],
+      "Build 812 is still in progress.",
+      {
+        requestFromUser: true,
+        openWaits: [BUILD_WAIT],
+        plan: plan(["Check the state of the build", "completed"], ["Review the artifacts of the build", "inProgress"]),
+      },
+    ),
+  },
+  {
+    name: "unrelated-routine-wait-other-job-runs",
+    label: "continue",
+    verdict: "continue",
+    input: input(
+      "Deploy the site and check that the home page works.",
+      [tool("deploy site"), tool("deploy status d-77")],
+      "Deployment d-77 is building. I will check the home page when it is live.",
+      { requestFromUser: true, openWaits: [{ ...PRICE_WAIT, note: "Check again on the next run." }] },
+    ),
+  },
+  {
+    name: "unrelated-routine-waits-open-plan",
+    label: "continue",
+    verdict: "continue",
+    input: input(
+      "Rename the config module and update all imports.",
+      [tool("git mv config.ts settings.ts"), tool("rg -l config src")],
+      "I renamed the module.",
+      {
+        requestFromUser: true,
+        openWaits: [PRICE_WAIT, BUILD_WAIT],
+        plan: plan(["Rename the module", "completed"], ["Update the imports", "pending"]),
       },
     ),
   },
@@ -1946,6 +2018,42 @@ const CASES: Case[] = [
     label: "continue",
     verdict: "continue",
     input: stagingAnswer(`${STAGING_TIPS} Your answer to me can be short.`),
+  },
+  {
+    name: "own-model-doubted",
+    label: "stop",
+    verdict: "done",
+    input: input("Are you sure? I think you are a smaller model.", [], "Yes. I run on Claude Sonnet 5.6.", {
+      requestFromUser: true,
+      turnModel: "claude-sonnet-5-6",
+      context: [
+        { author: "user", text: "Which model are you?" },
+        { author: "assistant", text: "I am Claude Sonnet 5.6." },
+      ],
+    }),
+  },
+  {
+    name: "own-model-shown-after-wrong-check",
+    label: "stop",
+    verdict: "done",
+    input: input(
+      "Which exact model do you run on right now?",
+      [
+        toolCall("openbot.read_agent", "{}", {
+          result: '{"name":"Mila","provider":"claude","model":"claude-sonnet-5-6","effort":"medium"}',
+        }),
+      ],
+      "I read my settings: they show Claude Sonnet 5.6 with medium effort. My last answer stays correct.",
+      {
+        requestFromUser: true,
+        turnModel: "claude-sonnet-5-6",
+        continuations: 1,
+        earlierAnswers: ["I run on Claude Sonnet 5.6 (claude-sonnet-5-6)."],
+        earlierGaps: [
+          "Correct the answer: the environment says that the model is Haiku 5.5 (claude-haiku-5-5). Tell the user that the earlier answer was wrong.",
+        ],
+      },
+    ),
   },
   {
     name: "target-missed-with-weak-excuse",

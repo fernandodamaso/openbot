@@ -82,11 +82,13 @@ export function isClientBrowserCall(tool: string, args: unknown): boolean {
   return tool === "open" ? args.browser === "chrome" : isString(args.tabId) && args.tabId.startsWith(TAB_PREFIX);
 }
 
+export const OPEN_CHROME_PANEL =
+  "open the OpenBot side panel in Chrome (click the Extensions icon, the puzzle piece, in the Chrome toolbar, then click OpenBot) and keep it open";
+
 const NOTE =
   'chromeTabs are the open tabs of the person\'s own Chrome; the first is the tab that the person looks at now. They take snapshot, screenshot, navigate, click, type, select_option, press, scroll, wait_for, run_script and close_tab; open with browser: "chrome" opens one there. open, navigate and wait_for return a snapshot; use run_script for a known sequence of steps. The person approves each new site; a denied action is final.';
 
-const APP_NOTE =
-  "The person's own Chrome is connected through the OpenBot extension. Use it only when the person asks for their own Chrome; else use the OpenBot browser. open with browser: \"chrome\" opens a new tab there, with the person's sign-ins. chromeTabs are only the tabs that you opened there. The person approves each new site in Chrome, so tell them to look there. When a click opens another tab, you cannot see it: call open with the address of the link. You cannot use a tab that the person opened: for that, ask the person to send the request from the OpenBot side panel in Chrome.";
+const APP_NOTE = `The person's own Chrome is connected through the OpenBot extension. Use it only when the person asks for their own Chrome; else use the OpenBot browser. open with browser: "chrome" opens a new tab there, with the person's sign-ins. chromeTabs are only the tabs that you opened there. The person approves each new site on a card in the OpenBot side panel only, so tell them to ${OPEN_CHROME_PANEL}. When a click opens another tab, you cannot see it: call open with the address of the link. You cannot use a tab that the person opened: for that, ask the person to send the request from the OpenBot side panel in Chrome.`;
 
 export function withOpenedTabs(
   result: DynamicToolResult,
@@ -191,6 +193,9 @@ const FAILURES: Record<ClientBrowserFailureCode, string> = {
 
 const EXTENSION_LATE = "The command took too long, and the agent was told that it did not run.";
 
+const APPROVAL_UNANSWERED = "The person did not answer in time. Ask the person in the chat first.";
+const APPROVAL_NOT_SEEN = `The person did not answer the approval card, and the card closed, so there is nothing to approve now. The card shows only in the OpenBot side panel in Chrome, and the person may not have seen it. Do not try again in this turn. Ask the person to ${OPEN_CHROME_PANEL}, and to tell you when it is open. Then try again.`;
+
 const BROWSER_PAGE_REFUSALS = ["The extensions gallery cannot be scripted.", "Cannot access a chrome:// URL"];
 const BROWSER_REFUSES_PAGE =
   "The browser does not let extensions read or use this page, so OpenBot cannot use this tab. Do not try again on this tab. Tell the person that their browser blocks extensions on this page. When the task does not need the person's sign-in in that browser, open the page in the OpenBot browser: call open without browser.";
@@ -202,6 +207,7 @@ function refusesPage(error: ClientBrowserFailed): boolean {
 function failureText(error: ClientBrowserFailed): string {
   if (refusesPage(error)) return BROWSER_REFUSES_PAGE;
   if (!error.message) return FAILURES[error.code];
+  if (error.message === APPROVAL_UNANSWERED) return APPROVAL_NOT_SEEN;
   if (error.code === "failed") return `${FAILURES.failed} ${redactText(error.message)}`;
   return error.code === "timeout" && error.message !== EXTENSION_LATE ? error.message : FAILURES[error.code];
 }

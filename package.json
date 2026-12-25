@@ -2,7 +2,7 @@
   "name": "openbot",
   "productName": "OpenBot",
   "desktopName": "openbot.desktop",
-  "version": "0.96.4",
+  "version": "0.96.5",
   "description": "A local-first multi-agent desktop workspace for Codex, Claude, and Grok.",
   "author": {
     "name": "Norbert Bodziony",
@@ -299,6 +299,7 @@
     "test:memory-changes-wire": "bun scripts/memory-changes-e2e.ts",
     "test:sign-in-relay-paste": "bun scripts/sign-in-relay-paste-e2e.ts",
     "test:mcp-many-servers": "bun scripts/mcp-many-servers-e2e.ts",
+    "test:attachment-copy-fault": "bun scripts/attachment-copy-fault-e2e.ts",
     "test:attachment-resolve-speed": "bun scripts/attachment-resolve-speed-e2e.ts",
     "bench:attachment-load": "bun scripts/attachment-load-bench.ts",
     "test:provider-accounts-events": "bun scripts/provider-accounts-events-e2e.ts",
@@ -899,7 +900,8 @@
     "expo-network@58.0.6": "patches/expo-network@58.0.6.patch",
     "expo-sharing@58.0.24": "patches/expo-sharing@58.0.24.patch",
     "@legendapp/list@3.10.0": "patches/@legendapp%2Flist@3.10.0.patch",
-    "electron-vite@6.0.0": "patches/electron-vite@6.0.0.patch"
+    "electron-vite@6.0.0": "patches/electron-vite@6.0.0.patch",
+    "electron-updater@6.8.11": "patches/electron-updater@6.8.11.patch"
   },
   "trustedDependencies": [
     "electron-winstaller",

@@ -168,7 +168,7 @@ export const messages = {
   "agentSettings.runtime.workingDirectory": "ไดเรกทอรีทำงาน",
   "agentSettings.runtime.notAvailable": "ยังไม่พร้อมใช้งาน",
   "agentSettings.runtime.fullAccessNote": "เอเจนต์ทำงานด้วยสิทธิ์เข้าถึงคอมพิวเตอร์เต็มรูปแบบจากเวิร์กสเปซของตนและโฟลเดอร์ที่แชร์",
-  "agentSettings.runtime.askNote": "เอเจนต์จะถามคุณก่อนใช้เครื่องมือของ OpenBot หรือเผยแพร่เว็บไซต์ และเมื่อผู้ให้บริการขอการอนุมัติ",
+  "agentSettings.runtime.askNote": "เอเจนต์จะถามคุณก่อนทำสิ่งสำคัญ เช่น เผยแพร่เว็บไซต์ และเมื่อผู้ให้บริการขอการอนุมัติ",
   "agentSettings.runtime.fullNote": "เอเจนต์ทำงานโดยไม่ถาม ยกเว้นคำถามที่ต้องการให้คุณตอบ",
   "agentSettings.access.workspace": "เฉพาะเวิร์กสเปซ",
   "agentSettings.access.ask": "ถามก่อน",

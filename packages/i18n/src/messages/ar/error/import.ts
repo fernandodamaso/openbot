@@ -95,6 +95,7 @@ export const messages = {
   "error.import.transferSettingsInvalid": "إعدادات التطبيق في الملف غير صالحة، لذا لا تُستورد.",
   "error.import.transferModelMissing":
     "{name}: النموذج «{model}» غير متاح هنا بعد، لذا يستخدم الوكيل النموذج الافتراضي. اختر النموذج مرة أخرى عندما يصبح مزوّده جاهزًا.",
+  "error.import.transferModelWaits": "{name}: يحتفظ الوكيل بالنموذج «{model}». اربط {provider} لاستخدام الوكيل.",
   "error.import.transferSettingSkipped": "لا يُستورد {name}. {reason}",
   "error.import.transferRoutineModelMissing":
     "{name}: النموذج «{model}» للمهمة الدورية «{routine}» غير متاح هنا بعد، لذا تستخدم نموذج الوكيل.",

@@ -88,6 +88,8 @@ export const messages = {
     "Die App-Einstellungen in der Datei sind ungültig und werden nicht importiert.",
   "error.import.transferModelMissing":
     "{name}: Das Modell „{model}“ ist hier noch nicht verfügbar, daher verwendet der Agent das Standardmodell. Wähle das Modell erneut, sobald sein Anbieter bereit ist.",
+  "error.import.transferModelWaits":
+    "{name}: Der Agent behält sein Modell „{model}“. Verbinde {provider}, um den Agenten zu verwenden.",
   "error.import.transferSettingSkipped": "{name} wird nicht importiert. {reason}",
   "error.import.transferRoutineModelMissing":
     "{name}: Das Modell „{model}“ der Routine „{routine}“ ist hier noch nicht verfügbar. Sie verwendet das Modell des Agenten.",

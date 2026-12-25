@@ -325,6 +325,8 @@ function ServerView(props: { session: ExtensionSession; onSignOut: () => void; o
     setCanShare(granted.includes(CLIENT_BROWSER_CAPABILITY));
     browserLink = createClientBrowserLink({
       request: current.request,
+      hostId: target.hostId,
+      userId: props.session.user.id,
       capabilities: granted,
       onPresence: setPresence,
     });

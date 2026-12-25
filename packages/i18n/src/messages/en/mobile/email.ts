@@ -17,6 +17,8 @@ export const messages = defineMessages("mobile.email", {
   "mobile.email.page.failed": "The change could not be saved.",
   "mobile.email.list.empty": "No mail",
   "mobile.email.list.noMatch": "No mail matches",
+  "mobile.email.list.unsearchable":
+    "The mail server of {mailboxes} cannot search mail. Search in the webmail of your mail provider.",
   "mobile.email.list.clear": "Clear search and filters",
   "mobile.email.list.loading": "Loading mail",
   "mobile.email.place.inbox": "Inbox",

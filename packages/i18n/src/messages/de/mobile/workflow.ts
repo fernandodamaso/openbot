@@ -110,6 +110,7 @@ export const messages = {
   "mobile.workflow.status.stopping": "Wird gestoppt",
   "mobile.workflow.status.done": "Fertig",
   "mobile.workflow.status.failed": "Fehlgeschlagen",
+  "mobile.workflow.status.failedAttempt": "Fehlgeschlagen · Versuch {attempt}",
   "mobile.workflow.status.stopped": "Gestoppt",
   "mobile.workflow.status.skipped": "Übersprungen",
   "mobile.workflow.status.notRun": "Nicht gelaufen",

@@ -311,9 +311,14 @@ async function main(): Promise<void> {
     });
     children.push(probe);
     let typed = "";
+    let ready = false;
     onLines(probe.stdout, (line) => {
-      if (line.startsWith("TEXT ")) typed = JSON.parse(line.slice(5));
+      if (!line.startsWith("TEXT ")) return;
+      typed = JSON.parse(line.slice(5));
+      ready = true;
     });
+
+    await waitFor(() => ready || null, "the focused probe window");
 
     const driverSocket = join(work, "driver.sock");
     const tapSocket = join(work, "tap.sock");

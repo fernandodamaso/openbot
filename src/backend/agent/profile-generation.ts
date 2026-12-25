@@ -43,6 +43,16 @@ export class ProfileGenerationFailed extends Schema.TaggedError<ProfileGeneratio
   cause: Schema.Defect(),
 }) {}
 
+const UNUSABLE_ANSWERS = [sourceText("error.agent.profileToolUse"), sourceText("error.agent.profileTooLarge")];
+
+export function isUnusableAnswer(error: unknown): boolean {
+  return (
+    error instanceof ProfileGenerationFailed &&
+    error.cause instanceof Error &&
+    UNUSABLE_ANSWERS.includes(error.cause.message)
+  );
+}
+
 const { io: profileIo, rewrap: toProfileGenerationFailed } = causeHelpers(ProfileGenerationFailed);
 
 export const parseGeneratedObject = (answer: string) =>

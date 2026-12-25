@@ -5,6 +5,7 @@ import type { SignalRepositoryWithLIDStore } from '../Types/Signal'
 import {
 	areJidsSameUser,
 	type BinaryNode,
+	getBinaryNodeChild,
 	isHostedLidUser,
 	isHostedPnUser,
 	isJidBroadcast,
@@ -51,6 +52,24 @@ const storeMappingFromEnvelope = async (
 
 export const NO_MESSAGE_FOUND_ERROR_TEXT = 'Message absent from node'
 export const MISSING_KEYS_ERROR_TEXT = 'Key used already or never filled'
+// OPENBOT PATCH: the reasons that WhatsApp gives when only the phone can show a message (second stub parameter).
+export const WITHHELD_MESSAGE_TYPES: ReadonlySet<string> = new Set([
+	'view_once',
+	'view_once_unavailable_fanout',
+	'hosted_unavailable_fanout',
+	'bot_unavailable_fanout',
+	'sender_drop'
+])
+// OPENBOT PATCH: last stub parameter of a lost reaction, edit, delete or vote, which WhatsApp itself does not show.
+export const HIDDEN_DECRYPT_FAILURE = 'decrypt-fail-hide'
+
+// OPENBOT PATCH: see HIDDEN_DECRYPT_FAILURE.
+const hiddenMark = (stanza: BinaryNode): string[] => {
+	const { type, edit } = stanza.attrs
+	const marked = ['enc', 'meta'].some(tag => getBinaryNodeChild(stanza, tag)?.attrs['decrypt-fail'] === 'hide')
+	return marked || type === 'reaction' || (edit && edit !== '0') ? [HIDDEN_DECRYPT_FAILURE] : []
+}
+
 export const ACCOUNT_RESTRICTED_TEXT = 'Your account has been restricted'
 
 // Retry configuration for failed decryption
@@ -402,15 +421,23 @@ export const decryptMessageNode = (
 						logger.error(errorContext, 'failed to decrypt message')
 
 						fullMessage.messageStubType = proto.WebMessageInfo.StubType.CIPHERTEXT
-						fullMessage.messageStubParameters = [err.message.toString()]
+						// OPENBOT PATCH: see HIDDEN_DECRYPT_FAILURE.
+						fullMessage.messageStubParameters = [err.message.toString(), ...hiddenMark(stanza)]
 					}
 				}
 			}
 
 			// if nothing was found to decrypt
-			if (!decryptables && !fullMessage.key?.isViewOnce) {
+			// OPENBOT PATCH: also for a view once message, and with the reason when only the phone can show the message.
+			if (!decryptables) {
+				const reason = getBinaryNodeChild(stanza, 'unavailable')?.attrs.type
+				const withheld = reason !== undefined && WITHHELD_MESSAGE_TYPES.has(reason)
 				fullMessage.messageStubType = proto.WebMessageInfo.StubType.CIPHERTEXT
-				fullMessage.messageStubParameters = [NO_MESSAGE_FOUND_ERROR_TEXT]
+				fullMessage.messageStubParameters = [
+					NO_MESSAGE_FOUND_ERROR_TEXT,
+					...(withheld ? [reason] : []),
+					...hiddenMark(stanza)
+				]
 			}
 		}
 	}

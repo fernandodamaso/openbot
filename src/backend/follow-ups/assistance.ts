@@ -29,7 +29,7 @@ import {
 } from "./assistance-store";
 import { FollowUpChangeError, HOUR, iso } from "./policy";
 import type { FollowUpPost, FollowUpsOptions } from "./service";
-import { reviewSchedule } from "./sources";
+import { awaitsRetry, reviewSchedule } from "./sources";
 import { type FollowUpState, readsMailbox } from "./store";
 
 export interface AssistanceHost {
@@ -212,7 +212,7 @@ export class Assistance {
     const id = saved.settings.agentId;
     const blocked = new Set<string>();
     if (!id || !saved.offers.length || !state.pending.length) return blocked;
-    const pending = state.pending.filter((signal) => signal.agentId === id);
+    const pending = state.pending.filter((signal) => signal.agentId === id && !awaitsRetry(signal));
     const incoming = pending.some((signal) => signal.mail);
     const chat = pending.filter((signal) => !signal.mail && !signal.result);
     const texts = this.texts(

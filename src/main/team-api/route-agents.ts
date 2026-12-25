@@ -501,5 +501,4 @@ const DELETE_REFUSALS = () => [
   sourceText("error.agent.setupGuideProtected"),
   sourceText("error.agent.stopBeforeDelete"),
   sourceText("error.agent.deletionBusy"),
-  sourceText("error.agent.deleteWhenFolderFree"),
 ];

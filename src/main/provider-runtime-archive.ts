@@ -1,6 +1,6 @@
 import { execFile } from "node:child_process";
 import { createReadStream, createWriteStream } from "node:fs";
-import { chmod, type FileHandle, mkdir, open, readdir, readlink, writeFile } from "node:fs/promises";
+import { chmod, type FileHandle, mkdir, open, readdir, readlink, rm, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { pipeline as pipeStreams, Transform } from "node:stream";
 import { pipeline } from "node:stream/promises";
@@ -14,9 +14,16 @@ import { ProviderRuntimeFailure, runtimeIO } from "./provider-runtime-effects";
 const execFileAsync = promisify(execFile);
 
 const MAX_ARCHIVE_LIST_BYTES = 16 * 1024 * 1024;
+const TAR_SHORT_WRITE = /: Wrote only \d+ of \d+ bytes/u;
+const WRITE_CHECK_FILE = ".write-check";
+const WRITE_CHECK_BYTES = 1024 * 1024;
 export function tarExecutable(): string {
   if (process.platform !== "win32") return "tar";
   return join(process.env.SystemRoot ?? process.env.windir ?? "C:\\Windows", "System32", "tar.exe");
+}
+
+function englishMessageEnvironment(env: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
+  return { ...env, LC_ALL: "", LC_CTYPE: env.LC_ALL || env.LC_CTYPE || "", LC_MESSAGES: "C" };
 }
 
 async function windowsTarFromStdin(
@@ -233,6 +240,22 @@ const extractArchiveInProcess = Effect.fn("ProviderArchive.extractArchiveInProce
   );
 });
 
+const withWriteFailureReason = Effect.fn("ProviderArchive.withWriteFailureReason")(function* (
+  failure: ProviderRuntimeFailure,
+  destination: string,
+): Effect.fn.Return<ProviderRuntimeFailure> {
+  const { cause } = failure;
+  if (!(cause instanceof Error) || !TAR_SHORT_WRITE.test(cause.message)) return failure;
+  const path = join(destination, WRITE_CHECK_FILE);
+  return yield* runtimeIO(() => writeFile(path, Buffer.alloc(WRITE_CHECK_BYTES))).pipe(
+    Effect.as(failure),
+    Effect.catch((reason) =>
+      Effect.succeed(new ProviderRuntimeFailure({ cause: new Error(cause.message, { cause: reason.cause }) })),
+    ),
+    Effect.ensuring(runtimeIO(() => rm(path, { force: true })).pipe(Effect.ignore)),
+  );
+});
+
 export const extractArchive = Effect.fn("ProviderArchive.extractArchive")(function* (
   archive: string,
   destination: string,
@@ -241,12 +264,16 @@ export const extractArchive = Effect.fn("ProviderArchive.extractArchive")(functi
     runtimeIO((signal) =>
       process.platform === "win32"
         ? windowsTarFromStdin(["-xzf", "-", "--no-same-owner"], archive, destination, signal)
-        : execFileAsync(tarExecutable(), ["-xzf", archive, "-C", destination, "--no-same-owner"], {
+        : execFileAsync(tarExecutable(), ["-xmzf", archive, "-C", destination, "--no-same-owner"], {
             encoding: "utf8",
+            env: englishMessageEnvironment(process.env),
             maxBuffer: MAX_ARCHIVE_LIST_BYTES,
             signal,
           }),
-    ).pipe(Effect.asVoid),
+    ).pipe(
+      Effect.asVoid,
+      Effect.catch((failure) => withWriteFailureReason(failure, destination).pipe(Effect.flatMap(Effect.fail))),
+    ),
     extractArchiveInProcess(archive, destination),
   );
 });

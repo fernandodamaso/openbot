@@ -264,7 +264,7 @@ export function assistancePrompt(
     redact,
     [
       ...safety,
-      "For an unfinished plan the user can act on now, include an optional offer alongside its one goal or commitment in items. Use the same source and evidence for both. Leave due and the item draft null. Skip blockers, ongoing conversations, ideas, routine advice and explicit reminders.",
+      "For an unfinished plan with no deadline that the user can act on now, include an optional offer alongside its one goal or commitment in items. Use the same source and evidence for both and leave that item's draft null. Make no offer for a plan with a deadline, blockers, ongoing conversations, ideas or routine advice.",
       "Keep waiting plans in items without an offer. Include the person's name, condition and reference code in evidence.",
       JSON.stringify({ offer: format }),
     ].join("\n"),

@@ -4,6 +4,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "nod
 import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
+import { INPUT_LIMITS } from "@openbot/contracts/input-limits";
 import {
   type AgentModelOption,
   DEFAULT_AGENT_DEFAULTS,
@@ -402,6 +403,9 @@ interface RawRequest {
   expected?: string;
   reasoningEffort?: UpdateAgentInput["reasoningEffort"];
   provider?: UpdateAgentInput["provider"];
+  instruction?: string;
+  schedule?: Routine["trigger"]["schedule"];
+  clientMessageId?: string;
 }
 
 function connectionValue(file: "url" | "token") {
@@ -862,6 +866,70 @@ try {
   );
   await check("routine delete of an unknown routine exits 1", ["routine", "delete", "Ada", "routine-1"], 1, (run) => {
     return run.stderr.includes("no longer exists");
+  });
+  automationRunsPerHour = 30;
+  const longestText = "\u0001".repeat(INPUT_LIMITS.routineInstruction);
+  const daily = { kind: "daily", time: "09:00" } as const;
+  const longRoutine = await post("/v1/agents/agent-ada/routines", {
+    name: "Long",
+    instruction: longestText,
+    schedule: daily,
+  });
+  checks.push({
+    name: "routine create saves the longest instruction when each character is escaped",
+    passed: longRoutine === 201 && routines.get("routine-1")?.instruction === longestText,
+    detail: { longRoutine },
+  });
+  const changedText = "x".repeat(INPUT_LIMITS.routineInstruction);
+  const longUpdate = await post("/v1/agents/agent-ada/routines/routine-1", { instruction: changedText });
+  checks.push({
+    name: "routine update saves the longest instruction",
+    passed: longUpdate === 200 && routines.get("routine-1")?.instruction === changedText,
+    detail: { longUpdate },
+  });
+  const overLength = await post("/v1/agents/agent-ada/routines/routine-1", { instruction: `${changedText}x` });
+  const overBody = await postForText("/v1/agents/agent-ada/routines/routine-1", {
+    instruction: "x".repeat(1024 * 1024),
+  });
+  checks.push({
+    name: "routine update refuses a longer instruction and names the limit of the body",
+    passed:
+      overLength === 400 &&
+      overBody.status === 413 &&
+      overBody.text.includes("1024 KiB") &&
+      routines.get("routine-1")?.instruction === changedText,
+    detail: { overLength, overBody },
+  });
+  const messagesBefore = deliveries.size;
+  const longMessage = await post("/v1/agents/agent-ada/messages", { text: longestText, clientMessageId: "long-text" });
+  checks.push({
+    name: "a message of the longest length is accepted",
+    passed: longMessage === 202 && deliveries.size === messagesBefore + 1,
+    detail: { longMessage },
+  });
+  const longTeammate = await post("/v1/agents/agent-ada/agents", {
+    name: "Long",
+    description: "Reads a long task",
+    initialMessage: longestText,
+  });
+  checks.push({
+    name: "agent create accepts a first message of the longest length",
+    passed: longTeammate === 201 && teammates.at(-1)?.initialMessage === longestText,
+    detail: { longTeammate },
+  });
+  const longAnswer = await post("/v1/agents/agent-ada/prompts/open-question/answer", {
+    answers: { "question-0": [longestText] },
+  });
+  checks.push({
+    name: "an answer of the longest length is accepted",
+    passed: longAnswer === 200,
+    detail: { longAnswer },
+  });
+  const longProfile = await postForText("/v1/agents/agent-ada/profile", { description: "x".repeat(40_000) });
+  checks.push({
+    name: "a route without a long text keeps its limit and names it",
+    passed: longProfile.status === 413 && longProfile.text.includes("32 KiB"),
+    detail: longProfile,
   });
   busy = true;
   await cliError(

@@ -97,6 +97,49 @@ function disabledRefusal(tool: string, token: string): DynamicRecord {
   };
 }
 
+const TOGGLE_BUTTON_CLICK = "click the toggle button once";
+const POSITION_CLICK = "call click once with the x,y of the control in that picture";
+
+function failedElementClick(tool: string, failure: string): DynamicRecord {
+  const sequence = failure === "later request" ? 4 : 1;
+  const request = failure === "other request" ? "QueryTree" : "GetWindowAttributes";
+  const line = `AT-SPI element click failed: X11 error X11Error { error_kind: Window, error_code: 3, sequence: ${sequence}, bad_value: 6, minor_opcode: 0, major_opcode: 3, extension_name: None, request_name: Some("${request}") }`;
+  if (tool === "run_steps") {
+    const step = { tool: "click", ok: false, phase: "action", message: line };
+    return {
+      content: [text(`${EARLIER_STEP}\n1. click ok\n2. click ERROR (action): ${line}`), text(TREE)],
+      structuredContent: { ok: false, failed_step: 1, steps: [{ tool: "click", ok: true }, step] },
+      isError: true,
+    };
+  }
+  return { content: [text(line)], isError: true };
+}
+
+const NO_BACKGROUND_INPUT =
+  "Background delivery is not available: the requested target has no focus-free input backend; the remaining input route can only deliver to the globally focused widget.";
+const NO_POINTER_FALLBACK =
+  "foreground_unavailable: this Wayland element has no pointer fallback. Use invoke_menu for a menu command or click a verified pixel with x and y.";
+const RETRY_FOREGROUND = "Retry this action with delivery_mode:foreground.";
+
+function refusedWaylandInput(tool: string, args: DynamicRecord): DynamicRecord {
+  const foreground = args.wayland_refusal === "foreground";
+  const message = foreground ? NO_POINTER_FALLBACK : NO_BACKGROUND_INPUT;
+  const report = {
+    code: foreground ? "foreground_unavailable" : "background_unavailable",
+    hint: RETRY_FOREGROUND,
+    next_call: { tool: "list_windows", arguments: {} },
+  };
+  if (tool !== "run_steps")
+    return { content: [text(message)], structuredContent: { ...report, suggestion: RETRY_FOREGROUND }, isError: true };
+  const target = typeof args.element === "string" ? { target: { element: args.element } } : {};
+  const step = { tool: args.failed_tool, ok: false, phase: "action", message, ...report, ...target };
+  return {
+    content: [text(`run_steps: step 1 of 1 failed\n1. ${args.failed_tool} ERROR (action): ${message}`)],
+    structuredContent: { ok: false, failed_step: 0, steps: [step] },
+    isError: true,
+  };
+}
+
 const RETRY_REST = "retry only the remaining suffix";
 const RESEND_REST = "Read the field to confirm, then type only the missing rest; do not resend it all.";
 
@@ -214,11 +257,124 @@ async function checkFinderFolders(
   return results;
 }
 
+const CALENDAR = { pid: 5151, window_id: 501, title: "Calendar" };
+const SAVE_WINDOW = { pid: 5151, window_id: 502, title: "Save As" };
+const UNTITLED = { pid: 5151, window_id: 503, title: "" };
+const CALENDAR_TREE = '- [0] frame "Calendar" [actions=[doDefault]]\n  - [1] push button "New event" [actions=[press]]';
+const NO_CHANGE = "no change since s0000000b. Use snapshot_id s0000000c in element_tokens (s0000000c:N).";
+const CALENDAR_ELEMENTS = [
+  { depth: 0, element_index: 0, element_token: "s0000000b:0", label: "Calendar", role: "frame" },
+  { depth: 1, element_index: 1, element_token: "s0000000b:1", label: "New event", role: "push button" },
+  { depth: 1, element_index: 2, element_token: "s0000000b:2", role: "panel" },
+];
+
+const TREES: Record<string, DynamicRecord> = {
+  tree: { tree_markdown: CALENDAR_TREE },
+  since: { tree_diff: NO_CHANGE, since: "s0000000b", since_status: "no_change" },
+  elements: { elements: CALENDAR_ELEMENTS, observations: [] },
+  gtk: { tree_markdown: '- frame = "Calendar"\n  - [0] push button "New event" [actions=[press]]' },
+  nested: { tree_markdown: `${CALENDAR_TREE}\n  - [2] dialog "Save As" [actions=[doDefault]]` },
+  own: { tree_markdown: '- [0] dialog "Save As" [actions=[doDefault]]\n  - [1] push button "Save" [actions=[press]]' },
+  popup: { tree_markdown: CALENDAR_TREE, popup: true },
+  every: { tree_markdown: `${CALENDAR_TREE}\n- [2] frame "Save As (Private)" [actions=[doDefault]]` },
+  unnamed: { tree_markdown: `${CALENDAR_TREE}\n- [2] frame "" [actions=[doDefault]]` },
+  unlabeled: { elements: [...CALENDAR_ELEMENTS, { depth: 0, element_index: 3, role: "frame" }] },
+  chooser: { tree_markdown: `${CALENDAR_TREE}\n- color chooser = "Save As"` },
+};
+
+function appWindowRead(tool: unknown, args: DynamicRecord): DynamicRecord {
+  const { title, ...address } = args.window_id === CALENDAR.window_id ? CALENDAR : SAVE_WINDOW;
+  const tree = TREES[String(args.linux_tree)] ?? {};
+  const header = `window_id=${address.window_id} pid=${address.pid} elements=2 walk_ms=9 snapshot_id=s0000000b`;
+  const picture = args.include_screenshot === true ? { screenshot_width: 1280, screenshot_height: 800 } : {};
+  const state = {
+    ...address,
+    window_title: title,
+    element_count: 2,
+    elements_complete: true,
+    snapshot_id: "s0000000b",
+    ...tree,
+    ...picture,
+  };
+  const content = [
+    text(`${header}\n\n${String(tree.tree_markdown ?? tree.tree_diff ?? "(tree is in structuredContent.elements)")}`),
+    ...(args.include_screenshot === true ? [image(APP_PNG)] : []),
+    ...(typeof args.screenshot_out_file === "string"
+      ? [text(`window_id=${address.window_id} pid=${address.pid} size=1280x800 screenshot written to ${FILE}`)]
+      : []),
+  ];
+  if (tool !== "run_steps") return { content, structuredContent: state };
+  return {
+    content: [text("run_steps: 1/1 steps ok"), ...content],
+    structuredContent: { ok: true, observation: { ok: true, state } },
+  };
+}
+
+async function checkWindowControls(client: LineClient, otherClient: LineClient): Promise<DynamicRecord[]> {
+  const cases: Array<[string, string, DynamicRecord, "removed" | "kept"]> = [
+    ["tree of another window", "get_window_state", { linux_tree: "tree" }, "removed"],
+    ["no change after that read", "get_window_state", { linux_tree: "since" }, "removed"],
+    ["element list of another window", "get_window_state", { linux_tree: "elements" }, "removed"],
+    ["GTK tree of another window", "get_window_state", { linux_tree: "gtk" }, "removed"],
+    ["tree with a picture", "get_window_state", { linux_tree: "tree", include_screenshot: true }, "removed"],
+    ["read after a batch", "run_steps", { linux_tree: "tree", include_screenshot: true }, "removed"],
+    ["dialog inside the tree of the main window", "get_window_state", { linux_tree: "nested" }, "kept"],
+    ["no change after a correct read", "get_window_state", { linux_tree: "since" }, "kept"],
+    ["own tree of the dialog", "get_window_state", { linux_tree: "own" }, "kept"],
+    ["trees of all windows, own title with a suffix", "get_window_state", { linux_tree: "every" }, "kept"],
+    ["trees of all windows, own title on another role", "get_window_state", { linux_tree: "chooser" }, "kept"],
+    ["trees of all windows, own title empty", "get_window_state", { linux_tree: "unnamed" }, "kept"],
+    ["elements of all windows, own label missing", "get_window_state", { linux_tree: "unlabeled" }, "kept"],
+    ["tree with a picture file", "get_window_state", { linux_tree: "tree", screenshot_out_file: FILE }, "removed"],
+    ["open menu", "get_window_state", { linux_tree: "popup" }, "kept"],
+    ["main window", "get_window_state", { linux_tree: "tree", window_id: CALENDAR.window_id }, "kept"],
+  ];
+  const { title: _title, ...address } = SAVE_WINDOW;
+  const unlisted = read(await client.call("get_window_state", { ...address, linux_tree: "tree" }));
+  assert.ok(unlisted.texts.join().includes("New event"), "a title that no known window has changes nothing");
+  await client.call("list_windows", { linux_windows: "untitled" });
+  for (const tap of [client, otherClient]) await tap.call("list_windows", { linux_windows: true });
+  const other = read(await otherClient.call("get_window_state", { ...address, linux_tree: "tree" }));
+  assert.ok(other.texts.join().includes("New event"), "other platforms keep the driver answer");
+  const results: DynamicRecord[] = [];
+  for (const [name, tool, args, controls] of cases) {
+    const answer = read(await client.call(tool, { ...address, ...args }));
+    const { observation } = answer.structured;
+    const state =
+      isDynamicRecord(observation) && isDynamicRecord(observation.state) ? observation.state : answer.structured;
+    const removed = controls === "removed";
+    const said = JSON.stringify(answer);
+    assert.equal(/New event|s0000000[bc]/u.test(said), !removed, `${name}: controls`);
+    assert.equal(state.elements_complete, !removed, `${name}: complete`);
+    assert.equal(typeof state.message, removed ? "string" : "undefined", `${name}: note in the structured result`);
+    assert.deepEqual(answer.pictures, args.include_screenshot === true ? [APP_PNG] : [], `${name}: picture`);
+    if (removed)
+      assert.equal(
+        said.includes("Use the picture in this answer"),
+        args.include_screenshot === true,
+        `${name}: advice`,
+      );
+    const captions = answer.texts.filter((value) => value.includes("screenshot written to")).length;
+    assert.equal(captions, args.screenshot_out_file ? 1 : 0, `${name}: picture file`);
+    assert.equal(answer.isError, false, `${name}: isError`);
+    results.push({ name, controls });
+  }
+  return results;
+}
+
 function driverResult(tool: unknown, args: DynamicRecord): DynamicRecord {
+  if (args.linux_windows === "untitled")
+    return { content: [text("1 window")], structuredContent: { windows: [{ ...SAVE_WINDOW, title: "" }] } };
+  if (args.linux_windows === true)
+    return { content: [text("2 windows")], structuredContent: { windows: [CALENDAR, SAVE_WINDOW, UNTITLED] } };
+  if (typeof args.linux_tree === "string") return appWindowRead(tool, args);
   if (typeof tool === "string" && typeof args.typed === "number")
     return incompleteTyping(tool, args.typed, args.unnamed !== true);
   if (tool === "launch_app") return launchResult(args);
   if (typeof tool === "string" && typeof args.disabled === "string") return disabledRefusal(tool, args.disabled);
+  if (typeof tool === "string" && typeof args.failed_click === "string")
+    return failedElementClick(tool, args.failed_click);
+  if (typeof tool === "string" && typeof args.wayland_refusal === "string") return refusedWaylandInput(tool, args);
   if (tool === "get_window_state") return windowRead(args);
   if (tool === "zoom")
     return {
@@ -378,6 +534,89 @@ async function checkDisabledControls(client: LineClient): Promise<DynamicRecord[
     if (step) {
       assert.ok(first.includes(EARLIER_STEP), `${name}: says that an earlier step ran`);
       assert.deepEqual(steps[0], { tool: "click", ok: true }, `${name}: keeps the earlier step`);
+    }
+    results.push({ name, text: first });
+  }
+  return results;
+}
+
+async function checkRefusedWaylandInput(client: LineClient): Promise<DynamicRecord[]> {
+  const token = { element_token: "s00000001:7" };
+  const element = '[7] button "Main Menu"';
+  const background = { wayland_refusal: "background" };
+  const foreground = { wayland_refusal: "foreground" };
+  const cases: Array<[string, string, DynamicRecord, boolean]> = [
+    ["a refused background element click names the toggle button", "click", { ...background, ...token }, true],
+    ["a refused foreground element click names the toggle button", "click", { ...foreground, ...token }, true],
+    ["a refused background click at a point keeps the driver answer", "click", { ...background, x: 5, y: 5 }, false],
+    ["refused background typing keeps the driver answer", "type_text", { ...background, text: "a" }, false],
+    [
+      "a refused background element click in a batch names the toggle button",
+      "run_steps",
+      { ...background, failed_tool: "click", element },
+      true,
+    ],
+    [
+      "a refused foreground element click in a batch names the toggle button",
+      "run_steps",
+      { ...foreground, failed_tool: "click", element },
+      true,
+    ],
+    [
+      "a refused background click at a point in a batch keeps the driver answer",
+      "run_steps",
+      { ...background, failed_tool: "click" },
+      false,
+    ],
+    [
+      "refused background typing in a batch keeps the driver answer",
+      "run_steps",
+      { ...background, failed_tool: "type_text", element },
+      false,
+    ],
+  ];
+  const results: DynamicRecord[] = [];
+  for (const [name, tool, args, advised] of cases) {
+    const answer = read(await client.call(tool, args));
+    const [first = ""] = answer.texts;
+    const [step] = Array.isArray(answer.structured.steps) ? answer.structured.steps.filter(isDynamicRecord) : [];
+    const report = step ?? answer.structured;
+    assert.equal(answer.isError, true, `${name}: stays an error`);
+    assert.equal(first.startsWith("The driver sent no pointer click"), advised, `${name}: first words`);
+    assert.equal(first.includes(TOGGLE_BUTTON_CLICK), advised, `${name}: advice`);
+    assert.equal(report.hint === RETRY_FOREGROUND, !advised, `${name}: hint`);
+    assert.equal(Object.hasOwn(report, "next_call"), !advised, `${name}: next call`);
+    results.push({ name, text: first });
+  }
+  return results;
+}
+
+async function checkUnsentClicks(client: LineClient): Promise<DynamicRecord[]> {
+  const cases: Array<[string, string, string, boolean]> = [
+    ["a click that X11 refused names the toggle button", "click", "first request", true],
+    ["a click that X11 refused in a batch names the toggle button", "run_steps", "first request", true],
+    ["a click that failed after an earlier request keeps the driver answer", "click", "later request", false],
+    ["a batch click that failed after an earlier request keeps the driver answer", "run_steps", "later request", false],
+    ["another X11 error keeps the driver answer", "click", "other request", false],
+    ["another tool keeps the driver answer of a refused click", "double_click", "first request", false],
+  ];
+  const results: DynamicRecord[] = [];
+  for (const [name, tool, failure, advised] of cases) {
+    const answer = read(await client.call(tool, { failed_click: failure }));
+    const steps = Array.isArray(answer.structured.steps) ? answer.structured.steps.filter(isDynamicRecord) : [];
+    const [first = ""] = answer.texts;
+    assert.equal(answer.isError, true, `${name}: stays an error`);
+    assert.equal(first.startsWith("The driver sent no pointer click"), advised, `${name}: first words`);
+    assert.equal(first.includes(TOGGLE_BUTTON_CLICK), advised, `${name}: advice`);
+    assert.equal(first.includes(POSITION_CLICK), advised, `${name}: advice with no toggle button`);
+    assert.ok(first.includes("AT-SPI element click failed"), `${name}: keeps the driver text`);
+    assert.ok(String(answer.structured.message).startsWith(first), `${name}: the message has the same text`);
+    if (tool === "run_steps") {
+      assert.ok(first.includes(EARLIER_STEP), `${name}: says that an earlier step ran`);
+      assert.deepEqual(steps[0], { tool: "click", ok: true }, `${name}: keeps the earlier step`);
+      const said = String(steps[1]?.message);
+      assert.equal(said.startsWith("The driver sent no pointer click"), advised, `${name}: step message`);
+      assert.ok(answer.texts.includes(TREE), `${name}: keeps the window text`);
     }
     results.push({ name, text: first });
   }
@@ -747,6 +986,7 @@ async function main(): Promise<void> {
     const linuxClient = new LineClient(address("linux-tap"));
     clients.push(windowsClient, linuxClient);
     results.push(...(await checkRecoveryReads(windowsClient, linuxClient, batches)));
+    results.push(...(await checkWindowControls(linuxClient, windowsClient)));
     await Effect.runPromise(macTap.listen({ upstream: address("driver"), tap: address("mac-tap") }));
     const macClient = new LineClient(address("mac-tap"));
     clients.push(macClient);
@@ -766,6 +1006,8 @@ async function main(): Promise<void> {
     const plainClient = new LineClient(address("plain-tap"));
     clients.push(client, plainClient);
     results.push(...(await checkDisabledControls(plainClient)));
+    results.push(...(await checkUnsentClicks(plainClient)));
+    results.push(...(await checkRefusedWaylandInput(plainClient)));
     results.push(...(await checkIncompleteTyping(plainClient)));
 
     locked = true;

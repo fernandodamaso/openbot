@@ -194,6 +194,7 @@ const TRANSPORT_PROGRESS_INTERVAL_MS = 1_000;
 const CHANNEL_STALL_MS = 60_000;
 const CHANNEL_DRAIN_CHECK_MS = 1_000;
 const queuedBytes = new WeakMap<RTCDataChannel, number>();
+const lastOrderedSend = new WeakMap<RTCDataChannel, Promise<void>>();
 const maximumIceRestarts = 10;
 let mainPort: MessagePort;
 
@@ -267,7 +268,8 @@ async function handleCommand(command: BridgeCommand): Promise<void> {
         else {
           const rtc = state.channels[channel];
           if (rtc?.readyState !== "open") throw new Error(sourceText("error.remote.channelNotOpen"));
-          await sendChannelPayload(state, rtc, data, deflate);
+          if (channel === "desktop") await sendInOrder(state, rtc, data);
+          else await sendChannelPayload(state, rtc, data, deflate);
         }
       } catch (error) {
         if (channel === "rpc") stopAwaitingRpcAnswer(state);
@@ -1361,6 +1363,19 @@ function sdpFingerprint(sdp: string | undefined): string | undefined {
     ?.match(/^a=fingerprint:sha-256\s+([^\r\n]+)$/imu)?.[1]
     ?.trim()
     .toUpperCase();
+}
+
+function sendInOrder(state: PeerState, channel: RTCDataChannel, data: string | ArrayBuffer): Promise<void> {
+  const previous = lastOrderedSend.get(channel) ?? Promise.resolve();
+  const sent = previous.then(async () => {
+    if (channel.readyState !== "open") throw new Error(sourceText("error.remote.channelNotOpen"));
+    await sendChannelPayload(state, channel, data);
+  });
+  lastOrderedSend.set(
+    channel,
+    sent.catch(() => undefined),
+  );
+  return sent;
 }
 
 async function sendChannelPayload(

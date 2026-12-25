@@ -83,6 +83,7 @@ export const messages = {
   "workflow.node.stop": "Остановить",
   "workflow.node.retry": "Повторить",
   "workflow.node.failed": "Ошибка",
+  "workflow.node.failedAttempt": "Ошибка · попытка {attempt}",
   "workflow.node.runTime": "{seconds} с",
   "workflow.node.name": "Название шага",
   "workflow.node.stepsDone": {
@@ -735,6 +736,7 @@ export const messages = {
   "workflow.runs.cancelConfirm": "Отмена",
   "workflow.runs.stopRun": "Остановить {item}",
   "workflow.runs.retryRun": "Повторить {item}",
+  "workflow.runs.retriedAt": "Повтор · {time}",
   "workflow.runs.removeQueued": "Убрать {item}",
   "workflow.runs.next": "Следующий",
   "workflow.runs.stopped": "Остановлен",

@@ -557,6 +557,21 @@
   height: 24px;
 }
 
+.voice-player[data-waiting] .voice-player-bars {
+  visibility: hidden;
+}
+
+.voice-player-wait {
+  position: absolute;
+  inset: 0;
+  align-content: center;
+  overflow: hidden;
+  color: var(--openbot-text-secondary);
+  font-size: var(--openbot-text-sm);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .voice-player-bar {
   width: 2px;
   height: calc(3px + var(--voice-peak, 0) * 17px);
@@ -588,5 +603,9 @@
 @media (max-width: 720px) {
   .voice-pill-dock {
     padding-inline: var(--openbot-space-2);
+  }
+
+  .speaking-bar[data-waiting] .speaking-bar-waveform {
+    display: none;
   }
 }

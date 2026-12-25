@@ -1,5 +1,6 @@
 import type { AvatarMood } from "@openbot/brand/bloub-avatar-motion";
 import type { AgentEvent, TeamRealtimeEvent } from "@openbot/contracts/ipc";
+import { shownTurnProgress } from "@openbot/team-client/turn-progress";
 
 export type MobileAgentWaitReason = "question" | "approval" | "takeover";
 
@@ -156,7 +157,7 @@ export function reduceAgentActivity(
       turnId: event.turnId,
       threadId: event.threadId,
       phase: responding ? "responding" : "working",
-      detail: event.type === "turn-progress" ? event.detail : sameTurn ? previous.detail : null,
+      detail: event.type === "turn-progress" ? shownTurnProgress(event).detail : sameTurn ? previous.detail : null,
       ...(running ? { running: true } : {}),
     });
   }

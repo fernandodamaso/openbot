@@ -4,8 +4,9 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { DatabaseSync } from "node:sqlite";
-import { AGENT_PROVIDERS } from "@openbot/contracts/ipc";
+import { AGENT_PROVIDERS, SIGNED_OUT_CHANNEL_MEMBER_ID } from "@openbot/contracts/ipc";
 import { ContextResetBusyError } from "@openbot/contracts/team-protocol/context-reset-v1";
+import { Effect } from "effect";
 import {
   idleAgentBrowser,
   installFakeAgent,
@@ -20,6 +21,8 @@ const NEON = "gemini-4-neon";
 const CARBON = "gemini-4-carbon";
 const HELIUM = "gemini-helium";
 const HYDROGEN = "gemini-4-hydrogen";
+const ORCHESTRATOR = "gemini-pro-orchestrator-neon";
+const ORCHESTRATOR_CARBON = "gemini-pro-orchestrator";
 const ALL = [NEON, CARBON, HELIUM, HYDROGEN];
 
 interface Case {
@@ -38,10 +41,27 @@ const CASES: Case[] = [
   { name: "neon-without-hydrogen", listed: [NEON, CARBON, HELIUM], model: NEON, checks: NEON, title: NEON },
 ];
 
+const FOLLOW_UP_CASES = [
+  { name: "orchestrator", model: ORCHESTRATOR, efforts: [NEON, HYDROGEN], checks: NEON, effort: "low" },
+  { name: "orchestrator-carbon", model: ORCHESTRATOR_CARBON, efforts: [NEON, HYDROGEN], checks: NEON, effort: "low" },
+  { name: "neon", model: NEON, efforts: [NEON, HYDROGEN], checks: NEON, effort: "low" },
+  { name: "carbon", model: CARBON, efforts: [NEON, CARBON, HYDROGEN], checks: CARBON, effort: "low" },
+  { name: "neon-without-effort", model: ORCHESTRATOR, efforts: [HYDROGEN], checks: ORCHESTRATOR, effort: null },
+  {
+    name: "neon-not-listed",
+    model: ORCHESTRATOR,
+    efforts: [HYDROGEN],
+    checks: ORCHESTRATOR,
+    effort: null,
+    hidden: NEON,
+  },
+];
+
 interface Prompt {
   event: string;
   kind: string;
   model: string | null;
+  effort?: string | null;
   pid?: number;
   addedAccount?: boolean;
   at?: number;
@@ -65,11 +85,13 @@ const report: {
   live: boolean;
   cases: CaseReport[];
   addedAccount?: AccountCaseReport;
+  followUps: { name: string; model: string | null; effort: string | null; pending: number }[];
   error?: string;
 } = {
   passed: false,
   live,
   cases: [],
+  followUps: [],
 };
 const root = await mkdtemp(join(tmpdir(), "openbot-antigravity-check-model-"));
 const executable = join(root, "bin", "antigravity");
@@ -187,6 +209,88 @@ async function runCase(entry: Case): Promise<void> {
   } finally {
     await runCauseEffect(agents.stop()).catch(() => {});
     closeReader();
+    database.close();
+  }
+}
+
+async function runFollowUpCase(entry: (typeof FOLLOW_UP_CASES)[number]): Promise<void> {
+  const folder = join(root, `follow-up-${entry.name}`);
+  const home = join(folder, "home");
+  mkdirSync(home, { recursive: true });
+  const sentBefore = (await readJsonl<Prompt>(logPath)).length;
+  await installFakeAgent(executable, "antigravity-check-model", {
+    FAKE_LOG: logPath,
+    FAKE_MODELS: [...ALL, ORCHESTRATOR, ORCHESTRATOR_CARBON].filter((id) => id !== entry.hidden).join(","),
+    FAKE_EFFORT_MODELS: entry.efforts.join(","),
+  });
+  const database = new OpenBotDatabase(join(folder, "user-data"));
+  const store = new AgentStore(join(folder, "user-data"), home, database);
+  const member = SIGNED_OUT_CHANNEL_MEMBER_ID;
+  const agents = new AgentService({
+    store,
+    mailbox: new MailboxStore(join(folder, "user-data"), store.sharedRoot, store.database),
+    browser: idleAgentBrowser,
+    preferredProvider: "antigravity",
+    offProviders: AGENT_PROVIDERS.filter((provider) => provider !== "antigravity"),
+    followUpIdleMs: 100,
+    followUpSources: {
+      active: (id) => id === member,
+      canChat: () => true,
+      soleViewer: () => true,
+      canUseConnectors: () => false,
+      mailboxes: () => [],
+      githubAvailable: () => false,
+      readMail: () => Effect.fail("unavailable"),
+      readPull: () => Effect.fail("unavailable"),
+    },
+  });
+  try {
+    await runCauseEffect(agents.initialize());
+    const agent = await runCauseEffect(
+      agents.createAgent({
+        name: "Follow-up model",
+        description: "Checks the model of the Proactivity check.",
+        avatarSeed: "follow-up-model",
+        avatarHue: null,
+        initialMessage: "Hello.",
+        provider: "antigravity",
+        model: entry.model,
+      }),
+    );
+    const idle = () =>
+      agents.listQueue(agent.id).deliveries.every(({ status }) => !["queued", "starting", "running"].includes(status));
+    await waitForProvider(`${entry.name}: the welcome turn to end`, idle, 60_000);
+    const { revision, settings } = agents.followUps.list(member);
+    agents.followUps.change(member, {
+      kind: "settings",
+      revision,
+      recent: false,
+      settings: { ...settings, enabled: true, timezone: "UTC" },
+    });
+    await runCauseEffect(agents.sendMessage({ agentId: agent.id, text: "I will send the garden plan to Sam." }));
+    const check = await waitForProvider(
+      `${entry.name}: the Proactivity check`,
+      async () =>
+        (await readJsonl<Prompt>(logPath))
+          .slice(sentBefore)
+          .find(({ event, kind }) => event === "prompt" && kind === "follow-up"),
+      60_000,
+    );
+    await waitForProvider(
+      `${entry.name}: the messages to leave the queue`,
+      () => agents.followUps.list(member).pending === 0,
+      30_000,
+    );
+    const { model, effort = null } = check;
+    report.followUps.push({ name: entry.name, model, effort, pending: agents.followUps.list(member).pending });
+    assert.deepEqual({ model, effort }, { model: entry.checks, effort: entry.effort }, `${entry.name}: the check`);
+    const recorded = database.connection
+      .prepare("SELECT DISTINCT model FROM agent_usage_records WHERE session_id LIKE 'follow-up:%'")
+      .all()
+      .map((row) => String(row.model));
+    assert.deepEqual(recorded, [entry.checks], `${entry.name}: the recorded model of the check`);
+  } finally {
+    await runCauseEffect(agents.stop()).catch(() => {});
     database.close();
   }
 }
@@ -351,6 +455,7 @@ async function runAccountCase(): Promise<void> {
 }
 
 try {
+  if (!live) for (const entry of FOLLOW_UP_CASES) await runFollowUpCase(entry);
   if (!live) await runAccountCase();
   for (const entry of live ? CASES.slice(0, 1) : CASES) await runCase(entry);
   report.passed = true;

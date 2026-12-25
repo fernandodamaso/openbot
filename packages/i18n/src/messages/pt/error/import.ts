@@ -88,6 +88,8 @@ export const messages = {
     "As configurações do app no arquivo são inválidas e por isso não foram importadas.",
   "error.import.transferModelMissing":
     "{name}: o modelo “{model}” ainda não está disponível aqui, então o agente usa o modelo padrão. Escolha o modelo de novo quando o provedor dele estiver pronto.",
+  "error.import.transferModelWaits":
+    "{name}: o agente mantém o modelo “{model}”. Para usar o agente, conecte {provider}.",
   "error.import.transferSettingSkipped": "{name} não foi importado. {reason}",
   "error.import.transferRoutineModelMissing":
     '{name}: o modelo "{model}" da rotina "{routine}" ainda não está disponível aqui, então a rotina usa o modelo do agente.',

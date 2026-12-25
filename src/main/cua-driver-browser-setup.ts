@@ -4,7 +4,9 @@ const SETUP_REFUSAL_CODE = "browser_wrong_target_refused";
 const TAB_STRIP_REFUSAL = /\bnew tab\b|\btab strip\b|\bnative tab topology\b/iu;
 
 const TURN_ON_BY_HAND =
-  'The driver could not use the tabs or the address field of this browser window to set up the connection. Do not try again yet, and do not pick another window. Ask the person at this browser to open chrome://inspect/#remote-debugging in it (edge://inspect/#remote-debugging in Edge, brave://inspect/#remote-debugging in Brave), select "Allow remote debugging for this browser instance", and tell you when it is on. Never select it yourself. Then call browser_prepare one more time with the same arguments. When the browser asks to allow the connection, the person must allow it. Tell them that they can clear the same checkbox when you finish.';
+  'The driver could not use the tabs or the address field of this browser window to set up the connection. Do not try again yet, and do not pick another window. What to do now depends on what the person did before this try. If they did not turn on remote debugging yet: ask the person at this browser to open chrome://inspect/#remote-debugging in it (edge://inspect/#remote-debugging in Edge, brave://inspect/#remote-debugging in Brave), select "Allow remote debugging for this browser instance", and tell you when it is on. Never select it yourself. Then call browser_prepare one more time with the same arguments. When the browser asks to allow the connection, the person must allow it. Tell them that they can clear the same checkbox when you finish.';
+const STOP_WHEN_ALREADY_ON =
+  ' If they told you before this try that it is on: stop, and do not call browser_prepare a third time on your own. Do not ask them to turn it on again. Tell them that no connection to this browser was found and that you do not know why. Ask them to check two things in the same browser window. First, on the same page, the checkbox is selected and an address shows after "Server running at:", not "starting…"; they need not send you the address. Second, the window is the normal edition of the browser: for Chrome, this is Google Chrome, not Chrome Beta, Dev or Canary. Try again only after they tell you that they corrected one of these.';
 const TAB_LEFT_OPEN =
   " A new tab from this try can still be open in that window. Tell the person that they can close it.";
 
@@ -32,7 +34,11 @@ export function withBrowserSetupHint(result: unknown): DynamicRecord | null {
 }
 
 function nextStep(refusal: DynamicRecord): string | null {
-  const step = isSetupRefusal(refusal) ? TURN_ON_BY_HAND : leftPromptOpen(refusal.detail) ? FIND_OPEN_PROMPT : null;
+  const step = isSetupRefusal(refusal)
+    ? TURN_ON_BY_HAND + STOP_WHEN_ALREADY_ON
+    : leftPromptOpen(refusal.detail)
+      ? FIND_OPEN_PROMPT
+      : null;
   return step !== null && leftTabOpen(refusal) ? step + TAB_LEFT_OPEN : step;
 }
 

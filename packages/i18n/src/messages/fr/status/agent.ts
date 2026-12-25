@@ -42,9 +42,17 @@ export const messages = {
   "status.agent.routineSkippedUsageLimit": "Non exécutée : limite d’utilisation atteinte",
   "status.agent.routineSkippedNotRunning": "Non exécutée : OpenBot n’était pas en cours d’exécution",
   "status.agent.modelSwitchedForError": "Erreur du fournisseur. Passage à {model}.",
+  "status.agent.modelSwitchedForErrorReason": "Passage à {model} après une erreur du fournisseur : {reason}",
+  "status.agent.modelSwitchCauseOutputLimit": "La réponse du modèle a dépassé sa limite de sortie trois fois.",
+  "status.agent.modelSwitchCauseContextFull":
+    "Cette conversation a rempli la fenêtre de contexte du modèle, il n'avait donc plus de place pour répondre.",
+  "status.agent.modelSwitchCauseStalled": "{provider} ne répondait plus.",
+  "status.agent.modelSwitchCauseConnectionLost": "{provider} a perdu sa connexion.",
   "status.agent.modelSwitchedForNoAnswer": "{previous} a terminé le tour sans réponse. Passage à {model}.",
   "status.agent.modelSwitchedForSpentBalance":
     "{previous} n’a plus de crédits. Passage à {model}. Pour l’utiliser à nouveau, ajoutez des crédits, puis sélectionnez-le.",
+  "status.agent.modelSwitchedForDisabledAccount":
+    "Google a désactivé ce compte Google pour Gemini. Passage à {model}. Pour demander à Google de réactiver le compte : {link}",
   "status.agent.modelSwitchedForNoLicense":
     "Google indique que votre compte ne peut pas utiliser {previous}. Passage à {model}. Pour réessayer, sélectionnez-le.",
   "status.agent.modelReturnedAfterError": "Retour à {model} après l’erreur du fournisseur.",
@@ -197,6 +205,7 @@ export const messages = {
   "status.agent.agentCoordinating": "Je me coordonne avec un autre agent…",
   "status.agent.agentResponseReviewing": "J’examine la réponse de l’autre agent…",
   "status.agent.commandRunningUnnamed": "Exécution d’une commande…",
+  "status.agent.stepsRunning": { one: "Exécution de {count} étape…", other: "Exécution de {count} étapes…" },
   "status.agent.toolStepWorking": "Je passe à l’étape suivante avec l’aide d’un outil…",
   "status.agent.toolsFinding": "Recherche de l’outil adapté…",
   "status.agent.toolsReading": "Lecture du mode d’emploi des outils…",

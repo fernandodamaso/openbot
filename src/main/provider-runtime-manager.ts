@@ -18,7 +18,7 @@ import {
   utimes,
   writeFile,
 } from "node:fs/promises";
-import { homedir } from "node:os";
+import { constants, homedir } from "node:os";
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { finished } from "node:stream/promises";
 import { promisify } from "node:util";
@@ -97,6 +97,7 @@ function isLockManagedProvider(runtime: ManagedRuntimeId): runtime is LockManage
 }
 const FREE_SPACE_HEADROOM = 100_000_000;
 const DISK_FULL_OUTPUT = /no space left on device|not enough space on the disk/iu;
+const STORAGE_LIMIT_OUTPUT = /dis[ck] quota exceeded/iu;
 const SHELL_SCRIPT_LINE = /^\d+: /u;
 const ELF_HEADER = Buffer.from([0x7f, 0x45, 0x4c, 0x46]);
 const STALE_STAGING_MS = 6 * 60 * 60 * 1000;
@@ -2002,7 +2003,10 @@ const verifyInstalledRuntime = Effect.fn("ProviderRuntime.verifyInstalledRuntime
         launchProcess,
       ).pipe(
         Effect.mapError((failure) =>
-          windowsBlockedFailure(spec.runtime, unsupportedProcessorFailure(spec.runtime, failure)),
+          programNotAllowedFailure(
+            executable,
+            windowsBlockedFailure(spec.runtime, unsupportedProcessorFailure(spec.runtime, failure)),
+          ),
         ),
         Effect.catch((failure) =>
           refusedProgramFailure(spec.runtime, executable, failure).pipe(Effect.flatMap(Effect.fail)),
@@ -2039,6 +2043,7 @@ function explainsFailedStart(cause: unknown): boolean {
   return (
     cause instanceof Error &&
     cause.message !== sourceText("error.provider.programRefused") &&
+    cause.message !== sourceText("error.provider.programNotAllowed") &&
     (cause.name === "TimeoutError" || (cause.cause !== undefined && matchingSourceKeys(cause.message).length > 0))
   );
 }
@@ -2095,6 +2100,23 @@ function keptVersionKey(message: string) {
   return null;
 }
 
+function programNotAllowedFailure(executable: string, failure: ProviderRuntimeFailure): ProviderRuntimeFailure {
+  const { cause } = failure;
+  if (process.platform === "win32" || !startWasDenied(executable, cause)) return failure;
+  return new ProviderRuntimeFailure({ cause: new Error(sourceText("error.provider.programNotAllowed"), { cause }) });
+}
+
+function startWasDenied(executable: string, cause: unknown): boolean {
+  const code = errorCode(cause);
+  return (
+    (code === "EACCES" || code === "EPERM") &&
+    isDynamicRecord(cause) &&
+    cause.path === executable &&
+    isString(cause.syscall) &&
+    cause.syscall.includes("spawn")
+  );
+}
+
 const refusedProgramFailure = Effect.fn("ProviderRuntime.refusedProgramFailure")(function* (
   runtime: ManagedRuntimeId,
   executable: string,
@@ -2130,15 +2152,24 @@ const startsWithElfHeader = Effect.fn("ProviderRuntime.startsWithElfHeader")(fun
 
 function diskFullFailure(failure: ProviderRuntimeFailure): ProviderRuntimeFailure {
   const { cause } = failure;
-  const diskFull = (error: unknown, depth: number): boolean =>
-    error instanceof Error &&
-    (errorCode(error) === "ENOSPC" ||
-      errorCode(error) === "EDQUOT" ||
-      DISK_FULL_OUTPUT.test(error.message) ||
-      ("stderr" in error && typeof error.stderr === "string" && DISK_FULL_OUTPUT.test(error.stderr)) ||
-      (depth < 3 && diskFull(error.cause, depth + 1)));
-  if (!diskFull(cause, 0)) return failure;
-  return new ProviderRuntimeFailure({ cause: new Error(sourceText("error.provider.diskSpace"), { cause }) });
+  const key = diskFullKey(cause);
+  return key ? new ProviderRuntimeFailure({ cause: new Error(sourceText(key), { cause }) }) : failure;
+}
+
+function diskFullKey(error: unknown, depth = 0): "error.provider.storageLimit" | "error.provider.diskSpace" | null {
+  if (!(error instanceof Error)) return null;
+  if (
+    errorCode(error) === "EDQUOT" ||
+    ("errno" in error && error.errno === -constants.errno.EDQUOT) ||
+    outputMatches(error, STORAGE_LIMIT_OUTPUT)
+  )
+    return "error.provider.storageLimit";
+  if (errorCode(error) === "ENOSPC" || outputMatches(error, DISK_FULL_OUTPUT)) return "error.provider.diskSpace";
+  return depth < 3 ? diskFullKey(error.cause, depth + 1) : null;
+}
+
+function outputMatches(error: Error, pattern: RegExp): boolean {
+  return pattern.test(error.message) || ("stderr" in error && isString(error.stderr) && pattern.test(error.stderr));
 }
 
 const VERIFICATION_RECORD_LAYOUT = 1;
@@ -2531,7 +2562,10 @@ function withoutHome(text: string): string {
 }
 
 function unexplainedFailureText(stage: RuntimeTaskStage): string {
-  if (stage === "verify" || stage === "install") return sourceText("error.provider.runtimeInstallFailed");
+  if (stage === "verify" || stage === "install")
+    return sourceText(
+      process.platform === "win32" ? "error.provider.runtimeInstallFailed" : "error.provider.runtimeFilesNotInstalled",
+    );
   if (stage === "activate") return sourceText("error.provider.runtimeSetupFailed");
   return sourceText("status.provider.downloadFailed");
 }

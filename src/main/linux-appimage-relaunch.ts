@@ -2,6 +2,7 @@ import { spawn } from "node:child_process";
 import { dirname } from "node:path";
 import { createOpenBotLogger, toLogValue } from "@openbot/logging";
 import type { App } from "electron";
+import { bundledLibraryEnvironment } from "./appimage-runtime-environment";
 import { runsFromOwnMount } from "./linux-appimage-crashpad";
 
 const logger = createOpenBotLogger("linux-appimage-relaunch");
@@ -56,11 +57,16 @@ export function startOutsideOwnMount(
   };
 }
 
+function relaunchInPlace(app: Pick<App, "relaunch">, args: string[]): void {
+  Object.assign(process.env, bundledLibraryEnvironment());
+  app.relaunch({ args });
+}
+
 export function relaunchApp(app: Pick<App, "relaunch">, args: string[]): void {
   const appImage = process.env.APPIMAGE?.trim();
   const mount = ownAppImageMount();
   if (!appImage || !mount) {
-    app.relaunch({ args });
+    relaunchInPlace(app, args);
     return;
   }
   try {
@@ -71,11 +77,11 @@ export function relaunchApp(app: Pick<App, "relaunch">, args: string[]): void {
     );
     helper.on("error", (error) => {
       logger.warn("The AppImage relaunch helper did not start.", toLogValue(error));
-      app.relaunch({ args });
+      relaunchInPlace(app, args);
     });
     helper.unref();
   } catch (error) {
     logger.warn("The AppImage relaunch helper did not start.", toLogValue(error));
-    app.relaunch({ args });
+    relaunchInPlace(app, args);
   }
 }

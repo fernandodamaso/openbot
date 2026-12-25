@@ -89,6 +89,8 @@ export const messages = {
     "Les réglages de l’app dans le fichier ne sont pas valides. Ils ne sont pas importés.",
   "error.import.transferModelMissing":
     "{name} : le modèle « {model} » n’est pas encore disponible ici, donc l’agent utilise le modèle par défaut. Choisissez de nouveau le modèle quand son fournisseur est prêt.",
+  "error.import.transferModelWaits":
+    "{name} : l’agent garde son modèle « {model} ». Connectez {provider} pour utiliser l’agent.",
   "error.import.transferSettingSkipped": "{name} n’est pas importé. {reason}",
   "error.import.transferRoutineModelMissing":
     "{name} : le modèle « {model} » de la routine « {routine} » n’est pas encore disponible ici. La routine utilise le modèle de l’agent.",

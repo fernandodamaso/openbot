@@ -40,6 +40,9 @@ const OUT = resolve(import.meta.dirname, "../.openbot-build/instance-transfer-ev
 const root = await mkdtemp(join(tmpdir(), "openbot-transfer-everything-"));
 const fakeCodex = join(root, "codex");
 const fakeLog = join(root, "codex.jsonl");
+const signedOutFlag = join(root, "codex-signed-out");
+const heldAccountFlag = join(root, "codex-holds-account");
+const waitingModelFlag = join(root, "codex-lists-waiting-model");
 const home = join(root, "home");
 
 process.env.HOME = home;
@@ -66,8 +69,10 @@ const { HostEventsService } = await import("../src/main/host-events-service");
 const HISTORY_MARK = "the blue notebook is on the second shelf";
 const SIDE_THREAD_MODEL: ThreadModelChoice = { provider: "codex", model: "gpt-6-luna", reasoningEffort: "low" };
 
+const WAITING_MODEL = "gpt-6.2-sol";
+
 const FAKE_CODEX = `#!/usr/bin/env node
-const { appendFileSync } = require("node:fs");
+const { appendFileSync, existsSync } = require("node:fs");
 if (process.argv.includes("--version")) {
   process.stdout.write("codex-cli 0.160.1\\n");
   process.exit(0);
@@ -86,9 +91,11 @@ const answer = (message) => {
   const params = message.params || {};
   switch (message.method) {
     case "initialize": return write({ id: message.id, result: {} });
-    case "account/read": return write({ id: message.id, result: { account: { type: "chatgpt", email: "codex@example.com" } } });
+    case "account/read":
+      if (existsSync(${JSON.stringify(heldAccountFlag)})) return setTimeout(() => answer(message), 25);
+      return write({ id: message.id, result: existsSync(${JSON.stringify(signedOutFlag)}) ? { account: null, requiresOpenaiAuth: true } : { account: { type: "chatgpt", email: "codex@example.com" } } });
     case "account/rateLimits/read": return write({ id: message.id, result: { rateLimits: { limitId: "codex", primary: null, secondary: null }, rateLimitsByLimitId: null } });
-    case "model/list": return write({ id: message.id, result: { data: [{ model: "gpt-6-luna", displayName: "GPT-6 Luna" }] } });
+    case "model/list": return write({ id: message.id, result: { data: ["gpt-6-luna", ...(existsSync(${JSON.stringify(waitingModelFlag)}) ? ["${WAITING_MODEL}"] : [])].map((model) => ({ model, displayName: model, supportedReasoningEfforts: ["low", "medium"].map((reasoningEffort) => ({ reasoningEffort })) })) } });
     case "plugin/list": return write({ id: message.id, result: { marketplaces: [] } });
     case "config/read": return write({ id: message.id, result: config });
     case "config/batchWrite": return write({ id: message.id, result: {} });
@@ -457,6 +464,112 @@ function idle(agents: InstanceType<typeof AgentService>, agentId: string) {
 }
 
 const sha = (bytes: Uint8Array) => createHash("sha256").update(bytes).digest("hex");
+
+async function checkModelOfUnreadyProvider(archive: Record<string, Uint8Array>) {
+  const { zipSync } = await import("fflate");
+  const manifest: { agents: { name: string; provider: string; model: string; reasoningEffort: string }[] } = JSON.parse(
+    new TextDecoder().decode(archive[INSTANCE_TRANSFER_MANIFEST]),
+  );
+  for (const agent of manifest.agents)
+    Object.assign(agent, { provider: "codex", model: WAITING_MODEL, reasoningEffort: "low" });
+  const file = join(root, "waiting-model.zip");
+  await writeFile(
+    file,
+    zipSync({ ...archive, [INSTANCE_TRANSFER_MANIFEST]: new TextEncoder().encode(JSON.stringify(manifest)) }),
+  );
+  const providerState = (host: ReturnType<typeof profile>) =>
+    host.agents.getStatus().providers?.find((provider) => provider.id === "codex")?.state;
+  const imported = async (name: string, beforeImport?: (host: ReturnType<typeof profile>) => Promise<void>) => {
+    const host = profile(name);
+    await runCauseEffect(host.agents.initialize());
+    await beforeImport?.(host);
+    const preview = await runCauseEffect(host.transfer.stage(file));
+    const result = await runCauseEffect(
+      host.transfer.apply({
+        token: preview.token,
+        keys: preview.agents.filter((agent) => agent.name === "Writer").map((agent) => agent.key),
+        includeSettings: false,
+      }),
+    );
+    return { host, warnings: result.warnings.filter((warning) => warning.includes(WAITING_MODEL)) };
+  };
+  const choice = (host: ReturnType<typeof profile>) => {
+    const writer = host.agents.listAgents().find((agent) => agent.name === "Writer");
+    return writer && [writer.provider, writer.model, writer.reasoningEffort].join(" ");
+  };
+  const kept = `codex ${WAITING_MODEL} low`;
+
+  const ready = await imported("model-not-offered");
+  pass(
+    "an agent whose ready provider does not offer the model starts on the default model with a warning",
+    choice(ready.host)?.startsWith("codex gpt-6-luna") === true && ready.warnings.length === 1,
+    JSON.stringify([choice(ready.host), ready.warnings]),
+  );
+  await runCauseEffect(ready.host.agents.stop());
+
+  let check: Promise<unknown> = Promise.resolve();
+  const checking = await imported("model-not-offered-during-check", async (host) => {
+    writeFileSync(heldAccountFlag, "");
+    check = runCauseEffect(host.agents.refreshProviders({ automatic: false }));
+    await waitFor("the provider check", () => providerState(host) === "checking");
+  });
+  pass(
+    "a check of a connected provider does not keep a model that the provider does not offer",
+    providerState(checking.host) === "checking" &&
+      choice(checking.host)?.startsWith("codex gpt-6-luna") === true &&
+      checking.warnings.length === 1 &&
+      checking.warnings[0]?.includes("Connect ChatGPT") === false,
+    JSON.stringify([providerState(checking.host), choice(checking.host), checking.warnings]),
+  );
+  await rm(heldAccountFlag);
+  await check;
+  await runCauseEffect(checking.host.agents.stop());
+
+  for (const offered of [true, false]) {
+    const name = `model-waits-${offered ? "offered" : "not-offered"}`;
+    writeFileSync(signedOutFlag, "");
+    const { host, warnings } = await imported(name);
+    pass(
+      `${name}: an agent keeps its model and effort while its provider is signed out`,
+      providerState(host) === "sign-in-required" &&
+        choice(host) === kept &&
+        warnings.length === 1 &&
+        warnings[0]?.includes("Connect ChatGPT") === true,
+      JSON.stringify([providerState(host), choice(host), warnings]),
+    );
+    await rm(signedOutFlag);
+    if (offered) writeFileSync(waitingModelFlag, "");
+    await runCauseEffect(host.agents.refreshProvider("codex"));
+    await waitFor(`${name}: the sign-in`, () => providerState(host) === "available");
+    await waitFor(`${name}: the model list`, () =>
+      host.agents.listModels().some((model) => model.id === (offered ? WAITING_MODEL : "gpt-6-luna")),
+    );
+    if (!offered) await waitFor(`${name}: the move`, () => choice(host) !== kept);
+    pass(
+      `${name}: after the sign-in the agent ${offered ? "still has its model" : "moves to a model of the account"}`,
+      offered ? choice(host) === kept : choice(host)?.startsWith("codex gpt-6-luna") === true,
+      choice(host),
+    );
+    if (offered) {
+      const writer = host.agents.listAgents().find((agent) => agent.name === "Writer");
+      assert.ok(writer);
+      const before = codexLog().length;
+      await runCauseEffect(host.agents.sendMessage({ agentId: writer.id, text: "Where is the notebook?" }));
+      await idle(host.agents, writer.id);
+      pass(
+        `${name}: the next turn runs on the kept model`,
+        choice(host) === kept &&
+          JSON.stringify(
+            codexLog()
+              .slice(before)
+              .map(({ params }) => params),
+          ).includes(`"model":"${WAITING_MODEL}"`),
+      );
+    }
+    await runCauseEffect(host.agents.stop());
+    await rm(waitingModelFlag, { force: true });
+  }
+}
 
 async function checkIncompleteTransfer(file: string, archive: Record<string, Uint8Array>) {
   const { zipSync } = await import("fflate");
@@ -1769,6 +1882,7 @@ try {
     removedModelEntries[name] = new TextEncoder().encode(JSON.stringify(index));
   }
   await writeFile(removedModelFile, zipSync(removedModelEntries));
+  await checkModelOfUnreadyProvider(unzipSync(new Uint8Array(await readFile(file))));
   const removedModel = profile("side-thread-removed-model");
   await runCauseEffect(removedModel.agents.initialize());
   const removedModelPreview = await runCauseEffect(removedModel.transfer.stage(removedModelFile));

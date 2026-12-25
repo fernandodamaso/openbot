@@ -426,12 +426,17 @@ only the owner or an admin can press (a danger button or a button with confirm),
 approval that only the owner can give. These answers return `403`; ask the person to answer in
 OpenBot.
 
-All request bodies have a 32 KiB limit, except the instructions route (256 KiB). Messages and routine runs share a limit of accepted
-requests per agent per hour, including message retries. The limit is 30 by default; change it in
-Server Settings › Agent defaults › Local scripts › Requests an hour: 30, 60, 120, 300 or 1,000. Agent
-creations use the limit too. Reads, attention responses, settings, profile, instruction and routine
-changes, and new chats do not use that limit. Routine runs and routine creations have no retry key;
-retrying one can do it twice.
+Request bodies have a 32 KiB limit, with these exceptions: 1 MiB to send a message, answer a prompt,
+create a teammate, or create or change a routine, and 256 KiB for the instructions route. A larger
+body gives `413` with the limit. A message, the answers to a prompt together, a teammate's
+`initialMessage` and a routine `instruction` can have up to 100,000 characters; a longer text gives
+`400`.
+
+Messages and routine runs share a limit of accepted requests per agent per hour, including message
+retries. The limit is 30 by default; change it in Server Settings › Agent defaults › Local scripts ›
+Requests an hour: 30, 60, 120, 300 or 1,000. Agent creations use the limit too. Reads, attention
+responses, settings, profile, instruction and routine changes, and new chats do not use that limit.
+Routine runs and routine creations have no retry key; retrying one can do it twice.
 
 ## Windows
 

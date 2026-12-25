@@ -467,10 +467,10 @@ Rollback: set `TELEGRAM_WEBHOOK_ORIGIN` and the Slack request URLs back to `sign
 then remove the `hooks` records, then the Nginx file. A Signal rollback needs no other
 change; an old Signal ignores `home`.
 
-## Public MCP address of Cloud servers
+## Public MCP address
 
-`POST /v1/mcp/<route ID>` passes requests to the MCP server of a Cloud server
-([Cloud servers](openbot-mcp-remote.md#cloud-servers)). It needs no new DNS name, D1 table or secret.
+`POST /v1/mcp/<route ID>` passes requests to the MCP server of a host
+([Public address of OpenBot](openbot-mcp-remote.md#public-address-of-openbot)). It needs no new DNS name, D1 table or secret.
 Deploy it before the app release that uses it, each step with approval:
 
 1. Nginx on each home: install the changed vhosts, run `nginx -t`, and reload. On `signal2`, change

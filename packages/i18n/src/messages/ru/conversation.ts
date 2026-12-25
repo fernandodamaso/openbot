@@ -213,6 +213,7 @@ export const messages = {
   "conversation.voice.replyFailed": "Агент не смог ответить. Причина указана в чате.",
   "conversation.voice.offline": "Сервер не подключён. Разговор продолжится, когда он снова подключится.",
   "conversation.speech.label": "{name} читает ответ вслух",
+  "conversation.speech.preparing": "Готовим озвучку…",
   "conversation.speech.stop": "Остановить чтение",
   "conversation.panels.openWorkspaceFailed": "Не удалось открыть папку рабочего пространства",
   "conversation.panels.tryAgain": "Повторите попытку.",

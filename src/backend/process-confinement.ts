@@ -1,12 +1,12 @@
 import { execFileSync } from "node:child_process";
-import { closeSync, existsSync, mkdirSync, openSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
+import { closeSync, existsSync, mkdirSync, openSync, readFileSync, writeFileSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
-import { basename, dirname, join, resolve } from "node:path";
+import { basename, dirname, join } from "node:path";
 import { type AgentProviderId, agentProviderDescriptor } from "@openbot/contracts/agent-providers";
 import { sourceText } from "@openbot/i18n/source";
 import { workspaceTemporaryPaths } from "./agent/workspace-sandbox";
 import { antigravityAppDataDir, antigravityGeminiHome } from "./antigravity-app-data";
-import { isPathInside } from "./path-containment";
+import { isPathInside, realPaths } from "./path-containment";
 
 export interface ProcessConfinement {
   readonly writableRoots: readonly string[];
@@ -528,16 +528,6 @@ export function confineSpawnTarget(
   throw new ProcessConfinementUnavailableError(sourceText("error.agent.workspaceOnlyMacOnly"));
 }
 
-export function writableInSandbox(path: string, sandboxWritableRoots: readonly string[]): boolean {
-  return realPaths(path)
-    .map(foldedLikeMacDisk)
-    .some((candidate) => sandboxWritableRoots.some((root) => isPathInside(foldedLikeMacDisk(root), candidate)));
-}
-
-function foldedLikeMacDisk(path: string): string {
-  return path.normalize("NFC").toLowerCase();
-}
-
 export function canConfineProcesses(platform: NodeJS.Platform = process.platform): boolean {
   return platform === "darwin";
 }
@@ -611,20 +601,6 @@ function holderFolders(root: string, folder: string): string[] {
     parent = dirname(parent);
   }
   return holders;
-}
-
-function realPaths(path: string): string[] {
-  const absolute = resolve(path);
-  return unique([absolute, resolveExisting(absolute)]);
-}
-
-function resolveExisting(path: string): string {
-  try {
-    return realpathSync(path);
-  } catch {
-    const parent = dirname(path);
-    return parent === path ? path : join(resolveExisting(parent), basename(path));
-  }
 }
 
 function regexText(value: string): string {

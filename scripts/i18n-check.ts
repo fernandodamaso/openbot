@@ -24,6 +24,9 @@ const CODE_ROOTS = [
 const CODE_EXTENSIONS = /\.(?:ts|tsx)$/;
 const SKIPPED_DIRECTORIES = new Set(["node_modules", "dist", "build", "out", ".expo"]);
 const RELEASED_SOURCE_KEYS = new Set([
+  "error.agent.deleteFolderInUse",
+  "error.agent.deleteFolderLocked",
+  "error.agent.deleteWhenFolderFree",
   "error.team.serverNameHostname",
   "status.agent.feedbackSending",
   "status.agent.deleteAgents",

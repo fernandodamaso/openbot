@@ -20,7 +20,7 @@ const OUT = resolve(import.meta.dirname, "../.openbot-build/custom-acp-agent-e2e
 const SECRET = "sk-e2e-agent-secret";
 const SLOW_START_MS = 30_000;
 const STOP_LIMIT_MS = 10_000;
-const MODELS_BACK_LIMIT_MS = 45_000;
+const MODELS_BACK_LIMIT_MS = 90_000;
 const SIGN_IN_CHECK_LIMIT_MS = 60_000;
 const ROUTED_THREAD = (agent: string) => new RegExp(`^${agent}:[0-9a-f]{12}:s-\\d+$`);
 

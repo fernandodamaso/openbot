@@ -199,6 +199,7 @@ export const messages = defineMessages("conversation", {
   "conversation.voice.replyFailed": "The agent could not answer. The chat shows the reason.",
   "conversation.voice.offline": "The server is not connected. The conversation continues when it connects again.",
   "conversation.speech.label": "{name} reads the reply aloud",
+  "conversation.speech.preparing": "Preparing speech…",
   "conversation.speech.stop": "Stop reading",
   "conversation.panels.openWorkspaceFailed": "Could not open the workspace folder",
   "conversation.panels.tryAgain": "Try again.",

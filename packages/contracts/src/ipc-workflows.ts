@@ -810,6 +810,23 @@ export interface WorkflowStep {
   inputShortened?: boolean;
 }
 
+export function workflowStepTries(steps: readonly WorkflowStep[]): ReadonlyMap<string, number> {
+  const tries = new Map<string, number>();
+  const last = new Map<string, WorkflowStep>();
+  const oldestFirst = [...steps].sort(
+    (left, right) => (left.startedAt ?? "").localeCompare(right.startedAt ?? "") || left.attempt - right.attempt,
+  );
+  for (const step of oldestFirst) {
+    if (step.runId === null) continue;
+    const key = `${step.runId}\u0000${step.nodeId}`;
+    const before = last.get(key);
+    const retried = before?.status === "failed" || before?.status === "stopped";
+    tries.set(step.id, retried ? (tries.get(before.id) ?? 1) + 1 : 1);
+    last.set(key, step);
+  }
+  return tries;
+}
+
 export interface WorkflowStepSource {
   from: string;
   type: WorkflowPortType;

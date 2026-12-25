@@ -83,6 +83,7 @@ export const messages = {
   "workflow.node.stop": "Zatrzymaj",
   "workflow.node.retry": "Ponów",
   "workflow.node.failed": "Niepowodzenie",
+  "workflow.node.failedAttempt": "Niepowodzenie · próba {attempt}",
   "workflow.node.runTime": "{seconds} s",
   "workflow.node.name": "Nazwa kroku",
   "workflow.node.stepsDone": {
@@ -734,6 +735,7 @@ export const messages = {
   "workflow.runs.cancelConfirm": "Anuluj",
   "workflow.runs.stopRun": "Zatrzymaj {item}",
   "workflow.runs.retryRun": "Ponów {item}",
+  "workflow.runs.retriedAt": "Ponowiono · {time}",
   "workflow.runs.removeQueued": "Usuń {item}",
   "workflow.runs.next": "Następne",
   "workflow.runs.stopped": "Zatrzymano",

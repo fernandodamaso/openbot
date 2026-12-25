@@ -79,6 +79,7 @@ export const messages = {
   "error.import.transferSettingsInvalid": "การตั้งค่าแอปในไฟล์ไม่ถูกต้อง จึงไม่ได้นำเข้า",
   "error.import.transferModelMissing":
     "{name}: โมเดล “{model}” ยังไม่มีให้ใช้ที่นี่ เอเจนต์จึงใช้โมเดลเริ่มต้น เลือกโมเดลอีกครั้งเมื่อผู้ให้บริการพร้อม",
+  "error.import.transferModelWaits": "{name}: เอเจนต์ยังคงใช้โมเดล “{model}” เชื่อมต่อ {provider} เพื่อใช้เอเจนต์",
   "error.import.transferAgentSettingSkipped": "{name}: การตั้งค่าหนึ่งของเอเจนต์ไม่ถูกนำไปใช้ {reason}",
   "error.import.transferChannelInstructionsCut":
     "{name}: ไฟล์มีเฉพาะ {limit} อักขระแรกของคำสั่งช่อง เนื่องจากช่องใหม่มีได้ {limit} อักขระ",

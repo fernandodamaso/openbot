@@ -260,6 +260,7 @@
 
 .message-shell > .agent-steps-panel {
   flex: 0 0 100%;
+  scroll-margin-block: var(--openbot-space-4);
 }
 
 @media (hover: none), (pointer: coarse) {

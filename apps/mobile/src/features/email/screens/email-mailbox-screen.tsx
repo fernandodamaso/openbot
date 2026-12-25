@@ -102,6 +102,7 @@ export function EmailMailboxScreen() {
   const threads = useMailboxState(mailbox, (state) => state.threads);
   const loading = useMailboxState(mailbox, (state) => state.loading);
   const failed = useMailboxState(mailbox, (state) => state.failed);
+  const unsearchable = useMailboxState(mailbox, (state) => state.unsearchable);
   const more = useMailboxState(mailbox, (state) => state.more);
   const visible = useVisibleThreads(mailbox);
   const arrived = useArrivedKeys(visible, JSON.stringify([place, query, filter, sender]));
@@ -250,6 +251,13 @@ export function EmailMailboxScreen() {
     },
   ];
 
+  const unsearchableText =
+    unsearchable.length > 0
+      ? t("mobile.email.list.unsearchable", {
+          mailboxes: unsearchable.map((id) => accountById(overview, id)?.address ?? id).join(", "),
+        })
+      : null;
+
   const note = !access.online ? (
     <EmailStatusNote icon={Mail} body={t("mobile.email.offline")} />
   ) : !access.available ? (
@@ -273,7 +281,11 @@ export function EmailMailboxScreen() {
     ) : (
       <EmailStatusNote icon={Mail} body={t("mobile.email.connect.ask")} />
     )
-  ) : visible.length > 0 ? null : loading ? (
+  ) : visible.length > 0 ? (
+    unsearchableText === null ? null : (
+      <EmailStatusNote body={unsearchableText} />
+    )
+  ) : loading ? (
     <EmailStatusNote loading body={t("mobile.email.list.loading")} />
   ) : failed ? (
     <EmailStatusNote
@@ -284,7 +296,7 @@ export function EmailMailboxScreen() {
   ) : filtered ? (
     <EmailStatusNote
       icon={Inbox}
-      body={t("mobile.email.list.noMatch")}
+      body={unsearchableText ?? t("mobile.email.list.noMatch")}
       action={{ label: t("mobile.email.list.clear"), onPress: () => mailbox.clearFilters() }}
     />
   ) : (

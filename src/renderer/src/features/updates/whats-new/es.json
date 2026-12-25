@@ -1,5 +1,38 @@
 [
   {
+    "version": "0.96.5",
+    "date": "2026-12-25",
+    "notices": [
+      "Actualiza a 0.96.5 el servidor al que te has unido para usar las nuevas funciones del servidor y las correcciones."
+    ],
+    "groups": [
+      {
+        "type": "added",
+        "items": [
+          "Conecta una app de otro ordenador o de la nube a un servidor con la sesión iniciada en OpenBot. Crea una conexión de MCP access y elige dónde se ejecuta la app."
+        ]
+      },
+      {
+        "type": "changed",
+        "items": [
+          "El chat muestra cuándo un agente ejecuta varias herramientas al mismo tiempo. La lista de pasos tiene una línea para cada paso.",
+          "Los pasos desplegados de una respuesta terminada ahora se muestran encima de la respuesta. Antes se mostraban debajo."
+        ]
+      },
+      {
+        "type": "fixed",
+        "items": [
+          "Después de una actualización, los proveedores ya no se quedan en «Comprobando» por culpa de una carpeta grande de Gemini.",
+          "Las rutinas vuelven a ejecutarse cuando «Reiniciar ahora» no puede guardar antes los datos del navegador. Ahora la actualización también se instala en este caso.",
+          "Un agente ya no puede cambiar ni borrar por error todas las filas de una tabla compartida. OpenBot rechaza el cambio y le indica al agente cómo corregirlo.",
+          "El navegador integrado te mantiene con la sesión iniciada en Discord y en sitios web similares. Antes, podías tener que volver a iniciar sesión después de cerrar OpenBot.",
+          "OpenBot en Linux conserva el AppImage anterior cuando una actualización no puede instalarse. Antes, OpenBot podía desaparecer del ordenador.",
+          "Los agentes que transfieres a un nuevo ordenador conservan su modelo. Esto también funciona cuando conectas el proveedor después de la importación."
+        ]
+      }
+    ]
+  },
+  {
     "version": "0.96.4",
     "date": "2026-12-25",
     "notices": [

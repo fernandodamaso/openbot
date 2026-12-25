@@ -359,10 +359,13 @@ class TelegramAdapter implements MessagingAdapter {
   }
 
   #statusHtml(text: string): string {
-    return telegramHtml(text).replace(/@⁠?([0-9]+)/gu, (_match, userId: string) => {
-      const name = this.#state.name(userId) ?? userId;
-      return `<a href="tg://user?id=${userId}">${escapeHtml(name)}</a>`;
-    });
+    return withLiveBotHandle(telegramHtml(text), this.#state.botUsername).replace(
+      /@⁠?([0-9]+)/gu,
+      (_match, userId: string) => {
+        const name = this.#state.name(userId) ?? userId;
+        return `<a href="tg://user?id=${userId}">${escapeHtml(name)}</a>`;
+      },
+    );
   }
 
   #content(body: MessageBody): {
@@ -465,6 +468,19 @@ class TelegramAdapter implements MessagingAdapter {
       }),
     );
   }
+}
+
+const TELEGRAM_BOT_USERNAME = /^[A-Za-z][A-Za-z0-9_]{4,31}$/u;
+const WORD_JOINER = String.fromCodePoint(0x2060);
+const HTML_TAGS = "(?:<[^>]*>)*";
+const VERBATIM_HTML = String.raw`<pre>[\s\S]*?</pre>|<code>[\s\S]*?</code>|<a [^>]*>[\s\S]*?</a>`;
+
+function withLiveBotHandle(html: string, botUsername: string): string {
+  if (!TELEGRAM_BOT_USERNAME.test(botUsername)) return html;
+  const inertHandle = `(?<![A-Za-z0-9_@]${HTML_TAGS})@${WORD_JOINER}(${botUsername})(?!${HTML_TAGS}[A-Za-z0-9_])`;
+  return html.replace(new RegExp(`${VERBATIM_HTML}|${inertHandle}`, "giu"), (match, handle: string | undefined) =>
+    handle ? `@${handle}` : match,
+  );
 }
 
 function uploadSkip(cause: unknown): MessagingUploadSkip {

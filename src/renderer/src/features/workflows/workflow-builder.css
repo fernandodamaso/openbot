@@ -328,6 +328,11 @@
   text-align: center;
 }
 
+.wfb-failure {
+  color: var(--openbot-danger-text);
+  overflow-wrap: anywhere;
+}
+
 .wfb-kind.wfn-menu-icon {
   width: var(--openbot-icon-md);
   height: var(--openbot-icon-md);

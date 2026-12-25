@@ -20,6 +20,7 @@ export const messages = {
   "email.list.label": "Utas",
   "email.list.empty": "Tidak ada email",
   "email.list.noMatch": "Tidak ada email yang cocok",
+  "email.list.unsearchable": "Server email {mailboxes} tidak dapat mencari email. Cari di webmail penyedia email Anda.",
   "email.list.clear": "Hapus pencarian dan filter",
   "email.list.loading": "Memuat email",
   "email.place.inbox": "Kotak masuk",

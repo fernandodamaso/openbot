@@ -30,3 +30,5 @@ type Story = StoryObj<typeof meta>;
 export const Speaking: Story = {};
 
 export const Starting: Story = { args: { levels: new Array(24).fill(0) } };
+
+export const Waiting: Story = { args: { levels: new Array(24).fill(0), waiting: true } };

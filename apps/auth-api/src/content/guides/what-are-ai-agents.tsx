@@ -50,7 +50,11 @@ export function WhatAreAIAgents() {
           Anthropic describes agents
         </a>{" "}
         as systems that “dynamically direct their own processes and tool usage,” in contrast to workflows that follow
-        predefined paths.
+        predefined paths. To see how an agent differs from agentic AI, read{" "}
+        <Link to="/guides/$slug" params={{ slug: "ai-agents-vs-agentic-ai" }}>
+          agentic AI vs AI agents
+        </Link>
+        .
       </p>
 
       <h2>What Are AI Agents Used For?</h2>

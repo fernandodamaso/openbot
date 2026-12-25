@@ -33,6 +33,8 @@ const MINIMUM_KIMI_VERSION = [1, 52, 0] as const;
 const HERMES_WINDOWS_HANG_SINCE = "0.22.6";
 const HERMES_WINDOWS_HANG_FIXED = "0.23.6";
 const WINDOWS_STORE_FOLDER = /[\\/]WindowsApps[\\/]/iu;
+const VSCODE_COPILOT_LAUNCHER_FOLDER = "copilot-shim";
+const VSCODE_COPILOT_LAUNCHER_NO_CLI_EXIT_CODES: ReadonlySet<unknown> = new Set([10, 127]);
 const OLDEST_CURSOR_ACP_BUILD = "2026.09.28-64d2043";
 
 interface ResolvedCli {
@@ -886,7 +888,6 @@ const resolveNativeCli = Effect.fn("Cli.resolveNativeCli")(function* (
   for (const candidate of candidates) {
     if (provider === "muse" && isWindowsLauncherScript(candidate.executable)) continue;
     if (!(yield* isExecutable(candidate.executable))) continue;
-    found = true;
     const attempt = yield* Effect.result(
       Effect.gen(function* () {
         const { stdout, launch } = yield* readCliVersion(candidate, provider, input.launchProcess);
@@ -898,6 +899,8 @@ const resolveNativeCli = Effect.fn("Cli.resolveNativeCli")(function* (
     );
     if (Result.isSuccess(attempt)) return attempt.success;
     const cause = attempt.failure.cause;
+    if (provider === "copilot" && (yield* vscodeLauncherFoundNoCopilot(candidate.executable, cause))) continue;
+    found = true;
     if (cause instanceof CodexCliError && cause.code === "outdated") outdated = cause;
     else if (isCliTimeout(cause)) return yield* Effect.fail(attempt.failure);
     else {
@@ -919,6 +922,15 @@ const resolveNativeCli = Effect.fn("Cli.resolveNativeCli")(function* (
       new CodexCliError(sourceText(key, { provider: agentProviderName(provider) }), found ? "invalid" : "missing"),
     ),
   );
+});
+
+const vscodeLauncherFoundNoCopilot = Effect.fn("Cli.vscodeLauncherFoundNoCopilot")(function* (
+  executable: string,
+  cause: unknown,
+) {
+  if (!isDynamicRecord(cause) || !VSCODE_COPILOT_LAUNCHER_NO_CLI_EXIT_CODES.has(cause.code)) return false;
+  const program = yield* Effect.promise(() => realpath(executable).catch(() => executable));
+  return basename(dirname(program)).toLowerCase() === VSCODE_COPILOT_LAUNCHER_FOLDER;
 });
 
 function logStartFailure(

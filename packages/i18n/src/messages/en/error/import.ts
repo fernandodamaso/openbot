@@ -92,6 +92,8 @@ export const messages = defineMessages("error.import", {
   "error.import.transferSettingsInvalid": "The app settings in the file are invalid, so they are not imported.",
   "error.import.transferModelMissing":
     '{name}: the model "{model}" is not available here yet, so the agent uses the default model. Choose the model again when its provider is ready.',
+  "error.import.transferModelWaits":
+    '{name}: the agent keeps its model "{model}". Connect {provider} to use the agent.',
   "error.import.transferAgentSettingSkipped": "{name}: a setting of the agent is not applied. {reason}",
   "error.import.transferChannelInstructionsCut":
     "{name}: only the first {limit} characters of the channel instructions are in the file, because a new channel can have {limit}.",

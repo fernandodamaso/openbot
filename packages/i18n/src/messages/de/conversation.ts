@@ -204,6 +204,7 @@ export const messages = {
   "conversation.voice.offline":
     "Der Server ist nicht verbunden. Das Gespräch geht weiter, sobald er wieder verbunden ist.",
   "conversation.speech.label": "{name} liest die Antwort vor",
+  "conversation.speech.preparing": "Wird vorbereitet…",
   "conversation.speech.stop": "Vorlesen stoppen",
   "conversation.panels.openWorkspaceFailed": "Der Arbeitsbereichsordner konnte nicht geöffnet werden",
   "conversation.panels.tryAgain": "Versuche es erneut.",

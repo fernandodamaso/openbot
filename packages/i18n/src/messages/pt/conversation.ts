@@ -201,6 +201,7 @@ export const messages = {
   "conversation.voice.replyFailed": "O agente não conseguiu responder. O chat mostra o motivo.",
   "conversation.voice.offline": "O servidor não está conectado. A conversa continua quando ele se conectar de novo.",
   "conversation.speech.label": "{name} lê a resposta em voz alta",
+  "conversation.speech.preparing": "Preparando a voz…",
   "conversation.speech.stop": "Parar leitura",
   "conversation.panels.openWorkspaceFailed": "Falha ao abrir a pasta do espaço de trabalho",
   "conversation.panels.tryAgain": "Tente de novo.",

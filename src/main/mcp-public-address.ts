@@ -1,4 +1,4 @@
-import { randomBytes } from "node:crypto";
+import { createHash, randomBytes } from "node:crypto";
 import { mkdir, readFile, unlink } from "node:fs/promises";
 import { join } from "node:path";
 import { WEBHOOK_ROUTE_ID_PATTERN } from "@openbot/contracts/signal-protocol/webhook-route";
@@ -17,8 +17,10 @@ const addressSchema = z.strictObject({ routeId: z.string().regex(WEBHOOK_ROUTE_I
 
 type Address = z.output<typeof addressSchema>;
 
+export const CLOUD_SERVER_OWNER = "cloud-server";
+
 export interface McpPublicAddressOptions {
-  available(): boolean;
+  owner(): string | null;
   register(routeId: string): Effect.Effect<string, { readonly cause: unknown } | WebhookRouteConflict>;
   revoke(routeId: string): Effect.Effect<void, { readonly cause: unknown }>;
   acquire(): () => void;
@@ -31,6 +33,7 @@ export class McpPublicAddress {
   readonly #options: McpPublicAddressOptions;
   readonly #changes = Semaphore.makeUnsafe(1);
   #address: Address | null = null;
+  #addressOwner: string | null = null;
   #release: (() => void) | null = null;
 
   constructor(root: string, options: McpPublicAddressOptions) {
@@ -39,21 +42,28 @@ export class McpPublicAddress {
   }
 
   available(): boolean {
-    return this.#options.available();
+    return this.owner() !== null;
+  }
+
+  owner(): string | null {
+    const owner = this.#options.owner();
+    if (owner === null || owner === CLOUD_SERVER_OWNER) return owner;
+    return createHash("sha256").update(owner).digest("hex").slice(0, 32);
   }
 
   url(): string | null {
-    return this.#address?.url ?? null;
+    return this.#addressOwner === this.owner() ? (this.#address?.url ?? null) : null;
   }
 
   serves(routeId: string): boolean {
-    return this.#release !== null && this.#address?.routeId === routeId;
+    return this.#release !== null && this.#addressOwner === this.owner() && this.#address?.routeId === routeId;
   }
 
   readonly open = Effect.fn("McpPublicAddress.open")(
     function* (this: McpPublicAddress) {
-      if (!this.available()) return yield* unavailable();
-      const address = yield* this.#register();
+      const owner = this.#followOwner();
+      if (owner === null) return yield* unavailable();
+      const address = yield* this.#register(owner);
       this.#hold();
       yield* this.#awaitReady();
       return address.url;
@@ -63,11 +73,18 @@ export class McpPublicAddress {
 
   readonly resume = Effect.fn("McpPublicAddress.resume")(
     function* (this: McpPublicAddress) {
-      if (!this.available()) return;
-      this.#address ??= yield* this.#read();
+      const owner = this.#followOwner();
+      if (owner === null) return;
+      const held = this.#release !== null;
+      this.#address ??= yield* this.#read(owner);
       if (this.#address) this.#hold();
-      yield* this.#register().pipe(
-        Effect.tap(() => Effect.sync(() => this.#hold())),
+      yield* this.#register(owner).pipe(
+        Effect.tap(() =>
+          Effect.sync(() => {
+            this.#hold();
+            if (held && !this.#options.ready()) this.#options.reconnect();
+          }),
+        ),
         Effect.ignore,
       );
     },
@@ -77,11 +94,13 @@ export class McpPublicAddress {
   readonly close = Effect.fn("McpPublicAddress.close")(
     function* (this: McpPublicAddress) {
       this.stop();
-      const address = this.#address ?? (yield* this.#read());
+      const owner = this.#followOwner();
+      if (owner === null) return;
+      const address = this.#address ?? (yield* this.#read(owner));
       this.#address = null;
       if (!address) return;
       yield* this.#options.revoke(address.routeId).pipe(
-        Effect.andThen(mcpCall(() => unlink(this.#file()))),
+        Effect.andThen(mcpCall(() => unlink(this.#file(owner)))),
         Effect.catch((failure) =>
           Effect.sync(() => logger.warn("The public MCP address was not removed yet.", toLogValue(failure.cause))),
         ),
@@ -95,20 +114,31 @@ export class McpPublicAddress {
     this.#release = null;
   }
 
-  #file(): string {
-    return join(this.#root, "public-address.json");
+  #followOwner(): string | null {
+    const owner = this.owner();
+    if (owner !== this.#addressOwner) {
+      this.stop();
+      this.#address = null;
+      this.#addressOwner = owner;
+    }
+    return owner;
   }
 
-  #read(): Effect.Effect<Address | null> {
-    return mcpCall(async () => addressSchema.parse(JSON.parse(await readFile(this.#file(), "utf8")))).pipe(
+  #file(owner: string): string {
+    return join(this.#root, owner === CLOUD_SERVER_OWNER ? "public-address.json" : `public-address-${owner}.json`);
+  }
+
+  #read(owner: string): Effect.Effect<Address | null> {
+    return mcpCall(async () => addressSchema.parse(JSON.parse(await readFile(this.#file(owner), "utf8")))).pipe(
       Effect.orElseSucceed(() => null),
     );
   }
 
   readonly #register = Effect.fn("McpPublicAddress.register")(function* (
     this: McpPublicAddress,
+    owner: string,
   ): Effect.fn.Return<Address, McpOperationError> {
-    const saved = this.#address ?? (yield* this.#read());
+    const saved = this.#address ?? (yield* this.#read(owner));
     const registered = yield* this.#registerRoute(saved?.routeId ?? newRouteId()).pipe(
       Effect.catch((failure) =>
         failure instanceof WebhookRouteConflict ? this.#registerRoute(newRouteId()) : Effect.fail(failure),
@@ -118,9 +148,10 @@ export class McpPublicAddress {
       ),
       Effect.mapError(unavailable),
     );
+    if (this.owner() !== owner) return yield* unavailable();
     if (saved?.routeId !== registered.routeId || saved.url !== registered.url) {
       yield* mcpCall(() => mkdir(this.#root, { recursive: true, mode: 0o700 }));
-      yield* writeFileAtomically(this.#file(), JSON.stringify(registered)).pipe(toMcpOperationError);
+      yield* writeFileAtomically(this.#file(owner), JSON.stringify(registered)).pipe(toMcpOperationError);
     }
     if (this.#release && this.#address?.routeId !== registered.routeId) this.#options.reconnect();
     this.#address = registered;

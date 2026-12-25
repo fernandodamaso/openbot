@@ -1,3 +1,4 @@
+import { existsSync, readFileSync } from "node:fs";
 import { type AcpHandler, type AcpParams, type AcpRequest, logEntry, serveFakeAcpAgent } from "../acp-agent";
 
 const MODELS = {
@@ -75,14 +76,20 @@ async function listOpenBotTools(sessionId: string): Promise<number> {
   return count;
 }
 
+function openedBefore(): boolean {
+  const log = process.env.FAKE_LOG ?? "";
+  return existsSync(log) && readFileSync(log, "utf8").includes('"opens":true');
+}
+
 const open = (sessionId: string, request: AcpRequest, peer: Parameters<AcpHandler>[1]) => {
   servers.set(sessionId, request.params.mcpServers ?? []);
   const mode = process.env.FAKE_OPEN_LIST ?? "now";
+  const opens = request.method === "session/new" && (request.params.mcpServers ?? []).length > 0;
   const answer = (listed: number | null) => {
-    logEntry({ method: request.method, sessionId, mode, listed });
+    logEntry({ method: request.method, sessionId, mode, listed, opens });
     peer.reply(request, request.method === "session/new" ? { sessionId, models: MODELS } : { models: MODELS });
   };
-  if (mode === "never") return answer(null);
+  if (mode === "never" || (mode === "second" && !openedBefore())) return answer(null);
   void listOpenBotTools(sessionId).then(answer);
 };
 

@@ -2,11 +2,17 @@ import { existsSync, mkdirSync, readFileSync, utimesSync, writeFileSync } from "
 import { join } from "node:path";
 import { type AcpHandler, logEntry, serveFakeAcpAgent } from "../acp-agent";
 
+const disabledAccountFile = process.env.FAKE_ACCOUNT_DISABLED ?? "";
+const addedAccount = process.argv.some((arg) => arg.startsWith("--gemini-dir=") && arg.includes("provider-accounts"));
 const MODELS = {
-  availableModels: [{ modelId: "gemini-3-flash", name: "Gemini 3 Flash" }],
+  availableModels: [
+    { modelId: "gemini-3-flash", name: "Gemini 3 Flash" },
+    ...(disabledAccountFile ? [{ modelId: "gemini-3-pro", name: "Gemini 3 Pro" }] : []),
+  ],
   currentModelId: "gemini-3-flash",
 };
 let sessions = 0;
+const sessionModels = new Map<string, string>();
 const refusalFile = process.env.FAKE_NEW_PROCESS_REFUSED ?? "";
 const signInUnread = existsSync(refusalFile);
 
@@ -48,9 +54,25 @@ serveFakeAcpAgent({
   },
   "session/new": openSession,
   "session/load": openSession,
+  "session/set_model": (request, peer) => {
+    sessionModels.set(request.params.sessionId ?? "", request.params.modelId ?? MODELS.currentModelId);
+    peer.reply(request, {});
+  },
   "session/prompt": (request, peer) => {
     const text = (request.params.prompt ?? []).map((block) => block.text ?? "").join("\n");
-    logEntry({ method: request.method, pid: process.pid, text });
+    logEntry({ method: request.method, pid: process.pid, text, addedAccount });
+    if (!addedAccount && existsSync(disabledAccountFile)) {
+      const file = readFileSync(disabledAccountFile, "utf8");
+      const model = sessionModels.get(request.params.sessionId ?? "") ?? MODELS.currentModelId;
+      const refusal = file.startsWith("{") ? String(JSON.parse(file)[model]) : file;
+      if (refusal.startsWith("rpc:")) {
+        peer.fail(request, { code: -32603, message: refusal.slice("rpc:".length) });
+        return;
+      }
+      peer.say(request.params.sessionId ?? "", refusal);
+      peer.reply(request, { stopReason: "end_turn" });
+      return;
+    }
     if (existsSync(process.env.FAKE_PROMPT_FAILS ?? "")) {
       peer.fail(request, { code: -32603, message: "UNAVAILABLE (code 503): The service is currently unavailable." });
       return;

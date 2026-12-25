@@ -68,7 +68,12 @@ export function AgenticAIDefinition() {
         broader introduction, read{" "}
         <Link to="/guides/$slug" params={{ slug: "what-are-ai-agents" }}>
           What Are AI Agents?
+        </Link>{" "}
+        To see how agentic AI differs from an AI agent, read{" "}
+        <Link to="/guides/$slug" params={{ slug: "ai-agents-vs-agentic-ai" }}>
+          agentic AI vs AI agents
         </Link>
+        .
       </p>
 
       <h2>Try a Small Task First</h2>

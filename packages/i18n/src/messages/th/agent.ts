@@ -112,6 +112,7 @@ export const messages = {
   "agent.error.mcpNotStarted": "เซิร์ฟเวอร์ MCP ไม่ได้เริ่มทำงาน",
   "agent.error.mcpNotStartedSeveral": "เซิร์ฟเวอร์ MCP หลายตัวไม่ได้เริ่มทำงาน",
   "agent.error.openMarketplace": "เปิดมาร์เก็ตเพลส",
+  "agent.error.folderHeld": "ยังไม่ได้ลบโฟลเดอร์ของเอเจนต์",
   "agent.error.provider": "ข้อผิดพลาดของผู้ให้บริการ",
   "agent.error.run": "{provider} · {model}",
   "agent.error.providerNamed": "ข้อผิดพลาดของ {provider}",

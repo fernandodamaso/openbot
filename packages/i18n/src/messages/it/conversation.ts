@@ -203,6 +203,7 @@ export const messages = {
   "conversation.voice.replyFailed": "L'agente non è riuscito a rispondere. La chat mostra il motivo.",
   "conversation.voice.offline": "Il server non è connesso. La conversazione riprende quando si riconnette.",
   "conversation.speech.label": "{name} legge la risposta ad alta voce",
+  "conversation.speech.preparing": "Preparo la voce…",
   "conversation.speech.stop": "Interrompi lettura",
   "conversation.panels.openWorkspaceFailed": "La cartella del workspace non si è aperta",
   "conversation.panels.tryAgain": "Riprova.",

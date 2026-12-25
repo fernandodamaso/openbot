@@ -12,6 +12,9 @@ import type { WhatsAppSession } from "./whatsapp-session";
 const logger = createOpenBotLogger("whatsapp");
 
 export const WHATSAPP_HISTORY_KEEP_MS = 90 * 24 * 60 * 60_000;
+export const UNREADABLE_TEXT = "[A WhatsApp message that OpenBot cannot read]";
+export const PHONE_ONLY_TEXT = "[A WhatsApp message that only the phone can show]";
+const NO_CONTENT_TEXTS: readonly string[] = [UNREADABLE_TEXT, PHONE_ONLY_TEXT];
 const DOWNLOAD_DEADLINE_MS = 10 * 60_000;
 const TOO_LARGE_NOTE = `not saved: larger than the ${ATTACHMENT_LIMITS.fileBytes / 1024 ** 2} MB limit`;
 const FAILED_NOTE = "not saved: the download failed; the sender can send it again";
@@ -50,7 +53,15 @@ export class WhatsAppArchive {
       ? { ...entry, files: entry.files.map((file) => (fits(file) ? file : { ...file, note: TOO_LARGE_NOTE })) }
       : entry;
     const saved = this.#write(() =>
-      this.#store.save(this.connectionId, chatJid, threadKey, authorId, stored, this.#keptSince(entry.sentAt)),
+      this.#store.save(
+        this.connectionId,
+        chatJid,
+        threadKey,
+        authorId,
+        stored,
+        this.#keptSince(entry.sentAt),
+        hasNoContent(entry) ? [] : NO_CONTENT_TEXTS,
+      ),
     );
     if (!saved || !media) return;
     for (const file of entry.files ?? []) if (fits(file)) this.#enqueue(chatJid, entry.id, file, media);
@@ -90,12 +101,22 @@ export class WhatsAppArchive {
     for (const path of paths ?? []) this.#delete(path);
   }
 
+  forgetLabel(chatJid: string, messageId: string, authorId: string): void {
+    if (this.#hasLabel(chatJid, messageId)) this.forget(chatJid, messageId, authorId);
+  }
+
   edit(chatJid: string, messageId: string, authorId: string, text: string): void {
+    if (this.#hasLabel(chatJid, messageId)) return;
     this.#write(() => this.#store.editMessage(this.connectionId, chatJid, messageId, authorId, text));
   }
 
   close(): void {
     this.#closed.abort();
+  }
+
+  #hasLabel(chatJid: string, messageId: string): boolean {
+    const saved = this.#write(() => this.#store.message(this.connectionId, chatJid, messageId));
+    return saved !== null && hasNoContent(saved);
   }
 
   #enqueue(chatJid: string, messageId: string, file: InboundFile, media: WAMessage): void {
@@ -171,6 +192,10 @@ export class WhatsAppArchive {
       });
     }
   }
+}
+
+export function hasNoContent(entry: ContextEntry): boolean {
+  return NO_CONTENT_TEXTS.includes(entry.text);
 }
 
 function fits(file: InboundFile): boolean {

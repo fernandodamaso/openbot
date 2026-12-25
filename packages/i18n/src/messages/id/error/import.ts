@@ -95,6 +95,8 @@ export const messages = {
   "error.import.transferSettingsInvalid": "Pengaturan aplikasi dalam file tidak valid sehingga tidak diimpor.",
   "error.import.transferModelMissing":
     "{name}: model “{model}” belum tersedia di sini sehingga agen menggunakan model bawaan. Pilih model itu lagi saat penyedianya siap.",
+  "error.import.transferModelWaits":
+    "{name}: agen tetap memakai model “{model}”. Hubungkan {provider} untuk menggunakan agen.",
   "error.import.transferAgentSettingSkipped": "{name}: salah satu pengaturan agen tidak diterapkan. {reason}",
   "error.import.transferChannelInstructionsCut":
     "{name}: hanya {limit} karakter pertama instruksi saluran yang ada dalam file karena saluran baru dapat memuat {limit} karakter.",

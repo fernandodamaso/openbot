@@ -167,6 +167,14 @@ class ChannelRoutingError extends Schema.TaggedError<ChannelRoutingError>()("Cha
   }
 }
 
+export class ChannelLeadCannotRoute extends Schema.TaggedError<ChannelLeadCannotRoute>()("ChannelLeadCannotRoute", {
+  message: Schema.String,
+}) {
+  constructor() {
+    super({ message: "The lead's provider cannot run a turn without tools, and no member's model did it." });
+  }
+}
+
 const TASK_EXPECTED_RESULT = "Complete the requested work and report the result.";
 const CHROME_MESSAGE_LIMIT = 200;
 const ROUTING_RECENT_MESSAGES = 5;
@@ -1831,16 +1839,14 @@ export class ChannelService {
   }
 
   #dispatchOrder(channelId: string, tasks: readonly ChannelTask[]): readonly ChannelTask[] {
-    const running = new Set(
-      this.store
-        .assignments(channelId)
-        .filter(activeAssignment)
-        .map((assignment) => assignment.taskId),
-    );
+    const answersPersonNow = this.store.assignmentsInStates(channelId, ACTIVE_ASSIGNMENT_STATES).some(({ taskId }) => {
+      const task = this.store.task(channelId, taskId);
+      return task !== null && this.#answersPerson(task);
+    });
+    if (answersPersonNow) return tasks;
     const first: ChannelTask[] = [];
     const rest: ChannelTask[] = [];
     for (const task of tasks) {
-      if (running.has(task.id) && this.#answersPerson(task)) return tasks;
       (task.state === "queued" && this.#answersPerson(task) ? first : rest).push(task);
     }
     return [...first, ...rest];
@@ -1850,7 +1856,7 @@ export class ChannelService {
     this: ChannelService,
     channelId: string,
   ): Effect.fn.Return<void, ChannelOperationError> {
-    const listed = yield* channelSync(() => this.store.tasks(channelId));
+    const listed = yield* channelSync(() => this.store.tasksInStates(channelId, UNFINISHED_TASK_STATES));
     for (const candidate of yield* channelSync(() => this.#dispatchOrder(channelId, listed))) {
       if (this.#stopped || this.#deletedChannels.has(channelId)) return;
       const candidateTask = yield* channelSync(() => this.store.task(channelId, candidate.id));
@@ -1998,6 +2004,10 @@ export class ChannelService {
           const timedOut = Result.isFailure(generated) && routingTimedOut(generated.failure.cause);
           const usedTool = Result.isFailure(generated) && routingUsedTool(generated.failure.cause);
           const leadNow = this.hooks.agents().find((agent) => agent.id === lead.id);
+          const leadCannotRoute =
+            Result.isFailure(generated) &&
+            generated.failure.cause instanceof ChannelLeadCannotRoute &&
+            (leadNow === undefined || sameAgentModelChoice(lead, leadNow));
           const unexplained =
             Result.isFailure(generated) &&
             routingUnexplained(generated.failure.cause) &&
@@ -2005,7 +2015,7 @@ export class ChannelService {
             sameAgentModelChoice(lead, leadNow) &&
             !this.hooks.usageLimited?.(lead.id) &&
             !this.hooks.failedOver?.(lead.id);
-          const response = timedOut || usedTool || unexplained ? "" : channelResult(generated);
+          const response = timedOut || usedTool || leadCannotRoute || unexplained ? "" : channelResult(generated);
           if (this.#deletedChannels.has(channelId)) return;
           if (this.routingState(channelId, task.id) !== revision) {
             this.#wakeAgain.add(channelId);
@@ -2023,6 +2033,13 @@ export class ChannelService {
             decision = { agentId: lead.id };
           } else if (usedTool) {
             logger.warn("A routing turn tried to use a tool, so the lead takes the request.", {
+              channelId,
+              provider: lead.provider,
+              model: lead.model,
+            });
+            decision = { agentId: lead.id };
+          } else if (leadCannotRoute) {
+            logger.info("No member's model routed for a lead that cannot route, so the lead takes the request.", {
               channelId,
               provider: lead.provider,
               model: lead.model,
@@ -5402,6 +5419,7 @@ function terminal(task: ChannelTask): boolean {
   return task.state === "completed" || task.state === "cancelled";
 }
 const ACTIVE_ASSIGNMENT_STATES: readonly ChannelAssignment["state"][] = ["starting", "running", "queued"];
+const UNFINISHED_TASK_STATES: readonly ChannelTask["state"][] = ["queued", "running", "waiting", "paused"];
 const STOPPED_TASK_STATES: readonly ChannelTask["state"][] = ["paused", "failed", "cancelled"];
 const FAILED_PART_CHARACTERS = 300;
 const PARENT_REQUEST_CHANGED = "The parent request changed.";
