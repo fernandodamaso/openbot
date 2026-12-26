@@ -7,12 +7,8 @@ import { AgentPicker, type AgentPickerAgent } from "../agents/AgentPicker";
 import type { FileTransferProgress } from "../conversation/FileTransferTooltip";
 import type { ThreadArtifact } from "./extract-thread-artifacts";
 import { FileList } from "./FileList";
-<<<<<<< HEAD
-import { fileCountLabel, type StoredFileAction, type StoredFileRow } from "./files-view";
-import { ThreadArtifactsView } from "./ThreadArtifactsView";
-=======
 import type { StoredFileAction, StoredFileRow } from "./files-view";
->>>>>>> v0.96.6
+import { ThreadArtifactsView } from "./ThreadArtifactsView";
 
 export interface ConversationFilesPanelProps {
   conversationTitle: string;
@@ -142,8 +138,6 @@ export function ConversationFilesPanel(props: ConversationFilesPanelProps) {
             <FileList
               label={t("files.conversation.label", { title: props.conversationTitle })}
               files={props.files}
-              agents={props.agents}
-              showConversation={false}
               compact
               groupByDay
               groupHeadingLevel={3}
@@ -167,26 +161,6 @@ export function ConversationFilesPanel(props: ConversationFilesPanelProps) {
               loadImage={props.loadArtifactImage}
             />
           </Show>
-<<<<<<< HEAD
-=======
-          <FileList
-            label={t("files.conversation.label", { title: props.conversationTitle })}
-            files={props.files}
-            compact
-            groupByDay
-            groupHeadingLevel={3}
-            loading={props.loading}
-            error={props.error}
-            onRetry={props.onRetry}
-            now={props.now}
-            canDelete={props.canDelete}
-            emptyTitle={t("files.conversation.emptyTitle")}
-            emptyDescription={t("files.conversation.emptyDescription")}
-            transfer={props.fileTransfer}
-            onPreview={props.onPreviewFile}
-            onAction={props.onFileAction}
-          />
->>>>>>> v0.96.6
         </div>
       </div>
     </aside>

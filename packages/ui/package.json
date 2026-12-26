@@ -245,11 +245,8 @@
     "./features/conversation/chat-length-hold": "./src/features/conversation/chat-length-hold.ts",
     "./features/conversation/chat-timestamp": "./src/features/conversation/chat-timestamp.ts",
     "./features/conversation/teammate-reply-labels": "./src/features/conversation/teammate-reply-labels.ts",
-<<<<<<< HEAD
     "./features/conversation/createSmoothHeightResize": "./src/features/conversation/createSmoothHeightResize.ts",
     "./features/conversation/fork-fold": "./src/features/conversation/fork-fold.ts",
-=======
->>>>>>> v0.96.6
     "./features/conversation/routine-schedule-ui": "./src/features/conversation/routine-schedule-ui.ts",
     "./features/custom-providers/CustomProviderDialog": "./src/features/custom-providers/CustomProviderDialog.tsx",
     "./features/custom-providers/CustomProviderListDialog": "./src/features/custom-providers/CustomProviderListDialog.tsx",
@@ -423,13 +420,10 @@
     "./features/sidebar/sidebar-felt-badges.css": "./src/features/sidebar/sidebar-felt-badges.css",
     "./features/sidebar/sidebar-tooltips.css": "./src/features/sidebar/sidebar-tooltips.css",
     "./features/sidebar/sidebar-threads.css": "./src/features/sidebar/sidebar-threads.css",
-<<<<<<< HEAD
     "./features/sidebar/fork-attention.css": "./src/features/sidebar/fork-attention.css",
     "./features/sidebar/fork-activity.css": "./src/features/sidebar/fork-activity.css",
     "./features/sidebar/fork-activity": "./src/features/sidebar/fork-activity.ts",
     "./features/sidebar/createSidebarDragEngine": "./src/features/sidebar/createSidebarDragEngine.ts",
-=======
->>>>>>> v0.96.6
     "./features/sidebar/duplicate-section": "./src/features/sidebar/duplicate-section.ts",
     "./features/sidebar/sidebar-agent-order": "./src/features/sidebar/sidebar-agent-order.ts",
     "./features/sidebar/sidebar-filtering": "./src/features/sidebar/sidebar-filtering.ts",

@@ -1,5 +1,5 @@
 import type { AppTextKey } from "@openbot/i18n";
-import { Button, Code, File, Image, Link } from "@openbot/ui";
+import { Button, Code, File, Image, Link2 } from "@openbot/ui";
 import { useText } from "@openbot/ui/text";
 import { createEffect, createSignal, For, onCleanup, Show } from "solid-js";
 import type { ThreadArtifact, ThreadArtifactKind } from "./extract-thread-artifacts";
@@ -187,7 +187,7 @@ export function ThreadArtifactsView(props: ThreadArtifactsViewProps) {
                       class="thread-artifacts-open"
                       onClick={() => props.onOpen(artifact())}
                     >
-                      {artifact().kind === "link" ? <Link aria-hidden="true" /> : <File aria-hidden="true" />}
+                      {artifact().kind === "link" ? <Link2 aria-hidden="true" /> : <File aria-hidden="true" />}
                       <span>{artifact().name}</span>
                     </Button>
                     <ArtifactJump artifact={artifact()} onJump={props.onJump} />

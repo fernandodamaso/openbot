@@ -124,7 +124,7 @@ export function SidebarPinnedGroup() {
               };
               const spokenState = () => {
                 if (item.chat.kind === "agent") {
-                  const state = props.agentStates[item.chat.id];
+                  const state = agentState();
                   return state ? sidebarAgentStateLabel(state, t, format, sourceText) : "";
                 }
                 const count = item.chat.channel.unreadCount;
@@ -213,16 +213,6 @@ export function SidebarPinnedGroup() {
                                     )}
                                   </Show>
                                 </span>
-<<<<<<< HEAD
-                                <Show when={agentState()}>
-                                  {(state) => (
-                                    <span class="sr-only">
-                                      {sidebarAgentStateLabel(state(), t, format, sourceText)}
-                                    </span>
-                                  )}
-                                </Show>
-=======
->>>>>>> v0.96.6
                               </>
                             )}
                           </Match>

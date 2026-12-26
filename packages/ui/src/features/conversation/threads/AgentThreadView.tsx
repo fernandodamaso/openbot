@@ -640,11 +640,8 @@ export function AgentThreadView(props: AgentThreadViewProps) {
         if (anchor.content.isConnected) element.scrollTop += contentTop(anchor.content, element) - anchor.top;
       } else if (placeToRestore) restorePlace(element);
       else if (atEnd) element.scrollTop = element.scrollHeight;
-<<<<<<< HEAD
       setAwayFromEnd(element.scrollHeight - element.scrollTop - element.clientHeight >= STICK_DISTANCE);
-=======
       syncPlaceAnchor();
->>>>>>> v0.96.6
       loadOlderNearTop(element);
       runDock.update();
     });

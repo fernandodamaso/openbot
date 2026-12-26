@@ -128,13 +128,9 @@ export function RichMessageText(props: RichMessageTextProps) {
                 variant="ghost"
                 type="button"
                 class="message-file-reference"
-<<<<<<< HEAD
-                data-file-tone={attachmentReferenceTone(name)}
+                data-file-tone={fileReferenceTone(name)}
                 data-file-path={sharedPath ?? undefined}
                 data-file-kind={sharedPath ? "shared" : undefined}
-=======
-                data-file-tone={fileReferenceTone(name)}
->>>>>>> v0.96.6
                 aria-label={attachment ? t("chat.file.openAttached", { name }) : t("chat.file.openShared", { name })}
                 aria-describedby={tooltipId}
                 data-cuelume-tap="open"

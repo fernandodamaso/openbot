@@ -85,7 +85,6 @@ export interface GlobalSearchAction {
   /** Fork: the thread this row opens, so the Needs you block can skip rows already nested below. */
   threadId?: string | undefined;
   detail?: string | undefined;
-<<<<<<< HEAD
   keywords?: string;
   /** Fork: when the thread was last used, to order agent groups by their newest thread. */
   updatedAt?: string | undefined;
@@ -94,8 +93,6 @@ export interface GlobalSearchAction {
   unread?: number | undefined;
   /** Fork: drawn under its agent in the All tab, so it drops the repeated avatar and detail. */
   indented?: boolean | undefined;
-=======
->>>>>>> v0.96.6
   run: () => void;
 }
 
@@ -257,7 +254,9 @@ function resultSearchText(result: ResultData): string {
     case "routine":
       return normalizedSearchText(`${result.routine.name} ${result.routine.detail}`);
     case "action":
-      return normalizedSearchText(`${result.action.label} ${result.action.detail ?? ""}`);
+      return normalizedSearchText(
+        `${result.action.label} ${result.action.detail ?? ""} ${result.action.keywords ?? ""}`,
+      );
   }
 }
 

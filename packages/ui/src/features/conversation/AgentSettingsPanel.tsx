@@ -1276,7 +1276,7 @@ export default function AgentSettingsPanel(props: AgentSettingsPanelProps) {
                             value={avatarFrame()}
                             onChange={(value) => {
                               const next: AvatarFrame = value === "square" ? "square" : "circle";
-                              if (next !== avatarFrame()) void saveAgentPatch({ avatarFrame: next });
+                              if (next !== avatarFrame()) void saveAgentPatch({ avatarFrame: next }, props.agent.id);
                             }}
                           >
                             <SlidingTabs.List class="avatar-style-tabs" aria-label={t("agentSettings.avatar.frame")}>

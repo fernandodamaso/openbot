@@ -35,26 +35,15 @@ export async function normalizeAvatarFile(file: File, crop?: AvatarCrop): Promis
   const animated = typeof ImageDecoder !== "undefined" && (hasAnimation(input) || file.type === "image/gif");
   if (animated) {
     for (const encoding of ENCODINGS) {
-<<<<<<< HEAD
       const result = await encodeAnimation(input, file.type, encoding, crop);
-      if (result) return { mimeType: "image/webp", bytes: result };
-=======
-      const result = await encodeAnimation(input, file.type, encoding);
       if (result) return result;
->>>>>>> v0.96.6
     }
   } else {
     const bitmap = await createImageBitmap(file, { imageOrientation: "from-image" });
     try {
       for (const encoding of ENCODINGS) {
-<<<<<<< HEAD
-        const image = await renderAvatar(bitmap, encoding, crop);
-        if (image.size > AVATAR_IMAGE_LIMITS.storedBytes) continue;
-        return { mimeType: "image/webp", bytes: new Uint8Array(await image.arrayBuffer()) };
-=======
-        const image = await storableAvatar(await renderAvatar(bitmap, encoding));
+        const image = await storableAvatar(await renderAvatar(bitmap, encoding, crop));
         if (image) return image;
->>>>>>> v0.96.6
       }
     } finally {
       bitmap.close();
@@ -174,17 +163,18 @@ function webpAnimation(side: number) {
   };
 }
 
-<<<<<<< HEAD
-async function encodeAnimation(input: ArrayBuffer, type: string, encoding: Encoding, crop?: AvatarCrop) {
-=======
 async function storableAvatar(image: Blob): Promise<AvatarImageInput | null> {
   if (!isAvatarMimeType(image.type)) throw new Error(currentText().t("app.avatar.processFailed"));
   if (image.size > AVATAR_IMAGE_LIMITS.storedBytes) return null;
   return { mimeType: image.type, bytes: new Uint8Array(await image.arrayBuffer()) };
 }
 
-async function encodeAnimation(input: ArrayBuffer, type: string, encoding: Encoding): Promise<AvatarImageInput | null> {
->>>>>>> v0.96.6
+async function encodeAnimation(
+  input: ArrayBuffer,
+  type: string,
+  encoding: Encoding,
+  crop?: AvatarCrop,
+): Promise<AvatarImageInput | null> {
   const source = new ImageDecoder({ type, data: input });
   try {
     await source.tracks.ready;
@@ -193,15 +183,8 @@ async function encodeAnimation(input: ArrayBuffer, type: string, encoding: Encod
     for (let index = 0; index < count; index++) {
       const frame = (await source.decode({ frameIndex: index })).image;
       const duration = Math.round((frame.duration ?? 0) / 1000);
-<<<<<<< HEAD
       const still = await renderAvatar(frame, encoding, crop).finally(() => frame.close());
-      if (count === 1) {
-        return still.size <= AVATAR_IMAGE_LIMITS.storedBytes ? new Uint8Array(await still.arrayBuffer()) : null;
-      }
-=======
-      const still = await renderAvatar(frame, encoding).finally(() => frame.close());
       if (count === 1 || still.type !== "image/webp") return await storableAvatar(still);
->>>>>>> v0.96.6
       if (!output.append(await still.arrayBuffer(), duration)) return null;
     }
     return { mimeType: "image/webp", bytes: output.finish() };

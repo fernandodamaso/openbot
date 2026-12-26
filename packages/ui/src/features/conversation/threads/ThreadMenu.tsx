@@ -247,18 +247,13 @@ function ThreadMenuTrigger(
           </span>
           <ThreadTitle class="agent-threads-tab-title" title={thread().title} naming={thread().naming} />
           <ThreadStatusText status={thread().status} />
-<<<<<<< HEAD
-          <ChevronDown class="agent-threads-switcher-chevron" aria-hidden="true" />
-          <Show when={dotLit()}>
-=======
           <Show
             when={hiddenBusy()}
             fallback={<ChevronDown class="agent-threads-switcher-chevron" aria-hidden="true" />}
           >
             {(busy) => <ThreadStatusBadge status={busy().status} />}
           </Show>
-          <Show when={unreadInMenu()}>
->>>>>>> v0.96.6
+          <Show when={dotLit()}>
             <span class="agent-threads-menu-unread" aria-hidden="true" />
           </Show>
         </DropdownMenu.Trigger>

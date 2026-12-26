@@ -1441,13 +1441,9 @@ function LocalFileLink(props: {
       variant="ghost"
       type="button"
       class="message-file-reference"
-<<<<<<< HEAD
-      data-file-tone={attachmentReferenceTone(name)}
+      data-file-tone={fileReferenceTone(name)}
       data-file-path={props.path}
       data-file-kind={props.kind}
-=======
-      data-file-tone={fileReferenceTone(name)}
->>>>>>> v0.96.6
       aria-label={label()}
       title={props.path}
       data-cuelume-tap="open"

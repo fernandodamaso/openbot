@@ -573,93 +573,6 @@ export class AgentStore {
       let stagedAvatarPath: string | null = null;
       const stagedStateAvatarPaths: Partial<Record<AvatarStateSlot, string>> = {};
       const windowsFolderLinks: string[] = [];
-<<<<<<< HEAD
-      {
-        const attempt1 = yield* Effect.result(
-          Effect.gen({ self: this }, function* () {
-            try {
-              yield* storedIO(() =>
-                writeFile(duplicationMarker, `${JSON.stringify({ operationId, sourceAgentId: sourceId })}\n`, {
-                  encoding: "utf8",
-                  mode: 0o600,
-                  flag: "wx",
-                }),
-              );
-              yield* storedIO(() =>
-                cp(source.workspacePath, stagedWorkspace, {
-                  recursive: true,
-                  dereference: false,
-                  errorOnExist: true,
-                  force: false,
-                  verbatimSymlinks: true,
-                  filter: skipFolderLinksOnWindows(source.workspacePath, windowsFolderLinks),
-                }),
-              );
-              if (sourceAvatar || copiesStateAvatars) {
-                yield* storedIO(() => mkdir(stagedAvatarDirectory, { recursive: true, mode: 0o700 }));
-              }
-              if (sourceAvatar) {
-                const extension = avatarFileExtension(sourceAvatar.mimeType);
-                const avatarCopy = join(stagedAvatarDirectory, `${sourceAvatar.version}.${extension}`);
-                stagedAvatarPath = avatarCopy;
-                yield* storedIO(() => copyFile(sourceAvatar.path, avatarCopy));
-                record.avatarUrl = agentAvatarUrl(record.id, sourceAvatar.version, sourceAvatar.mimeType);
-              }
-              for (const slot of AVATAR_STATE_SLOTS) {
-                const avatar = sourceStateAvatars[slot];
-                if (!avatar) continue;
-                const extension = avatarFileExtension(avatar.mimeType);
-                const avatarCopy = join(stagedAvatarDirectory, `${slot}-${avatar.version}.${extension}`);
-                stagedStateAvatarPaths[slot] = avatarCopy;
-                yield* storedIO(() => copyFile(avatar.path, avatarCopy));
-                record.avatarStateUrls = {
-                  ...record.avatarStateUrls,
-                  [slot]: agentAvatarUrl(record.id, avatar.version, avatar.mimeType, slot),
-                };
-              }
-              const stateAvatarChanged = yield* stateAvatarsChangedEffect(
-                this.resolveAvatar.bind(this),
-                source.id,
-                sourceStateAvatars,
-                sourceStateAvatarSignatures,
-                stagedStateAvatarPaths,
-              );
-              if (
-                stateAvatarChanged ||
-                duplicationProfileSignature(source) !== sourceProfileSignature ||
-                (yield* workspaceMetadataFingerprintEffect(source.workspacePath)) !== sourceWorkspaceManifest ||
-                (stagedAvatarPath ? yield* fileFingerprintEffect(stagedAvatarPath) : null) !== sourceAvatarSignature ||
-                (sourceAvatar ? yield* fileFingerprintEffect(sourceAvatar.path) : null) !== sourceAvatarSignature
-              ) {
-                throw new Error(sourceText("error.agent.changedWhileDuplicating"));
-              }
-              yield* rewriteInternalWorkspaceSymlinksEffect(
-                source.workspacePath,
-                stagedWorkspace,
-                record.workspacePath,
-              );
-              yield* copyFolderLinksEffect(
-                windowsFolderLinks,
-                source.workspacePath,
-                stagedWorkspace,
-                record.workspacePath,
-              );
-              this.#requireRoomForAgent();
-              record.name = duplicateAgentName(source.name, this.#state.agents);
-              yield* renameCopiedFolderEffect(stagedWorkspace, record.workspacePath);
-              if (sourceAvatar || copiesStateAvatars)
-                yield* renameCopiedFolderEffect(stagedAvatarDirectory, avatarDirectory);
-              this.#state.agents.unshift(record);
-              try {
-                this.#persist("agent.duplicated");
-              } catch (error) {
-                this.#state.agents = this.#state.agents.filter((candidate) => candidate.id !== record.id);
-                throw error;
-              }
-              return { ...record };
-            } catch (cause) {
-              return yield* new StoredStateFailure({ cause });
-=======
       const attempt1 = yield* Effect.result(
         Effect.gen({ self: this }, function* () {
           try {
@@ -680,16 +593,37 @@ export class AgentStore {
                 filter: skipFolderLinksOnWindows(source.workspacePath, windowsFolderLinks),
               }),
             );
-            if (sourceAvatar) {
+            if (sourceAvatar || copiesStateAvatars) {
               yield* storedIO(() => mkdir(stagedAvatarDirectory, { recursive: true, mode: 0o700 }));
+            }
+            if (sourceAvatar) {
               const extension = avatarFileExtension(sourceAvatar.mimeType);
               const avatarCopy = join(stagedAvatarDirectory, `${sourceAvatar.version}.${extension}`);
               stagedAvatarPath = avatarCopy;
               yield* storedIO(() => copyFile(sourceAvatar.path, avatarCopy));
               record.avatarUrl = agentAvatarUrl(record.id, sourceAvatar.version, sourceAvatar.mimeType);
->>>>>>> v0.96.6
             }
+            for (const slot of AVATAR_STATE_SLOTS) {
+              const avatar = sourceStateAvatars[slot];
+              if (!avatar) continue;
+              const extension = avatarFileExtension(avatar.mimeType);
+              const avatarCopy = join(stagedAvatarDirectory, `${slot}-${avatar.version}.${extension}`);
+              stagedStateAvatarPaths[slot] = avatarCopy;
+              yield* storedIO(() => copyFile(avatar.path, avatarCopy));
+              record.avatarStateUrls = {
+                ...record.avatarStateUrls,
+                [slot]: agentAvatarUrl(record.id, avatar.version, avatar.mimeType, slot),
+              };
+            }
+            const stateAvatarChanged = yield* stateAvatarsChangedEffect(
+              this.resolveAvatar.bind(this),
+              source.id,
+              sourceStateAvatars,
+              sourceStateAvatarSignatures,
+              stagedStateAvatarPaths,
+            );
             if (
+              stateAvatarChanged ||
               duplicationProfileSignature(source) !== sourceProfileSignature ||
               (yield* workspaceMetadataFingerprintEffect(source.workspacePath)) !== sourceWorkspaceManifest ||
               (stagedAvatarPath ? yield* fileFingerprintEffect(stagedAvatarPath) : null) !== sourceAvatarSignature ||
@@ -707,7 +641,8 @@ export class AgentStore {
             this.#requireRoomForAgent();
             record.name = duplicateAgentName(source.name, this.#state.agents);
             yield* renameCopiedFolderEffect(stagedWorkspace, record.workspacePath);
-            if (sourceAvatar) yield* renameCopiedFolderEffect(stagedAvatarDirectory, avatarDirectory);
+            if (sourceAvatar || copiesStateAvatars)
+              yield* renameCopiedFolderEffect(stagedAvatarDirectory, avatarDirectory);
             this.#state.agents.unshift(record);
             try {
               this.#persist("agent.duplicated");
